@@ -132,6 +132,10 @@ points:
   without sending the dependency list to a public service (section 6). So two things are read
   outside the Go command, and section 12 lists what each reveals.
 
+After the trials of section 16 the maintainer added one rule to point 7: a dependency that is
+known to be malicious also stops the tests, so that the check does not run its code on the
+author's machine or on the CI runner (section 5, rule 12).
+
 A limit stated plainly: "loosening needs a written reason" makes a bypass visible, not
 impossible. An agent can always write a reason. Judging the reason stays with review.
 
@@ -214,8 +218,9 @@ go tool floor init [--profile strict]
 
 - `check` runs the floor (section 5). With names of checks it runs only those, in the order of
   section 5 whatever order they are named in. A named check that needs compiled code (`lint`,
-  `vulnerabilities`, `test`) runs `build` before it. An unknown check name or flag is exit code
-  2 and prints the valid names.
+  `vulnerabilities`, `test`) runs `build` before it. A named `test` also runs `compromised`
+  before it, so that naming one check does not run a compromised dependency's code (section 5,
+  rule 12). An unknown check name or flag is exit code 2 and prints the valid names.
 - `fix` applies what the tools can fix themselves: formatting, the lint fixes that are safe to
   apply, and a tidy module file. It works in every module of section 5, rule 7. In a module
   whose packages do not load it applies formatting and the tidy module file only, and says what
@@ -246,8 +251,9 @@ if any check could not run, or if, in CI, any check is a named gap; otherwise 0.
 outside CI leaves the code at 0. So code 2 is given only when nothing is known to be wrong with
 the code, and its instruction, do not change code, is then true. A run with code 1 still lists
 the gaps and the checks that could not run, and the run after the fix gives code 2 while they
-remain. A check that a failed build stopped is part of the build's failure: it is `not run`, and
-it never makes the code 2.
+remain. A check that a failed build stopped is part of the build's failure, and a `test` that a
+compromised dependency stopped is part of that failure (section 5, rules 2 and 12): each is
+`not run`, and it never makes the code 2.
 
 In CI a named gap gives exit code 2, because the remedy is in the runner and not in the code. A
 run is in CI when the environment variable `CI` is `true`, which GitHub Actions sets.
@@ -275,8 +281,8 @@ Six checks, in this order.
 
 Rules across the checks:
 
-1. **A failed check does not stop the ones after it**, apart from rule 2, so the author sees
-   every failure in one pass.
+1. **A failed check does not stop the ones after it**, apart from rules 2 and 12, so the author
+   sees every failure in one pass.
 2. **A broken build stops the checks that need compiled code:** `lint`, `vulnerabilities` and
    `test`. They are reported as "not run: the build failed", so that one compile error does not
    become four reports. `compromised` reads only `go.mod`, so a broken build does not stop it.
@@ -328,6 +334,11 @@ Rules across the checks:
     folders that rule 7 skips are left out. The same code gives the same order on every machine,
     so running the check again cannot turn a failure into a pass. Any change to those files
     changes the order. The `test` line prints the seed.
+12. **A compromised dependency stops the tests.** When `compromised` fails for a module, that
+    module's `test` is reported as "not run: a compromised dependency". A test run executes the
+    code of the module's dependencies, on the author's machine or on the CI runner. The other
+    checks download, compile and read that code and do not execute it, so they still run. Only
+    a failure stops the tests; a gap or an error of `compromised` does not.
 
 ### 5.1 Named gaps
 
@@ -447,10 +458,14 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
 - **Rule.** A dependency with a `MAL-` report fails at once. There is no grace period, no
   reachability test and no suppression. Only `MAL-` reports are used from this tool; the
   others are govulncheck's. A report made by mistake is corrected at its source; until then the
-  dependency fails. That is deliberate.
+  dependency fails. That is deliberate. A failure also stops the module's tests, which would
+  run the dependency's code (section 5, rule 12), and its message tells the author to remove
+  the dependency and not to run the tests or the program before that.
 - **Fixture.** A small module that uses a harmless dependency kept in gofloor's test data. The
   fixed local archive of section 9.3 holds a made-up `MAL-` report for that dependency, so the
-  fixture passes every other check and fails `compromised` alone. How that dependency is
+  fixture fails `compromised` alone: its `test` is `not run` for that reason and its other
+  checks pass. The fixture also proves rule 12 of section 5: a marker that its test leaves is
+  absent after the run, and present when the row is switched off. How that dependency is
   resolved without a network is an open point (section 14, point 9). The real typosquat,
   `github.com/boltdb-go/bolt`, is never downloaded. It appears only in the job against the live
   sources, as a hand-written `go.mod` with no package, run through `compromised` alone;
@@ -528,9 +543,10 @@ Rules:
 1. **A summary first**, one line for each check with its outcome and its duration. The outcome
    is `ok`, `FAIL`, `gap`, `not run` or `error`. A check with only warnings, or only findings
    with no published fix, is `ok`, and its line counts them. In CI a gap keeps the word `gap`.
-   `not run` has two causes, and the line names the one that applies: the build failed, or the
-   module has no packages. It never changes the exit code: either the build's own failure
-   decides it, or there is nothing in the module to check.
+   `not run` has three causes, and the line names the one that applies: the build failed, a
+   dependency is compromised (`test` only), or the module has no packages. It never changes the
+   exit code: either the failure that caused it decides the code, or there is nothing in the
+   module to check.
 2. **The result last.** The last lines are one of:
    - `Result: PASS`;
    - `Result: PASS with gaps (<checks>)`, outside CI only;
@@ -551,7 +567,8 @@ Rules:
    no message and cannot ship. For the five checks that are not lint rules the row supplies the
    reason, and the location and the fix come from the tool:
    - `tidy` prints its diff and `Fix: go tool floor fix`;
-   - `compromised` prints the `MAL-` identifier and the `go.mod` require line;
+   - `compromised` prints the `MAL-` identifier and the `go.mod` require line, and says to
+     remove the dependency before running the tests or the program;
    - `build` prints the compiler's or vet's position and message;
    - `vulnerabilities` prints, for each advisory, the module and version, its status, the call
      site (`called`) or the `go.mod` require line (`imported`, `required`), and
