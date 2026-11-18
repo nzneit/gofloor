@@ -8,16 +8,20 @@ Then the design was presented in eight parts, each approved in turn (sections 4 
 same day it was reviewed by eight automated first-pass reviewers and one validating reviewer. The
 maintainer then ruled on the points that changed an approved decision. Four beliefs that the text
 still rested on were then tried by experiment or checked against sources. Three were false in
-part, and the text is corrected (sections 6.2, 6.4 and 8, with the trials in section 16). The
-text below states the design as ruled, and the end of section 2 records the rulings that amend
-its points. No other person has reviewed it. Nothing is built, and the repository is local only.
+part, and the text is corrected (sections 6.2, 6.4 and 8, with the trials in section 16). After
+those changes one more reader checked the text against itself, another checked its new
+statements of fact against the trials' records, and a further round of trials closed the gaps
+they found. The text below states the design as ruled, and the end of section 2 records the
+rulings that amend its points. No other person has reviewed it. Nothing is built, and the
+repository is local only.
 
 `gofloor` is a working name for the repository and the module. `floor` is the working name of the
 command. Until version 1 only the maintainer's own projects pin it, so a rename stays cheap.
 
 Every measurement in this document was made on 2026-11-18 on one Linux machine with 16 cores, with
-the tool versions that section 3 names. The raw outputs were in a session scratch folder and are
-not kept. Measure again before relying on one.
+the tool versions that section 3 names, and, for the trials of section 16, the Go toolchains named
+there. The raw outputs were in a session scratch folder and are not kept. Measure again before
+relying on one.
 
 ## 1. Purpose
 
@@ -94,7 +98,7 @@ design's; the decisions are the maintainer's.
 10. **How a tool gets in and stays.** Section 9 holds the rule. The maintainer decides on the
     evidence. nilaway and gosec stay candidates; the survey's verdict on them rested on too small
     a sample.
-11. **Outcomes.** Pass, fail, or a named gap (a check that could not run on this host). There is
+11. **Outcomes.** Pass, fail, or a named gap (a check that this host cannot run in full). There is
     no advisory tier. The one warning is a vulnerability inside its grace period, printed with
     the day it becomes a failure.
 12. **Versions.** One number covers everything. Section 11 holds the promises. No backports. The
@@ -130,7 +134,10 @@ points:
   database, which does not go through the Go command. The maintainer accepted that read, and one
   more download, of a public advisory archive, so that the check for malicious modules can run
   without sending the dependency list to a public service (section 6). So two things are read
-  outside the Go command, and section 12 lists what each reveals.
+  outside the Go command, and section 12 lists what each reveals. After the ruling on toolchains
+  (section 8, mechanic 2) the tool sets `GOTOOLCHAIN` itself, so the machine's settings it
+  honours are those for fetching: the proxy, the checksum database and the private-module
+  settings. Go toolchains are downloaded by the Go command; no release binary of a tool is.
 
 After the trials of section 16 the maintainer added one rule to point 7: a dependency that is
 known to be malicious also stops the tests, so that the check does not run its code on the
@@ -250,14 +257,18 @@ When outcomes differ within one run, the code is 1 if any check failed on the co
 if any check could not run, or if, in CI, any check is a named gap; otherwise 0. A named gap
 outside CI leaves the code at 0. So code 2 is given only when nothing is known to be wrong with
 the code, and its instruction, do not change code, is then true. A run with code 1 still lists
-the gaps and the checks that could not run, and the run after the fix gives code 2 while they
-remain. A check that a failed build stopped is part of the build's failure, and a `test` that a
-compromised dependency stopped is part of that failure (section 5, rules 2 and 12): each is
-`not run`, and it never makes the code 2.
+the gaps and the checks that could not run, and the run after the fix gives code 2 while a check
+that could not run remains, or, in CI, a gap. A check that a failed build stopped is part of the
+build's failure, and a `test` that a compromised dependency stopped is part of that failure
+(section 5, rules 2 and 12): each is `not run`, and it never makes the code 2.
 
 In CI a named gap gives exit code 2, because the remedy is in the runner and not in the code. A
 run is in CI when the environment variable `CI` is `true`, which GitHub Actions sets.
 The README says that a CI system which does not set `CI` must set it for the check.
+
+One exit code is not the tool's. When the Go command cannot get the toolchain that the root
+module names, it exits with 1 before it starts the tool (section 8, mechanic 2). Its output then
+has no `Result:` line, and every run of the tool ends with one.
 
 ### 4.5 Nothing is owned
 
@@ -309,8 +320,9 @@ Rules across the checks:
    A setting for more targets is added when an adopter needs it.
 6. **Tests run on the host when the code builds there.** When it does not and the host is not a
    target, that is a named gap. The `test` line names the host the tests ran on. For the test
-   run the tool sets `CGO_ENABLED` itself, to what the race detector needs on that host, and
-   does not take it from the environment.
+   run the tool sets `CGO_ENABLED` itself and does not take it from the environment: to `1` when
+   it finds a working C compiler, and otherwise to `0`. Where the race detector needs cgo and
+   there is no compiler, that is the race gap of section 5.1.
 7. **Every module at or below the root module's folder is checked; nothing outside it is**
    (section 4.2 says which module is the root module). For an adopter whose root module is at
    the root of its repository, that is the whole repository (section 2, point 6). The tool finds
@@ -318,11 +330,11 @@ Rules across the checks:
    whose name begins with a dot or an underscore, and folders that a `go.mod` `ignore` directive
    names are not searched, so that gofloor skips what `./...` skips. Each nested module skipped
    this way is listed in one line, and so is each folder with Go files that an `ignore`
-   directive names: that directive is a skip an author can add in one line, and it must not be
-   silent (section 14, point 18). A module with no Go packages gets `tidy` and `compromised`
-   only; its other checks are `not run`, with the note `no packages`. The pin lives only in the
-   root module. Only the root module's `floor.json` is read; one in a nested module is exit code
-   2.
+   directive names or whose name begins with a dot or an underscore: such a skip takes one line
+   or one rename, and it must not be silent (section 14, point 18). A module with no Go packages
+   gets `tidy` and `compromised` only; its other checks are `not run`, with the note
+   `no packages`. The pin lives only in the root module. Only the root module's `floor.json` is
+   read; one in a nested module is exit code 2.
 8. **`go vet` is the Go toolchain's own**, and the copy inside golangci-lint is switched off, so
    that each finding is reported once. A vet finding cannot be suppressed.
 9. **Formatting is part of `lint`.** The output labels formatting findings and points at `fix`.
@@ -337,8 +349,13 @@ Rules across the checks:
 12. **A compromised dependency stops the tests.** When `compromised` fails for a module, that
     module's `test` is reported as "not run: a compromised dependency". A test run executes the
     code of the module's dependencies, on the author's machine or on the CI runner. The other
-    checks download, compile and read that code and do not execute it, so they still run. Only
-    a failure stops the tests; a gap or an error of `compromised` does not.
+    checks fetch, compile and read that code and do not run it, so they still run. That fetching
+    and building never run the code is a design goal of the Go command, and with cgo off, as
+    rule 5 sets it, a trial showed it for each of those checks (section 16). With cgo on, flaws
+    of the Go command have let a build run code. `build` therefore checks the tests with
+    `go vet` and never by starting a test binary: `go test -run '^$'`, which selects no test,
+    ran a dependency's code in the same trial. Only a failure stops the tests; a gap or an error
+    of `compromised` does not.
 
 ### 5.1 Named gaps
 
@@ -349,12 +366,12 @@ The list is fixed:
   platform without race support), so the tests ran without it. The tool decides this before the
   tests run, and the `test` line reads `gap` with the reason.
 - The advisory data could not be reached: the Go database for `vulnerabilities`, and the archive
-  for `compromised` when none was downloaded before.
+  for `compromised`, when its refresh failed and none was downloaded before.
 - The code does not build for this host and the host is not a target, so no tests ran.
 
 Outside CI a run with gaps still passes and lists each gap under "Not verified on this host". In
-CI a gap gives exit code 2 (section 4.4). Anything else that stops a check counts as a check
-that could not run, on every run.
+CI a gap gives exit code 2 (section 4.4). Anything else that stops a check, apart from the three
+causes of `not run` (section 7, rule 1), counts as a check that could not run, on every run.
 
 ## 6. Vulnerability rules, profiles and settings
 
@@ -383,17 +400,19 @@ build). These are the three levels at which govulncheck reports.
    network use 1 of section 12. It is the time of the version's commit, so the clock can start a
    little before the fix could be taken and never after. The advisory's modification date is not
    used, so an edit that adds no fix does not move the clock. A fix that arrives late still gets
-   the full period. When the fixed version's date cannot be read, or lies after the run's clock,
-   the clock starts at the advisory's publication, and the finding's line says so. For the
-   standard library and the Go command the fixed version is a Go release, and its date is read
-   the same way from that release's toolchain module
+   the period, counted from the fixed version's date. When the fixed version's date cannot be
+   read, or lies after the run's clock, the clock starts at the advisory's publication, and the
+   finding's line says so. For the standard library and the Go command the fixed version is a
+   toolchain, and its date is read the same way from that toolchain's module
    (`golang.org/toolchain@v0.0.1-go1.x.y.linux-amd64`, the same name on every host). That time
-   is when the release was built: for Go 1.21.0 to 1.27.4 it lay 0.1 to 10.9 days before the
-   release and never after (section 16). The second date is needed here too: an advisory can
-   gain a standard-library fix long after its publication, 83 days after in one case of 2026
-   (section 14, point 10). A fixed version that is not a Go release has no such module, so its
-   date cannot be read. Days are counted in UTC: a finding fails from 00:00 UTC on the clock's
-   start date plus the grace days.
+   is when the build of the toolchain started. For the 68 toolchains tried, from go1.21.0 to
+   go1.27.4, it lay 0.1 to 10.9 days before the toolchain was published and never after (section
+   16). The second date is needed here too: an advisory can gain a standard-library fix long
+   after its publication, 83 days after in one case of 2026 (section 16). The date is read only
+   for a fixed version that is a stable toolchain. For any other, such as a release candidate or
+   `1.21.0-0`, which names no toolchain, the rule above for a date that cannot be read applies.
+   Days are counted in UTC: a finding fails from 00:00 UTC on the clock's start date plus the
+   grace days.
 3. **No published fix, no failure, in both profiles.** The finding is printed on every run. A fix
    that exists only under another major version's module path is not a published fix for this
    path.
@@ -443,31 +462,38 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
   cover Go. On 2026-11-18 the OSV database for Go held 9,959 advisories, 20 of them `MAL-`.
 - **Tool.** osv-scanner, built through Go, in offline mode only. Its default mode sends the
   dependency list to a public service, which would leak internal module names. gofloor runs it
-  with `--offline --no-call-analysis=go`. `--offline` switches off the features that ask a
-  service. It does not switch off Go call analysis, which runs the Go command in the adopter's
-  module and can make it fetch modules; the second flag does (section 16). With both flags
-  osv-scanner reads `go.mod` as text, makes no request, starts no other program, and matches
-  against the archive it has in about 0.3 s. A run that refreshes the archive adds
-  `--download-offline-databases`: osv-scanner then asks whether the archive for Go has changed
-  and downloads it whole (about 13 MB) when it is missing or has changed. With no archive it
-  exits with an error while its text reports no vulnerabilities, and so does a refresh without
-  a network, even when an archive is there. So the tool reads the exit code, and after a failed
-  refresh it runs osv-scanner again without the refresh. A missing archive is the named gap of
-  section 5.1 and never a pass. Exit code 1 means a report of any kind, so the tool reads the
-  reports themselves for the rule below.
+  with `--offline --no-call-analysis=go`. By its source, `--offline` switches off the features
+  that ask a service. It does not switch off Go call analysis, which runs the Go command in the
+  adopter's module and can make it fetch modules; the second flag does (section 16). With both
+  flags osv-scanner reads `go.mod` as text, makes no request and starts no Go command (section
+  16); by its source it starts no other program. Matching against the archive took about 0.3 s
+  in a run with `--offline` alone. A run that refreshes the archive adds
+  `--download-offline-databases`: osv-scanner then downloads the archive for Go whole (about
+  13 MB) when it has none, and otherwise asks whether it has changed and downloads it again when
+  it has. With no archive it exits with an error while its text reports no vulnerabilities, and
+  so does a refresh without a network, even when an archive is there. So the tool reads the exit
+  code, and after a failed refresh it runs osv-scanner again without the refresh. A missing
+  archive is the named gap of section 5.1 and never a pass. Exit code 1 means a report of any
+  kind, so the tool reads the reports themselves, from osv-scanner's JSON output, for the rule
+  below. Any exit code but 0 or 1, with an archive in place, is a check that could not run:
+  osv-scanner gives 127 also for a `go.mod` it cannot read (section 16). gofloor names its cache
+  folder to osv-scanner in `OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY`; the archive is the file
+  `osv-scalibr/Go/all.zip` below it.
 - **Rule.** A dependency with a `MAL-` report fails at once. There is no grace period, no
   reachability test and no suppression. Only `MAL-` reports are used from this tool; the
   others are govulncheck's. A report made by mistake is corrected at its source; until then the
   dependency fails. That is deliberate. A failure also stops the module's tests, which would
   run the dependency's code (section 5, rule 12).
-- **Message.** A report names the versions it covers, and only a version it covers is
-  reported. So the message gives the module, the version in `go.mod`, and the versions the
-  report covers, as the report states them. When the report covers every version, the message
-  says to remove the dependency; all 20 reports for Go did so on 2026-11-18 (section 16). When
-  it covers only some versions, as after an attack on a real module, the message says to move
-  to a version the report does not cover, or to remove the dependency. It does not call any
-  version safe, because the tool knows only what is reported. In both cases it says not to
-  run the tests or the program before that.
+- **Message.** A report names the versions it covers, and osv-scanner reports a dependency only
+  at a version the report covers; a trial with made-up reports showed it (section 16). So the
+  message gives the module, the version in `go.mod`, and the versions the report covers, which
+  the tool takes from osv-scanner's JSON output. When the report covers every version, the
+  message says to remove the dependency; all 20 `MAL-` reports for Go did so on 2026-11-18
+  (section 16). When it covers only some versions, the message says to move to a version the
+  report does not cover, or to remove the dependency. That case is meant for an attack on some
+  versions of a real module; no `MAL-` report for Go was of that kind that day. The message
+  does not call any version safe, because the tool knows only what is reported. In both cases
+  it says not to run the tests or the program before that.
 - **Fixture.** A small module that uses a harmless dependency kept in gofloor's test data. The
   fixed local archive of section 9.3 holds a made-up `MAL-` report for that dependency, so the
   fixture fails `compromised` alone: its `test` is `not run` for that reason and its other
@@ -554,9 +580,11 @@ Rules:
    is `ok`, `FAIL`, `gap`, `not run` or `error`. A check with only warnings, or only findings
    with no published fix, is `ok`, and its line counts them. In CI a gap keeps the word `gap`.
    `not run` has three causes, and the line names the one that applies: the build failed, a
-   dependency is compromised (`test` only), or the module has no packages. It never changes the
-   exit code: either the failure that caused it decides the code, or there is nothing in the
-   module to check.
+   dependency is compromised (`test` only), or the module has no packages. When more than one
+   cause applies, the line names the first of these: the module has no packages; a dependency is
+   compromised; the build failed. A `test` that one of them stopped is `not run`, never a gap. It
+   never changes the exit code: either the failure that caused it decides the code, or there is
+   nothing in the module to check.
 2. **The result last.** The last lines are one of:
    - `Result: PASS`;
    - `Result: PASS with gaps (<checks>)`, outside CI only;
@@ -565,7 +593,7 @@ Rules:
    - `Result: ERROR (<checks, or the cause>)`, which a gap in CI also gives.
 
    When a check failed, `Rerun one check:` follows and names the first one. Invalid settings
-   print only the header, the cause and `Result: ERROR`. A crashed tool's output is printed
+   print only the header and `Result: ERROR (<the cause>)`. A crashed tool's output is printed
    under its check.
 3. **With more than one module**, the summary has one block for each module, headed by the
    module's path from the root module's folder. Every finding's path is relative to the
@@ -621,17 +649,22 @@ Mechanics:
    command and every tool that reads that module's code, whatever Go the host has. So a local
    run and CI use the same compiler, the same `go vet` and the same standard library. A tool is
    built under exactly one toolchain, named in `GOTOOLCHAIN` without `+auto`: the newer of the
-   module's toolchain and the Go release that the tool's own module requires, which the tool's
-   ledger row records (section 9.2). So one tool version and one module toolchain give the same
-   build on every machine and on every day. With `+auto` the Go command chose a newer release
-   than the tool required, from a list of releases it read from the network (section 16). The
-   build takes the newer of the two because a tool built by an older Go than the toolchain it
-   runs under cannot load the code (section 14, point 19). A toolchain the machine lacks is
-   downloaded by the Go command (network use 1 of section 12). When it cannot be had, nothing
-   can run: exit code 2. The Go command itself exits with 1 for that, as it does for code that
-   does not build, so the tool runs `go version` under each toolchain before the first check.
-   The header prints the root module's toolchain, and a nested module that names another prints
-   it in its own heading.
+   module's toolchain and the toolchain that the tool's own module file names in its `go` line,
+   which the tool's ledger row records (section 9.2). So one tool version and one module
+   toolchain give the same build on every machine and on every day. With `+auto` the Go command
+   chose a newer toolchain than the tool's module names, from a list it read from the network
+   (section 16). The build takes the newer of the two because a tool built by a Go of an older
+   release than the toolchain it runs under cannot load the code: a govulncheck built by go1.26.0
+   refused a go1.27 toolchain (section 16). A toolchain the machine lacks is downloaded by the Go
+   command (network use 1 of section 12). When a module's toolchain cannot be had, none of that
+   module's checks can run (section 4.4). The Go command itself exits with 1 for that, as it does
+   for code that does not build (section 16), so the tool runs `go version` under each module's
+   toolchain before the first check. When a tool that is not built yet needs a build toolchain
+   that cannot be had, the checks that use that tool could not run. One case is outside the tool:
+   when the Go command cannot get the toolchain that the root module's `go.mod` names, it fails
+   before it starts the tool, with its own message and exit code 1 (section 16). The header
+   prints the root module's toolchain, and a nested module that names another prints it in its
+   own heading.
 3. **The lint configuration is assembled on every run from the ledger rows** and written outside
    the repository, as JSON. It sets the path mode so that findings print relative to the
    directory the command runs in (section 14, point 7). A layer (section 2, point 17) will supply
@@ -681,14 +714,14 @@ golangci-lint gets its own row and its own fixture.
 
 ### 9.2 The ledger file
 
-One file, embedded in the tool. Each row holds: the rule's name and its check; the tool, its
-pinned version and the Go release its module requires; the defect class, the reason and the fix;
-the rule's own settings; the fixture's path and the text expected in the output; and the
-evidence (findings, run time, read sample, date). The rows of the five checks that are not lint
-rules hold a reason; the location and the fix come from the tool (section 7, rule 5). The
-readable ledger document is generated from this file, and a test fails when the two differ.
-Another test fails when a row's Go release differs from the `go` line of the tool's own module
-file (section 8, mechanic 2).
+One file, embedded in the tool. Each row holds: the rule's name and its check; the tool, and, for
+a tool built through Go, its pinned version and the toolchain its module file names; the defect
+class, the reason and the fix; the rule's own settings; the fixture's path and the text expected
+in the output; and the evidence (findings, run time, read sample, date). The rows of the five
+checks that are not lint rules hold a reason; the location and the fix come from the tool
+(section 7, rule 5). The readable ledger document is generated from this file, and a test fails
+when the two differ. Another test fails when a row's toolchain differs from the `go` line of the
+tool's own module file (section 8, mechanic 2).
 
 ### 9.3 Three proofs for every row
 
@@ -708,22 +741,25 @@ database with fixed dates, which govulncheck reads through `-db file://<dir>` (s
 dates for the fixed versions; a fixed clock; and a small local archive that holds a made-up
 `MAL-` report for the harmless dependency of the `compromised` fixture (section 6.4). One job
 also runs both checks against the live sources, with the real typosquat for `compromised`. The
-named gaps are tested by provoking them: the advisory data with the network cut off once the
-caches are warm (without the toolchain nothing runs at all); the race detector with the C
-compiler disabled, on the Linux and Windows jobs; and the host gap with a fixture that builds
-only for Linux, on the macOS and Windows jobs. On macOS the race detector
-needs no C compiler, so its gap cannot be provoked there. The provoked race gap proves that the
-tool decides before the tests run: with no C compiler, Go's own exit code reads like a failing
-test (section 16).
+named gaps are tested by provoking them: the advisory data with the network cut off once Go's
+caches are warm (without a module's toolchain none of its checks run), once with no OSV archive,
+which is the gap, and once with one, which proves the run after a failed refresh (section 6.4);
+the race detector with the C compiler disabled, on the Linux and Windows jobs; and the host gap
+with a fixture that builds only for Linux, on the macOS and Windows jobs. On macOS the race
+detector needs no C compiler, so its gap cannot be provoked there. The provoked race gap proves
+that the tool decides before the tests run: with no C compiler, Go's own exit code reads like a
+failing test (section 16).
 
 ### 9.4 Where the proofs run
 
 On every pull request to gofloor: Linux, macOS and Windows, each with the two supported Go
-releases, six jobs. A job's Go release is the one its fixtures' module files name, because a
+releases, six jobs. A job's toolchain is the one its fixtures' module files name, because a
 module is checked under the toolchain its own `go.mod` names (section 8, mechanic 2); the test
-harness writes that line into a copy of each fixture. On a public repository these runners are
-free. On the jobs with the older Go release, the Go command downloads the newer toolchain to
-build osv-scanner (section 4.1). gofloor must also pass its own `check` under `strict`.
+harness writes that line into a copy of each fixture. It is the newest toolchain of the job's Go
+release when the gofloor version is prepared, and the evidence pack names it. On a public
+repository these runners are free. On the jobs with the older Go release, the Go command
+downloads the toolchain that osv-scanner's module file names, to build it (section 4.1). gofloor
+must also pass its own `check` under `strict`.
 
 "Supported" means these jobs pass on that system. Anything else is written as "expected to work,
 not verified": at the start, processor architectures other than the one each runner offers, and
@@ -900,8 +936,9 @@ Two limits:
    adopter may skip versions.
 6. **Go:** the two most recent releases that every pinned tool passes the proofs with. Support
    for a new Go release starts when that is so; until then the two releases before it stay
-   supported. What a run does when a module names a Go release this version was not proven with
-   is an open point (section 14, point 11).
+   supported. In this document a Go release is a minor line, such as 1.27, and a toolchain is one
+   patch of it, such as go1.27.3. What a run does when a module names a Go release this version
+   was not proven with is an open point (section 14, point 11).
 7. **Before version 1 the number is 0.x**, anything may change, and only the maintainer's own
    projects adopt.
 
@@ -924,12 +961,14 @@ way, which is a condition for version 1.
 1. Modules and Go toolchains, fetched by the Go command with the machine's own settings (proxy,
    checksum database, private-module settings), on a first run, on an upgrade, and when a
    module names a toolchain that the tools are not built for yet. The dates of fixed versions
-   (section 6.2) are read the same way.
+   (section 6.2) are read the same way. With the default settings, a lookup that the proxy
+   cannot answer goes to the module's own origin.
 2. The Go vulnerability database, read by govulncheck itself and not through the Go command, on
    every vulnerability check.
 3. The OSV archive for Go, downloaded by osv-scanner for the `compromised` check.
 
-gofloor sends nothing of its own, and there is no telemetry. No release binary is downloaded.
+gofloor sends nothing of its own, and there is no telemetry. No release binary of a tool is
+downloaded; Go toolchains come through the Go command.
 What the tools it runs reveal:
 
 - The Go command names each module's path and version to the proxy and the checksum database
@@ -937,11 +976,13 @@ What the tools it runs reveal:
 - govulncheck downloads the database's index and then asks for each advisory that matches the
   adopter's dependencies, by its ID. The database's server therefore learns which advisories
   apply.
-- osv-scanner asks for one file, the OSV archive for Go: on a run that refreshes it, one request
-  that asks whether it has changed, and a whole download when it has. The request names the
-  ecosystem and osv-scanner's version and nothing else, and matching is local, so `compromised`
-  reveals nothing about the adopter's modules. This rests on the two flags of section 6.4. A
-  trace of osv-scanner 2.7.1's requests confirmed it (section 16).
+- osv-scanner asks for one file, the OSV archive for Go. On a run that refreshes it, that is a
+  whole download when the tool has none; otherwise one request that asks whether it has changed,
+  and a whole download when it has. The request names the ecosystem and osv-scanner's version
+  and nothing else, and matching is local, so `compromised` reveals nothing about the adopter's
+  modules. This rests on the flags `--offline` and `--no-call-analysis=go` of section 6.4. A
+  trace of osv-scanner 2.7.1's requests and a trial of the second flag confirmed it (section
+  16).
 
 Reading the Go database from a whole local copy would make that matching local too. It works
 (section 16) and is added when an adopter needs it, together with a setting for the address of a
@@ -949,8 +990,13 @@ mirror of either database.
 
 Without a network and with warm caches, every check runs except `vulnerabilities`, and
 `compromised` when no archive was downloaded before. Each of those is a named gap (section 5.1).
-A source that answers with an error, or with data the tool cannot read, is not a gap; it is a
-check that could not run (section 4.4).
+A tool that is not built yet cannot be built without a network, also when its modules are cached
+(section 16); the checks that use it then could not run. A source that answers with an error, or
+with data the tool cannot read, is not a gap; it is a check that could not run (section 4.4).
+Two fallbacks of section 6 come first. A fixed version whose date cannot be read starts the clock
+at the advisory's publication (6.2, rule 2). A refresh of the OSV archive that fails, whatever its
+cause, is followed by a run on the archive the tool has (6.4); with no archive, the failed
+refresh is the named gap of section 5.1.
 
 ## 13. rollproof's adoption and the order of work
 
@@ -1004,7 +1050,7 @@ repository its scheduled scan is on manual trigger (a manual run executes the sc
   a newer minor release. Hand repair is any change in the adopter beyond the version line and
   what `go tool floor fix` writes.
 - The run on a Windows machine without administrator rights.
-- How the organization's machines reach Go modules and the two databases is known.
+- How the organization's machines reach Go modules, Go toolchains and the two databases is known.
 - How suppression counts arrive from adopters the maintainer cannot read is decided.
 - The decision on the file of exempted old findings, from what 0.3 showed.
 
@@ -1014,11 +1060,12 @@ repository its scheduled scan is on manual trigger (a manual run executes the sc
    `// indirect`. GitHub documents `allow` with `dependency-type: all`, which for Go modules
    includes indirect dependencies (section 16); `init` writes that. It is proven only when the
    first upgrade is proposed.
-2. **Whether Dependabot reads a `dependabot.yml` below the root of the repository.** No source
-   says in so many words that it does not. GitHub's pages name one place, the `.github`
-   directory of the repository, as one path, and the public reader in dependabot-core looks only
-   there (section 16). In the nested case `init` prints the file for the git root (section 10),
-   which is right under either answer, so the plan owes nothing here.
+2. **Whether Dependabot reads a `dependabot.yml` below the root of the repository.** Settled for
+   the design and kept as a record. No GitHub documentation that was found says in so many words
+   that it does not. GitHub's pages name one place, the `.github` directory of the repository,
+   as one path, and the public reader in dependabot-core looks only there (section 16). In the
+   nested case `init` prints the file for the git root (section 10), which is right under either
+   answer, so the plan owes nothing here.
 3. **Scheduled workflows in a private repository.** GitHub's page states the 60-day rule for
    public repositories and says nothing of private ones.
 4. **The canary in CI.** `github/gh-actions-lock` is public and carries no licence. gofloor
@@ -1032,40 +1079,53 @@ repository its scheduled scan is on manual trigger (a manual run executes the sc
    suppression is unused only when no tag set that compiles its file uses it.
 7. **Lint paths.** That golangci-lint's `run.relative-path-mode` makes findings print relative to
    the directory the command runs in (section 8, mechanic 3). The plan tries it.
-8. **How often the OSV archive is refreshed.** Proposed: at most once a day, and a run without a
-   network uses the archive it has and says how old it is. osv-scanner has no interval of its
-   own: with the refresh flag it asks on every run and downloads the whole archive whenever it
-   has changed, and on 2026-11-18 the archive changed within an hour (section 16). So gofloor
-   decides when to pass the flag, from the age of the archive file, which osv-scanner rewrites
-   only when it downloads.
+8. **How often the OSV archive is refreshed.** Proposed: at most once a day, judged from the
+   time of gofloor's last refresh, which gofloor records. The age of the archive file does not
+   serve: osv-scanner has no interval of its own, with the refresh flag it asks on every run, and
+   it rewrites the file only when the archive has changed, which on 2026-11-18 happened within an
+   hour (section 16). A run whose refresh fails uses the archive it has (section 6.4) and says
+   how old it is. osv-scanner writes a download in place and ignores a write error (section 16),
+   so a refresh that is cut short could leave a broken archive. Proposed: the refresh works on a
+   copy of the archive, and the copy replaces the archive only after osv-scanner has succeeded.
 9. **The `compromised` fixture without a network.** How the fixture's harmless dependency is
    resolved without a network (proposed: a module proxy folder in the test data, named through
    `GOPROXY`). osv-scanner reads `go.mod` as text and needs no resolved dependency (section
    6.4); the other checks do.
 10. **Standard-library advisories.** The belief that an advisory for the standard library is
-    never published before the release that fixes it was tried on 2026-11-18 and is false
-    (section 16), so section 6.2 reads the release's date from its toolchain module. That date
-    is when the release was built, up to eleven days before the release, and nothing promises
-    that it stays so. Proposed: the job against the live sources (section 9.3) reads the date
-    of one known release and fails when it lies after that release.
+    never published before the toolchain that fixes it was tried on 2026-11-18 and is false
+    (section 16), so section 6.2 reads the fixing toolchain's date from its module. That date is
+    when the build of the toolchain started, up to eleven days before the toolchain was
+    published, and nothing promises that it stays so; a toolchain whose build is started again
+    could carry a later time. Proposed: the job against the live sources (section 9.3) reads the
+    date of one known toolchain and fails when it lies after the day that toolchain was
+    published.
 11. **A Go release this gofloor version was not proven with.** What a run does when a module's
-    `go.mod` names one. Proposed: exit code 2, naming the supported releases.
+    `go.mod` names one. Proposed: exit code 2, naming the supported releases. A release is
+    judged by its minor line: any toolchain of a supported release is accepted, so that raising
+    the toolchain to a fixing patch (section 6.2, rule 4) never gives this.
 12. **The settings' shape when two values in one object need different reasons.**
 13. **Two runs that build the same tool at the same time**, or that refresh the OSV archive at
-    the same time: osv-scanner writes the archive in place (section 16).
+    the same time: osv-scanner writes the archive in place (section 16). The copy proposed in
+    point 8 would settle the second.
 14. **Peak memory on Windows**, which the standard library does not report for a child process.
 15. **The template's step that renames the module**, for 0.2.
 16. **The first evidence pack has no previous release** to compare with.
 17. **The README and the licence file**, written with the first code.
 18. **Folders the Go command skips.** A folder that a `go.mod` `ignore` line names, or one
-    renamed to begin with `_` or `.`, leaves `build`, `lint` and `test`, as it leaves `./...`.
-    In 0.1 the output lists nested modules and ignored folders that hold Go files (section 5,
-    rule 7). Whether such a skip needs a written reason is not decided.
-19. **The toolchain for a tool's build.** Tried on 2026-11-18 on linux/amd64 with osv-scanner
-    and govulncheck (section 16): an exact toolchain name builds with that release, and a tool
-    built by the newer Go reads a module under the older toolchain. Not tried: macOS and
-    Windows, and a `go1.x.y` binary on the `PATH`, which the Go command would use before a
-    download. The proofs of section 9.4 cover the three systems.
+    renamed to begin with `_` or `.`, leaves `build`, `lint`, `vulnerabilities` and `test`, as it
+    leaves `./...`. In 0.1 the output lists nested modules and every skipped folder that holds Go
+    files, apart from `testdata` and `vendor` (section 5, rule 7). Whether such a skip needs a
+    written reason is not decided.
+19. **The toolchain for a tool's build.** Tried on 2026-11-18 on linux/amd64 (section 16): an
+    exact toolchain name built osv-scanner and govulncheck with that toolchain, for the host's
+    own go1.27.3 and for go1.26.0 and go1.27.4 from the cache, and a govulncheck built by
+    go1.27.3 read a module under go1.26.0. Not tried: macOS and Windows; a download of a
+    toolchain under an exact name; a `go1.x.y` binary on the `PATH`, which the Go command would
+    use before a download; a `toolchain` line in a tool's module; and golangci-lint, which has
+    its own check of the Go version, built by a newer Go than the toolchain it runs under. With
+    the tool versions of 0.1 that last case does not arise, because golangci-lint and
+    govulncheck name go1.26.0, the oldest toolchain a supported module can name. The proofs of
+    section 9.4 cover the three systems.
 
 ## 15. Not in the first release
 
@@ -1082,9 +1142,10 @@ repository its scheduled scan is on manual trigger (a manual run executes the sc
 - Reading the Go vulnerability database from a whole local copy.
 - The file of exempted old findings.
 - Targets other than linux/amd64 as a setting.
-- Analysis of cgo code: files that import `"C"` are compiled by the tests on the host and are
-  not vetted, linted or scanned. The maintainer accepted this for 0.1 on 2026-11-18 and expects
-  to return to it afterwards (section 5, rule 5).
+- Analysis of cgo code: files that import `"C"` are compiled by the tests where the test run has
+  cgo on (section 5, rule 6), as on Linux in CI, and are not vetted, linted or scanned. The
+  maintainer accepted this for 0.1 on 2026-11-18 and expects to return to it afterwards (section
+  5, rule 5).
 - GitHub annotations, colour, and a second output format.
 - Release, signing, software bills of materials, container images.
 - Checks of files that are not Go.
@@ -1154,13 +1215,22 @@ Pages read on 2026-11-18, with the sentence each point rests on.
 - dependabot-core, `common/lib/dependabot/config/file_fetcher.rb`, read on 2026-11-18: the
   configuration paths are `.github/dependabot.yml` and `.github/dependabot.yaml`, taken from the
   root of the repository whatever an entry's `directory` is. Only a development script uses
-  this reader; the service on GitHub that reads the file is not public.
+  this reader; no public source was found for the reader of the service on GitHub, so this is
+  indirect evidence of what GitHub does.
 - GitHub, "Dependabot options reference",
   `https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference`:
   under `allow`, `dependency-type: all` is "All explicitly defined dependencies. For `bundler`,
   `pip`, `composer`, `cargo`, `gomod`, `uv`, also the dependencies of direct dependencies." Of
   `directory`: "Define directories relative to the root of the repository for most package
   managers."
+- The Go Blog, "How Go Mitigates Supply Chain Attacks" (Filippo Valsorda, 31 March 2022),
+  `https://go.dev/blog/supply-chain`: "It is an explicit security design goal of the Go
+  toolchain that neither fetching nor building code will let that code execute, even if it is
+  untrusted and malicious." And: "There is no security boundary within a build: any package that
+  contributes to a build can define an `init` function."
+- "Open Source Vulnerability format", version 1.9.2, `https://ossf.github.io/osv-schema/`: "A
+  version is considered affected if it lies within any one of the ranges or is listed in the
+  versions list."
 
 Tried on 2026-11-18 on the machine of section 3:
 
@@ -1190,59 +1260,97 @@ in the tools' sources:
   `errchkjson`, only `errchkjson` reports `b, _ := json.Marshal(v)`.
 - osv-scanner 2.7.1, by its help text: `--offline` disables every feature that needs the
   network, `--offline-vulnerabilities` uses databases already cached,
-  `--download-offline-databases` downloads them.
+  `--download-offline-databases` downloads them. The trace below shows one exception, Go call
+  analysis.
 - osv-scanner 2.7.1 with `--offline --download-offline-databases` and an empty cache downloads
   the archive (12.9 MB) and reports `MAL-2025-2545` for the hand-written `go.mod`. With
   `--offline` alone it uses the cached archive; with none it exits with code 127, and its text
   reports no vulnerabilities.
-- osv-scanner 2.7.1, traced behind a logging proxy, with a stand-in for the Go command, and in
-  a network namespace whose only way out was that proxy. With
-  `--offline --download-offline-databases` and an empty cache its only request is a `GET` for
+- osv-scanner 2.7.1, traced behind a logging proxy that saw every request made through the proxy
+  settings, with a stand-in for the Go command. Two of the runs, one with an empty cache and one
+  with a `go.mod` that names invented private paths, ran in a network namespace whose only way
+  out was that proxy. A connection that was tried outside the proxy and failed could not be
+  seen; the source names no such client. With `--offline --download-offline-databases` and an
+  empty cache its only request is a `GET` for
   `https://osv-vulnerabilities.storage.googleapis.com/Go/all.zip` (12.9 MB), with no body and
   the header `User-Agent: osv-scanner_scan-source/2.7.1`. With a cached archive it sends one
-  `HEAD` for the same address and downloads again only when the checksum differs; an archive
-  fetched 50 minutes earlier had already changed. Without a network that run exits with code
-  127 and does not use the cached archive. With `--offline` alone it makes no request.
-- `--offline` leaves osv-scanner's Go call analysis on. When a dependency has a report of any
-  kind, osv-scanner then runs the Go command in the scanned module (`go version`,
-  `go env GOMOD`, `go list -deps ./...`). In a trial that Go command asked the module proxy for
-  two invented module paths. With `--no-call-analysis=go` osv-scanner starts no Go command.
+  `HEAD` for the same address and downloads again only when the archive has changed (by its
+  source it compares a checksum from the answer); an archive fetched at 11:28 local time had
+  changed by 13:01, and the server's copy was dated 12:18. Without a network the run with the
+  refresh flag exits with code 127 and does not use the cached archive. With
+  `--no-call-analysis=go` added and a cached archive it sent the one `HEAD` and started no Go
+  command. With `--offline` alone it makes no request.
+- `--offline` leaves osv-scanner's Go call analysis on. When a dependency has a report (tried
+  with `GO-` reports alone and with `GO-` and `MAL-` reports together), osv-scanner then runs
+  the Go command in the scanned module (`go version`, `go env GOMOD`, `go list -deps ./...`). In
+  a trial that Go command asked the module proxy for two invented module paths. With
+  `--no-call-analysis=go` osv-scanner starts no Go command.
 - osv-scanner 2.7.1 with `--offline --no-call-analysis=go`, a cached archive, no network and a
-  stand-in for the Go command: exit code 1, `MAL-2025-2545` reported, no call of the Go command,
-  no name looked up.
+  stand-in for the Go command: exit code 1, `MAL-2025-2545` and `GO-2025-3451` reported, no call
+  of the Go command, no name looked up.
 - osv-scanner's exit code 1 means a report of any kind, `GO-` reports included.
 - In the OSV archive for Go of 2026-11-18 each of the 20 `MAL-` reports covers every version of
-  its module: one range that begins at 0 and has no end. The format also allows a range with
-  an end and a list of versions; no report for Go used them that day.
+  its module: one range that begins at 0 and has no end. Other reports in the same archive, of
+  9,959, have a range with an end (8,648 with `fixed`, 660 with `last_affected`) or a list of
+  versions (205).
+- osv-scanner 2.7.1 with the same two flags and no network, against a made-up archive of four
+  `MAL-` reports: of 15 hand-written `go.mod` files it reported exactly those whose version the
+  report covers. `introduced` and `last_affected` include their version, `fixed` does not, and
+  a list of versions matches exactly. A covered version exits with 1 and any other with 0.
+  With `--format json` the output carries the whole report, its ranges or versions included,
+  and gives the dependency's version without its `v`. A `go.mod` that osv-scanner cannot read
+  exits with 127 and no report.
 - Read in the source of osv-scanner 2.7.1: it writes a downloaded archive in place, not through
-  a temporary file, and it sends no telemetry and makes no version check.
+  a temporary file, and it sends no telemetry and makes no version check; it ignores an error of
+  that write.
 - Under `GOTOOLCHAIN=auto` the Go command switches toolchain only when `go.mod` asks for a newer
   Go than the local one.
 - Under `GOTOOLCHAIN=go1.26.0+auto`, `go install` of osv-scanner 2.7.1, whose module file says
   `go 1.27.3`, printed `switching to go1.27.4` and built with go1.27.4, the newest patch
-  release that day. The Go command reads the list of releases from the network for this, also
-  when both toolchains are cached. Under `GOTOOLCHAIN=go1.27.3` the same command built with
-  go1.27.3. Under `GOTOOLCHAIN=go1.26.0` it refused with exit code 1.
+  release that day. By its source the Go command reads the list of releases from the network
+  for this; with the proxy switched off the build failed although both toolchains were cached.
+  Under `GOTOOLCHAIN=go1.27.3` the same command built with go1.27.3. Under `GOTOOLCHAIN=go1.26.0`
+  it refused with exit code 1. Under `GOTOOLCHAIN=go1.27.4` and under `GOTOOLCHAIN=go1.26.0`,
+  both taken from the cache, govulncheck 1.10.0 was built by exactly that toolchain.
 - `GOTOOLCHAIN=go1.26` is refused as "a language version but not a toolchain version";
   `go1.26.0` runs.
 - For a toolchain that cannot be had the Go command prints
-  `download go1.25.0 for linux/amd64: toolchain not available` and exits with 1, with the network
-  off and also for a release that does not exist.
+  `download go1.25.0 for linux/amd64: toolchain not available` and exits with 1, with
+  `GOPROXY=off` and also for a toolchain that does not exist; the message is the same in both
+  cases. With the network itself cut it also exits with 1, and its message names the network
+  error. `go build` and `go vet` exit with 1 for code that does not build.
 - A govulncheck built by go1.27.3 and run with `GOTOOLCHAIN=go1.26.0` scans against the standard
   library of go1.26.0. One built by go1.26.0 cannot load packages under a go1.27 toolchain.
 - `go install <package>@<version>` with `GOPROXY=off` fails although the tool's modules are
   cached: it asks whether the module is deprecated.
+- In a module whose `go.mod` names a toolchain that does not exist (`go 1.27.99`),
+  `go version` prints `download go1.27.99 for linux/amd64: toolchain not available` and exits
+  with 1: the Go command fails before it runs any tool.
+- Under go1.26.0, `go list -m` gave an empty `GoVersion` for osv-scanner 2.7.1, whose `go`
+  line is newer; the module file that the same command names has the line.
 - The Go vulnerability database of 2026-11-18 (`https://vuln.go.dev/vulndb.zip`) against the
   release dates of `https://go.dev/doc/devel/release`: of 227 advisories for `stdlib` or
-  `toolchain`, 3 were published before a Go release that they now name as the fix
+  `toolchain`, 3 were published before a toolchain that they now name as the fix
   (GO-2023-2185 by 27 days, GO-2026-5942 by 30, GO-2026-5026 by 83). In each the fix was added
   to an advisory that was already published. The others were published on the day of the
-  release or later; since 2024 the latest came 274 days after it (GO-2026-4403).
-- `go list -m -json golang.org/toolchain@v0.0.1-go<release>.linux-amd64` answered for all 68
-  releases tried from go1.21.0 to go1.27.4 and downloaded no toolchain. Its `Time` is the
-  `time` line of the release's `VERSION` file, when the build of the release started: 0.13 to
-  10.90 days before the release (median 5.05) and never after. It was the same for
-  `darwin-arm64` in the one release compared. The fixed version `1.21.0-0` has no such module.
+  fixing toolchain or later, apart from GO-2024-2962, whose only fix, `1.21.0-0`, has no date;
+  since 2024 the latest came 274 days after it (GO-2026-4403).
+- `go list -m -json golang.org/toolchain@v0.0.1-go<version>.linux-amd64` answered for all 68
+  toolchains tried from go1.21.0 to go1.27.4 and downloaded no toolchain: its module cache held
+  no toolchain archive afterwards. Its `Time` equalled the `time` line of the `VERSION` file in
+  the three toolchains compared; the release workflow writes that line when it starts (read in
+  its source). `Time` lay 0.13 to 10.90 days before the toolchain's source archive was uploaded
+  (median 5.05) and never after. It was the same for `darwin-arm64` in the one toolchain
+  compared. The fixed version `1.21.0-0` has no such module: the lookup went on from the proxy
+  to `go.dev`, the module's own origin, which answered 404.
+- With cgo off, a dependency's `init` function did not run under `go mod tidy -diff`,
+  `go build`, `go vet`, golangci-lint, govulncheck or `go test -c`. It ran under `go test`,
+  also with `-run '^$'`, which selects no test. A `//go:generate` line of the dependency ran
+  under none of them. The dependency came from a local folder, so the fetch itself was not
+  tried.
+- The OSV archive of that day lists flaws of the Go command that let a build run code through
+  cgo or the external linker. Seven of them are fixed in go1.27.4 and go1.26.11 (GO-2026-6848
+  and GO-2026-6853 to GO-2026-6858).
 - The race detector runs on linux (amd64, arm64, loong64, ppc64le, riscv64, s390x), darwin
   (amd64, arm64), and freebsd, netbsd and windows on amd64. On macOS it needs no cgo.
 - `-shuffle=on` seeds the order from the system clock.
