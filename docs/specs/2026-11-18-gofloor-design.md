@@ -4,15 +4,18 @@ Date: 2026-11-18.
 
 Status: the design below was agreed in conversation on 2026-11-18, in two passes. First the
 maintainer answered eighteen questions about goals and constraints, one at a time (section 2).
-Then eight design sections were presented and approved one by one (sections 4 to 13). Nobody else
-has reviewed it. Nothing is built, and the repository is local only.
+Then the design was presented in eight parts, each approved in turn (sections 4 to 13 here). The
+same day it was reviewed by eight automated first-pass reviewers and one validating reviewer. The
+maintainer then ruled on the points that changed an approved decision. The text below states the
+design as ruled, and the end of section 2 records the rulings that amend its points. No other
+person has reviewed it. Nothing is built, and the repository is local only.
 
 `gofloor` is a working name for the repository and the module. `floor` is the working name of the
 command. Until version 1 only the maintainer's own projects pin it, so a rename stays cheap.
 
-Every number in this document was measured on 2026-11-18 on one Linux machine with 16 cores, with
+Every measurement in this document was made on 2026-11-18 on one Linux machine with 16 cores, with
 the tool versions that section 3 names. The raw outputs were in a session scratch folder and are
-not kept. Measure again before relying on a number.
+not kept. Measure again before relying on one.
 
 ## 1. Purpose
 
@@ -107,14 +110,25 @@ design's; the decisions are the maintainer's.
 17. **Layers.** An organization or a platform may later add rules and checks on top of the floor,
     and may never remove or loosen one. Layers live outside this repository. They are not built
     in 0.1, and 0.1 must not close them off.
-18. **Network.** Everything is fetched by the Go command with the machine's own Go settings. No
-    release binaries are downloaded. Nothing is ever sent anywhere. How the organization's
-    machines reach Go modules is unknown for now.
+18. **Network.** What gofloor builds and runs is fetched by the Go command with the machine's own
+    Go settings. No release binaries are downloaded. gofloor has no telemetry and sends nothing
+    of its own. How the organization's machines reach Go modules is unknown for now.
 
-Two later decisions amend these. The maintainer accepted one more download, of a public advisory
-database, so that the check for malicious modules can run without sending the dependency list to
-a public service (section 6). The maintainer accepted one more place the tool writes, the user's
-cache folder (section 8).
+Later decisions amend these points. During the design the maintainer accepted one more place the
+tool writes, the user's cache folder (section 8). After the review the maintainer ruled on three
+points:
+
+- **Point 8.** The third dial, how often the scan runs, moved out of the tool and into the
+  schedule line of the adopter's workflow (sections 6.1 and 10), so that the reason rule of
+  point 8 covers the two dials the tool applies.
+- **Point 12.** The supported Go releases are the two most recent that every pinned tool passes
+  the proofs with. Support for a new Go release starts when that is so; until then the two
+  releases before it stay supported (section 11).
+- **Point 18.** Its first record did not count govulncheck's own read of the Go vulnerability
+  database, which does not go through the Go command. The maintainer accepted that read, and one
+  more download, of a public advisory archive, so that the check for malicious modules can run
+  without sending the dependency list to a public service (section 6). So two things are read
+  outside the Go command, and section 12 lists what each reveals.
 
 A limit stated plainly: "loosening needs a written reason" makes a bypass visible, not
 impossible. An agent can always write a reason. Judging the reason stays with review.
@@ -124,7 +138,8 @@ impossible. An agent can always write a reason. Judging the reason stays with re
 On 2026-11-18 thirteen candidate tools were run against a snapshot of rollproof at commit
 `75570bb`, a Go command-line tool of about 27,700 lines in two modules. Its CI then ran `go vet`,
 `go test` and a check that the binary is static. Versions used: Go 1.27.3, golangci-lint 2.15.0,
-govulncheck 1.10.0, osv-scanner 2.7.1.
+govulncheck 1.10.0. osv-scanner 2.7.1 was tried later the same day (section 6.4) and is not one
+of the thirteen.
 
 What the survey found:
 
@@ -145,6 +160,8 @@ What the survey found:
   **gosec** gave 102, all of a shape expected of a tool that starts processes and opens files.
   Neither sample was large enough for a verdict (section 2, point 10).
 - **Clean or without true findings:** deadcode, actionlint, zizmor, typos, codespell.
+- **go-licenses** found only permissive licences. **gocyclo** and **gocognit** were run and are
+  not candidates: a complexity score is a convention, which is out of scope (section 2, point 9).
 - **Mutation testing** (gremlins) on the package that decides the verdict killed 72 mutants and
   left 5 alive. Three of the five were real gaps in the tests, and one was equivalent to the
   original code.
@@ -178,25 +195,36 @@ module:
 - **Its module file names the older of the two supported Go releases.** When a stand-in tool
   declared Go 1.27, pinning it raised an adopter's `go 1.26` line to 1.27.
 
-An upgrade is the same command with a newer version, or a dependency bot's change to the
-`require` line. There is no second step.
+A tool that gofloor runs may need a newer Go than the adopter names. osv-scanner 2.7.1 declares
+Go 1.27.3 in its own module file. The Go command then downloads that toolchain to build the tool
+(section 8, mechanic 2). The adopter's `go.mod` is not changed by this.
+
+An upgrade is the same command with a newer version, or a change to the `require` line, which a
+dependency bot is expected to propose (section 14, point 1). There is no second step.
 
 ### 4.2 The commands
 
 ```
-go tool floor check [check ...] [--scheduled]
+go tool floor check [check ...]
 go tool floor fix
 go tool floor init [--profile strict]
 ```
 
-- `check` runs the floor (section 5). With names of checks it runs only those. With
-  `--scheduled` it runs only the checks whose answer can change without a commit, and only when
-  the profile says a scan is due (section 10).
+- `check` runs the floor (section 5). With names of checks it runs only those, in the order of
+  section 5 whatever order they are named in. A named check that needs compiled code (`lint`,
+  `vulnerabilities`, `test`) runs `build` before it. An unknown check name or flag is exit code
+  2 and prints the valid names.
 - `fix` applies what the tools can fix themselves: formatting, the lint fixes that are safe to
-  apply, and a tidy module file.
+  apply, and a tidy module file. It works in every module of section 5, rule 7. In a module
+  whose packages do not load it applies formatting and the tidy module file only, and says what
+  it left; leaving the lint fixes for that reason does not make the code 2. It exits 0 when
+  every tool ran and 2 when one could not; what remains is for `check`.
 - `init` writes the starting files once (section 10).
 
-The command is run from the root of the adopter's root module. It needs no git repository.
+The root module is the module that holds the directory the command is run in. The command works
+from that module's root, so it gives the same result from any folder of the module. From a
+folder of a nested module the Go command does not find the tool, because the pin lives only in
+the root module. The command needs no git repository.
 
 ### 4.3 The settings file
 
@@ -209,70 +237,110 @@ gives its content.
 |---|---|
 | 0 | Pass. On a run outside CI this includes named gaps, which the output lists. |
 | 1 | The code does not meet the floor. |
-| 2 | The check itself could not run: a tool crashed, the settings are invalid, a tool printed something the tool cannot read, or, in CI, a named gap. The author must not change code to fix this. |
+| 2 | The check itself could not run: a tool crashed, the settings are invalid, a check name or flag is unknown, a tool printed something the tool cannot read, or, in CI, a named gap. The author must not change code to fix this. |
 
-In CI a named gap is a failure, with exit code 2, because the remedy is in the runner and not in
-the code. How a CI run is recognised is an open point (section 14, point 1).
+When outcomes differ within one run, the code is 1 if any check failed on the code; otherwise 2
+if any check could not run, or if, in CI, any check is a named gap; otherwise 0. A named gap
+outside CI leaves the code at 0. So code 2 is given only when nothing is known to be wrong with
+the code, and its instruction, do not change code, is then true. A run with code 1 still lists
+the gaps and the checks that could not run, and the run after the fix gives code 2 while they
+remain. A check that a failed build stopped is part of the build's failure: it is `not run`, and
+it never makes the code 2.
+
+In CI a named gap gives exit code 2, because the remedy is in the runner and not in the code. A
+run is in CI when the environment variable `CI` is `true`, which GitHub Actions sets.
+The README says that a CI system which does not set `CI` must set it for the check.
 
 ### 4.5 Nothing is owned
 
 gofloor owns no file in the adopter's repository. The lint configuration, the tool versions and
-the profile values stay inside the tool and move with its version. The files that `init` writes
-belong to the adopter from then on. So there is nothing to drift and no step that brings files
-back in line after an upgrade.
+the values of each profile's two dials stay inside the tool and move with its version. The files
+that `init` writes belong to the adopter from then on. So there is nothing to drift and no step
+that brings files back in line after an upgrade.
 
 ## 5. What `check` runs
 
-Six checks, in this order, cheapest first.
+Six checks, in this order.
 
 | Check | What it verifies | Runs |
 |---|---|---|
 | `tidy` | `go.mod` and `go.sum` hold exactly what the code needs | `go mod tidy -diff` |
+| `compromised` | No dependency is a known malicious module | osv-scanner in offline mode |
 | `build` | Every package and every test compiles | `go build` and `go vet` |
 | `lint` | Formatting and the fixed rule set | golangci-lint, with a configuration the tool assembles |
 | `vulnerabilities` | The rules of section 6 | govulncheck, then the profile is applied to its output |
-| `compromised` | No dependency is a known malicious module | osv-scanner in offline mode |
-| `test` | The tests pass with the race detector and in shuffled order | `go test -race -shuffle=on` |
+| `test` | The tests pass with the race detector and in a shuffled order that is the same on every run of the same code | `go test -race -shuffle=<seed>` |
 
 Rules across the checks:
 
-1. **Every check after `build` runs even when another fails**, so the author sees every failure
-   in one pass.
+1. **A failed check does not stop the ones after it**, apart from rule 2, so the author sees
+   every failure in one pass.
 2. **A broken build stops the checks that need compiled code:** `lint`, `vulnerabilities` and
    `test`. They are reported as "not run: the build failed", so that one compile error does not
-   become four reports.
-3. **Build tags are discovered, not configured.** The tool reads the `//go:build` lines, takes
-   the tags that are not a system, an architecture or a Go release, and analyses the code twice:
-   with none of them and with all of them. Which tags are left out because they mean "never
-   build this file" is an open point (section 14, point 6).
+   become four reports. `compromised` reads only `go.mod`, so a broken build does not stop it.
+3. **Build tags are discovered, not configured.** The tool reads the `//go:build` lines and takes
+   the tags that are not a system, an architecture or a Go release. A tag set is a choice of
+   those tags. The code is always analysed with none of them. Then, for each distinct constraint
+   that names one, it is analysed with the smallest tag set that satisfies the constraint (the
+   first in sorted order when several are equally small), with the system, architecture, release
+   and cgo terms judged for the target; equal tag sets are merged. So every file that the target
+   allows is compiled at least once, and two tags are switched on together only when one
+   constraint asks for both. `build`, `lint` and `vulnerabilities` run once for each tag set,
+   and a finding that several tag sets show is printed once. The `build` line gives the number
+   of files that no tag set compiles for the target; a count of zero is not printed. Which tags
+   are left out because they mean "never build this file" is an open point (section 14, point
+   5).
 4. **Tests behind a discovered tag are compiled and linted and not run.** They need
    infrastructure the floor does not have. The output says so in one line.
-5. **Analysis targets Linux by default.** `build`, `lint` and `vulnerabilities` run for Linux
-   whatever the host, because that is what CI will see. A setting for more targets is added when an adopter needs
-   it.
+5. **Analysis targets linux/amd64, with cgo off.** `build`, `lint` and `vulnerabilities` run
+   with the system and the architecture set and with `CGO_ENABLED=0`, whatever the host and
+   whatever the environment says. A host cannot analyse cgo code for another system without a C
+   compiler for that system, so cgo is off on every host, CI included, and every host analyses
+   the same files. A file that imports `"C"` is therefore not analysed; it is counted on the
+   `build` line (rule 3). A setting for more targets is added when an adopter needs it.
 6. **Tests run on the host when the code builds there.** When it does not and the host is not a
-   target, that is a named gap.
-7. **Every module in the repository is checked.** The tool finds nested modules and runs each
-   check in each. Folders named `testdata` or `vendor`, and folders whose name begins with a dot
-   or an underscore, are not searched. The pin lives only in the root module.
+   target, that is a named gap. The `test` line names the host the tests ran on. For the test
+   run the tool sets `CGO_ENABLED` itself, to what the race detector needs on that host, and
+   does not take it from the environment.
+7. **Every module at or below the root module's folder is checked; nothing outside it is**
+   (section 4.2 says which module is the root module). For an adopter whose root module is at
+   the root of its repository, that is the whole repository (section 2, point 6). The tool finds
+   nested modules and runs each check in each. Folders named `testdata` or `vendor`, folders
+   whose name begins with a dot or an underscore, and folders that a `go.mod` `ignore` directive
+   names are not searched, so that gofloor skips what `./...` skips. Each nested module skipped
+   this way is listed in one line, and so is each folder with Go files that an `ignore`
+   directive names: that directive is a skip an author can add in one line, and it must not be
+   silent (section 14, point 18). A module with no Go packages gets `tidy` and `compromised`
+   only; its other checks are `not run`, with the note `no packages`. The pin lives only in the
+   root module. Only the root module's `floor.json` is read; one in a nested module is exit code
+   2.
 8. **`go vet` is the Go toolchain's own**, and the copy inside golangci-lint is switched off, so
    that each finding is reported once. A vet finding cannot be suppressed.
 9. **Formatting is part of `lint`.** The output labels formatting findings and points at `fix`.
-10. **A tool that crashes or prints something unreadable is never a pass.** It is exit code 2,
-    with the tool's own output shown.
+10. **A tool that crashes or prints something unreadable is never a pass.** It counts as a check
+    that could not run (section 4.4), with the tool's own output shown.
+11. **The test order is shuffled with a seed worked out from the code.** The seed is the first 63
+    bits of a SHA-256 hash over the module's `go.mod`, `go.sum` and `.go` files: each file's
+    path, with forward slashes, and its content, in sorted path order. Nested modules and the
+    folders that rule 7 skips are left out. The same code gives the same order on every machine,
+    so running the check again cannot turn a failure into a pass. Any change to those files
+    changes the order. The `test` line prints the seed.
 
 ### 5.1 Named gaps
 
-A named gap is a check that could not run for a reason that belongs to the host. The list is
-fixed:
+A named gap is a check that this host cannot run in full, for a reason that belongs to the host.
+The list is fixed:
 
-- No C compiler, so the tests ran without the race detector.
-- No network, so there is no vulnerability data.
+- The race detector cannot run on this host (no working C compiler where it needs one, or a
+  platform without race support), so the tests ran without it. The tool decides this before the
+  tests run, and the `test` line reads `gap` with the reason.
+- The advisory data could not be reached: the Go database for `vulnerabilities`, and the archive
+  for `compromised` when none was downloaded before.
 - The code does not build for this host and the host is not a target, so no tests ran.
 
 Outside CI a run with gaps still passes and lists each gap under "Not verified on this host". In
-CI each gap is a failure, with exit code 2. Anything else that stops a check is exit code 2 on
-every run.
+CI a gap gives exit code 2 (section 4.4). Anything else that stops a check counts as a check
+that could not run, on every run.
 
 ## 6. Vulnerability rules, profiles and settings
 
@@ -282,7 +350,10 @@ every run.
 |---|---|---|
 | Grace period | 14 days | none |
 | What counts | vulnerable code that is called | any vulnerable module the build requires |
-| Scheduled scan | weekly | nightly |
+| Scheduled scan, as `init` writes it (section 10) | weekly | daily |
+
+The tool applies the first two dials on every run. The third is the schedule line of the workflow
+that `init` writes; the tool never reads it.
 
 "What counts" has three values, from narrow to wide: `called` (the vulnerable code is reached
 from the adopter's code), `imported` (its package is imported), `required` (its module is in the
@@ -292,14 +363,27 @@ build). These are the three levels at which govulncheck reports.
 
 1. **A finding that counts fails once its grace period is over.** Inside the period it is a
    warning, printed with its fix and the day it becomes a failure.
-2. **The clock starts at the advisory's latest change**, not at its first publication. A fix that
-   arrives late still gets the full period. Days are counted in UTC.
-3. **No published fix, no failure, in both profiles.** The finding is printed on every run.
+2. **The clock starts at the later of two dates:** the advisory's first publication, and the
+   date of the fixed version that govulncheck names for the finding. The second date is the Go
+   command's time for that module version (`go list -m -json <module>@<version>`), which is
+   network use 1 of section 12. It is the time of the version's commit, so the clock can start a
+   little before the fix could be taken and never after. The advisory's modification date is not
+   used, so an edit that adds no fix does not move the clock. A fix that arrives late still gets
+   the full period. When the fixed version's date cannot be read, or lies after the run's clock,
+   the clock starts at the advisory's publication, and the finding's line says so. For the
+   standard library the clock starts at the advisory's publication (section 14, point 10, holds
+   the belief this rests on). Days are counted in UTC: a finding fails from 00:00 UTC on the
+   clock's start date plus the grace days.
+3. **No published fix, no failure, in both profiles.** The finding is printed on every run. A fix
+   that exists only under another major version's module path is not a published fix for this
+   path.
 4. **A fix in the standard library is a change to `go.mod`.** The message names the command that
-   raises the toolchain line. The Go command then downloads that toolchain itself, and CI
-   follows the same line.
+   raises the toolchain line, `go get toolchain@go1.x.y`. The Go command then downloads that
+   toolchain itself, and every run, local and in CI, follows that line (section 8, mechanic 2).
 5. **Test code is scanned too.**
-6. **With no vulnerability data the check is a named gap**, a failure in CI.
+6. **When the vulnerability database cannot be reached, the check is a named gap**, which in CI
+   gives exit code 2. A database that answers with an error, or with data the tool cannot read,
+   is not a gap; it is a check that could not run (section 4.4).
 
 Not built yet: an exception for one advisory, with a reason and an end date. It is the precise
 tool for a fix that cannot be taken. Until it exists, the only relief is a longer grace period
@@ -317,45 +401,60 @@ for everything. It is added when a real case appears.
 }
 ```
 
-- `profile` is `standard` or `strict`.
-- `vulnerabilities.grace_days` and `vulnerabilities.counts` override the first two dials.
-  `schedule.every` (`week` or `day`) overrides the third.
+- `profile` is `standard` or `strict`. Changing or removing `profile` is outside the reason rule
+  below; it shows in the diff and is judged in review.
+- `vulnerabilities.grace_days` and `vulnerabilities.counts` override the two dials the tool
+  applies. `grace_days` is a whole number from 0; `counts` is `called`, `imported` or
+  `required`. The schedule is not a setting (section 6.1).
 - A value looser than its profile needs a `reason` in the same object. Without one the tool
-  exits with code 2. A tighter value needs none.
+  exits with code 2. A tighter value needs none. A `reason` has at least one character that is
+  not a space. A `reason` beside no looser value is exit code 2.
 - A key the tool does not know is exit code 2, so that a typing error is not read as "default".
+- Who may change `floor.json` is the adopter's own decision; the instruction file tells authors
+  not to (section 10).
 
 ### 6.4 The `compromised` check
 
-The Go vulnerability database lists at least one malicious module, as `GO-2025-3451`, with
-nothing a program can read to tell that it is malicious, no fix and no call information. Under
-the rules of 6.2 it would pass. So malicious modules get a check of their own.
+The Go vulnerability database lists at least one malicious module, as `GO-2025-3451`, with no
+structured field that marks it malicious (only a free-text description), and no fixed version.
+Under the rules of 6.2 it would pass. So malicious modules get a check of their own.
 
 - **Data.** The OpenSSF malicious-packages reports, which use identifiers that begin `MAL-` and
   cover Go. On 2026-11-18 the OSV database for Go held 9,959 advisories, 20 of them `MAL-`.
 - **Tool.** osv-scanner, built through Go, in offline mode only. Its default mode sends the
-  dependency list to a public service, which would leak internal module names. In offline mode
-  it downloads one archive of about 13 MB and matches locally in about 0.3 s.
+  dependency list to a public service, which would leak internal module names. With
+  `--offline --download-offline-databases` it downloads one archive of about 13 MB and matches
+  locally in about 0.3 s; `--offline` switches off its other features that need the network.
+  With `--offline` alone it uses the archive it has. With no archive it exits with an error
+  while its text reports no vulnerabilities (section 16), so the tool reads the exit code: a
+  missing archive is the named gap of section 5.1 and never a pass.
 - **Rule.** A dependency with a `MAL-` report fails at once. There is no grace period, no
   reachability test and no suppression. Only `MAL-` reports are used from this tool; the
-  others are govulncheck's.
-- **Fixture.** A hand-written `go.mod` that names the typosquat `github.com/boltdb-go/bolt`. The
-  module is never downloaded. osv-scanner reported `MAL-2025-2545` for it.
+  others are govulncheck's. A report made by mistake is corrected at its source; until then the
+  dependency fails. That is deliberate.
+- **Fixture.** A small module that uses a harmless dependency kept in gofloor's test data. The
+  fixed local archive of section 9.3 holds a made-up `MAL-` report for that dependency, so the
+  fixture passes every other check and fails `compromised` alone. How that dependency is
+  resolved without a network is an open point (section 14, point 9). The real typosquat,
+  `github.com/boltdb-go/bolt`, is never downloaded. It appears only in the job against the live
+  sources, as a hand-written `go.mod` with no package, run through `compromised` alone;
+  osv-scanner reported `MAL-2025-2545` for it.
 
-How often the archive is refreshed is an open point (section 14, point 7).
+How often the archive is refreshed is an open point (section 14, point 8).
 
 ## 7. Output
 
 One plain-text format, read by people, agents and CI logs.
 
 ```
-floor v0.1.0 · profile standard · go1.27.3 · linux/amd64
+floor v0.1.0 · profile standard · go1.27.3 · target linux/amd64
 
 tidy              ok      0.1 s
-build             ok      3.2 s   tag sets: none; cluster,e2e
-lint              FAIL    5.1 s   265 findings, 111 fixed by: go tool floor fix
-vulnerabilities   FAIL    6.0 s   5 past grace, 2 inside it
 compromised       ok      0.3 s
-test              ok     30.4 s   tests behind tags cluster, e2e compiled, not run
+build             ok      3.2 s   tag sets: none; cluster; e2e
+lint              FAIL    5.1 s   265 findings, 111 fixable with: go tool floor fix
+vulnerabilities   FAIL    6.0 s   5 past grace, 2 inside it
+test              ok     30.4 s   host linux/amd64, seed 1846304985172261937; tests behind tags cluster, e2e compiled, not run
 
 lint
   errcheck (62): an error result is dropped
@@ -370,31 +469,87 @@ vulnerabilities
     Fix: go get golang.org/x/net@v0.60.0
   GO-2026-6865  github.com/klauspost/compress v1.19.2  warning  fails from 2026-11-19
     Fix: go get github.com/klauspost/compress@v1.20.2
+  ...
 
 Suppressions in this repo: 0
 Result: FAIL (lint, vulnerabilities)
 Rerun one check: go tool floor check lint
 ```
 
-The example uses the findings of section 3. Its two dates are worked from the advisories'
-publication dates; the tool works from each advisory's latest change (section 6.2).
+The example uses the findings of section 3, whose lint totals count one rule set that is not a
+candidate (section 9.5). Its two dates are worked from the advisories' publication dates alone;
+the dates of the fixed versions were not read. Its seed is made up, and its `build` line leaves
+out the number of files that no tag set compiles, which was not measured. The call site of its
+second advisory was not kept, so that line is missing too. It is drawn as one block, as for a
+single module; with rollproof's two modules the summary would have two (rule 3).
+
+A second example, made up to show the other outcomes: a run outside CI on a Windows host with no
+C compiler, with one finding that has no published fix. It exits with code 0.
+
+```
+floor v0.1.0 · profile standard · go1.27.3 · target linux/amd64
+
+tidy              ok      0.1 s
+compromised       ok      0.3 s
+build             ok      1.8 s   tag sets: none
+lint              ok      2.6 s
+vulnerabilities   ok      3.4 s   1 with no published fix
+test              gap     9.2 s   host windows/amd64, seed 6094128875533106407; without the race detector: no working C compiler
+
+vulnerabilities
+  GO-2026-0000  example.com/parser v1.4.0  no published fix
+    Called from internal/load/load.go:31
+
+Not verified on this host
+  test: the race detector cannot run (no working C compiler), so the tests ran without it
+
+Suppressions in this repo: 0
+Result: PASS with gaps (test)
+```
 
 Rules:
 
-1. **A summary first**, one line for each check with its outcome and its duration.
-2. **Findings are grouped by rule.** The rule's reason and fix are printed once, then its
+1. **A summary first**, one line for each check with its outcome and its duration. The outcome
+   is `ok`, `FAIL`, `gap`, `not run` or `error`. A check with only warnings, or only findings
+   with no published fix, is `ok`, and its line counts them. In CI a gap keeps the word `gap`.
+   `not run` has two causes, and the line names the one that applies: the build failed, or the
+   module has no packages. It never changes the exit code: either the build's own failure
+   decides it, or there is nothing in the module to check.
+2. **The result last.** The last lines are one of:
+   - `Result: PASS`;
+   - `Result: PASS with gaps (<checks>)`, outside CI only;
+   - `Result: FAIL (<checks>)`, followed where they apply by `; gaps: <checks>` and
+     `; could not run: <checks>`;
+   - `Result: ERROR (<checks, or the cause>)`, which a gap in CI also gives.
+
+   When a check failed, `Rerun one check:` follows and names the first one. Invalid settings
+   print only the header, the cause and `Result: ERROR`. A crashed tool's output is printed
+   under its check.
+3. **With more than one module**, the summary has one block for each module, headed by the
+   module's path from the root module's folder. Every finding's path is relative to the
+   directory the command was run in. One `Result:` line covers the whole run.
+4. **Findings are grouped by rule.** The rule's reason and fix are printed once, then its
    findings, one to a line, as `file:line:col  message`, so that editors and scripts can read
    them.
-3. **The reason and the fix come from the rule's ledger row** (section 9). A rule with no row has
-   no message and cannot ship.
-4. **One form of suppression:** `//nolint:<rule> // <reason>` on the line it is for. The rule
+5. **The reason and the fix come from the rule's ledger row** (section 9). A rule with no row has
+   no message and cannot ship. For the five checks that are not lint rules the row supplies the
+   reason, and the location and the fix come from the tool:
+   - `tidy` prints its diff and `Fix: go tool floor fix`;
+   - `compromised` prints the `MAL-` identifier and the `go.mod` require line;
+   - `build` prints the compiler's or vet's position and message;
+   - `vulnerabilities` prints, for each advisory, the module and version, its status, the call
+     site (`called`) or the `go.mod` require line (`imported`, `required`), and
+     `Fix: go get <module>@<fixed>`;
+   - `test` follows rule 9.
+6. **One form of suppression:** `//nolint:<rule> // <reason>` on the line it is for. The rule
    must be named and the reason is required. A suppression that matches nothing is a finding.
-5. **Every run prints the number of suppressions for each rule.**
-6. **What cannot be suppressed in the code:** `tidy`, `build`, `test` and `compromised`.
+7. **Every run prints the number of suppressions for each rule**, as
+   `Suppressions in this repo: <total>`, then `<rule> <count>` for each rule with one or more.
+8. **What cannot be suppressed in the code:** `tidy`, `compromised`, `build` and `test`.
    `vulnerabilities` is relaxed only through the settings file.
-7. **A failed test shows Go's own output for the failing tests**, the shuffle seed, and the
+9. **A failed test shows Go's own output for the failing tests**, the shuffle seed, and the
    command that reproduces the failure.
-8. **Not in 0.1:** colour, flags for more or less output, and GitHub annotations.
+10. **Not in 0.1:** colour, flags for more or less output, and GitHub annotations.
 
 ## 8. Inside the tool
 
@@ -402,8 +557,8 @@ Rules:
 |---|---|
 | `settings` | Read `floor.json` and resolve the profile and overrides into one policy value |
 | `repo` | Find the modules, the build tags and the targets, and what this host can run |
-| `tools` | Build each pinned tool once and run it; tell "ran and found things" from "could not run" |
-| `checks` | One unit for each check; each takes the repository and the policy and returns findings |
+| `tools` | Build each pinned tool when it is first needed and run it; tell "ran and found things" from "could not run" |
+| `checks` | One unit for each check; each takes the repository and the policy, returns its outcome and findings, decides whether it is a gap, and, for `tidy` and `lint`, applies the tool's own fixes for `fix` |
 | `ledger` | The embedded rule table: tool versions, and each rule's defect class, reason and fix |
 | `report` | Produce the text of section 7 and the exit code |
 | `scaffold` | `init`: write the starting files once |
@@ -411,21 +566,37 @@ Rules:
 Mechanics:
 
 1. **A tool is built for the host and only then run with the target in its environment.** Each
-   tool is built once for each version, with `go install <package>@<version>`, into the user's
-   cache folder, and run from there. Setting the target system while building produces a binary
-   for that system, which the host cannot run. A host-built golangci-lint analysed a package for
-   Windows correctly.
-2. **The lint configuration is assembled on every run from the ledger rows** and written outside
-   the repository, as JSON. A layer (section 2, point 17) will supply more rows; that is the
-   extension point, and it is the reason the configuration is never a hand-edited file.
-3. **The clock is passed in**, so that grace periods are tested with fixed dates.
-4. **Checks run one after another** in 0.1.
-5. **Deliberately absent:** plug-ins, checks defined by the adopter, and merging of
+   tool is built once for each version and toolchain (mechanic 2), with
+   `go install <package>@<version>` and `GOBIN` set to a folder in the user's cache folder, and
+   run from there. Setting the target system while building produces a binary for that system,
+   which the host cannot run. A host-built golangci-lint analysed a package for Windows
+   correctly.
+2. **The adopter's code is checked under the Go toolchain its own `go.mod` names.** For each
+   module the tool reads the `toolchain` line, or else the `go` line (a `go` line without a
+   patch number means that release's first version), and sets `GOTOOLCHAIN` to it for every Go
+   command and every tool that reads that module's code, whatever Go the host has. So a local
+   run and CI use the same compiler, the same `go vet` and the same standard library. A tool is
+   built with `GOTOOLCHAIN` set to that toolchain followed by `+auto`, so that the Go command
+   takes the newer of that toolchain and the Go release the tool's own module requires (section
+   14, point 19). A toolchain the machine lacks is downloaded by the Go command (network use 1
+   of section 12). When it cannot
+   be had, nothing can run: exit code 2. The header prints the root module's toolchain, and a
+   nested module that names another prints it in its own heading.
+3. **The lint configuration is assembled on every run from the ledger rows** and written outside
+   the repository, as JSON. It sets the path mode so that findings print relative to the
+   directory the command runs in (section 14, point 7). A layer (section 2, point 17) will supply
+   more rows. Rows are the extension point for rules, and they are the reason the configuration
+   is never a hand-edited file. How a layer adds a check is designed with layers; 0.1 assumes
+   nowhere that the six checks are the only ones.
+4. **The clock is passed in, and so is the lookup of a module version's date**, so that grace
+   periods are tested with fixed dates.
+5. **Checks run one after another** in 0.1.
+6. **Deliberately absent:** plug-ins, checks defined by the adopter, and merging of
    configurations.
 
 Where the tool writes: into the repository only through `fix` and `init`; into Go's own caches;
-and into the user's cache folder (built tools and the OSV archive). None needs administrator
-rights.
+and into the user's cache folder (built tools, the OSV archive and the assembled lint
+configuration). None needs administrator rights.
 
 The size is estimated at about 1,500 lines with tests besides.
 
@@ -438,8 +609,8 @@ To get in, it needs a row with all of these:
 1. A defect class in one sentence, something an agent or a junior plausibly writes.
 2. A broken fixture that it rejects for the stated reason.
 3. No overlap: nothing already admitted rejects that fixture.
-4. Numbers from real code: findings and run time on rollproof, a sample project and the canary,
-   and a read sample that says how many findings would be fixed.
+4. Numbers from real code: findings and run time on rollproof and the canary (from 0.2 also on
+   the template's sample program), and a read sample that says how many findings would be fixed.
 5. A failure message the literal author can act on.
 6. It is built through Go and runs on all three hosts, or the row says it runs in CI only and
    why that is worth it.
@@ -447,9 +618,12 @@ To get in, it needs a row with all of these:
 It stays while all of these hold, checked at every release:
 
 - Its fixture is still rejected, and by it alone.
-- Suppressions stay low. Each names its rule, so noise is counted for each rule across adopters.
+- Suppressions stay low. Each names its rule, so noise is counted for each rule across the
+  adopters the maintainer can read; how counts arrive from other adopters is decided before
+  version 1 (section 13.4).
 - Its upkeep stayed within its share.
-- Upstream supports the current Go release.
+- Upstream supports code of both Go releases gofloor supports. A newer Go that the tool needs
+  for its own build is fetched by the Go command (section 4.1) and does not break this.
 
 A gate that works leaves little trace, so "it stopped finding anything" is not a test for
 removal. The maintainer decides on the row; an agent gathers the evidence. Each rule set inside
@@ -460,14 +634,17 @@ golangci-lint gets its own row and its own fixture.
 One file, embedded in the tool. Each row holds: the rule's name and its check; the tool and its
 pinned version; the defect class, the reason and the fix; the rule's own settings; the fixture's
 path and the text expected in the output; and the evidence (findings, run time, read sample,
-date). The readable ledger document is generated from this file, and a test fails when the two
-differ.
+date). The rows of the five checks that are not lint rules hold a reason; the location and the
+fix come from the tool (section 7, rule 5). The readable ledger document is generated from this
+file, and a test fails when the two differ.
 
 ### 9.3 Three proofs for every row
 
 1. **It rejects its fixture.** A small module with the defect must fail with exit code 1, naming
    this rule at the expected line with the row's message.
-2. **It alone rejects it.** With this row switched off, the same fixture must pass.
+2. **It alone rejects it.** With this row switched off, the same fixture must pass. "Switched
+   off" means the test harness's ledger without that row. For `build` the fixture is a `go vet`
+   defect; a compile error is proven by proof 1 alone.
 3. **The clean module still passes.** One shared module without defects stays green with every
    row on. In 0.2 it becomes the template's sample program.
 
@@ -475,16 +652,26 @@ The fixtures sit under `testdata`, so that neither the Go command nor gofloor's 
 them as part of gofloor.
 
 Checks that depend on dates and on outside data run against fixed data: a small local advisory
-database with fixed dates and a fixed clock, and a small local archive that holds the typosquat's
-report. One job also runs both against the live sources. The named gaps are tested by provoking
-them: the race detector with the C compiler disabled, the vulnerability data with the network
-cut off.
+database with fixed dates, which govulncheck reads through `-db file://<dir>` (section 16); fixed
+dates for the fixed versions; a fixed clock; and a small local archive that holds a made-up
+`MAL-` report for the harmless dependency of the `compromised` fixture (section 6.4). One job
+also runs both checks against the live sources, with the real typosquat for `compromised`. The
+named gaps are tested by provoking them: the advisory data with the network cut off once the
+caches are warm (without the toolchain nothing runs at all); the race detector with the C
+compiler disabled, on the Linux and Windows jobs; and the host gap with a fixture that builds
+only for Linux, on the macOS and Windows jobs. On macOS the race detector
+needs no C compiler, so its gap cannot be provoked there. The provoked race gap proves that the
+tool decides before the tests run: with no C compiler, Go's own exit code reads like a failing
+test (section 16).
 
 ### 9.4 Where the proofs run
 
 On every pull request to gofloor: Linux, macOS and Windows, each with the two supported Go
-releases, six jobs. On a public repository these runners are free. gofloor must also pass its own
-`check` under `strict`.
+releases, six jobs. A job's Go release is the one its fixtures' module files name, because a
+module is checked under the toolchain its own `go.mod` names (section 8, mechanic 2); the test
+harness writes that line into a copy of each fixture. On a public repository these runners are
+free. On the jobs with the older Go release, the Go command downloads the newer toolchain to
+build osv-scanner (section 4.1). gofloor must also pass its own `check` under `strict`.
 
 "Supported" means these jobs pass on that system. Anything else is written as "expected to work,
 not verified": at the start, processor architectures other than the one each runner offers, and
@@ -495,8 +682,8 @@ Windows without administrator rights (section 12).
 The rows are proposed here and earned in the build. A rule that cannot produce a fixture it alone
 rejects is dropped and reported to the maintainer.
 
-Checks that are not lint rules: `tidy`, `build` (compile, and `go vet`), `test` (pass, race,
-shuffle), `vulnerabilities`, `compromised`.
+Checks that are not lint rules: `tidy`, `compromised`, `build` (compile, and `go vet`),
+`vulnerabilities`, `test` (pass, race, shuffle).
 
 Rule sets of golangci-lint 2.15.0, with the findings of 2026-11-18 on rollproof and on the canary
 (errcheck not counting console prints; exhaustive taking a `default` case as exhaustive):
@@ -515,7 +702,6 @@ Rule sets of golangci-lint 2.15.0, with the findings of 2026-11-18 on rollproof 
 | errorlint | 4 | 4 |
 | musttag | 4 | 0 |
 | exhaustive | 3 | 12 |
-| intrange | 3 | 13 |
 | dupword | 1 | 0 |
 | errchkjson | 1 | 3 |
 | gocritic | 1 | 6 |
@@ -529,11 +715,14 @@ Rule sets of golangci-lint 2.15.0, with the findings of 2026-11-18 on rollproof 
 
 With no finding on either: copyloopvar, durationcheck, gocheckcompilerdirectives, goimports
 (formatter), misspell, nilnesserr, nolintlint, reassign, unconvert, usetesting. These enter on
-their fixture alone or not at all. nolintlint is needed for rule 4 of section 7 whatever it
+their fixture alone or not at all. nolintlint is needed for rule 6 of section 7 whatever it
 finds.
 
-That is 33 rule sets of golangci-lint: its five defaults less `govet` (section 5, rule 8), 27
-more, and two formatters.
+That is 32 candidate rule sets of golangci-lint: its five defaults less `govet` (section 5, rule
+8), 26 more, and two formatters. `intrange` was in the measured set, with 3 findings on rollproof
+and 13 on the canary, and is not a candidate: `modernize` reports the same loop (section 16), so
+no fixture could be its alone. The totals of section 3 include it. `errchkjson`'s fixture is a
+`json.Marshal` whose error is assigned to the blank name, which `errcheck` does not report.
 
 Still to evaluate, each as a task of its own with a proper read sample and a tuned
 configuration: nilaway and gosec.
@@ -543,7 +732,8 @@ say that installs from source "aren't guaranteed to work" (section 16). gofloor 
 source at one exact version, because nothing else passes through a network that allows only a Go
 module proxy. The proofs of 9.3, on three systems and two Go releases, are the test that the
 maintainers say such a build lacks. If a release of golangci-lint does not build this way,
-gofloor does not move to it.
+gofloor does not move to it. Support for a new Go release starts when every pinned tool passes
+the proofs with it; until then the two releases before it stay supported (section 11, point 6).
 
 ### 9.6 A release is an evidence pack
 
@@ -551,14 +741,17 @@ An agent prepares it, and the maintainer approves or rejects it:
 
 - The version changes.
 - The proofs green on all six jobs.
-- Findings before and after on rollproof, a sample project and the canary, and how many the
-  tools fix themselves.
+- Findings before and after on rollproof and the canary (from 0.2 also on the template's sample
+  program), and how many the tools fix themselves.
 - Suppressions for each rule in the adopters.
+- Upkeep: the maintainer's time spent on each tool since the previous release, against the
+  tool's share, which the maintainer sets in the first pack.
 - Performance:
   - for each check, wall time and CPU time, the median of five runs with warm caches, on the
-    same three repositories;
+    same repositories;
   - for each lint rule, its cost on rollproof, measured by switching each off in turn;
-  - a first run on a clean machine: build time for each tool, download size and disk use;
+  - a first run on a clean machine: build time for each tool, download size, disk use, and the
+    time to a passing check against the five minutes of section 2, point 5;
   - peak memory for each check, where the system reports it;
   - for each host system, the duration of the proofs;
   - every number beside the previous release's, with the change in percent. A slowdown above 20%
@@ -579,13 +772,20 @@ by hand.
 
 The workflow:
 
-- **Triggers:** pull requests, pushes to the default branch, a daily schedule, and manual runs.
+- **Triggers:** pull requests, pushes to the default branch, a schedule, and manual runs.
 - **Actions are pinned by commit**, and its permissions are read-only.
-- **It is the same under every profile.** The schedule fires daily and runs
-  `go tool floor check --scheduled`; the tool decides whether a scan is due: every day under
-  `strict`, Mondays (UTC) under `standard`. On other days it exits at once. So the third dial lives in
-  `floor.json`, and a change of profile never means editing the workflow.
-- **The scheduled run covers `vulnerabilities` and `compromised` only.**
+- **Pull requests and pushes run `go tool floor check`.** The schedule and a manual run execute
+  the scan, `go tool floor check vulnerabilities compromised`: the two checks whose answer can
+  change without a commit. `build` runs before `vulnerabilities`, which needs compiled code.
+- **The schedule line is the third dial.** `init` writes a weekly schedule (Mondays, UTC) and,
+  with `--profile strict`, a daily one, at a minute that is not the start of an hour. The tool
+  never reads the workflow. An adopter who wants another frequency edits that one line, and an
+  adopter who changes the profile later changes it too; the README says so. A looser schedule
+  shows in the workflow's diff and is judged in review, because the reason rule of section 6.3
+  cannot cover a file the tool does not read.
+- **A red scheduled run is the notice.** GitHub's own notification for a failed run is the only
+  channel in 0.1, and it goes to one person: whoever created the workflow or last changed its
+  schedule line (section 16).
 - **`floor` is the job to require** before a merge. That is a setting of the repository, which
   gofloor cannot make; the README names it.
 
@@ -613,15 +813,22 @@ go tool floor fix
 go tool floor check
 ```
 
-When the module is not at the root of its git repository, `init` does not write the workflow. It
-prints the file to place at the git root, with the working directory set.
+`init` finds the git root by walking up from the module for `.git`; with none, the module root
+counts as the git root. When the module is not at the git root, `init` does not write the
+workflow. It prints the file to place at the git root, with the working directory set. In that
+case it also prints `.github/dependabot.yml` for the git root, with the `directory` of the Go
+modules entry set to the module's path and that of the actions entry set to `/`, and does not
+write it at the module root (section 14, point 2). `init` exits 0,
+also when it skipped files, and 2 when it could not write a file.
 
 Two limits:
 
 - GitHub switches off scheduled workflows in a public repository after 60 days without activity
   (section 16). The quietest repositories lose the scheduled scan. Nothing in the tool can fix
   that; the README says so.
-- The daily schedule costs up to six near-empty runs a week under `standard`.
+- GitHub may delay a scheduled run under load and may drop it (section 16). A dropped weekly run
+  means a week without a scan. `init` writes a minute away from the start of the hour for that
+  reason.
 
 ## 11. Versions and releases
 
@@ -634,11 +841,15 @@ Two limits:
      means.
 3. **Every minor ships its numbers** (section 9.6).
 4. **New failures arrive only by choice.** Code that passes at a pinned version passes at that
-   version for good. The exception is section 6: advisories are live data and not part of a
-   release.
+   version for good, because every run uses the toolchain that the adopter's `go.mod` names
+   (section 8, mechanic 2). The exception is section 6: advisories are live data and not part of
+   a release.
 5. **No backports.** Only the newest release gets fixes. Old versions keep working, and an
    adopter may skip versions.
-6. **Go:** the two most recent releases.
+6. **Go:** the two most recent releases that every pinned tool passes the proofs with. Support
+   for a new Go release starts when that is so; until then the two releases before it stay
+   supported. What a run does when a module names a Go release this version was not proven with
+   is an open point (section 14, point 11).
 7. **Before version 1 the number is 0.x**, anything may change, and only the maintainer's own
    projects adopt.
 
@@ -658,17 +869,34 @@ way, which is a condition for version 1.
 
 **Network.** Three uses and no others:
 
-1. Modules, fetched by the Go command with the machine's own settings (proxy, checksum database,
-   private-module settings), on a first run and on an upgrade.
-2. The Go vulnerability database, read by govulncheck on every vulnerability check.
+1. Modules and Go toolchains, fetched by the Go command with the machine's own settings (proxy,
+   checksum database, private-module settings), on a first run and on an upgrade. The dates of
+   fixed versions (section 6.2) are read the same way.
+2. The Go vulnerability database, read by govulncheck itself and not through the Go command, on
+   every vulnerability check.
 3. The OSV archive for Go, downloaded by osv-scanner for the `compromised` check.
 
-Nothing about the adopter's code or dependencies is sent anywhere. There is no telemetry. No
-release binary is downloaded.
+gofloor sends nothing of its own, and there is no telemetry. No release binary is downloaded.
+What the tools it runs reveal:
+
+- The Go command names each module's path and version to the proxy and the checksum database
+  that the machine's settings choose.
+- govulncheck downloads the database's index and then asks for each advisory that matches the
+  adopter's dependencies, by its ID. The database's server therefore learns which advisories
+  apply.
+- The OSV archive is downloaded whole and matched locally, so `compromised` reveals nothing
+  about the adopter. This rests on osv-scanner's `--offline` flag, which its help text says
+  switches off every feature that needs the network; one trace of its requests is still owed
+  (section 14, point 8).
+
+Reading the Go database from a whole local copy would make that matching local too. It works
+(section 16) and is added when an adopter needs it, together with a setting for the address of a
+mirror of either database.
 
 Without a network and with warm caches, every check runs except `vulnerabilities`, and
-`compromised` when no archive was downloaded before. Each of those is a named gap. A setting for the address of a mirror of either database is added when an adopter
-needs it.
+`compromised` when no archive was downloaded before. Each of those is a named gap (section 5.1).
+A source that answers with an error, or with data the tool cannot read, is not a gap; it is a
+check that could not run (section 4.4).
 
 ## 13. rollproof's adoption and the order of work
 
@@ -684,21 +912,25 @@ needs it.
 
 It starts after rollproof's current work is merged, so that the two do not meet in one branch.
 
-1. Raise the dependencies that carry vulnerabilities, and the toolchain line.
-2. One mechanical commit from `fix`.
-3. The remaining findings, fixed or suppressed with a reason.
-4. Replace the steps of rollproof's pull-request workflow with `go tool floor check`.
+1. Pin gofloor and run `go tool floor init`.
+2. Raise the dependencies that carry vulnerabilities, and the toolchain line.
+3. One mechanical commit from `fix`.
+4. The remaining findings, fixed or suppressed with a reason.
+5. Replace the steps of rollproof's pull-request workflow with `go tool floor check`, using the
+   workflow that `init` prints.
 
 Measured while doing it: agent time to reach green (the bar is about a day; more means the floor
 is too strict); suppressions for each rule (a rule that mostly earned suppressions is a candidate
 for removal before 0.1 ships). `strict` is run for evidence and not adopted; rollproof stays on
 `standard`.
 
-Step 4 changes a file of the repository that hosts rollproof, outside rollproof's own folder,
-and that repository's rules apply to it. One of its recorded decisions limits what a hosted
+Step 5 changes a file of the repository that hosts rollproof, outside rollproof's own folder,
+and that repository's rules apply to it. The Dependabot file that step 1 prints for the git root
+is a second file of that kind. One of that repository's recorded decisions limits what a hosted
 project's workflows may run on a pull request and on a schedule. The plan for the adoption, which
-is written in that repository, proposes an amendment there for the maintainer's word. While
-rollproof stays in that repository its scheduled scan is on manual trigger.
+is written in that repository, proposes an amendment there for the maintainer's word, and says
+whether the Dependabot file is placed while rollproof is hosted. While rollproof stays in that
+repository its scheduled scan is on manual trigger (a manual run executes the scan).
 
 ### 13.3 The order
 
@@ -707,43 +939,67 @@ rollproof stays in that repository its scheduled scan is on manual trigger.
 | 1 | This spec, then a plan, in the local repository | Review of this file |
 | 2 | Build 0.1 with its ledger and fixtures | |
 | 3 | Publish the repository and tag a release candidate | Yes: it becomes public |
-| 4 | rollproof adopts | The amending row |
+| 4 | rollproof adopts | The amendment in the hosting repository (13.2) |
 | 5 | Release 0.1 with its evidence pack | Approval of the pack |
-| 6 | 0.2, the template for new projects; 0.3, the first real upgrade | |
+| 6 | 0.2, the template for new projects; 0.3, the first real upgrade | Approval of each release's pack (9.6) |
 
 ### 13.4 Conditions for version 1
 
 - rollproof and one new project have each taken two upgrades without hand repair. The new
-  project is the first real Go project the maintainer starts after 0.2.
+  project is the first real Go project the maintainer starts after 0.2. An upgrade is a move to
+  a newer minor release. Hand repair is any change in the adopter beyond the version line and
+  what `go tool floor fix` writes.
 - The run on a Windows machine without administrator rights.
 - How the organization's machines reach Go modules and the two databases is known.
+- How suppression counts arrive from adopters the maintainer cannot read is decided.
 - The decision on the file of exempted old findings, from what 0.3 showed.
 
 ## 14. Open points for the plan
 
-1. **How a CI run is recognised.** Proposed: the environment variable `CI` is `true`, which
-   GitHub Actions sets. Not put to the maintainer.
-2. **Whether Dependabot proposes a change to a tool's `require` line.** `go get -tool` marks it
+1. **Whether Dependabot proposes a change to a tool's `require` line.** `go get -tool` marks it
    `// indirect`. GitHub documents `allow` with `dependency-type: all`, which for Go modules
    includes indirect dependencies (section 16); `init` writes that. It is proven only when the
    first upgrade is proposed.
+2. **Whether Dependabot reads a `dependabot.yml` below the root of the repository.** GitHub's
+   pages name only the repository's `.github` directory (section 16), so in the nested case
+   `init` prints the file for the git root (section 10).
 3. **Scheduled workflows in a private repository.** GitHub's page states the 60-day rule for
    public repositories and says nothing of private ones.
-4. **A local folder as govulncheck's database.** Its documentation says a database that follows
-   the published layout can be named with `-db`. Not tried. The fixed data of section 9.3
-   depends on it.
-5. **The canary in CI.** `github/gh-actions-lock` is public and carries no licence. gofloor
+4. **The canary in CI.** `github/gh-actions-lock` is public and carries no licence. gofloor
    reads it at a pinned commit and copies nothing from it. If that is not acceptable its numbers
    are gathered on the maintainer's machine.
-6. **The tags left out of discovery** (section 5, rule 3), such as `ignore`, `cgo` and `unix`.
-7. **How often the OSV archive is refreshed.** Proposed: at most once a day, and a run without a
-   network uses the archive it has and says how old it is.
-8. **The settings' shape when two values in one object need different reasons.**
-9. **Two runs that build the same tool at the same time.**
-10. **Peak memory on Windows**, which the standard library does not report for a child process.
-11. **The template's step that renames the module**, for 0.2.
-12. **The first evidence pack has no previous release** to compare with.
-13. **The README and the licence file**, written with the first code.
+5. **The tags left out of discovery** (section 5, rule 3): a tag such as `ignore`, which by
+   custom means "never build this file". `cgo` and `unix` are not discovered tags; the Go
+   command decides them, and they are judged for the target.
+6. **A suppression under several tag sets.** A suppression that one tag set uses and another
+   does not would be reported as unused in the second (section 7, rule 6). Proposed: a
+   suppression is unused only when no tag set that compiles its file uses it.
+7. **Lint paths.** That golangci-lint's `run.relative-path-mode` makes findings print relative to
+   the directory the command runs in (section 8, mechanic 3). The plan tries it.
+8. **How often the OSV archive is refreshed.** Proposed: at most once a day, and a run without a
+   network uses the archive it has and says how old it is. Also owed: one trace of osv-scanner's
+   requests, to confirm that the archive download is the only one (section 12).
+9. **The `compromised` fixture without a network.** How the fixture's harmless dependency is
+   resolved without a network (proposed: a module proxy folder in the test data, named through
+   `GOPROXY`), and whether osv-scanner matches it there (section 6.4).
+10. **Standard-library advisories.** That the Go project never publishes a standard-library
+    advisory before the release that fixes it. Section 6.2 relies on it. If it is false, the
+    date of the Go release is needed, and how to read it is not known.
+11. **A Go release this gofloor version was not proven with.** What a run does when a module's
+    `go.mod` names one. Proposed: exit code 2, naming the supported releases.
+12. **The settings' shape when two values in one object need different reasons.**
+13. **Two runs that build the same tool at the same time.**
+14. **Peak memory on Windows**, which the standard library does not report for a child process.
+15. **The template's step that renames the module**, for 0.2.
+16. **The first evidence pack has no previous release** to compare with.
+17. **The README and the licence file**, written with the first code.
+18. **Folders the Go command skips.** A folder that a `go.mod` `ignore` line names, or one
+    renamed to begin with `_` or `.`, leaves `build`, `lint` and `test`, as it leaves `./...`.
+    In 0.1 the output lists nested modules and ignored folders that hold Go files (section 5,
+    rule 7). Whether such a skip needs a written reason is not decided.
+19. **The toolchain for a tool's build.** That `go install <package>@<version>` under
+    `GOTOOLCHAIN=<name>+auto` switches to the Go release the tool's module requires (section 8,
+    mechanic 2). The plan tries it with osv-scanner on the older supported release.
 
 ## 15. Not in the first release
 
@@ -757,8 +1013,11 @@ rollproof stays in that repository its scheduled scan is on manual trigger.
 - Severity as a dial. The Go vulnerability database assigns none; osv-scanner shows one where a
   linked advisory has it.
 - An exception for one advisory.
+- Reading the Go vulnerability database from a whole local copy.
 - The file of exempted old findings.
-- Targets other than Linux as a setting.
+- Targets other than linux/amd64 as a setting.
+- Analysis of cgo code: files that import `"C"` are compiled by the tests on the host and are
+  not vetted, linted or scanned.
 - GitHub annotations, colour, and a second output format.
 - Release, signing, software bills of materials, container images.
 - Checks of files that are not Go.
@@ -787,7 +1046,9 @@ Pages read on 2026-11-18, with the sentence each point rests on.
   report `MAL-2025-2545` for `github.com/boltdb-go/bolt`, whose ecosystem is "Go".
 - osv-scanner, "Installation", `https://google.github.io/osv-scanner/installation/`:
   "go install github.com/google/osv-scanner/v2/cmd/osv-scanner@latest" and "This requires Go
-  1.26.2+ to be installed."
+  1.26.2+ to be installed." Its own module file at 2.7.1 declares `go 1.27.3`; those of
+  golangci-lint 2.15.0 and govulncheck 1.10.0 declare `go 1.26.0` (read in the module cache on
+  2026-11-18).
 - osv-scanner, "Offline mode", `https://google.github.io/osv-scanner/usage/offline-mode/`:
   "Offline scanning checks your project against a local database instead of calling the OSV.dev
   API."
@@ -801,21 +1062,74 @@ Pages read on 2026-11-18, with the sentence each point rests on.
   `https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows`:
   "In a public repository, scheduled workflows are automatically disabled when no repository
   activity has occurred in 60 days."
+- GitHub, "Events that trigger workflows", the `schedule` section,
+  `https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows`:
+  "The `schedule` event can be delayed during periods of high loads of GitHub Actions workflow
+  runs. High load times include the start of every hour.", "If the load is sufficiently high
+  enough, some queued jobs may be dropped." and "Scheduled workflows will only run on the
+  default branch." On who is notified, it names "the user who last modified the cron syntax in
+  the workflow file".
+- GitHub, "Notifications for workflow runs",
+  `https://docs.github.com/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs`:
+  "Notifications for scheduled workflows are sent to the user who initially created the
+  workflow." and "If a different user updates the cron syntax, in the `schedule` event in the
+  workflow file, subsequent notifications will be sent to that user instead." The two pages
+  differ on who is notified before anyone changes the schedule.
+- GitHub, "Configuring Dependabot version updates",
+  `https://docs.github.com/en/code-security/dependabot/dependabot-version-updates/configuring-dependabot-version-updates`:
+  "Check the `dependabot.yml` configuration file in to the `.github` directory of the
+  repository." Neither this page nor the options reference says whether a `.github` folder below
+  the root is read.
 - GitHub, "Dependabot options reference",
   `https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference`:
   under `allow`, `dependency-type: all` is "All explicitly defined dependencies. For `bundler`,
-  `pip`, `composer`, `cargo`, `gomod`, `uv`, also the dependencies of direct dependencies."
+  `pip`, `composer`, `cargo`, `gomod`, `uv`, also the dependencies of direct dependencies." Of
+  `directory`: "Define directories relative to the root of the repository for most package
+  managers."
 
 Tried on 2026-11-18 on the machine of section 3:
 
 - `go get -tool` with a tool that has no dependencies adds a `tool` line and one `require` line
   marked `// indirect`. A tool whose module declares a newer Go release raises the adopter's
   `go` line.
-- golangci-lint 2.15.0 accepts a JSON configuration that lies outside the repository.
+- golangci-lint 2.15.0 accepts a JSON configuration that lies outside the repository. With no
+  path mode set, it then prints the paths of findings relative to the configuration's folder.
 - A golangci-lint built for the host analyses a package for another system when that system is
   set in its environment.
-- osv-scanner 2.7.1, in its default mode and in offline mode, reports `MAL-2025-2545` for a
+- osv-scanner 2.7.1, in its default mode and with
+  `--offline-vulnerabilities --download-offline-databases`, reports `MAL-2025-2545` for a
   hand-written `go.mod`.
+
+Tried later the same day on the same machine, or read in the Go 1.27.3 source and help text and
+in the tools' sources:
+
+- govulncheck 1.10.0 reads a local database named with `-db file://<dir>`. With JSON output it
+  reports findings at all three levels; its text output crashed on an incomplete entry.
+- In a module with no packages, `go mod tidy -diff` and `go build` exit 0, `go vet` and
+  `go test` 1, golangci-lint 5 and govulncheck 2.
+- A requirement that no package imports makes `go mod tidy -diff` exit 1; `go build` and
+  `go vet` exit 0.
+- `go test -race` exits 2 with `CGO_ENABLED=0`. With cgo on and no C compiler it exits 1 with
+  `[build failed]`, as a failing test does.
+- golangci-lint 2.15.0: `intrange` and `modernize` report the same loop. Of `errcheck` and
+  `errchkjson`, only `errchkjson` reports `b, _ := json.Marshal(v)`.
+- osv-scanner 2.7.1, by its help text: `--offline` disables every feature that needs the
+  network, `--offline-vulnerabilities` uses databases already cached,
+  `--download-offline-databases` downloads them.
+- osv-scanner 2.7.1 with `--offline --download-offline-databases` and an empty cache downloads
+  the archive (12.9 MB) and reports `MAL-2025-2545` for the hand-written `go.mod`. With
+  `--offline` alone it uses the cached archive; with none it exits with code 127, and its text
+  reports no vulnerabilities.
+- Under `GOTOOLCHAIN=auto` the Go command switches toolchain only when `go.mod` asks for a newer
+  Go than the local one.
+- The race detector runs on linux (amd64, arm64, loong64, ppc64le, riscv64, s390x), darwin
+  (amd64, arm64), and freebsd, netbsd and windows on amd64. On macOS it needs no cgo.
+- `-shuffle=on` seeds the order from the system clock.
+- `go install` writes executables to `GOBIN`, by default `$GOPATH/bin`.
+- `./...` skips `vendor`, `testdata`, names that begin with `_` or `.`, and folders that a
+  `go.mod` `ignore` directive names.
+- govulncheck downloads the database's index and then asks for each matching advisory by its ID
+  over HTTP.
 
 ## 17. Alternatives considered
 
@@ -826,7 +1140,7 @@ Common case: an author at the root of the module runs the check before committin
 **A. Pinned in the adopter's go.mod, nothing owned**
 
 - `tool` and `require` lines in the adopter's `go.mod`
-- `check [check ...] [--scheduled]`, `fix`, `init [--profile strict]`
+- `check [check ...]`, `fix`, `init [--profile strict]`
 - optional `floor.json`
 
 ```
@@ -869,8 +1183,8 @@ Third design: not needed; option A already removes the long command and the seco
 |---|---|---|---|
 | Ease of use for the common caller | Shortest command, the same on every host | A long command to copy exactly | A long command that carries a version |
 | Interface size | 3 commands, 2 lines in `go.mod`, 1 optional file | 4 commands, 2 module files, 4 owned files | 4 commands, the version in 3 or more files |
-| Generality | One upgrade step, which a dependency bot can propose | Two upgrade steps; a bot does not read a module file with another name | One upgrade step, typed by hand |
-| Information hidden | Lint configuration, tool versions and profile values stay in the tool | The lint configuration sits in the repository and must be guarded | As A, but the version leaks into prose |
+| Generality | One upgrade step, which a dependency bot is expected to propose (section 14, point 1) | Two upgrade steps; a bot does not read a module file with another name | One upgrade step, typed by hand |
+| Information hidden | Lint configuration, tool versions and each profile's two dials stay in the tool | The lint configuration sits in the repository and must be guarded | As A, but the version leaks into prose |
 | Implementation simplicity | No code for drift or sync; standard library only | Drift detection, sync, editing a section of a file | A check of its own version, rewriting of text |
 | Efficiency | 14 ms to start once built | The same | The same |
 
