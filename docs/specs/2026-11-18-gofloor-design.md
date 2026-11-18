@@ -898,8 +898,8 @@ Before every commit, run `go tool floor check` and make it pass.
   The reason says why the rule is wrong here.
 - Exit code 2 means the check could not run. Do not change code to fix it.
   Report the output.
-- Output with no `Result:` line means the check did not start. Do not change code
-  to fix it. Report the output.
+- If `go tool floor check` prints no `Result:` line, it did not start. Do not change
+  code to fix it. Report the output.
 ```
 
 It is a plain file, so that any coding agent can use it.
@@ -1312,9 +1312,9 @@ in the tools' sources:
   `MAL-` reports: of 15 hand-written `go.mod` files it reported exactly those whose version the
   report covers. `introduced` and `last_affected` include their version, `fixed` does not, and
   a list of versions matches exactly. A covered version exits with 1 and any other with 0.
-  With `--format json` the output carries the whole report, its ranges or versions included,
-  and gives the dependency's version without its `v`. A `go.mod` that osv-scanner cannot read
-  exits with 127 and no report.
+  With `--format json`, tried only on covered versions (exit 1), the output carries the whole
+  report, its ranges or versions included, and gives the dependency's version without its `v`.
+  A `go.mod` that osv-scanner cannot read exits with 127 and no report.
 - Read in the source of osv-scanner 2.7.1: it writes a downloaded archive in place, not through
   a temporary file, and it sends no telemetry and makes no version check; it ignores an error of
   that write.
@@ -1340,8 +1340,9 @@ in the tools' sources:
   cached: it asks whether the module is deprecated.
 - In a module whose `go.mod` says `go 1.27.99`, a toolchain that does not exist and is newer
   than the local go1.27.3, `go version` and `go tool vet` each printed
-  `download go1.27.99 for linux/amd64: toolchain not available` and exited with 1. The Go
-  command chooses the toolchain before it runs any subcommand.
+  `download go1.27.99 for linux/amd64: toolchain not available` and exited with 1. By its source
+  the Go command chooses the toolchain before it runs any subcommand, apart from four forms of
+  `go env`.
 - Under go1.26.0, `go list -m` gave an empty `GoVersion` for osv-scanner 2.7.1, whose `go`
   line is newer; the module file that the same command names has the line.
 - The Go vulnerability database of 2026-11-18 (`https://vuln.go.dev/vulndb.zip`) against the
