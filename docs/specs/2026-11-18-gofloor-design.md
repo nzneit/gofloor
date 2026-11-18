@@ -459,13 +459,23 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
   reachability test and no suppression. Only `MAL-` reports are used from this tool; the
   others are govulncheck's. A report made by mistake is corrected at its source; until then the
   dependency fails. That is deliberate. A failure also stops the module's tests, which would
-  run the dependency's code (section 5, rule 12), and its message tells the author to remove
-  the dependency and not to run the tests or the program before that.
+  run the dependency's code (section 5, rule 12).
+- **Message.** A report names the versions it covers, and only a version it covers is
+  reported. So the message gives the module, the version in `go.mod`, and the versions the
+  report covers, as the report states them. When the report covers every version, the message
+  says to remove the dependency; all 20 reports for Go did so on 2026-11-18 (section 16). When
+  it covers only some versions, as after an attack on a real module, the message says to move
+  to a version the report does not cover, or to remove the dependency. It does not call any
+  version safe, because the tool knows only what is reported. In both cases it says not to
+  run the tests or the program before that.
 - **Fixture.** A small module that uses a harmless dependency kept in gofloor's test data. The
   fixed local archive of section 9.3 holds a made-up `MAL-` report for that dependency, so the
   fixture fails `compromised` alone: its `test` is `not run` for that reason and its other
   checks pass. The fixture also proves rule 12 of section 5: a marker that its test leaves is
-  absent after the run, and present when the row is switched off. How that dependency is
+  absent after the run, and present when the row is switched off. The made-up report covers
+  one version of that dependency and not a later one, so the fixture proves the message for a
+  report that covers some versions, and that the later version passes; the real typosquat
+  below proves the message for a report that covers every version. How that dependency is
   resolved without a network is an open point (section 14, point 9). The real typosquat,
   `github.com/boltdb-go/bolt`, is never downloaded. It appears only in the job against the live
   sources, as a hand-written `go.mod` with no package, run through `compromised` alone;
@@ -567,8 +577,9 @@ Rules:
    no message and cannot ship. For the five checks that are not lint rules the row supplies the
    reason, and the location and the fix come from the tool:
    - `tidy` prints its diff and `Fix: go tool floor fix`;
-   - `compromised` prints the `MAL-` identifier and the `go.mod` require line, and says to
-     remove the dependency before running the tests or the program;
+   - `compromised` prints the `MAL-` identifier, the `go.mod` require line and the versions
+     the report covers, and says what to do before the tests or the program are run (section
+     6.4);
    - `build` prints the compiler's or vet's position and message;
    - `vulnerabilities` prints, for each advisory, the module and version, its status, the call
      site (`called`) or the `go.mod` require line (`imported`, `required`), and
@@ -1200,6 +1211,9 @@ in the tools' sources:
   stand-in for the Go command: exit code 1, `MAL-2025-2545` reported, no call of the Go command,
   no name looked up.
 - osv-scanner's exit code 1 means a report of any kind, `GO-` reports included.
+- In the OSV archive for Go of 2026-11-18 each of the 20 `MAL-` reports covers every version of
+  its module: one range that begins at 0 and has no end. The format also allows a range with
+  an end and a list of versions; no report for Go used them that day.
 - Read in the source of osv-scanner 2.7.1: it writes a downloaded archive in place, not through
   a temporary file, and it sends no telemetry and makes no version check.
 - Under `GOTOOLCHAIN=auto` the Go command switches toolchain only when `go.mod` asks for a newer
