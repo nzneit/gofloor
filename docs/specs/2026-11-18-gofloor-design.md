@@ -225,7 +225,7 @@ holds only while gofloor has no dependencies of its own. That gives two rules fo
 module:
 
 - **It uses the standard library only.** Any dependency of gofloor would join the module graph of
-  every adopter.
+  every adopter (tried with two HTTP client libraries, section 16).
 - **Its module file names the older of the two supported Go releases.** When a stand-in tool
   declared Go 1.27, pinning it raised an adopter's `go 1.26` line to 1.27.
 
@@ -545,20 +545,22 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
   named gap of section 5.1, never a pass. A run that cannot open the archive it has is a check
   that could not run; whether it first retries for a short time is for the plan.
 - **The requests.** gofloor makes them with Go's standard library and sets what Go's default client
-  lacks (section 16). The client honours the machine's proxy settings (`HTTPS_PROXY` and `NO_PROXY`,
-  and their lowercase forms; the uppercase form wins when both are set), follows no redirect and
-  asks for no compression. It reads every `x-goog-hash` field and every comma-separated part of
-  each. It uses a CRC-32C only when the `crc32c=` parts are standard base64 that decodes to 4 bytes
-  and all agree. One that it cannot use makes a `HEAD` answer one with no CRC-32C, and fails the
-  refresh when it comes with the `GET`. The client gives up when an answer's headers take longer
-  than a limit, when the body sends nothing for a limit, or when the whole refresh takes longer than
-  its time limit. A proxy that does not answer the `CONNECT` request is given up after 1 minute,
-  Go's own limit. The plan sets the limits (proposed: 30 s, 30 s and 5 minutes) and the size limit
-  of the body (proposed: 256 MiB; the archive is about 13 MB). The `User-Agent`, also on the
-  `CONNECT` request, is `gofloor/<version>`, with the version from the tool's build information,
-  which names nothing of the adopter (section 16). When a refresh fails, the run says which proxy
-  the request used, or that it used none: Go ignores a proxy value that it cannot parse, with no
-  error (section 16).
+  lacks (section 16). Two client libraries, Resty and Req, were weighed and turned down: each still
+  left most of these settings to gofloor, each changed the body's bytes by default in some case,
+  and each added modules to every adopter's `go.mod` (sections 4.1 and 16). The client honours
+  the machine's proxy settings (`HTTPS_PROXY` and `NO_PROXY`, and their lowercase forms; the
+  uppercase form wins when both are set), follows no redirect and asks for no compression. It
+  reads every `x-goog-hash` field and every comma-separated part of each. It uses a CRC-32C only
+  when the `crc32c=` parts are standard base64 that decodes to 4 bytes and all agree. One that it
+  cannot use makes a `HEAD` answer one with no CRC-32C, and fails the refresh when it comes with
+  the `GET`. The client gives up when an answer's headers take longer than a limit, when the body
+  sends nothing for a limit, or when the whole refresh takes longer than its time limit. A proxy
+  that does not answer the `CONNECT` request is given up after 1 minute, Go's own limit. The plan
+  sets the limits (proposed: 30 s, 30 s and 5 minutes) and the size limit of the body (proposed:
+  256 MiB; the archive is about 13 MB). The `User-Agent`, also on the `CONNECT` request, is
+  `gofloor/<version>`, with the version from the tool's build information, which names nothing
+  of the adopter (section 16). When a refresh fails, the run says which proxy the request used,
+  or that it used none: Go ignores a proxy value that it cannot parse, with no error (section 16).
 - **The reading.** Before gofloor first uses an archive, it reads every record in it and checks
   only what Go's `archive/zip` checks while reading: that the file is a zip archive, and each
   record's size (read in the source) and checksum. `archive/zip` does not check a record that
@@ -1758,6 +1760,26 @@ in the tools' sources:
   default when the main module's `go` line is below 1.27. Under `go tool floor` in a made-up module,
   the adopter's `go` line set that default (tried on Linux, through the build information);
   `debug.ReadBuildInfo` named the tool's module and version, not the adopter's.
+- Two HTTP client libraries, Resty v2.17.2 and Req v3.61.0, were weighed against `net/http` for
+  the refresh on 2026-11-18: their source was read at those tags, and small programs ran against
+  a local server with no route out. Each left most of the settings of section 6.4 to gofloor: the
+  limits on the headers, the body and the whole refresh, the status check, the `User-Agent` on the
+  proxy's `CONNECT` request and the reading of `x-goog-hash`. Each changed the body's bytes by
+  default in some case. Resty, when it read a body into memory, decompressed gzip itself even with
+  compression turned off on the transport, and kept the `Content-Encoding: gzip` header; only its
+  output to a file kept the bytes as sent. Req converted a body whose `Content-Type` named text
+  and another charset to UTF-8: a 256-byte ISO-8859-1 body came back as 406 bytes. The archive is
+  sent as `application/zip`, which Req leaves alone. A stand-in tool built on each, served from a
+  local module proxy and added with `go get -tool`, added 2 lines to an adopter's `go.mod` when
+  built on the standard library only, 4 on Resty and 14 on Req. After `go mod tidy`, the adopter's
+  `go.sum` held 2, 8 and 45 lines and its module graph 1, 8 and 30 modules. The stand-in on Req
+  raised the adopter's own `golang.org/x/text` from v0.28.0 to v0.41.0. The Go documentation says
+  that tool requirements "behave like any other requirements in your module graph". Req carries
+  its own copy of Go's HTTP/1 and HTTP/2 client. A local server that sent `SETTINGS_MAX_FRAME_SIZE`
+  0 got 19,326,417 empty `CONTINUATION` frames from Req in 3 s, while `net/http` and Resty dropped
+  the connection; Go's own copy carries the fix for GO-2026-4918. Read in the source, not tried:
+  Req's HTTP/2 transport can dial the server without the configured proxy. Not tried: either
+  library through a proxy, on macOS or on Windows.
 - A Go program that uses only the standard library read every record of the 17:28 archive with
   `archive/zip`, which checks each record's CRC-32 at its end unless the record states 0 and has
   no data descriptor (read in the source), and checked each with `json.Valid`. The archive held
