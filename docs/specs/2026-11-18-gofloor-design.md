@@ -168,15 +168,18 @@ The maintainer then accepted, for now, which records that gofloor cannot read co
 module, and that a member of the archive whose name does not end in `.json` is read like any
 other record (section 6.4). Failing closed lets one bad record upstream give exit code 2 to every
 adopter on the same day, so the maintainer also chose a way out: a setting in `floor.json`, with a
-written reason, under which a `compromised` that the archive keeps from a verdict is reported as
-`unverified` and leaves the run passing, while a dependency that a record covers still fails
-(sections 6.3 and 6.4). Every message for such a cause names that setting. This amends point 11:
-a passing run can also show a check that the adopter let go unverified. It also departs from
-point 8, which adds a setting only when a real adopter needs it: this need reaches every adopter
-at once and cannot wait for a release. A flag for one run was weighed and turned down. The exit
-code of a local run decides nothing, since there is no git hook. In CI a flag needs a commit to
-the workflow, as the setting needs one to `floor.json`, but it carries no reason. And the author
-under pressure would be the one most likely to type it.
+written reason, under which two causes that keep `compromised` from a verdict make it `unverified`
+on every run. One is that gofloor has no archive and a refresh did not give it one; the other is a
+record that gofloor cannot read, or a value that it does not know, that concerns the module. For
+the run's exit code the check then counts as a pass; another check can still give 1 or 2. A
+dependency that a record gofloor can read covers still fails (sections 6.3 and 6.4). Every message
+for such a cause names that setting. This amends point 11: a passing run can also show a check
+that the adopter let go unverified. The setting is added before any adopter needed it, unlike a
+dial under point 8, because this need reaches every adopter at once and cannot wait for a release.
+A flag for one run was weighed and turned down. The exit code of a local run decides nothing,
+since there is no git hook. In CI a flag needs a commit to the workflow, as the setting needs one
+to `floor.json`, but it carries no reason. And the author under pressure would be the one most
+likely to type it.
 
 A limit stated plainly: "loosening needs a written reason" makes a bypass visible, not
 impossible. An agent can always write a reason. Judging the reason stays with review.
@@ -289,22 +292,24 @@ gives its content.
 |---|---|
 | 0 | Pass. On a run outside CI this includes named gaps, which the output lists. On every run it includes a check that `floor.json` lets go `unverified` (section 6.4), which the output also lists. Output with no `Result:` line did not come from gofloor (see below). |
 | 1 | The code does not meet the floor. Output with no `Result:` line came from the Go command, or from a file that ran in its place, and not from gofloor (see below). |
-| 2 | The check itself could not run: a tool crashed, a toolchain or a tool could not be had, the settings are invalid, a check name or flag is unknown, a tool printed something gofloor cannot read, the vulnerability database answered with an error or with data gofloor cannot read (section 6.2), the OSV archive in use cannot be read, a record in it cannot be read or holds a value gofloor does not know in an entry that concerns the module while no dependency fails, or a module's `go` line is below 1.17 or missing (section 6.4), or, in CI, a named gap. A failed refresh of the OSV archive is not one of these: the archive on disk stays in use, and with none it is a named gap (section 6.4). When `floor.json` sets `compromised.allow_unverified`, the causes of `compromised` that lie in the archive give `unverified` instead (section 6.4). The author must not change code to fix this. |
+| 2 | The check itself could not run: a tool crashed, a toolchain or a tool could not be had, the settings are invalid, a check name or flag is unknown, a tool printed something gofloor cannot read, the vulnerability database answered with an error or with data gofloor cannot read (section 6.2), the OSV archive in use cannot be opened or fails the reading, a record in it cannot be read or holds a value gofloor does not know in an entry that concerns the module while no dependency fails, or a module's `go` line is below 1.17 or missing (section 6.4), or, in CI, a named gap. A failed refresh of the OSV archive is not one of these: the archive on disk stays in use, and with none it is a named gap (section 6.4). The author must not change code to fix this. When `floor.json` sets `compromised.allow_unverified` to `true`, two causes give `unverified` instead, on every run: gofloor has no archive and a refresh did not give it one, or a record that gofloor cannot read, or a value that it does not know, concerns the module (section 6.4). |
 
 When outcomes differ within one run, the code is 1 if any check failed on the code; otherwise 2 if
 any check could not run, or if, in CI, any check is a named gap; otherwise 0. A named gap outside CI
 leaves the code at 0, and so does an `unverified` check, in CI too. So code 2 is given only when
 nothing is known to be wrong with the code, and its instruction, do not change code, is then true. A
-run with code 1 still lists the gaps and the checks that could not run, and the run after the fix
-gives code 2 while a check that could not run remains, or, in CI, a gap. A `compromised` that fails
-while a record could not be read is listed under `FAIL` only; the record is printed under the check,
-and the run after the fix gives code 2 while it remains. A check that a failed build stopped is part
-of the build's failure, and a `test` that a compromised dependency stopped is part of that failure
-(section 5, rules 2 and 12): each is `not run`, and it never makes the code 2.
+run with code 1 still lists the gaps, the `unverified` checks and the checks that could not run, and
+the run after the fix gives code 2 while a check that could not run remains, or, in CI, a gap. A
+`compromised` that fails while a record could not be read is listed under `FAIL` only; the record is
+printed under the check, and the run after the fix gives code 2 while it remains, unless
+`floor.json` makes it `unverified` (section 6.4). A check that a failed build stopped is part of the
+build's failure, and a `test` that a compromised dependency stopped is part of that failure (section
+5, rules 2 and 12): each is `not run`, and it never makes the code 2.
 
-In CI a named gap gives exit code 2, because the remedy is in the runner and not in the code. A
-run is in CI when the environment variable `CI` is `true`, which GitHub Actions sets.
-The README says that a CI system which does not set `CI` must set it for the check.
+In CI a named gap gives exit code 2, because the remedy is in the runner and not in the code. The
+exception is the archive's gap when `floor.json` makes it `unverified` (section 6.4). A run is in
+CI when the environment variable `CI` is `true`, which GitHub Actions sets. The README says that a
+CI system which does not set `CI` must set it for the check.
 
 Some exit codes are not gofloor's. When the root module names a toolchain newer than the Go that
 runs `go tool`, and the Go command cannot get it, the Go command exits with 1 before it starts
@@ -439,9 +444,11 @@ The list is fixed:
 - The code does not build for this host and the host is not a target, so no tests ran.
 
 Outside CI a run with gaps still passes and lists each gap under "Not verified on this host". In CI
-a gap gives exit code 2 (section 4.4), apart from the archive's gap when `floor.json` allows it: the
-check is then `unverified` (section 6.4). Anything else that stops a check, apart from the three
-causes of `not run` (section 7, rule 1), counts as a check that could not run, on every run.
+a gap gives exit code 2 (section 4.4). When `floor.json` allows it, the archive's gap is instead
+`unverified` on every run, in CI and outside it, and is listed under "Not verified, allowed by
+floor.json", not under "Not verified on this host" (section 6.4). Anything else that stops a
+check, apart from the three causes of `not run` (section 7, rule 1) and the causes that section
+6.4 lets `floor.json` make `unverified`, counts as a check that could not run, on every run.
 
 ## 6. Vulnerability rules, profiles and settings
 
@@ -519,9 +526,11 @@ for everything. It is added when a real case appears.
   exits with code 2. A tighter value needs none. A `reason` has at least one character that is
   not a space. A `reason` beside no looser value is exit code 2.
 - `compromised.allow_unverified` is `true` or `false`, and `false` in both profiles. It is not a
-  dial of section 6.1; it exists for the day the public archive breaks. `true` lets the causes
-  of section 6.4 that lie in the archive make `compromised` `unverified` instead of an error or,
-  in CI, a gap, so it is looser and needs a `reason`:
+  dial of section 6.1; it exists for the day the public archive breaks. `true` makes `compromised`
+  `unverified`, on every run, in CI and outside it, for two causes of section 6.4: gofloor has no
+  archive and a refresh did not give it one, or a record that gofloor cannot read, or a value that
+  it does not know, concerns the module. Without it the first is a gap and the second an error. So
+  `true` is looser and needs a `reason`:
 
   ```json
   {
@@ -571,8 +580,9 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
   too is a failed refresh. At its start a refresh removes the temporary files of the archive
   and of the state file that are older than the refresh's time limit (below), so that a
   refresh that was killed does not leave its file for long. With no archive the check is the
-  named gap of section 5.1, never a pass. A run that cannot open the archive it has is a check
-  that could not run; whether it first retries for a short time is for the plan.
+  named gap of section 5.1, never a pass; `floor.json` can make it `unverified` (When the archive
+  breaks, below). A run that cannot open the archive it has is a check that could not run; whether
+  it first retries for a short time is for the plan.
 - **The requests.** gofloor makes them with Go's standard library and sets what Go's default client
   lacks (section 16). Two client libraries, Resty and Req, were weighed and turned down: each still
   left most of these settings to gofloor, each changed the body's bytes by default in some case,
@@ -648,53 +658,84 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
     in that record or in another, does not take that failure away: the check reads `FAIL`, the
     module's tests are not run (section 5, rule 12), and the output also names each record that
     could not be read or that holds a value gofloor does not know. Only when no dependency fails
-    does an unknown value or such a record make the check one that could not run (exit code 2).
-    Then, as with any error of `compromised`, the tests still run (section 5, rule 12).
+    does an unknown value or such a record make the check one that could not run (exit code 2),
+    or `unverified` when `floor.json` allows it (When the archive breaks, below). Then, as with
+    any error of `compromised`, the tests still run (section 5, rule 12).
   - *Why at matching.* A new archive that passes the reading always replaces the old one, so a
     bad record in it shows on every run, as exit code 2 when no dependency fails, instead of
     leaving an old archive in use while runs pass: close to the loss for which osv-scanner was
-    dropped. One risk remains: a download that keeps failing the reading is still a failed
-    refresh, so the old archive stays in use; the run says when a refresh last succeeded and
-    why this one failed. The maintainer chose, tentatively, no bound on how old the archive may
-    grow (section 14, point 8).
-- **When the archive breaks.** Four causes that keep `compromised` from a verdict lie in the
-  archive and not in the adopter's code: gofloor has no archive and a refresh did not give it
-  one (the named gap of section 5.1); the archive in use cannot be opened; it fails the reading;
-  or a record that gofloor cannot read, or a value that it does not know, concerns the module
-  (Failing closed, above). When the public archive breaks, such a cause reaches every adopter on
-  the same day and lasts until the archive is corrected at its source or a gofloor release reads
-  it. So `floor.json` may set `compromised.allow_unverified` to `true`, with a `reason` (section
-  6.3). Each of these causes then makes the check `unverified` instead of an error or, in CI, a
-  gap. The run's code stays what a pass would leave (section 4.4), and the tests run, as after
-  any error of `compromised` (section 5, rule 12). The setting changes no match: a dependency
-  that a record covers still fails and still stops its module's tests. Nothing else is covered:
-  a module whose `go` line is below 1.17 or missing, and invalid settings, stay exit code 2. A
-  report that names a module by mistake is a failure, which the setting does not touch; the tool
-  for that case is an exception for one record, with a reason, which is added when a real case
-  appears, like the exception for one advisory (sections 6.2 and 15).
-- **The way out, in the message.** Without the setting, the output for each of these causes
-  says, under the check, in plain words:
-  - that the cause lies in the public archive and not in the code, so the code must not be
-    changed;
-  - what the cause is, with the archive's address, and the member name of each record that
-    gofloor could not read;
-  - when there is an archive, that every record gofloor could read was still matched, and that
-    none covers a dependency of the module;
-  - that until the archive is corrected, a maintainer of the repository may add the setting:
-    the message shows the lines to write, as a whole file when there is no `floor.json` and as
-    the object to add when there is one, with an empty `reason` to fill in, so that lines
-    copied unchanged are refused (section 6.3) rather than taken without a reason;
-  - what the setting leaves unchecked: a malicious module that gofloor cannot check passes, and
-    its module's tests run its code;
-  - that this is the maintainer's decision, so that an author who follows the instruction file
-    reports the output and does not edit `floor.json` (section 10).
+    dropped. The setting below (When the archive breaks) lets such runs pass again, but only
+    with a written reason and a warning on every run. One risk remains: a download that keeps
+    failing the reading is still a failed refresh, so the old archive stays in use; the run says
+    when a refresh last succeeded and why this one failed. The maintainer chose, tentatively, no
+    bound on how old the archive may grow (section 14, point 8).
+- **When the archive breaks.** Four causes keep `compromised` from a verdict because of the
+  archive and not because of the adopter's code: gofloor has no archive and a refresh did not
+  give it one (the archive's gap, the named gap of section 5.1); the archive in use cannot be
+  opened; it fails the reading; or a record that gofloor cannot read, or a value that it does not
+  know, concerns the module (Failing closed, above). The first and the last come from where the
+  archive is fetched, not from the local copy: a copy in use passed the reading, so such a record
+  is in the archive as published. When the public archive breaks, either can reach every adopter
+  on the same day and last until the archive is corrected at its source or a gofloor release
+  reads it. So `floor.json` may set `compromised.allow_unverified` to `true`, with a `reason`
+  (section 6.3). Each of these two causes then makes the check `unverified` on every run, in CI
+  and outside it, instead of a gap or an error. For the run's exit code the check then counts as
+  a pass; another check can still give 1 or 2 (section 4.4). The tests run, as they do after any
+  gap or error of `compromised` (section 5, rule 12). The setting changes no match: a dependency
+  that a record gofloor can read covers still fails and still stops its module's tests. The
+  second and the third causes concern the local copy, so the setting does not cover them: with or
+  without it, each is a check that could not run (exit code 2). Their message names the file and
+  the error, and says that removing the file makes the next run download the archive again; if
+  that refresh fails, the run has the archive's gap, which the setting covers. Nothing else is
+  covered either: a module whose `go` line is below 1.17 or missing, and invalid settings, stay
+  exit code 2. A report that names a module by mistake is a failure, which the setting does not
+  touch; the tool for that case is an exception for one record, with a reason, which is added
+  when a real case appears, like the exception for one advisory (sections 6.2 and 15).
+- **The way out, in the message.** Without the setting, the output for each of the two causes
+  that the setting covers says, under the check, in plain words:
+  - what the cause is, and that the code must not be changed to fix it. For a record, it says
+    that the cause lies in the public archive and not in the code, and gives the archive's
+    address and the member name of each record that gofloor could not read. For the gap, it says
+    that gofloor has no copy of the archive and the refresh failed, gives the refresh's cause and
+    the proxy it used (The requests, above), and says that the cause may be the server or this
+    machine's network or proxy;
+  - for a record, that every record gofloor could read was still matched, and that none covers a
+    dependency of the module;
+  - that until the archive is corrected, the setting may be added, and, for the gap, that the
+    setting is meant for the case where the server is at fault. The message shows the lines to
+    write, as a whole file when there is no `floor.json` and as the object to add when there is
+    one, with an empty `reason` to fill in, so that lines copied unchanged are refused (section
+    6.3) rather than taken without a reason. It says that they go in the root module's folder,
+    the only place where `floor.json` is read (section 5, rule 7), also under a nested module's
+    block;
+  - what the setting changes and what it leaves unchecked. The tests run with or without it,
+    since a gap or an error of `compromised` never stops them (section 5, rule 12); with it these
+    causes no longer give exit code 2, so they no longer turn CI red. While it is on, a malicious
+    module named in a record that gofloor cannot read, or any malicious module while gofloor has
+    no archive, goes unnoticed apart from the warning that every run prints, and a CI run with it
+    passes;
+  - that this is the adopter's decision, not the author's, so that an author who follows the
+    instruction file reports the output and does not edit `floor.json` (section 10).
 
-  A line after the `Result:` line points back to that text (section 7, rule 2), because a CI log
-  is read from its end. With the setting on and one of the causes present, every run prints the
-  cause, the reason that `floor.json` gives and what is left unchecked, under the heading "Not
-  verified, allowed by floor.json". With the setting on and none of the causes present, the
-  check is `ok`, and one line says that the setting was not needed on that run and can be
-  removed. The README describes the setting too (section 14, point 17).
+  When the check could not run, or is a gap in CI, because of any of the four causes, and the
+  setting does not make it `unverified`, a line before the `Result:` line points back to the text
+  of the cause (section 7, rule 2), because a CI log is read from its end. With the setting on
+  and one of the two causes present, the cause and the records are printed under the check, as
+  for an error. The run also prints the heading "Not verified, allowed by floor.json", after "Not
+  verified on this host" when both appear and before the `Suppressions` line. Under it is one
+  entry for each module and check, which gives the cause, the reason that `floor.json` gives and
+  what is left unchecked. A check that fails is not changed by the setting: it is listed under
+  `FAIL` only (section 4.4), each record that could not be read is still named under it, and it
+  gets no entry under that heading. One line says that the setting was not needed on that run
+  and that the whole `compromised` object can be removed, since a `reason` left without a looser
+  value is exit code 2 (section 6.3). That line is printed once for the run, and only when the
+  setting is on, no module of the run had one of the two causes, and `compromised` failed in no
+  module. While the setting is on, the scheduled scan (section 10) stays green through a breakage
+  of the archive; the line that says the setting was not needed comes, unless another check
+  fails, only in green runs, which send no notice; and the setting has no end date. An end date
+  was not added: once passed, it would turn a quiet repository red, against section 2, point 4
+  (three months without attention must break nothing). The README describes the setting too
+  (section 14, point 17).
 - **The requirements.** gofloor reads each module's requirements with `go mod edit -json`, under
   the module's toolchain: every `Require`, direct and indirect. By its help text it reads only
   `go.mod` and looks up nothing (section 16; not tried). From go 1.17 a module's `go.mod` is
@@ -729,11 +770,11 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
   ranges of a later trial (section 16), become the matching's test cases.
 - **Rule.** A dependency fails at once when a record that counts covers the version of it that
   the checked module's `go.mod` requires or, for a `replace`, the replacement's module version
-  (The requirements, above). There is no grace period, no reachability test and no suppression.
-  Only the records that count are used from the archive; the other reports are govulncheck's. A
-  report made by mistake is corrected at its source; until then the dependency fails. That is
-  deliberate. A failure also stops the module's tests, which would run the dependency's code
-  (section 5, rule 12).
+  (The requirements, above). There is no grace period, no reachability test and no suppression
+  in 0.1; an exception for one record is for later (section 15). Only the records that count are
+  used from the archive; the other reports are govulncheck's. A report made by mistake is
+  corrected at its source; until then the dependency fails. That is deliberate. A failure also
+  stops the module's tests, which would run the dependency's code (section 5, rule 12).
 - **Message.** A report names the versions it covers. The message gives the module, the version
   in `go.mod`, and the versions the report covers, which gofloor takes from the record itself.
   When the covered version is a replacement's, the message gives the `replace` line in place of
@@ -766,16 +807,23 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
   dependency and not a later one, so the fixture proves the message for a report that covers
   some versions, and that the later version passes; the real typosquat below proves the message
   for a report that covers every version. With a `floor.json` that sets
-  `compromised.allow_unverified`, the copy with a record that is not valid JSON makes the check
-  `unverified` and the run exit with 0, also with `CI=true`, and its output names the record, the
-  reason and what is left unchecked; the copy that also holds the made-up report still fails the
-  dependency, and the fixture's `test` is `not run`. With that setting and the plain fixed
-  archive, the check is `ok` and says that the setting was not needed. Without the setting, the
-  output for the record that is not valid JSON holds every part of the way out (above). How the
-  fixture's dependency is resolved without a network is an open point (section 14, point 9). The
-  real typosquat, `github.com/boltdb-go/bolt`, is never downloaded. It appears only in the job
-  against the live sources, as a hand-written `go.mod` with no package, run through
-  `compromised` alone; in a trial osv-scanner reported `MAL-2025-2545` for it (section 16).
+  `compromised.allow_unverified` to `true`, the copy with a record that is not valid JSON makes
+  the check `unverified` and the run exit with 0, also with `CI=true`, and its output names the
+  record, the reason and what is left unchecked. A copy with a record that counts and has an
+  unknown range type for the fixture's dependency also makes the check `unverified`. The copy that
+  also holds the made-up report still fails the dependency, and the fixture's `test` is `not run`.
+  With that setting, the copy with the withdrawn `MAL-` record passes, and the output says that
+  the setting was not needed. A run with no archive whose refresh cannot reach its server, with
+  `CI=true`, is `unverified` and exits with 0; how the server is made unreachable in a test is
+  for the plan. A run with a damaged copy of the archive in the cache folder, whose refresh fails,
+  still gives exit code 2, and so does a module whose `go` line is below 1.17. With or without an
+  archive, a `floor.json` whose `allow_unverified` is `true` and whose `reason` is empty is exit
+  code 2, and so is one whose `allow_unverified` is `false` and that has a `reason`. Without the
+  setting, the output for the record that is not valid JSON holds every part of the way out
+  (above). How the fixture's dependency is resolved without a network is an open point (section
+  14, point 9). The real typosquat, `github.com/boltdb-go/bolt`, is never downloaded. It appears
+  only in the job against the live sources, as a hand-written `go.mod` with no package, run
+  through `compromised` alone; in a trial osv-scanner reported `MAL-2025-2545` for it (section 16).
 
 How often the archive is refreshed is an open point (section 14, point 8).
 
@@ -846,8 +894,8 @@ Result: PASS with gaps (test)
 ```
 
 A third example, made up to show the way out of section 6.4: a run in CI on a day when a member
-of the OSV archive is not valid JSON, in a module with no `floor.json` and no failure. It exits
-with code 2.
+of the OSV archive is not valid JSON, in a module with no `floor.json` and no failure. Its seed is
+made up too. It exits with code 2.
 
 ```
 floor v0.1.0 · profile standard · go1.27.3 · target linux/amd64
@@ -857,15 +905,15 @@ compromised       error   0.4 s   a record in the public OSV archive cannot be r
 build             ok      3.2 s   tag sets: none
 lint              ok      4.8 s
 vulnerabilities   ok      5.9 s
-test              ok     30.1 s   host linux/amd64, seed 1846304985172261937
+test              ok     30.1 s   host linux/amd64, seed 5237718940261535804
 
 compromised
   The record MAL-2026-0000.json in the public OSV archive is not valid JSON.
     Archive: https://osv-vulnerabilities.storage.googleapis.com/Go/all.zip
   The problem is in the archive, not in this code. Do not change code to fix it.
   Every other record was read and matched; none covers a dependency of this module.
-  Until the archive is corrected, a maintainer of this repository can let this check
-  pass as unverified by writing this floor.json at the module root:
+  Until the archive is corrected, this repository's owners can let this check pass
+  as unverified by writing this floor.json in the root module's folder:
     {
       "compromised": {
         "allow_unverified": true,
@@ -873,14 +921,32 @@ compromised
       }
     }
   Write why between the quotes of "reason"; an empty reason is refused.
-  A dependency that a readable report covers still fails. While the setting is on, a
-  malicious module that gofloor cannot check passes, and the tests run its code.
-  This is the maintainer's decision: an author reports this output and does not edit
-  floor.json.
+  A dependency that a readable report covers still fails. The tests ran anyway, since
+  only a failure of this check stops them. While the setting is on, a malicious module
+  named in a record that cannot be read goes unnoticed apart from a warning, and a CI
+  run with it passes.
+  This is a decision for this repository's owners: an author reports this output and
+  does not edit floor.json.
 
 Suppressions in this repo: 0
+compromised: held up by the OSV archive or its download, not by this code; see above.
 Result: ERROR (compromised)
-compromised: held up by the OSV archive, not by this code; see above.
+```
+
+With the setting on, the same run ends as below and exits with code 0; the first line is its
+summary line for `compromised`.
+
+```
+compromised       unverified  0.4 s   a record in the public OSV archive cannot be read
+...
+
+Not verified, allowed by floor.json
+  compromised: the record MAL-2026-0000.json in the public OSV archive is not valid JSON
+    Reason: MAL-2026-0000.json in the OSV archive is not valid JSON; reported upstream.
+    Left unchecked: whether that record names a dependency of this module.
+
+Suppressions in this repo: 0
+Result: PASS; unverified: compromised
 ```
 
 Rules:
@@ -903,11 +969,12 @@ Rules:
    - `Result: ERROR (<checks, or the cause>)`, which a gap in CI also gives.
 
    Each of these ends with `; unverified: <checks>` when a check is `unverified`. When a check
-   failed, `Rerun one check:` follows and names the first one. When the archive kept `compromised`
-   from a verdict and `floor.json` does not allow it (section 6.4), a last line follows:
-   `compromised: held up by the OSV archive, not by this code; see above.` Invalid settings
-   print only the header and `Result: ERROR (<the cause>)`. A crashed tool's output is printed under
-   its check.
+   failed, `Rerun one check:` follows and names the first one. When `compromised` could not run,
+   or is a gap in CI, because of the OSV archive (any of the four causes of section 6.4), and
+   `floor.json` does not make it `unverified`, the line before the `Result:` line is
+   `compromised: held up by the OSV archive or its download, not by this code; see above.`
+   Invalid settings print only the header and `Result: ERROR (<the cause>)`. A crashed tool's
+   output is printed under its check.
 3. **With more than one module**, the summary has one block for each module, headed by the
    module's path from the root module's folder. Every finding's path is relative to the
    directory the command was run in. One `Result:` line covers the whole run.
@@ -937,7 +1004,7 @@ Rules:
    `Suppressions in this repo: <total>`, then `<rule> <count>` for each rule with one or more.
 8. **What cannot be suppressed in the code:** `tidy`, `compromised`, `build` and `test`.
    `vulnerabilities` is relaxed only through the settings file. So is `compromised`, and only
-   for the causes in the archive (section 6.4).
+   for the two causes of section 6.4 that the setting covers.
 9. **A failed test shows Go's own output for the failing tests**, the shuffle seed, and the
    command that reproduces the failure.
 10. **Not in 0.1:** colour, flags for more or less output, and GitHub annotations.
@@ -1367,7 +1434,7 @@ mirror of either database.
 
 Without a network and with warm caches, every check runs except `vulnerabilities`, and
 `compromised` when gofloor has no archive. Each of those is a named gap (section 5.1); for
-`compromised`, `floor.json` can make it `unverified` instead (section 6.4). Warm
+`compromised`, `floor.json` can make it `unverified` instead, on every run (section 6.4). Warm
 caches include, for each toolchain, its checksum lookup in the module cache: a toolchain that
 came in with `GOSUMDB=off` from a folder had none, and with the default settings and no network
 the Go command later refused it (section 16). A tool that is not built yet could not be built
@@ -1534,10 +1601,10 @@ repository its scheduled scan is on manual trigger (a manual run executes the sc
     the host's root certificates, or in the file or folders that `SSL_CERT_FILE` or `SSL_CERT_DIR`
     names; and that on macOS and Windows, since Go 1.27, setting either variable replaces the
     system's verifier when the adopter's `go` line is 1.27 or later (read in the source,
-    section 16). It has a section on the day the public OSV archive breaks: the causes that
-    lie in the archive, the setting `compromised.allow_unverified` with its reason, what the
-    setting leaves unchecked, and that the run says when the setting is no longer needed
-    (section 6.4).
+    section 16). It has a section on the day the public OSV archive breaks: the setting
+    `compromised.allow_unverified` with its reason, the two causes that it covers, what it
+    changes and what it leaves unchecked, and that the run says when the setting is no longer
+    needed (section 6.4).
 18. **Folders the Go command skips.** A folder that a `go.mod` `ignore` line names, or one
     renamed to begin with `_` or `.`, leaves `build`, `lint`, `vulnerabilities` and `test`, as it
     leaves `./...`. In 0.1 the output lists nested modules and every skipped folder that holds Go
