@@ -801,6 +801,91 @@ the maintainer agrees.
     `tools`, which by custom mean "never build this file", are not discovered; a file behind either
     is judged false and counted on the `build` line."
 
+## Changes made while the plan was executed
+
+Plan 1 was executed on 2026-11-19, task by task, each task reviewed before the next began. The
+controller of that run ruled on the points below, where a review or a trial showed that the
+plan's text was wrong, silent or unsafe. Where a task file and this section differ, this section
+and the code hold; the task files are left as they were written. None of this has the
+maintainer's word yet: each line is a ruling to confirm or to turn down. E-numbers are cited
+nowhere else.
+
+**Texts and rules that changed**
+
+- **E1 (Task 10, plan defect).** The canned `go test -json` streams ended each `Time` value in an
+  escaped quote, so no line parsed. Corrected in the task file itself (`4f71284`).
+- **E2 (Task 2).** A `floor.json` that is a symbolic link to a missing file is `floor.json: cannot
+  read: ...`, not "no floor.json". A mistake is never read as a default.
+- **E3 (Task 3; C6).** A folder that cannot be read inside a skipped folder does not stop the run.
+  It is listed as its own skip line, `Skip{its path, false, why}`, with `why` the skipped folder's
+  reason (or `it is inside <F>, which is not searched`) followed by `, and it cannot be read`. A
+  folder gofloor searches that cannot be read still stops the run. The Go command never opens the
+  first kind (a container's data folder at mode 0700 is the likely case).
+- **E4 (Task 3).** For a `go.mod` that cannot be parsed, `GoModErr` is the parser's own error
+  (`line N: ...`) without the file's path, since the output names the module already.
+- **E5 (Task 4; M4, C11).** With a go line that is missing or cannot be read, the toolchain line is
+  still judged: `default` gives `The toolchain line reads default. For this repository's owners:
+  remove it.` (a new fixed text), a `go1.N.P` line of a release not supported gives the first-kind
+  sentence, and no "older than the go line" comparison is made. The owners see every cause in one
+  run.
+- **E6 (Task 5).** A leading byte order mark is dropped before a file's build line is read, and a
+  file counts as cgo only when its imports parse, both as go/build does.
+- **E7 (Tasks 7, 8).** `tools.Output` gains `Printed() []string`: what the program printed as
+  lines, standard error first, without the empty lines at the end of either. `tools.failure`,
+  `checks.couldNotRun` and tidy's lines use it.
+- **E8 (Task 8).** `couldNotRun` writes `<command> could not start or was stopped: <err>` for Code
+  -1, since a signal that stops a started program gives -1 too.
+- **E9 (Task 8; C15).** `floortest.Env` also drops `GOPRIVATE` and `GONOPROXY`, which send a
+  matching module path to version control despite `GOPROXY=off`.
+- **E10 (Task 8).** `tidy` is FAIL only when the diff's first line is exactly `diff current/go.mod
+  tidy/go.mod` or `diff current/go.sum tidy/go.sum`; any other header is could not run.
+- **E11 (Task 9 on; C15).** A test that writes a `go.mod` with a toolchain line writes it only when
+  it differs from the go line. The whole suite is run under go1.27.3 and with
+  `FLOOR_TEST_TOOLCHAIN=go1.26.0` before every commit.
+- **E12 (Task 9; M7).** `build` reads an import cycle that a test file closes (`: import cycle not
+  allowed in test`) as FAIL. A malformed build line, which the Go command names by base name only,
+  is a finding at line 0 when exactly one file of the module has that name; otherwise the line is
+  shown as printed and counts once. A position line that says `internal compiler error` or `too
+  many errors` is not a finding. A command of another tag set that could not run is shown beside
+  the findings.
+- **E13 (Task 10; M3).** When `repo.Seed` fails, `test` starts no `go test` and is `error` with
+  `the shuffle seed could not be computed: <err>`. On the target host the host gap's number is
+  `len(hp.Left)`; elsewhere it is that plus the packages that failed to build.
+- **E14 (Task 10).** Under a failed package the output of each test that was still running when
+  the binary died is kept (a timeout, `log.Fatal`, a panic on another goroutine). A run with Code
+  -1 is judged before its stream is read. A line with an empty `Action` is not a test event. The
+  folder of the `cd` part of `Reproduce:` is put in single quotes when it holds anything but
+  letters, digits, `/`, `.`, `_` and `-`. Two more real streams: `died.jsonl`, `sharedbuild.jsonl`.
+- **E15 (Task 11; M2).** The fetch runs only when a check of the run declares `NeedsDependencies`.
+  A stopped module carries an explicit flag.
+- **E16 (Task 12; C13).** Module headings, skip paths and their reasons print as slash paths on
+  every host; only a finding's path and the `cd` of `Reproduce:` use the host's separator. Each
+  leading tab of a later message line prints as two spaces. An empty line prints as an empty
+  line. With several modules, a section of the root module is headed `<check> · .` and its gap
+  line reads `  .: <check>: <gap>`.
+- **E17 (Task 12).** A result with the outcome `gap` and no `Gap` text makes the report panic
+  before it writes anything; it used to print `Result: PASS`. An outcome is printed through its
+  `String` method called directly, so that a value that is no outcome stops the run.
+- **E18 (Task 13).** An unknown flag or command is quoted in the result line as `%q` writes it, so
+  that an argument holding a line break cannot forge a `Result:` line.
+
+- **E19 (Task 14; C8).** Proof 2 also requires that the last line begins `Result: PASS` and that
+  the check of every other row has an `ok` or `gap` line, so that a check that did not run does
+  not count as a pass. The Go files in the skipped folders of the fixture `nested` hold a type
+  error, so that a run fails if a check reaches them.
+
+**Left as the plan has it, for the maintainer to decide**
+
+- `report.Write` returns only an exit code; a failed write to standard output does not change it.
+- `GO111MODULE` and `GODEBUG` pass through to the Go command (M1 fixes five other variables). With
+  `GO111MODULE=off` the fetch fails; with `gotestjsonbuildtext=1` in `GODEBUG` a package that does
+  not build is read as a failed package.
+- The search for the smallest tag set that satisfies one build line has no bound.
+- A reason in `floor.json` is stored with any control characters it holds; plan 2 prints reasons.
+- A cause that holds a path (`floor.json in <path> is not read`, `no go.mod in <dir>`) is printed
+  raw, so a folder name with a line break can still forge a line.
+- On a file system that ignores case, `Floor.json` is read as `floor.json`.
+
 ## Task index
 
 Read this file first, then the file of the task at hand. Tasks are done in order.
