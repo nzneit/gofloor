@@ -200,6 +200,8 @@ and of members whose names do not end in `.json`, as one choice; no bound on how
 may grow (section 14, point 8); points 6, 9 and 10 of section 14; that both the `go` line and the
 toolchain gofloor sets are judged (section 14, point 11); and that the canary's size, run times
 and memory are published (section 14, point 4). The maintainer then approved the written design.
+A last reader found that golangci-lint and gofloor could take different Go versions from one
+`go.mod`, and the maintainer chose to refuse such a module (section 8, mechanic 2).
 
 A limit stated plainly: "loosening needs a written reason" makes a bypass visible, not
 impossible. An agent can always write a reason. Judging the reason stays with review.
@@ -312,7 +314,7 @@ gives its content.
 |---|---|
 | 0 | Pass. On a run outside CI this includes named gaps, which the output lists. On every run it includes a check that `floor.json` lets go `unverified` (section 6.4), which the output also lists. Output with no `Result:` line did not come from gofloor (see below). |
 | 1 | The code does not meet the floor. Output with no `Result:` line came from the Go command, or from a file that ran in its place, and not from gofloor (see below). |
-| 2 | The check itself could not run: a tool crashed, a toolchain or a tool could not be had, the settings are invalid, a check name or flag is unknown, a tool printed something gofloor cannot read, the vulnerability database answered with an error or with data gofloor cannot read (section 6.2), the OSV archive in use cannot be opened or fails the reading, a record in it cannot be read or holds a value gofloor does not know in an entry that concerns the module while no dependency fails, a module's `go` line is below 1.17 or missing (section 6.4), a module's `go` line or toolchain is of a Go release this version was not proven with (section 14, point 11), or, in CI, a named gap. A failed refresh of the OSV archive is not one of these: the archive on disk stays in use, and with none it is a named gap (section 6.4). The author must not change code to fix this. When `floor.json` sets `compromised.allow_unverified` to `true`, two causes give `unverified` instead, on every run: gofloor has no archive and a refresh did not give it one, or a record that gofloor cannot read, or a value that it does not know, concerns the module (section 6.4). |
+| 2 | The check itself could not run: a tool crashed, a toolchain or a tool could not be had, the settings are invalid, a check name or flag is unknown, a tool printed something gofloor cannot read, the vulnerability database answered with an error or with data gofloor cannot read (section 6.2), the OSV archive in use cannot be opened or fails the reading, a record in it cannot be read or holds a value gofloor does not know in an entry that concerns the module while no dependency fails, a module's `go` line is below 1.17 or missing (section 6.4), a module's `go` line or toolchain is of a Go release this version was not proven with (section 14, point 11), a module's `toolchain` line is older than its `go` line or reads `default` (section 8, mechanic 2), or, in CI, a named gap. A failed refresh of the OSV archive is not one of these: the archive on disk stays in use, and with none it is a named gap (section 6.4). The author must not change code to fix this. When `floor.json` sets `compromised.allow_unverified` to `true`, two causes give `unverified` instead, on every run: gofloor has no archive and a refresh did not give it one, or a record that gofloor cannot read, or a value that it does not know, concerns the module (section 6.4). |
 
 When outcomes differ within one run, the code is 1 if any check failed on the code; otherwise 2 if
 any check could not run, or if, in CI, any check is a named gap; otherwise 0. A named gap outside CI
@@ -1074,34 +1076,41 @@ Mechanics:
 2. **The adopter's code is checked under the Go toolchain its own `go.mod` names.** For each module
    gofloor takes the newer of the `toolchain` line and the `go` line (a `go` line without a patch
    number means that release's first version), as the Go command itself chooses (read in its source,
-   section 16); a `toolchain default` line counts as none, since gofloor sets the toolchain itself.
-   It sets `GOTOOLCHAIN` to that toolchain for every Go command and every tool that reads that
-   module's code, whatever Go the host has. So a local run and CI use the same compiler, the same
-   `go vet` and the same standard library. Before it sets `GOTOOLCHAIN`, gofloor refuses a module
-   whose `go` line or toolchain is of a Go release this version was not proven with (section 14,
-   point 11): every check of such a module, even one with no packages, is `error`, as when its
-   toolchain cannot be had, and the cause, with the supported releases, is printed once under its
-   first check. A tool is built under exactly one toolchain, named in `GOTOOLCHAIN` without `+auto`:
-   the newer of the module's toolchain and the toolchain that the tool's own module file names in
-   its `go` line, which the tool's ledger row records (section 9.2). So one tool version and one
-   module toolchain give the same build on every machine and on every day. With `+auto` the Go
-   command chose a newer toolchain than the tool's module names, from a list it read from the
-   network (section 16). The build takes the newer of the two because a tool built by a Go of an
-   older release than the toolchain it runs under cannot load the code: a govulncheck built by
-   go1.26.0 refused the toolchain go1.27.3 (section 16). golangci-lint refuses such a case by its
-   own check: one built by go1.26.0 refused a module that named go1.27.4, with exit code 3 and
-   `can't load config`, and gofloor reads that exit code 3 as a check that could not run.
-   golangci-lint takes its target from the `go.mod` lines, not from `GOTOOLCHAIN` (read in its
+   section 16). It sets `GOTOOLCHAIN` to that toolchain for every Go command and every tool that
+   reads that module's code, whatever Go the host has. So a local run and CI use the same compiler,
+   the same `go vet` and the same standard library. Before it sets `GOTOOLCHAIN`, gofloor refuses
+   two kinds of module. One is a module whose `go` line or toolchain is of a Go release this version
+   was not proven with (section 14, point 11). The other is a module whose `toolchain` line names a
+   toolchain older than its `go` line, or reads `default`: golangci-lint takes the `toolchain` line
+   as its target when there is one, and for `default` its own fallback, Go 1.22 (read in its source,
+   section 16), so its target would differ from the toolchain gofloor sets. `go mod tidy` keeps an
+   older `toolchain` line and removes `toolchain default` (section 16). The maintainer chose this
+   refusal on 2026-11-19, over setting golangci-lint's own Go version for each module, which was not
+   tried. Every check of a refused module, even one with no packages, is `error`, as when its
+   toolchain cannot be had, and the cause is printed once under its first check: the supported
+   releases for the first kind, and for the second that the `toolchain` line is to be removed or
+   raised. Both refusals give exit code 2. A tool is built under exactly one toolchain, named in
+   `GOTOOLCHAIN` without `+auto`: the newer of the module's toolchain and the toolchain that the
+   tool's own module file names in its `go` line, which the tool's ledger row records (section 9.2).
+   So one tool version and one module toolchain give the same build on every machine and on every
+   day. With `+auto` the Go command chose a newer toolchain than the tool's module names, from a
+   list it read from the network (section 16). The build takes the newer of the two because a tool
+   built by a Go of an older release than the toolchain it runs under cannot load the code: a
+   govulncheck built by go1.26.0 refused the toolchain go1.27.3 (section 16). golangci-lint refuses
+   such a case by its own check: one built by go1.26.0 refused a module that named go1.27.4, with
+   exit code 3 and `can't load config`, and gofloor reads that exit code 3 as a check that could not
+   run. golangci-lint takes its target from the `go.mod` lines, not from `GOTOOLCHAIN` (read in its
    source). Where the two disagreed, it reported a type error in a file of the toolchain, exited
-   with 1 and missed the finding in the code (section 16). So the plan has a test that the
-   `GOTOOLCHAIN` gofloor sets always equals the toolchain that the Go command chooses from the
-   module's `go.mod` lines. Both tools of 0.1 name `go 1.26.0`, so for a module of a supported
-   release their build toolchain is the module's own. A toolchain the machine lacks is downloaded by
-   the Go command (network use 1 of section 12). When a module's toolchain cannot be had, none of
-   that module's checks can run (section 4.4). The Go command itself exits with 1 for that, as it
-   does for code that does not build (section 16), so gofloor runs `go version` under the toolchain
-   of each module that it did not refuse, before the first check. For the toolchain it set and the
-   host's system and architecture, it compares the line that `go version` prints with
+   with 1 and missed the finding in the code (section 16). So the plan has a test that, for every
+   module gofloor does not refuse, the `GOTOOLCHAIN` it sets equals both the toolchain that the Go
+   command chooses from the module's `go.mod` lines and the target that golangci-lint takes from
+   them. Both tools of 0.1 name `go 1.26.0`, so for a module of a supported release their build
+   toolchain is the module's own. A toolchain the machine lacks is downloaded by the Go command
+   (network use 1 of section 12). When a module's toolchain cannot be had, none of that module's
+   checks can run (section 4.4). The Go command itself exits with 1 for that, as it does for code
+   that does not build (section 16), so gofloor runs `go version` under the toolchain of each module
+   that it did not refuse, before the first check. For the toolchain it set and the host's system
+   and architecture, it compares the line that `go version` prints with
    `go version go1.x.y <goos>/<goarch>`; anything else means that the module's toolchain could not
    be had. A host Go whose version line carries more than `go1.x.y` (an `X:` field, for example) is
    not the toolchain of that name; the Go command then switches to the toolchain of that name, as
@@ -2088,6 +2097,15 @@ in the tools' sources:
   and the `go` line; a `go` line without a patch number from 1.21 on names that release's `.0`
   toolchain; and `toolchain default` means "only ever use the toolchain configured by the user":
   the `go` line then switches nothing, and one newer than that toolchain is an error.
+- In golangci-lint 2.15.0's source (`pkg/config/config.go`, lines 111-148, read on 2026-11-19 in
+  the module cache, not run), its target Go version is the `toolchain` line when there is one,
+  else the `go` line, else `GOVERSION`, else 1.22; `toolchain default` parses to nothing, so the
+  target is 1.22. Its comment says that `go mod tidy` removes a `toolchain` line not newer than
+  the `go` line.
+- On 2026-11-19, on linux/amd64 with go1.27.3, `GOTOOLCHAIN=local` and `GOPROXY=off`, in a module
+  with no dependencies and `go 1.27.0`, `go mod tidy -diff` exited with 0 and kept
+  `toolchain go1.26.5`, and exited with 1, removing the line, for `toolchain default` and for
+  `toolchain go1.27.0`. So the comment above holds for an equal line and not for an older one.
 - Under `GOTOOLCHAIN=go1.26.0+auto`, `go install` of osv-scanner 2.7.1, whose module file says
   `go 1.27.3`, printed `switching to go1.27.4` and built with go1.27.4, the newest toolchain
   that day. By its source the Go command reads the list of toolchains from the network for
