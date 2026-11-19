@@ -553,8 +553,8 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
 - **Failing closed.** gofloor makes these checks when it matches, on every run, and not in the
   reading.
   - *Unknown values.* In a record that counts, gofloor looks at each entry for the Go ecosystem
-    whose module the checked module requires (for a `replace`, as section 14, point 20
-    decides). A field of such an entry that decides which versions it covers may hold a value
+    whose module the checked module requires (for a `replace`, also its replacement, section
+    14, point 20). A field of such an entry that decides which versions it covers may hold a value
     that gofloor does not know: a range type other than `SEMVER` or `ECOSYSTEM`, an event other
     than `introduced`, `fixed`, `last_affected` or `limit`, or a version it cannot parse. Such a
     value in an entry for another module cannot change the outcome for this module, so it is
@@ -576,15 +576,16 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
     one, so a bad record in it shows on every run as exit code 2, instead of leaving an old
     archive in use while runs pass: close to the loss for which osv-scanner was dropped. One
     risk remains: a download that keeps failing its checksum is still a failed refresh, so the
-    old archive stays in use; the run says how old it is and why the refresh failed (section 14,
-    point 8).
+    old archive stays in use; the run says how old it is and why the refresh failed. The
+    maintainer chose, tentatively, no bound on that age (section 14, point 8).
 - **The requirements.** gofloor reads each module's requirements with `go mod edit -json`, under
   the module's toolchain: every `Require`, direct and indirect. By its help text it reads only
   `go.mod` and looks up nothing (section 16; not tried). From go 1.17 a module's `go.mod` is
   expected to list every module that provides a package its packages import, directly or not,
   and `tidy` holds it to that (section 16). A module whose `go` line is below 1.17, or that has
   none, is one that `compromised` could not check (exit code 2), whatever section 14, point 11
-  decides. How a `replace` is matched is an open point (section 14, point 20).
+  decides. For a `replace`, gofloor matches both the required version and the replacement's
+  module version, so that either can fail (section 14, point 20).
 - **The matching.** By the OSV schema a version is affected when it lies within any range or is
   listed in `versions` (section 16). As osv-scanner did in a trial with a made-up archive,
   `introduced` and `last_affected` include their version, `fixed` does not, and a list matches
@@ -1272,8 +1273,11 @@ repository its scheduled scan is on manual trigger (a manual run executes the sc
    last asked. A run whose refresh fails uses the archive it has (section 6.4) and says how old
    it is. It also says why the refresh failed. The maintainer chose on 2026-11-18, tentatively,
    to check that records are valid JSON when gofloor matches and not in the reading, so that a
-   bad record shows on every run (section 6.4). Whether an archive past some age, because
-   refreshes keep failing their checksum, makes the check one that could not run is open. A
+   bad record shows on every run (section 6.4). The maintainer also chose on 2026-11-18,
+   tentatively, no bound on how old the archive may grow while refreshes keep failing their
+   checksum: that would add a threshold and a new cause of exit code 2 for a failure that the
+   next refresh may repair, and the run already says how old the archive is and why. A run
+   makes at most one refresh, so a refresh that keeps failing is never retried in a loop. A
    refresh replaces the archive only by a rename, after the reading of every record passed
    (section 6.4), so a refresh that is cut short leaves the archive as it was.
 9. **The `compromised` fixture without a network.** How the fixture's harmless dependency is
@@ -1333,9 +1337,10 @@ repository its scheduled scan is on manual trigger (a manual run executes the sc
     change the toolchain that built it, and neither tool of 0.1 has one. A golangci-lint built
     by go1.27.3 ran under go1.26.0 and read go1.26.0's standard library. Not tried: macOS and
     Windows, and an organization's own proxy. The proofs of section 9.4 cover the three systems.
-20. **A `replace` in the `compromised` check.** How a `replace` line is matched against the
-    records that count (section 6.4). Proposed: the required version and the replacement's
-    module version both, so that either can fail.
+20. **A `replace` in the `compromised` check.** Settled: the maintainer accepted on 2026-11-18
+    that the required version and the replacement's module version are both matched against the
+    records that count, so that either can fail (section 6.4). A replacement by a local folder
+    has no module version, so then only the required version is matched.
 
 ## 15. Not in the first release
 
