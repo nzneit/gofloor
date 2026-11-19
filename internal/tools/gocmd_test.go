@@ -247,6 +247,44 @@ func TestFetchReadsACopyOfTheModuleFiles(t *testing.T) {
 	}
 }
 
+// TestFetchWithARelativeTMPDIR: with TMPDIR relative, the copy's path given to the Go command,
+// which runs in the module's folder, is still absolute, so nothing is read or written there.
+func TestFetchWithARelativeTMPDIR(t *testing.T) {
+	dir := writeFiles(t, map[string]string{"go.mod": "module example.com/m\n\ngo 1.26.0\n"})
+	work := t.TempDir()
+	if err := os.Mkdir(filepath.Join(work, "tmp"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(work)
+	t.Setenv("TMPDIR", "tmp")
+	names := func() []string {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var n []string
+		for _, e := range entries {
+			n = append(n, e.Name())
+		}
+		return n
+	}
+	before := names()
+	var modfile string
+	g := Go{Dir: dir, Toolchain: "go1.27.3", Exec: func(_ context.Context, _ string, _ []string, argv []string) Output {
+		modfile, _ = strings.CutPrefix(argv[len(argv)-1], "-modfile=")
+		return Output{}
+	}}
+	if err := g.Fetch(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !filepath.IsAbs(modfile) || !strings.HasPrefix(modfile, filepath.Join(work, "tmp")+string(filepath.Separator)) {
+		t.Errorf("-modfile=%s, want an absolute path in %s", modfile, filepath.Join(work, "tmp"))
+	}
+	if after := names(); !slices.Equal(before, after) {
+		t.Errorf("Fetch changed the module's folder: %q, then %q", before, after)
+	}
+}
+
 func TestFetchFails(t *testing.T) {
 	dir := writeFiles(t, map[string]string{"go.mod": "module example.com/m\n\ngo 1.26.0\n"})
 	var calls []call

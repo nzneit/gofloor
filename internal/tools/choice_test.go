@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -41,5 +42,21 @@ func TestChoiceMatchesTheGoCommand(t *testing.T) {
 		if got, want := strings.TrimSpace(out.Stdout), "go version "+c.Toolchain+" "+runtime.GOOS+"/"+runtime.GOARCH; got != want {
 			t.Errorf("for %q the Go command ran %q (%s), gofloor chose %q", body, got, out.Stderr, c.Toolchain)
 		}
+	}
+}
+
+// TestAnalyseSetsTheTarget ties the GOOS and GOARCH that Analyse sets to repo.Target, the target
+// that the report and the build check name.
+func TestAnalyseSetsTheTarget(t *testing.T) {
+	var env []string
+	g := tools.Go{Dir: t.TempDir(), Toolchain: "go1.27.3", Env: []string{"GOOS=windows", "GOARCH=arm64"},
+		Exec: func(_ context.Context, _ string, e []string, _ []string) tools.Output {
+			env = e
+			return tools.Output{}
+		}}
+	g.Analyse(context.Background(), "build", "./...")
+	if !slices.Contains(env, "GOOS="+repo.Target.OS) || !slices.Contains(env, "GOARCH="+repo.Target.Arch) ||
+		slices.Contains(env, "GOOS=windows") || slices.Contains(env, "GOARCH=arm64") {
+		t.Fatalf("Analyse ran with %q; want GOOS=%s and GOARCH=%s alone", env, repo.Target.OS, repo.Target.Arch)
 	}
 }

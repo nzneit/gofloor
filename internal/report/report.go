@@ -123,7 +123,7 @@ func headerLine(h Header) string {
 	if h.Toolchain != "" {
 		line += " · " + h.Toolchain
 	}
-	return line + " · target linux/amd64"
+	return line + " · target " + repo.Target.String()
 }
 
 // summaryLine is one check's line of the summary: its name, its outcome, its
@@ -199,8 +199,7 @@ func section(in Input, mr runner.ModuleRun, cr runner.CheckRun, several bool) []
 	return lines
 }
 
-// indent is line after prefix, and an empty line for an empty line, so that no
-// line ends in spaces.
+// indent is line after prefix; an empty line stays empty.
 func indent(prefix, line string) string {
 	if line == "" {
 		return ""

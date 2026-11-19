@@ -34,7 +34,7 @@ func test(ctx context.Context, in Input) Result {
 	}
 	hp := repo.PlanHost(in.Module, in.Go.Toolchain, in.Host, cc, noRace == "")
 	if hp.Packages == 0 && len(hp.Left) == 0 && len(hp.Excluded) == 0 {
-		return Result{Outcome: NotRun, Note: "no packages"}
+		return Result{Outcome: NotRun, Note: NoPackages}
 	}
 	// The run never goes without the seed: an order that changes with each run
 	// could turn a failure into a pass (5, rule 11).
@@ -182,8 +182,10 @@ func reproduceLine(in Input, cgo, race bool, seed int64, pkgs []string) string {
 
 // shellWord writes the folder dir for a command that bash and fish read alike:
 // as it is when it holds only ASCII letters, digits, /, ., _ and -, else in
-// single quotes, which both shells read alike when dir holds no single quote.
-// A dir that holds one is written as it is.
+// single quotes, which both shells read alike only when dir holds no single
+// quote and no backslash: inside them fish reads \\ as one backslash and \'
+// as a quote, and bash reads every backslash as it is. A dir that holds a single quote
+// is written as it is; one that holds a backslash is quoted all the same.
 func shellWord(dir string) string {
 	plain := !strings.ContainsFunc(dir, func(c rune) bool {
 		return !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune("/._-", c))
@@ -233,10 +235,11 @@ type failures struct {
 // the output of its failed tests, or for a package with none its own output
 // outside any test, and in both cases the output of each test that was running
 // when the package's binary died: a run event and no pass, fail or skip. A
-// test that dies by log.Fatal, os.Exit, a panic or the timeout gets no fail
-// event, and its output holds the cause. A package whose build failed enters
-// the group only on the target (withBuilds), with the output of each failed
-// build once, under the first package that names it.
+// test that dies by log.Fatal, os.Exit, a panic on a goroutine the test
+// started, or the timeout gets no fail event, and its output holds the cause.
+// A package whose build failed enters the group only on the target
+// (withBuilds), with the output of each failed build once, under the first
+// package that names it.
 func readFailures(events []testEvent, withBuilds bool) failures {
 	type test struct{ pkg, name string }
 	var order []string

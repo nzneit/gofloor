@@ -79,6 +79,13 @@ func TestTidyCouldNotRun(t *testing.T) {
 	if r := checks.Tidy.Run(context.Background(), in); !slices.Equal(r.Text, []string{"go mod tidy -diff exited with 1:", "  go: updates to go.mod needed"}) {
 		t.Errorf("Text = %q", r.Text)
 	}
+	// An empty line that the command printed stays an empty line, with no spaces.
+	in.Go.Exec = func(context.Context, string, []string, []string) tools.Output {
+		return tools.Output{Code: 2, Stderr: "go: first\n\ngo: second\n"}
+	}
+	if r := checks.Tidy.Run(context.Background(), in); !slices.Equal(r.Text, []string{"go mod tidy -diff exited with 2:", "  go: first", "", "  go: second"}) {
+		t.Errorf("Text with an empty line = %q", r.Text)
+	}
 }
 
 // TestTidyNamesTheFilesOfItsDiff reads which files a diff names from its headers, and takes a diff

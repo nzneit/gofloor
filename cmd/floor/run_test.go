@@ -32,10 +32,13 @@ func TestCheckOnTheCleanModule(t *testing.T) {
 	if code != 0 || !strings.HasPrefix(out, header) || !strings.HasPrefix(lastLine(out), "Result: PASS") {
 		t.Fatalf("code %d, output:\n%s", code, out)
 	}
-	for _, p := range []string{"\ntidy              ok", "\nbuild             ok", "\ntest              "} {
+	for _, p := range []string{"\ntidy              ok", "\nbuild             ok"} {
 		if !strings.Contains(out, p) {
 			t.Errorf("output lacks %q", p)
 		}
+	}
+	if !ranAndPassed(out, "test") {
+		t.Errorf("test did not run and pass, output:\n%s", out)
 	}
 }
 

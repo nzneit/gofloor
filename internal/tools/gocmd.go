@@ -143,6 +143,11 @@ func (g Go) Fetch(ctx context.Context) error {
 	// A folder left behind in the system's temporary folder changes nothing
 	// gofloor reports, so a failure to remove it is not one.
 	defer os.RemoveAll(tmp)
+	// A relative TMPDIR gives a relative folder, which the Go command, run in
+	// the module's folder, would read from there.
+	if tmp, err = filepath.Abs(tmp); err != nil {
+		return failure(cause, Output{Code: -1, Err: err})
+	}
 	for _, name := range []string{"go.mod", "go.sum"} {
 		data, err := os.ReadFile(filepath.Join(g.Dir, name))
 		if name == "go.sum" && errors.Is(err, fs.ErrNotExist) {

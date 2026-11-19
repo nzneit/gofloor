@@ -15,7 +15,7 @@ import (
 //go:embed ledger.json
 var embedded []byte
 
-// Ledger is the set of rules of one gofloor version.
+// Ledger is a set of rules and the Go releases they were proven with.
 //
 // SupportedGoReleases are minor lines such as "1.26", oldest first. Rows are in
 // the order of the checks of section 5.
@@ -88,7 +88,7 @@ func (l *Ledger) Without(rule string) *Ledger {
 	return out
 }
 
-// HasCheck reports true when at least one row belongs to the check named check.
+// HasCheck reports whether at least one row belongs to the check named check.
 func (l *Ledger) HasCheck(check string) bool {
 	for _, r := range l.Rows {
 		if r.Check == check {

@@ -18,29 +18,32 @@ import (
 
 // Build is the check that every package and every test compiles for the
 // target and passes go vet, once per tag set (5, rules 3 to 5); writes nothing
-// in the module. Decides "no packages" itself, to keep the count of files not
+// in the module. Decides NoPackages itself, to keep the count of files not
 // compiled. Its FAIL stops lint, vulnerabilities and test: StopNote "the build
 // failed".
 var Build = Check{Name: "build", NeedsDependencies: true, StopNote: "the build failed", Run: build}
 
-// The shapes of a line that build reads as a finding (M7): a position, as the
-// compiler and vet print it, and a file with no position, as the Go command
-// reports a malformed build line.
+// The lines that read can take as findings (M7). A position line, as the
+// compiler and vet print it, is a finding unless its message tells of a
+// crashed compiler or the compiler's cut-off. A file line, a file with no
+// position, as the Go command reports a malformed build line, is a finding
+// when exactly one file of the module has that name, else one failure.
 var (
 	positionLine = regexp.MustCompile(`^(?:vet: )?(\S+?\.go):(\d+)(?::(\d+))?: (.*)$`)
 	fileLine     = regexp.MustCompile(`^(\S+?\.go): (.*)$`)
 )
 
 // build runs go build -o <os.DevNull> and then go vet for each tag set of
-// in.Tags (C9). A finding, an import cycle or two packages in one folder is
-// FAIL; else a command that did not exit 0 could not run (M7); else OK.
+// in.Tags (C9). A finding, an import cycle, two packages in one folder or a
+// malformed build line in a file it cannot name is FAIL; else a command that
+// did not exit 0 could not run (M7); else OK.
 func build(ctx context.Context, in Input) Result {
 	uncompiled := ""
 	if n := in.Tags.Uncompiled; n != 0 {
-		uncompiled = fmt.Sprintf("; %d %s not compiled for linux/amd64", n, plural(n, "file", "files"))
+		uncompiled = fmt.Sprintf("; %d %s not compiled for %s", n, plural(n, "file", "files"), repo.Target)
 	}
 	if len(in.Tags.Sets) == 0 {
-		return Result{Outcome: NotRun, Note: "no packages" + uncompiled}
+		return Result{Outcome: NotRun, Note: NoPackages + uncompiled}
 	}
 
 	var names []string
