@@ -874,6 +874,59 @@ nowhere else.
   not count as a pass. The Go files in the skipped folders of the fixture `nested` hold a type
   error, so that a run fails if a check reaches them.
 
+After Task 14 one reviewer read the whole branch and ran the built command. The four points below
+answer its findings (F-numbers are that review's own).
+
+- **E20 (final review, F1 and F3; M3).** `repo.PlanHost` takes two more facts, whether the test
+  run has cgo on and whether the race detector runs, and judges the host run with the build tag
+  `race` set when it does. `HostPlan` gains `Excluded`: the packages that build for the host's
+  platform with cgo off and no `race` tag, and that the run's own cgo setting or the `race` tag
+  leaves out. `test` names them in a gap of their own, after the race gap and the host gap: `1
+  package does not build with the race detector or with cgo, so its tests did not run`, or `<n>
+  packages do not build with the race detector or with cgo, so their tests did not run` (new
+  fixed texts). The note gains `<n> package does not build with the race detector or cgo`, or
+  `<n> packages do not build with the race detector or cgo`, before its tags part. When no
+  package runs, the result is `gap` with no command, and it names the host gap and this gap.
+  Before, a package whose files all say `//go:build !race` was left out in silence, and one whose
+  files all say `//go:build !cgo` was named with the host gap's text.
+- **E21 (final review, F2; M7).** A failed build of a package that is not the module's own means
+  that the test run could not run, on every host and whatever else failed: `error`, the note `go
+  test -json ./... could not run`, and the text `go test could not build <import path>, which is
+  not part of this module:` followed by the build's output (a new fixed text). The module's own
+  are `<module>`, every path below `<module>/`, and the root package's `<module>_test` and
+  `<module>.test`. The case found was a C compiler that cannot build `runtime/cgo`, which read as
+  FAIL for clean code. One more real stream: `cgobuild.jsonl`.
+- **E22 (final review, F7).** The fetch makes the path of its temporary folder absolute, so that
+  a relative `TMPDIR` no longer gives a relative `-modfile`.
+- **E23 (final review, F6, F8, F9).** Proof 3 requires that `test` ran. `couldNotRun` keeps an
+  empty printed line empty. The target's name comes from `repo.Target` and the note `no packages`
+  from `checks.NoPackages`. Comments that were no longer true are corrected.
+
+**Found by the final review and not changed, for the maintainer to decide**
+
+- A test file that says `//go:build !race` beside other code is left out by `go test -race`, and
+  nothing names it: a failing test in it reads `ok` where the race detector runs. The same holds
+  for a `!cgo` test file where the run has cgo on. E20 covers only a package that is left out
+  whole. The choices are a note part, a gap, or a second `go test` without `-race`.
+- E20's gap is a gap like any other, so in CI it is exit 2: a repository with one package that
+  the race detector or cgo leaves out cannot pass in CI.
+- The host's `GOAMD64` (and `GOARM64`, `GOPPC64`, `GORISCV64`, `GO386`, `GOARM`) passes through to
+  `go test`, and the host run is judged at the lowest level. With `GOAMD64=v3` set, a package
+  whose files all say `//go:build !amd64.v3` is counted and never run.
+- By E21, a dependency that builds for linux/amd64 and not for another host is `error` there. It
+  was a host gap by M3.
+- A C compiler that compiles and cannot link makes each test binary a failed build of the
+  module's own, so clean code reads FAIL. A probe that also links would settle it.
+- A result that could not run after its stream was read names the race gap and the host gap and
+  not E20's gap.
+- A module cache inside the repository (F4) prints one skip line for each cached module.
+- Offline, the fetch of a module with a `vendor` folder fails (F5), which makes `build` and `test`
+  errors that the Go command itself would not have.
+- The `Reproduce:` line sets `GOTOOLCHAIN` and `CGO_ENABLED` and not `GOWORK`, `GOFLAGS` or
+  `GOEXPERIMENT` (F10), so a `go.work` above the module changes what it runs.
+- CI is detected only for `CI=true` exactly (F11; C17).
+- A run in which no check ran prints `Result: PASS`. The shipped command cannot reach it.
+
 **Left as the plan has it, for the maintainer to decide**
 
 - `report.Write` returns only an exit code; a failed write to standard output does not change it.
