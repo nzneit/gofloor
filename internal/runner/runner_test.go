@@ -1,0 +1,327 @@
+package runner_test
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/nzneit/gofloor/internal/checks"
+	"github.com/nzneit/gofloor/internal/repo"
+	"github.com/nzneit/gofloor/internal/runner"
+	"github.com/nzneit/gofloor/internal/tools"
+)
+
+// floor gives stand-ins for the six checks of section 5, in order, with the relations that
+// section 5 gives them. The stand-in for build declares NeedsPackages, as those for lint and
+// vulnerabilities do; the real Build decides it itself (Task 9). All but compromised need
+// dependencies (M2). Each returns outs[name] (OK when absent) and counts its runs.
+func floor(outs map[string]checks.Outcome) ([]checks.Check, map[string]*int) {
+	runs := map[string]*int{}
+	mk := func(name string, needs, deps bool, stop string, after ...string) checks.Check {
+		n := new(int)
+		runs[name] = n
+		return checks.Check{Name: name, NeedsPackages: needs, NeedsDependencies: deps, StopNote: stop, After: after,
+			Run: func(_ context.Context, in checks.Input) checks.Result {
+				*n++
+				return checks.Result{Outcome: outs[name]}
+			}}
+	}
+	return []checks.Check{
+		mk("tidy", false, true, ""),
+		mk("compromised", false, false, "a compromised dependency"),
+		mk("build", true, true, "the build failed"),
+		mk("lint", true, true, "", "build"),
+		mk("vulnerabilities", true, true, "", "build"),
+		mk("test", true, true, "", "compromised", "build"),
+	}, runs
+}
+
+// module makes a module at path with go line goLine in a new temporary folder, writing its go.mod
+// and each named file as "package p\n", since the runner reads them; write its body.
+func module(t *testing.T, path, goLine string, files ...string) *repo.Module {
+	t.Helper()
+	dir := t.TempDir()
+	gm := repo.GoMod{Module: "example.com/m", Go: goLine}
+	content := "module " + gm.Module + "\n"
+	if goLine != "" {
+		content += "\ngo " + goLine + "\n"
+	}
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		if err := os.WriteFile(filepath.Join(dir, f), []byte("package p\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	goFiles := slices.Clone(files)
+	slices.Sort(goFiles)
+	return &repo.Module{Path: path, Dir: dir, GoMod: gm, GoFiles: goFiles}
+}
+
+// goCmd answers go version as the toolchain in GOTOOLCHAIN would and go mod download with
+// success, or with a failure in the folder failFetch, and logs each call as "probe <toolchain>"
+// or "fetch <toolchain>".
+func goCmd(log *[]string, failFetch string) tools.ExecFunc {
+	return func(_ context.Context, dir string, env, argv []string) tools.Output {
+		tc := ""
+		for _, kv := range env {
+			if v, ok := strings.CutPrefix(kv, "GOTOOLCHAIN="); ok {
+				tc = v
+			}
+		}
+		if argv[1] == "mod" {
+			*log = append(*log, "fetch "+tc)
+			if dir == failFetch {
+				return tools.Output{Code: 1, Stderr: "go: example.com/notthere@v1.0.0: module lookup disabled by GOPROXY=off\n"}
+			}
+			return tools.Output{}
+		}
+		*log = append(*log, "probe "+tc)
+		return tools.Output{Stdout: "go version " + tc + " " + runtime.GOOS + "/" + runtime.GOARCH + "\n"}
+	}
+}
+
+// run runs cs on mods with goCmd's answers and the supported releases 1.26 and 1.27; write its
+// body.
+func run(t *testing.T, cs []checks.Check, mods ...*repo.Module) runner.Results {
+	t.Helper()
+	var log []string
+	return runner.Run(context.Background(), runner.Input{
+		Repo: &repo.Repo{Modules: mods}, Checks: cs,
+		Shared: checks.Shared{Exec: goCmd(&log, "")}, Supported: []string{"1.26", "1.27"},
+	})
+}
+
+// outcomes gives "<outcome>|<note>" for each check of module i; write its body.
+func outcomes(r runner.Results, i int) map[string]string {
+	got := map[string]string{}
+	for _, c := range r.Modules[i].Checks {
+		got[c.Name] = c.Result.Outcome.String() + "|" + c.Result.Note
+	}
+	return got
+}
+
+func TestAFailureDoesNotStopTheChecksAfterIt(t *testing.T) {
+	cs, runs := floor(map[string]checks.Outcome{"tidy": checks.Fail})
+	run(t, cs, module(t, ".", "1.27.3", "main.go"))
+	for name, n := range runs {
+		if *n != 1 {
+			t.Errorf("%s ran %d times", name, *n)
+		}
+	}
+}
+
+func TestAFailedBuildStopsTheChecksThatNeedCompiledCode(t *testing.T) {
+	cs, runs := floor(map[string]checks.Outcome{"build": checks.Fail})
+	got := outcomes(run(t, cs, module(t, ".", "1.27.3", "main.go")), 0)
+	for _, name := range []string{"lint", "vulnerabilities", "test"} {
+		if got[name] != "not run|the build failed" || *runs[name] != 0 {
+			t.Errorf("%s: %q, %d runs", name, got[name], *runs[name])
+		}
+	}
+	if *runs["compromised"] != 1 {
+		t.Error("a failed build stopped compromised")
+	}
+}
+
+func TestAFailedCompromisedStopsTheTests(t *testing.T) {
+	cs, runs := floor(map[string]checks.Outcome{"compromised": checks.Fail})
+	got := outcomes(run(t, cs, module(t, ".", "1.27.3", "main.go")), 0)
+	if got["test"] != "not run|a compromised dependency" || *runs["test"] != 0 {
+		t.Errorf("test: %q", got["test"])
+	}
+	for _, name := range []string{"build", "lint", "vulnerabilities"} {
+		if *runs[name] != 1 {
+			t.Errorf("a failed compromised stopped %s", name)
+		}
+	}
+}
+
+func TestTheFirstCauseIsNamed(t *testing.T) {
+	cs, _ := floor(map[string]checks.Outcome{"compromised": checks.Fail, "build": checks.Fail})
+	if got := outcomes(run(t, cs, module(t, ".", "1.27.3", "main.go")), 0)["test"]; got != "not run|a compromised dependency" {
+		t.Errorf("test: %q", got)
+	}
+	cs, _ = floor(map[string]checks.Outcome{"compromised": checks.Fail})
+	got := outcomes(run(t, cs, module(t, ".", "1.27.3")), 0)
+	if got["build"] != "not run|no packages" || got["test"] != "not run|no packages" {
+		t.Errorf("no packages: %v", got)
+	}
+}
+
+func TestOnlyAFailureStops(t *testing.T) {
+	for _, o := range []checks.Outcome{checks.Error, checks.Gap, checks.Unverified} {
+		cs, runs := floor(map[string]checks.Outcome{"compromised": o, "build": o})
+		run(t, cs, module(t, ".", "1.27.3", "main.go"))
+		if *runs["test"] != 1 || *runs["lint"] != 1 {
+			t.Errorf("an outcome %v stopped a check", o)
+		}
+	}
+}
+
+func TestAModuleWithoutPackages(t *testing.T) {
+	cs, runs := floor(nil)
+	got := outcomes(run(t, cs, module(t, ".", "1.27.3", "_gen.go")), 0)
+	if *runs["tidy"] != 1 || *runs["compromised"] != 1 {
+		t.Error("tidy and compromised must run in a module without packages")
+	}
+	for _, name := range []string{"build", "lint", "vulnerabilities", "test"} {
+		if got[name] != "not run|no packages" {
+			t.Errorf("%s: %q", name, got[name])
+		}
+	}
+}
+
+func TestARefusedModule(t *testing.T) {
+	cs, runs := floor(nil)
+	var log []string
+	r := runner.Run(context.Background(), runner.Input{
+		Repo: &repo.Repo{Modules: []*repo.Module{module(t, ".", "1.25.0", "main.go"), module(t, "tools", "1.27.3", "t.go"),
+			module(t, "empty", "1.25.0")}},
+		Checks: cs, Shared: checks.Shared{Exec: goCmd(&log, "")}, Supported: []string{"1.26", "1.27"},
+	})
+	refused := r.Modules[0]
+	if refused.Toolchain != "" || !slices.Equal(log, []string{"probe go1.27.3", "fetch go1.27.3"}) {
+		t.Errorf("toolchain %q, Go commands %q", refused.Toolchain, log)
+	}
+	for i, c := range refused.Checks {
+		if c.Result.Outcome != checks.Error || c.Result.Note != "Go release not supported" || (i == 0) != (len(c.Result.Text) > 0) {
+			t.Errorf("%s: %+v", c.Name, c.Result)
+		}
+	}
+	if !strings.HasPrefix(refused.Checks[0].Result.Text[0], "The go line names Go 1.25,") {
+		t.Errorf("cause = %q", refused.Checks[0].Result.Text)
+	}
+	if *runs["tidy"] != 1 || r.Modules[1].Checks[0].Result.Outcome != checks.OK {
+		t.Error("a refused module stopped the other module's checks")
+	}
+	// A refused module with no packages: every check is error all the same, never not run.
+	if got := outcomes(r, 2); got["build"] != "error|Go release not supported" || got["test"] != "error|Go release not supported" {
+		t.Errorf("refused module without packages: %v", got)
+	}
+}
+
+func TestAFailedFetch(t *testing.T) {
+	cs, runs := floor(nil)
+	var log []string
+	root, other := module(t, ".", "1.27.3", "main.go"), module(t, "tools", "1.27.3", "t.go")
+	r := runner.Run(context.Background(), runner.Input{
+		Repo: &repo.Repo{Modules: []*repo.Module{root, other}}, Checks: cs,
+		Shared: checks.Shared{Exec: goCmd(&log, root.Dir)}, Supported: []string{"1.26", "1.27"},
+	})
+	got := outcomes(r, 0)
+	for _, name := range []string{"tidy", "build", "lint", "vulnerabilities", "test"} {
+		if got[name] != "error|dependencies could not be fetched" {
+			t.Errorf("%s: %q", name, got[name])
+		}
+	}
+	want := []string{"the dependencies of this module could not be fetched", "  go: example.com/notthere@v1.0.0: module lookup disabled by GOPROXY=off"}
+	if text := r.Modules[0].Checks[0].Result.Text; !slices.Equal(text, want) || len(r.Modules[0].Checks[2].Result.Text) != 0 {
+		t.Errorf("Text = %q", text)
+	}
+	if *runs["compromised"] != 2 || *runs["tidy"] != 1 || *runs["build"] != 1 || *runs["test"] != 1 {
+		t.Errorf("runs: compromised %d, tidy %d, build %d, test %d", *runs["compromised"], *runs["tidy"], *runs["build"], *runs["test"])
+	}
+	if got := outcomes(r, 1); got["tidy"] != "ok|" || got["test"] != "ok|" {
+		t.Errorf("a failed fetch in one module stopped the other's checks: %v", got)
+	}
+}
+
+// TestAFailedFetchWinsOverNoPackages: in a module with no packages whose fetch failed, every check
+// that needs dependencies is error, as for a refused module (M2). The stand-in for build declares
+// NeedsPackages false, as the real Build does.
+func TestAFailedFetchWinsOverNoPackages(t *testing.T) {
+	cs, _ := floor(nil)
+	cs[2].NeedsPackages = false
+	var log []string
+	m := module(t, ".", "1.27.3", "_gen.go")
+	r := runner.Run(context.Background(), runner.Input{
+		Repo: &repo.Repo{Modules: []*repo.Module{m}}, Checks: cs,
+		Shared: checks.Shared{Exec: goCmd(&log, m.Dir)}, Supported: []string{"1.26", "1.27"},
+	})
+	got := outcomes(r, 0)
+	for _, name := range []string{"tidy", "build", "test"} {
+		if got[name] != "error|dependencies could not be fetched" {
+			t.Errorf("%s: %q", name, got[name])
+		}
+	}
+}
+
+func TestAToolchainThatCannotBeHad(t *testing.T) {
+	cs, runs := floor(nil)
+	r := runner.Run(context.Background(), runner.Input{
+		Repo: &repo.Repo{Modules: []*repo.Module{module(t, ".", "1.27.3", "main.go")}}, Checks: cs, Supported: []string{"1.26", "1.27"},
+		Shared: checks.Shared{Exec: func(context.Context, string, []string, []string) tools.Output {
+			return tools.Output{Code: 1, Stderr: "go: download go1.27.3 for linux/amd64: toolchain not available\n"}
+		}},
+	})
+	m := r.Modules[0]
+	if m.Toolchain != "go1.27.3" || *runs["tidy"] != 0 {
+		t.Fatalf("toolchain %q, tidy ran %d times", m.Toolchain, *runs["tidy"])
+	}
+	for _, c := range m.Checks {
+		if c.Result.Outcome != checks.Error || c.Result.Note != "toolchain go1.27.3 could not be had" {
+			t.Errorf("%s: %+v", c.Name, c.Result)
+		}
+	}
+	if text := m.Checks[0].Result.Text; !strings.HasPrefix(text[0], "the toolchain go1.27.3 could not be had") || !slices.ContainsFunc(text, func(l string) bool { return strings.Contains(l, "toolchain not available") }) {
+		t.Errorf("Text = %q", text)
+	}
+}
+
+func TestAGoModThatCannotBeRead(t *testing.T) {
+	cs, _ := floor(nil)
+	m := module(t, ".", "", "main.go")
+	m.GoModErr = errors.New("go.mod:3: repeated go statement")
+	r := run(t, cs, m)
+	if c := r.Modules[0].Checks[0]; c.Result.Outcome != checks.Error || c.Result.Note != "go.mod cannot be read" || c.Result.Text[0] != "go.mod cannot be read: go.mod:3: repeated go statement" {
+		t.Errorf("%+v", c.Result)
+	}
+}
+
+func TestProbesComeBeforeTheFirstCheck(t *testing.T) {
+	var log []string
+	c := checks.Check{Name: "tidy", Run: func(_ context.Context, in checks.Input) checks.Result {
+		log = append(log, "check "+in.Go.Toolchain)
+		return checks.Result{}
+	}}
+	runner.Run(context.Background(), runner.Input{
+		Repo:   &repo.Repo{Modules: []*repo.Module{module(t, ".", "1.27.3", "a.go"), module(t, "tools", "1.26.0", "b.go")}},
+		Checks: []checks.Check{c}, Shared: checks.Shared{Exec: goCmd(&log, "")}, Supported: []string{"1.26", "1.27"},
+	})
+	want := []string{"probe go1.27.3", "probe go1.26.0", "fetch go1.27.3", "fetch go1.26.0", "check go1.27.3", "check go1.26.0"}
+	if !slices.Equal(log, want) {
+		t.Fatalf("order = %q, want %q", log, want)
+	}
+}
+
+func TestAnAfterEntryNotInTheRunIsPassedOver(t *testing.T) {
+	cs, runs := floor(nil)
+	run(t, []checks.Check{cs[0], cs[5]}, module(t, ".", "1.27.3", "main.go")) // tidy and test only
+	if *runs["test"] != 1 {
+		t.Fatal("test did not run without compromised and build")
+	}
+}
+
+func TestDurations(t *testing.T) {
+	cs, _ := floor(nil)
+	var log []string
+	ticks := []time.Duration{0, time.Second, 3 * time.Second, 6 * time.Second}
+	start := time.Unix(0, 0)
+	i := 0
+	r := runner.Run(context.Background(), runner.Input{
+		Repo: &repo.Repo{Modules: []*repo.Module{module(t, ".", "1.27.3", "main.go")}}, Checks: cs[:2],
+		Shared: checks.Shared{Exec: goCmd(&log, "")}, Supported: []string{"1.26", "1.27"},
+		Now: func() time.Time { d := ticks[i]; i++; return start.Add(d) },
+	})
+	if got := []time.Duration{r.Modules[0].Checks[0].Took, r.Modules[0].Checks[1].Took}; !slices.Equal(got, []time.Duration{time.Second, 3 * time.Second}) {
+		t.Fatalf("Took = %v", got)
+	}
+}
