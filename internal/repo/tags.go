@@ -199,9 +199,9 @@ func readGoFiles(m *Module) []*goFile {
 		f.content, f.readErr = os.ReadFile(filepath.Join(f.dir, name))
 		if f.readErr == nil {
 			f.expr = fileConstraint(f.content)
-			// Imports that cannot be parsed are left to the Go command, which
-			// reports them; those the parser did read still count.
-			if ast, _ := parser.ParseFile(token.NewFileSet(), name, f.content, parser.ImportsOnly); ast != nil {
+			// As go/build does, a file whose imports do not parse imports
+			// nothing here; the Go command reports it.
+			if ast, err := parser.ParseFile(token.NewFileSet(), name, f.content, parser.ImportsOnly); err == nil {
 				for _, im := range ast.Imports {
 					if p, err := strconv.Unquote(im.Path.Value); err == nil && p == "C" {
 						f.cgo = true
@@ -215,14 +215,16 @@ func readGoFiles(m *Module) []*goFile {
 }
 
 // fileConstraint returns the build constraint of the file whose text is
-// content, as go/build reads it: its //go:build line among the comments before
-// the package clause, or with none, the // +build lines of the comments that
-// end at the last blank line before it, joined by and. A // +build line that
-// cannot be parsed is ignored, as go/build does. Nil when there is no
-// constraint, and when go/build refuses it: a //go:build line that cannot be
-// parsed, or more than one. Such a file names no tag; go/build's MatchFile
-// gives the error, and the Go command reports it (M7).
+// content, as go/build's parseFileHeader and shouldBuild (go1.27.3) read it,
+// after a leading UTF-8 byte order mark is dropped: its //go:build line among
+// the comments before the package clause, or with none, the // +build lines of
+// the comments that end at the last blank line before it, joined by and. A
+// // +build line that cannot be parsed is ignored, as go/build does. Nil when
+// there is no constraint, and when go/build refuses it: a //go:build line that
+// cannot be parsed, or more than one. Such a file names no tag; go/build's
+// MatchFile gives the error, and the Go command reports it (M7).
 func fileConstraint(content []byte) constraint.Expr {
+	content = bytes.TrimPrefix(content, []byte("\xef\xbb\xbf"))
 	end := 0 // the end of the comments in which // +build lines count
 	p := content
 	ended, inSlashStar := false, false

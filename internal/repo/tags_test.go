@@ -116,18 +116,61 @@ func TestPlusBuildLinesAndDottedNames(t *testing.T) {
 func TestAFileGoCannotJudgeIsTakenToCompile(t *testing.T) {
 	// A file that cannot be read, here one that is gone, a build line that
 	// cannot be parsed and imports that cannot be parsed reach go build, which
-	// reports them (M7).
+	// reports them (M7). go/build records no imports for a header that does not
+	// parse, so an import of "C" before the broken one does not make the file
+	// a cgo file.
 	for name, m := range map[string]*Module{
 		"gone":            {Dir: t.TempDir(), GoFiles: []string{"bad/gone.go"}},
 		"build line":      loadModule(t, map[string]string{"bad/x.go": "//go:build cluster &&\n\npackage bad\n"}),
 		"two build lines": loadModule(t, map[string]string{"bad/x.go": "//go:build a\n//go:build b\n\npackage bad\n"}),
-		"imports":         loadModule(t, map[string]string{"bad/x.go": "package bad\n\nimport (\n"}),
+		"imports":         loadModule(t, map[string]string{"bad/x.go": "package bad\n\nimport \"C\"\nimport (\n"}),
 	} {
 		if got := DiscoverTags(m, "go1.27.3"); !reflect.DeepEqual(got, TagPlan{Sets: [][]string{{}}}) {
 			t.Errorf("%s: DiscoverTags = %+v", name, got)
 		}
 		if got := PlanHost(m, "go1.27.3", Platform{"darwin", "arm64"}, false); got.Packages != 1 || got.Left != nil {
 			t.Errorf("%s: PlanHost = %+v", name, got)
+		}
+	}
+}
+
+func TestAByteOrderMarkDoesNotHideTheConstraint(t *testing.T) {
+	m := loadModule(t, map[string]string{"a.go": "\xef\xbb\xbf//go:build foo\n\npackage p\n"})
+	want := TagPlan{Sets: [][]string{{"foo"}}}
+	if got := DiscoverTags(m, "go1.27.3"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("DiscoverTags = %+v, want %+v", got, want)
+	}
+}
+
+func TestUnixIsJudgedNotDiscovered(t *testing.T) {
+	m := loadModule(t, map[string]string{"a_test.go": "//go:build unix && foo\n\npackage p\n"})
+	want := TagPlan{Sets: [][]string{{"foo"}}, TestTags: []string{"foo"}}
+	if got := DiscoverTags(m, "go1.27.3"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("DiscoverTags = %+v, want %+v", got, want)
+	}
+}
+
+func TestPlanHostCgoAndAmd64Level(t *testing.T) {
+	m := loadModule(t, map[string]string{
+		"plain/p.go": "package plain\n",
+		"c/c.go":     "package c\n\nimport \"C\"\n",
+		"v/v.go":     "//go:build amd64.v1\n\npackage v\n",
+	})
+	tests := []struct {
+		host Platform
+		cgo  bool
+		want HostPlan
+	}{
+		// A folder whose files all import "C" is a host package only with cgo on.
+		{Platform{"darwin", "arm64"}, true, HostPlan{Packages: 2, Left: []string{"v"}}},
+		{Platform{"darwin", "arm64"}, false, HostPlan{Packages: 1, Left: []string{"v"}}},
+		// amd64.v1 holds only on an amd64 host.
+		{Platform{"windows", "amd64"}, false, HostPlan{Packages: 2}},
+		{Platform{"linux", "arm64"}, false, HostPlan{Packages: 1, Left: []string{"v"}}},
+	}
+	for _, tt := range tests {
+		if got := PlanHost(m, "go1.27.3", tt.host, tt.cgo); got.Packages != tt.want.Packages || !slices.Equal(got.Left, tt.want.Left) {
+			t.Errorf("PlanHost(%s, cgo %t) = %+v, want %+v", tt.host, tt.cgo, got, tt.want)
 		}
 	}
 }
