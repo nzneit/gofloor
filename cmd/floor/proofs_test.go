@@ -1,0 +1,205 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/nzneit/gofloor/internal/floortest"
+	"github.com/nzneit/gofloor/internal/ledger"
+	"github.com/nzneit/gofloor/internal/repo"
+	"github.com/nzneit/gofloor/internal/tools"
+)
+
+// raceRuns skips a test whose fixture needs the race detector on a host that cannot run it.
+func raceRuns(t *testing.T) {
+	t.Helper()
+	h := repo.Host()
+	g := tools.Go{Dir: t.TempDir(), Toolchain: floortest.Toolchain(t), Env: floortest.Env(t)}
+	if !repo.RaceSupported(h) || (repo.RaceNeedsCgo(h) && !g.CCWorks(context.Background())) {
+		t.Skipf("the race detector cannot run on this host (%s)", h)
+	}
+}
+
+func TestEveryRowHasItsFixture(t *testing.T) {
+	for _, row := range ledger.Embedded().Rows {
+		if _, err := os.Stat(filepath.Join(floortest.ModuleRoot(t), filepath.FromSlash(row.Fixture), "go.mod")); err != nil {
+			t.Errorf("row %s: %v", row.Rule, err)
+		}
+	}
+}
+
+// TestRowProofs is proofs 1 and 2 of 9.3 for every row.
+func TestRowProofs(t *testing.T) {
+	l := ledger.Embedded()
+	for _, row := range l.Rows {
+		t.Run(row.Rule, func(t *testing.T) {
+			t.Parallel()
+			if row.Rule == "test" {
+				raceRuns(t)
+			}
+			name := path.Base(row.Fixture)
+			code, out := runFloor(t, floortest.Fixture(t, name), l, floortest.Env(t), "check")
+			if code != 1 || !strings.Contains(out, "\n  "+row.Rule+" (") || !strings.Contains(out, "): "+row.DefectClass+"\n") ||
+				!strings.Contains(out, "\n    Why: "+row.Reason+"\n") {
+				t.Errorf("proof 1: code %d, output:\n%s", code, out)
+			}
+			if row.Fix != "" && !strings.Contains(out, "\n    Fix: "+row.Fix+"\n") {
+				t.Errorf("proof 1: output lacks the row's fix %q", row.Fix)
+			}
+			for _, e := range row.Expect {
+				if !strings.Contains(out, e) {
+					t.Errorf("proof 1: output lacks %q", e)
+				}
+			}
+			if code, out := runFloor(t, floortest.Fixture(t, name), l.Without(row.Rule), floortest.Env(t), "check"); code != 0 {
+				t.Errorf("proof 2, with the row switched off: code %d, output:\n%s", code, out)
+			}
+		})
+	}
+}
+
+// TestProofOneAlone covers the fixtures that 9.3 proves by proof 1 alone (C8).
+func TestProofOneAlone(t *testing.T) {
+	tests := []struct {
+		fixture, rule string
+		expect        []string
+	}{
+		{"build-compile", "build", []string{"main.go:6:14  undefined: greeting"}},
+		{"test-fail", "test", []string{"--- FAIL: TestAdd", "Add(2, 3) = -1, want 5", "Reproduce: env GOTOOLCHAIN="}},
+		{"test-order", "test", []string{"ran after"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.fixture, func(t *testing.T) {
+			t.Parallel()
+			code, out := runFloor(t, floortest.Fixture(t, tt.fixture), ledger.Embedded(), floortest.Env(t), "check")
+			if code != 1 || !strings.Contains(out, "\n  "+tt.rule+" (") {
+				t.Fatalf("code %d, output:\n%s", code, out)
+			}
+			for _, e := range tt.expect {
+				if !strings.Contains(out, e) {
+					t.Errorf("output lacks %q", e)
+				}
+			}
+		})
+	}
+}
+
+func TestRefusals(t *testing.T) {
+	tests := []struct{ goMod, cause, note string }{
+		{"module example.com/r\n\ngo 1.25.0\n",
+			"The go line names Go 1.25, a release this gofloor version was not proven with. Supported releases: 1.26, 1.27.", "Go release not supported"},
+		{"module example.com/r\n",
+			"go.mod has no go line, which the Go command reads as go 1.16, a release this gofloor version was not proven with. Supported releases: 1.26, 1.27.", "Go release not supported"},
+		{"module example.com/r\n\ngo 1.27.0\n\ntoolchain go1.26.0\n",
+			"The toolchain line go1.26.0 is older than the go line 1.27.0. For this repository's owners: remove the toolchain line, or raise it to go1.27.0 or later.",
+			"toolchain line refused"},
+		{"module example.com/r\n\ngo 1.26.0\n\ntoolchain default\n",
+			"The toolchain line reads default. For this repository's owners: remove it, or write toolchain go1.26.0 or later.",
+			"toolchain line refused"},
+	}
+	for _, tt := range tests {
+		dir := floortest.WriteModule(t, map[string]string{"go.mod": tt.goMod, "main.go": "package main\n\nfunc main() {}\n"})
+		code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "check")
+		if code != 2 || strings.Count(out, tt.cause) != 1 || lastLine(out) != "Result: ERROR (tidy, build, test)" ||
+			!strings.HasPrefix(out, "floor v0.0.0-test · profile standard · target linux/amd64\n") {
+			t.Errorf("%q: code %d, output:\n%s", tt.goMod, code, out)
+		}
+		for _, name := range []string{"tidy", "build", "test"} {
+			if !strings.Contains(out, fmt.Sprintf("\n%-18serror   0.0 s   %s\n", name, tt.note)) {
+				t.Errorf("%q: no error line for %s", tt.goMod, name)
+			}
+		}
+	}
+}
+
+func TestAToolchainThatCannotBeHad(t *testing.T) {
+	dir := floortest.WriteModule(t, map[string]string{
+		"go.mod":  "module example.com/missing\n\ngo 1.26.0\n\ntoolchain go1.26.99\n",
+		"main.go": "package main\n\nfunc main() {}\n",
+	})
+	// An empty module cache of its own, so that the failed lookup writes nothing in the real one.
+	code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t, "GOMODCACHE="+t.TempDir()), "check")
+	if code != 2 || !strings.Contains(out, "\ntidy              error   0.0 s   toolchain go1.26.99 could not be had\n") ||
+		!strings.Contains(out, "the toolchain go1.26.99 could not be had") || !strings.Contains(out, "toolchain not available") ||
+		lastLine(out) != "Result: ERROR (tidy, build, test)" {
+		t.Fatalf("code %d, output:\n%s", code, out)
+	}
+}
+
+func TestNestedModules(t *testing.T) {
+	code, out := runFloor(t, floortest.Fixture(t, "nested"), ledger.Embedded(), floortest.Env(t), "check")
+	want := []string{
+		"\n\n.\ntidy ", "\n\nempty\ntidy ", "\n\ntools\ntidy ",
+		"\nbuild             not run  0.0 s   no packages\ntest              not run  0.0 s   no packages\n",
+		"\n\nSkipped folders\n" +
+			"  .hidden: Go files not checked; the folder's name begins with a dot\n" +
+			"  _old: Go files not checked; the folder's name begins with an underscore\n" +
+			"  gen: Go files not checked; an ignore line in go.mod names it\n" +
+			"  testdata/inner: module not checked; it is inside testdata, which is not searched\n",
+	}
+	if code != 0 {
+		t.Fatalf("code %d, output:\n%s", code, out)
+	}
+	for _, w := range want {
+		if !strings.Contains(out, w) {
+			t.Errorf("output lacks %q:\n%s", w, out)
+		}
+	}
+}
+
+func TestTheRaceGapIsNamed(t *testing.T) {
+	if !repo.RaceNeedsCgo(repo.Host()) {
+		t.Skip("on this host the race detector needs no C compiler, so its gap cannot be provoked (9.3)")
+	}
+	dir := floortest.Fixture(t, "clean")
+	code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t, "CC=floor-no-such-cc"), "check")
+	if code != 0 || !strings.Contains(out, "\ntest              gap ") ||
+		!strings.Contains(out, "\n\nNot verified on this host\n  test: the race detector cannot run (no working C compiler), so the tests ran without it\n") ||
+		lastLine(out) != "Result: PASS with gaps (test)" {
+		t.Fatalf("outside CI: code %d, output:\n%s", code, out)
+	}
+	code, out = runFloor(t, dir, ledger.Embedded(), floortest.Env(t, "CC=floor-no-such-cc", "CI=true"), "check")
+	if code != 2 || !strings.Contains(out, "\ntest              gap ") || lastLine(out) != "Result: ERROR (test)" {
+		t.Fatalf("in CI: code %d, output:\n%s", code, out)
+	}
+}
+
+func TestTheHostGapFixturePassesOnLinux(t *testing.T) {
+	if h := repo.Host(); h.OS != "linux" {
+		t.Skipf("the fixture builds only on Linux and this host is %s; TestTheHostGapIsNamed runs it here", h)
+	}
+	code, out := runFloor(t, floortest.Fixture(t, "host-gap"), ledger.Embedded(), floortest.Env(t), "check")
+	if code != 0 || strings.Contains(out, "does not build for this host") {
+		t.Fatalf("code %d, output:\n%s", code, out)
+	}
+}
+
+// TestTheHostGapIsNamed provokes the host gap of 5.1 (9.3): on another system, b's files are all
+// for Linux and c does not compile, so the tests of 2 packages do not run.
+func TestTheHostGapIsNamed(t *testing.T) {
+	h := repo.Host()
+	if h.OS == "linux" {
+		t.Skip("the fixture builds on Linux, so the host gap cannot be provoked here; plan 4's macOS and Windows jobs run it")
+	}
+	dir := floortest.Fixture(t, "host-gap")
+	want := "the code does not build for this host (" + h.String() + "), so the tests of 2 packages did not run"
+	entry := func(out string) bool {
+		return slices.ContainsFunc(strings.Split(out, "\n"), func(l string) bool {
+			return strings.HasPrefix(l, "  test: ") && strings.HasSuffix(l, want) // the race gap may come first
+		})
+	}
+	code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "check")
+	if code != 0 || !strings.Contains(out, "\ntest              gap ") || !entry(out) {
+		t.Fatalf("outside CI: code %d, output:\n%s", code, out)
+	}
+	code, out = runFloor(t, dir, ledger.Embedded(), floortest.Env(t, "CI=true"), "check")
+	if code != 2 || !entry(out) {
+		t.Fatalf("in CI: code %d, output:\n%s", code, out)
+	}
+}
