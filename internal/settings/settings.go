@@ -211,10 +211,15 @@ func refuse(format string, args ...any) error {
 // ForProfile("standard") when dir holds no floor.json, else Parse of its
 // content. A floor.json that cannot be read is an error.
 func Load(dir string) (Policy, error) {
-	data, err := os.ReadFile(filepath.Join(dir, "floor.json"))
+	path := filepath.Join(dir, "floor.json")
+	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		p, _ := ForProfile("standard")
-		return p, nil
+		// A link to a missing file is a floor.json that cannot be read, not
+		// an absent one: only an absent entry gives the standard profile.
+		if _, lerr := os.Lstat(path); errors.Is(lerr, fs.ErrNotExist) {
+			p, _ := ForProfile("standard")
+			return p, nil
+		}
 	}
 	if err != nil {
 		return Policy{}, fmt.Errorf("floor.json: cannot read: %w", err)

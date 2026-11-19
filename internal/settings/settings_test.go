@@ -88,3 +88,13 @@ func TestLoad(t *testing.T) {
 		t.Fatalf("Load of a floor.json that is a folder: %v", err)
 	}
 }
+
+func TestLoadRefusesLinkToMissingFile(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Symlink(filepath.Join(dir, "missing.json"), filepath.Join(dir, "floor.json")); err != nil {
+		t.Skipf("cannot make a symbolic link here, so a floor.json that links to a missing file cannot be tried: %v", err)
+	}
+	if _, err := Load(dir); err == nil || !strings.HasPrefix(err.Error(), "floor.json: cannot read") {
+		t.Fatalf("Load of a floor.json that links to a missing file: %v", err)
+	}
+}
