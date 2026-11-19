@@ -1,0 +1,246 @@
+// Package tools runs programs for gofloor: the Go command under one exact
+// toolchain, in the environment a check needs, telling an exit code apart from
+// a program that could not start. Plan 3 adds the pinned tools it builds and
+// runs.
+package tools
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+)
+
+// Output is what one run of a program gave. Code is its exit code, or -1 when
+// it could not start or a signal stopped it, and Err then says why. A non-zero
+// Code alone is not an error.
+type Output struct {
+	Stdout, Stderr string
+	Code           int
+	Err            error
+}
+
+// ExecFunc starts argv[0] with the rest of argv in folder dir with exactly
+// env, waits for it, and gives what it printed. Tests pass a fake.
+type ExecFunc func(ctx context.Context, dir string, env []string, argv []string) Output
+
+// RealExec is the ExecFunc that starts a real process; argv[0] is looked up on
+// this process's PATH, where go tool and go test put their own Go first.
+func RealExec(ctx context.Context, dir string, env []string, argv []string) Output {
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd.Dir = dir
+	cmd.Env = env
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Run()
+	out := Output{Stdout: stdout.String(), Stderr: stderr.String()}
+	var exit *exec.ExitError
+	switch {
+	case err == nil:
+	case errors.As(err, &exit) && exit.ExitCode() >= 0:
+		out.Code = exit.ExitCode()
+	default:
+		// It could not start, or a signal stopped it (ExitCode is then -1).
+		out.Code, out.Err = -1, err
+	}
+	return out
+}
+
+// Go is the Go command for one module: run in Dir under exactly Toolchain, on
+// top of the machine's environment Env, with the variables every mode sets in
+// place of Env's: GOTOOLCHAIN=Toolchain, GOWORK=off, GOFLAGS=-buildvcs=false,
+// GOEXPERIMENT="," and GOFIPS140=off (M1). A nil Exec means RealExec.
+type Go struct {
+	Dir, Toolchain string
+	Env            []string
+	Exec           ExecFunc
+}
+
+// Plain runs go with args, adding only the variables every mode sets: for
+// tidy, version and the fetch.
+func (g Go) Plain(ctx context.Context, args ...string) Output {
+	return g.run(ctx, g.env(), args)
+}
+
+// Analyse runs go with args for the target, with GOOS=linux, GOARCH=amd64,
+// GOAMD64=v1 and CGO_ENABLED=0 in place of whatever Env holds (5, rule 5).
+func (g Go) Analyse(ctx context.Context, args ...string) Output {
+	return g.run(ctx, g.env("GOOS=linux", "GOARCH=amd64", "GOAMD64=v1", "CGO_ENABLED=0"), args)
+}
+
+// OnHost runs go with args for this host: GOOS and GOARCH are the host's, and
+// CGO_ENABLED is 1 when cgo is true, else 0 (5, rule 6).
+func (g Go) OnHost(ctx context.Context, cgo bool, args ...string) Output {
+	return g.run(ctx, g.hostEnv(cgo), args)
+}
+
+// Probe returns nil only when go version printed exactly
+// "go version <Toolchain> <os>/<arch>" for this host (8, mechanic 2).
+// Otherwise the error's first line says the toolchain could not be had, and
+// its other lines are what go version printed, standard error first.
+func (g Go) Probe(ctx context.Context) error {
+	out := g.Plain(ctx, "version")
+	if out.Code == 0 && out.Stdout == "go version "+g.Toolchain+" "+runtime.GOOS+"/"+runtime.GOARCH+"\n" {
+		return nil
+	}
+	return failure("the toolchain "+g.Toolchain+" could not be had", out)
+}
+
+// CCWorks returns true when the host has a working C compiler: the words of go
+// env CC, split as the Go command splits them, run with --version, exit 0
+// within 30 seconds (C10).
+func (g Go) CCWorks(ctx context.Context) bool {
+	env := g.hostEnv(true)
+	out := g.run(ctx, env, []string{"env", "CC"})
+	if out.Code != 0 {
+		return false
+	}
+	words, err := splitQuoted(out.Stdout)
+	if err != nil || len(words) == 0 {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	return g.exec()(ctx, g.Dir, env, append(words, "--version")).Code == 0
+}
+
+// Fetch fetches the module's dependencies into the module cache and writes
+// nothing in the module's folder: go mod download reads a copy of go.mod and
+// go.sum in a temporary folder, which is removed. It returns nil when the Go
+// command exits 0. Otherwise the error's first line reads "the dependencies of
+// this module could not be fetched", and its other lines are what the Go
+// command printed, standard error first (M2).
+func (g Go) Fetch(ctx context.Context) error {
+	const cause = "the dependencies of this module could not be fetched"
+	tmp, err := os.MkdirTemp("", "gofloor-fetch-")
+	if err != nil {
+		return failure(cause, Output{Code: -1, Err: err})
+	}
+	// A folder left behind in the system's temporary folder changes nothing
+	// gofloor reports, so a failure to remove it is not one.
+	defer os.RemoveAll(tmp)
+	for _, name := range []string{"go.mod", "go.sum"} {
+		data, err := os.ReadFile(filepath.Join(g.Dir, name))
+		if name == "go.sum" && errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err == nil {
+			err = os.WriteFile(filepath.Join(tmp, name), data, 0o644)
+		}
+		if err != nil {
+			return failure(cause, Output{Code: -1, Err: err})
+		}
+	}
+	out := g.Plain(ctx, "mod", "download", "-modfile="+filepath.Join(tmp, "go.mod"))
+	if out.Code == 0 {
+		return nil
+	}
+	return failure(cause, out)
+}
+
+// exec returns g.Exec, or RealExec when it is nil.
+func (g Go) exec() ExecFunc {
+	if g.Exec == nil {
+		return RealExec
+	}
+	return g.Exec
+}
+
+// run runs go with args in g.Dir with exactly env.
+func (g Go) run(ctx context.Context, env []string, args []string) Output {
+	return g.exec()(ctx, g.Dir, env, append([]string{"go"}, args...))
+}
+
+// hostEnv is the environment of OnHost.
+func (g Go) hostEnv(cgo bool) []string {
+	enabled := "CGO_ENABLED=0"
+	if cgo {
+		enabled = "CGO_ENABLED=1"
+	}
+	return g.env("GOOS="+runtime.GOOS, "GOARCH="+runtime.GOARCH, enabled)
+}
+
+// env returns g.Env without the entries whose names every mode sets or own
+// sets, followed by the variables every mode sets and then own.
+func (g Go) env(own ...string) []string {
+	set := append([]string{"GOTOOLCHAIN=" + g.Toolchain, "GOWORK=off", "GOFLAGS=-buildvcs=false",
+		"GOEXPERIMENT=,", "GOFIPS140=off"}, own...)
+	env := make([]string, 0, len(g.Env)+len(set))
+	for _, e := range g.Env {
+		if !setsName(set, name(e)) {
+			env = append(env, e)
+		}
+	}
+	return append(env, set...)
+}
+
+// setsName reports whether one of the entries of set names n; names are
+// compared without case on Windows, as its environment does.
+func setsName(set []string, n string) bool {
+	for _, s := range set {
+		if name(s) == n || runtime.GOOS == "windows" && strings.EqualFold(name(s), n) {
+			return true
+		}
+	}
+	return false
+}
+
+// name returns the name of the environment entry e, the text before its first
+// "=".
+func name(e string) string {
+	n, _, _ := strings.Cut(e, "=")
+	return n
+}
+
+// failure returns an error whose first line is first and whose other lines
+// are each line out printed, standard error first, with two spaces before it,
+// followed by out.Err when the program could not start or a signal stopped it.
+func failure(first string, out Output) error {
+	var b strings.Builder
+	b.WriteString(first)
+	for _, s := range []string{out.Stderr, out.Stdout} {
+		for line := range strings.Lines(s) {
+			b.WriteString("\n  " + strings.TrimSuffix(line, "\n"))
+		}
+	}
+	if out.Err != nil {
+		b.WriteString("\n  " + out.Err.Error())
+	}
+	return errors.New(b.String())
+}
+
+// splitQuoted splits s into words as the Go command splits the value of CC
+// (cmd/internal/quoted.Split): words are separated by spaces, tabs and line
+// endings, and a word that begins with a double or a single quote runs to the
+// next such quote, without escapes. Errors: a quote left open.
+func splitQuoted(s string) ([]string, error) {
+	var words []string
+	for {
+		s = strings.TrimLeft(s, " \t\n\r")
+		if s == "" {
+			return words, nil
+		}
+		if q := s[0]; q == '"' || q == '\'' {
+			end := strings.IndexByte(s[1:], q)
+			if end < 0 {
+				return nil, fmt.Errorf("unterminated %c string", q)
+			}
+			words = append(words, s[1:1+end])
+			s = s[2+end:]
+			continue
+		}
+		end := strings.IndexAny(s, " \t\n\r")
+		if end < 0 {
+			end = len(s)
+		}
+		words = append(words, s[:end])
+		s = s[end:]
+	}
+}
