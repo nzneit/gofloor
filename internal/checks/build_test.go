@@ -16,6 +16,19 @@ import (
 	"github.com/nzneit/gofloor/internal/tools"
 )
 
+// goMod returns the text of a go.mod for module with the go line go 1.26.0 and, as floortest.Fixture
+// writes it (C15), the line toolchain <the toolchain under test> unless that toolchain is go1.26.0:
+// go mod tidy removes a toolchain line equal to the go line, and go1.26.0 refuses such a go.mod
+// with "go: updates to go.mod needed".
+func goMod(t *testing.T, module string) string {
+	t.Helper()
+	text := "module " + module + "\n\ngo 1.26.0\n"
+	if tc := floortest.Toolchain(t); tc != "go1.26.0" {
+		text += "\ntoolchain " + tc + "\n"
+	}
+	return text
+}
+
 func TestBuildPassesOnTheCleanModule(t *testing.T) {
 	r := checks.Build.Run(context.Background(), input(t, floortest.Fixture(t, "clean"), floortest.Env(t)))
 	if r.Outcome != checks.OK || r.Note != "tag sets: none; integration" {
@@ -156,7 +169,7 @@ func TestBuildReadsEachShapeOfFailure(t *testing.T) {
 
 func TestBuildReportsAnImportCycle(t *testing.T) {
 	dir := floortest.WriteModule(t, map[string]string{
-		"go.mod": "module example.com/cycle\n\ngo 1.26.0\n\ntoolchain " + floortest.Toolchain(t) + "\n",
+		"go.mod": goMod(t, "example.com/cycle"),
 		"a/a.go": "package a\n\nimport _ \"example.com/cycle/b\"\n",
 		"b/b.go": "package b\n\nimport _ \"example.com/cycle/a\"\n",
 	})
@@ -168,7 +181,7 @@ func TestBuildReportsAnImportCycle(t *testing.T) {
 
 func TestBuildReportsAMalformedBuildLine(t *testing.T) {
 	dir := floortest.WriteModule(t, map[string]string{
-		"go.mod": "module example.com/badbuild\n\ngo 1.26.0\n\ntoolchain " + floortest.Toolchain(t) + "\n",
+		"go.mod": goMod(t, "example.com/badbuild"),
 		"a.go":   "package p\n",
 		"x.go":   "//go:build linux &&\n\npackage p\n",
 	})
