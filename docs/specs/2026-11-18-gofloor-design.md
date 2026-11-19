@@ -19,8 +19,9 @@ maintainer chose that gofloor reads the `MAL-` reports itself, without osv-scann
 Mercurial, Subversion and Fossil with the tool installed, Git LFS, a hostile git server at the
 protocol level, crafted module zips served by a proxy over HTTP, an organization's own proxy,
 macOS and Windows remain not tried. The text below states the design as ruled, and the end of
-section 2 records the rulings that amend its points. No other person has reviewed it. Nothing is
-built, and the repository is local only.
+section 2 records the rulings that amend its points. On 2026-11-19, after further readers checked
+the text against itself, the maintainer approved the written design (section 2). No other person
+has reviewed it. Nothing is built, and the repository is local only.
 
 `gofloor` is a working name for the repository and the module. `floor` is the working name of the
 command. Until version 1 only the maintainer's own projects pin it, so a rename stays cheap.
@@ -193,12 +194,12 @@ folders that the output lists (section 5, rule 7); the instruction file's line f
 and publishing its counts (section 14, point 4); the reading and matching choices of the fifth
 round of trials, the note for a state file that cannot be written, and no lock (sections 6.4 and
 14, point 13); and the scope of the archive's way out, with no end date and an empty `reason` in
-the lines to copy (section 6.4). Later that day the maintainer accepted the eight choices that
-were still marked tentative, for now, proposed or for the maintainer to confirm: the two choices
-above in this section; no bound on how old the archive may grow (section 14, point 8); points 6,
-9 and 10 of section 14; that both the `go` line and the toolchain gofloor sets are judged
-(section 14, point 11); and that the canary's size, run times and memory are published (section
-14, point 4). The maintainer then approved the written design.
+the lines to copy (section 6.4). Later that day the maintainer accepted eight more choices: valid
+JSON checked at matching; the readings of which records gofloor cannot read concern every module
+and of members whose names do not end in `.json`, as one choice; no bound on how old the archive
+may grow (section 14, point 8); points 6, 9 and 10 of section 14; that both the `go` line and the
+toolchain gofloor sets are judged (section 14, point 11); and that the canary's size, run times
+and memory are published (section 14, point 4). The maintainer then approved the written design.
 
 A limit stated plainly: "loosening needs a written reason" makes a bypass visible, not
 impossible. An agent can always write a reason. Judging the reason stays with review.
@@ -311,7 +312,7 @@ gives its content.
 |---|---|
 | 0 | Pass. On a run outside CI this includes named gaps, which the output lists. On every run it includes a check that `floor.json` lets go `unverified` (section 6.4), which the output also lists. Output with no `Result:` line did not come from gofloor (see below). |
 | 1 | The code does not meet the floor. Output with no `Result:` line came from the Go command, or from a file that ran in its place, and not from gofloor (see below). |
-| 2 | The check itself could not run: a tool crashed, a toolchain or a tool could not be had, the settings are invalid, a check name or flag is unknown, a tool printed something gofloor cannot read, the vulnerability database answered with an error or with data gofloor cannot read (section 6.2), the OSV archive in use cannot be opened or fails the reading, a record in it cannot be read or holds a value gofloor does not know in an entry that concerns the module while no dependency fails, a module's `go` line is below 1.17 or missing (section 6.4), a module names a Go release this version was not proven with (section 14, point 11), or, in CI, a named gap. A failed refresh of the OSV archive is not one of these: the archive on disk stays in use, and with none it is a named gap (section 6.4). The author must not change code to fix this. When `floor.json` sets `compromised.allow_unverified` to `true`, two causes give `unverified` instead, on every run: gofloor has no archive and a refresh did not give it one, or a record that gofloor cannot read, or a value that it does not know, concerns the module (section 6.4). |
+| 2 | The check itself could not run: a tool crashed, a toolchain or a tool could not be had, the settings are invalid, a check name or flag is unknown, a tool printed something gofloor cannot read, the vulnerability database answered with an error or with data gofloor cannot read (section 6.2), the OSV archive in use cannot be opened or fails the reading, a record in it cannot be read or holds a value gofloor does not know in an entry that concerns the module while no dependency fails, a module's `go` line is below 1.17 or missing (section 6.4), a module's `go` line or toolchain is of a Go release this version was not proven with (section 14, point 11), or, in CI, a named gap. A failed refresh of the OSV archive is not one of these: the archive on disk stays in use, and with none it is a named gap (section 6.4). The author must not change code to fix this. When `floor.json` sets `compromised.allow_unverified` to `true`, two causes give `unverified` instead, on every run: gofloor has no archive and a refresh did not give it one, or a record that gofloor cannot read, or a value that it does not know, concerns the module (section 6.4). |
 
 When outcomes differ within one run, the code is 1 if any check failed on the code; otherwise 2 if
 any check could not run, or if, in CI, any check is a named gap; otherwise 0. A named gap outside CI
@@ -707,8 +708,9 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
   each is a check that could not run (exit code 2). Their message names the file and the error,
   and says that removing the file makes the next run download the archive again; if that refresh
   fails, the run has the archive's gap, which the setting covers. Nothing else is covered either:
-  a module whose `go` line is below 1.17 or missing, a module that names a Go release this
-  version was not proven with (section 14, point 11), and invalid settings stay exit code 2.
+  a module whose `go` line is below 1.17 or missing, a module whose `go` line or toolchain is of
+  a Go release this version was not proven with (section 14, point 11), and invalid settings stay
+  exit code 2.
   A report that names a module by mistake is a failure, which the setting does not touch; the
   tool for that case is an exception for one record, with a reason, which is added when a real
   case appears, like the exception for one advisory (sections 6.2 and 15).
@@ -727,10 +729,10 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
   - that until the cause is gone, the setting may be added: for a record gofloor could not read,
     until the archive is corrected at its source; for a value it does not know, until then or
     until a gofloor release reads it; for the gap, until a download succeeds, and the setting is
-    meant for the case where the server is at fault. The
-    message shows the lines to write, as a whole file when there is no `floor.json` and as the
-    object to add when there is one, with an empty `reason` to fill in, so that lines copied
-    unchanged are refused (section 6.3) rather than taken without a reason. It says that they go
+    meant for the case where the server is at fault. The message shows the lines to write, as a
+    whole file when there is no `floor.json` and as the object to add when there is one, with an
+    empty `reason` to fill in, so that lines copied unchanged are refused (section 6.3) rather
+    than taken without a reason. It says that they go
     in the root module's folder, the only place where `floor.json` is read (section 5, rule 7),
     also under a nested module's block;
   - what the setting changes and what it leaves unchecked. The tests run with or without it,
@@ -818,48 +820,46 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
   it says not to run the tests or the program before that. It also says that if this code already
   ran on a machine, the secrets that machine could reach may be exposed, and that whoever handles
   security for the repository should be told. It gives no procedure for that.
-- **Fixture.** A small module that uses a harmless dependency kept in gofloor's test data. The
-  fixed local archive of section 9.3 holds a made-up `MAL-` report for that dependency, so the
-  fixture fails `compromised` alone: its `test` is `not run` for that reason and its other
-  checks pass. The fixture also proves rule 12 of section 5: a marker that its test leaves is
-  absent after the run, and present when the row is switched off. Copies of the fixed archive
-  prove the reading and which records count. Each copy holds, in place of the made-up report,
-  the record that its sentence names, unless the sentence says that it holds the made-up report.
-  One with a damaged record, and one with a record that counts and has an unknown range type for
-  the fixture's dependency, each make the check exit with 2. One with a record that counts and
-  has an unknown range type, or a Go entry whose `ranges` is not a list, for a module that the
-  fixture does not require passes. One with a record that is not valid JSON also makes the check
-  exit with 2. One with a record that counts and whose `affected` is not a list also makes the
-  check exit with 2. One that holds the made-up report and also a record that is not valid JSON,
-  or a record that counts and whose `affected` is not a list, fails the dependency; the
-  fixture's `test` is `not run`, and the output names the record that could not be read. A
-  `GO-` record whose `aliases` name a `MAL-` identifier fails the dependency it covers; one that
-  names the identifier only under `related` passes, and so does a withdrawn `MAL-` record. The
-  made-up report's range begins at `0` and has a `fixed` event. It covers one version of that
-  dependency and not a later one, so the fixture proves the message for a report that covers
-  some versions, and that the later version passes; the real typosquat below proves the message
-  for a report that covers every version. With a `floor.json` that sets
-  `compromised.allow_unverified` to `true`, the copy with a record that is not valid JSON makes
-  the check `unverified` and the run exit with 0, also with `CI=true`, and its output names the
-  record, the reason and what is left unchecked. A copy with a record that counts and has an
-  unknown range type for the fixture's dependency also makes the check `unverified`. The copy that
-  also holds the made-up report still fails the dependency, and the fixture's `test` is `not run`;
-  its output has no entry under "Not verified, allowed by floor.json" and no line that says the
-  setting was not needed. With that setting, the copy with the withdrawn `MAL-` record passes,
-  and the output says that the setting was not needed. A run with no archive whose refresh cannot
-  reach its server, with `CI=true`, is `unverified` and exits with 0; how the server is made
-  unreachable in a test is for the plan. The same run without `CI` lists the check under "Not
-  verified, allowed by floor.json" and not under "Not verified on this host", and exits with 0. A
-  run with a damaged copy of the archive in the cache folder, whose refresh fails, still gives
-  exit code 2, and so does a module whose `go` line is below 1.17, which section 14, point 11
-  refuses before any check. With or without an archive, a `floor.json` whose `allow_unverified`
-  is `true` and whose `reason` is empty is exit code 2, and so is one whose `allow_unverified` is
-  `false` and that has a `reason`. Without the
-  setting, the output for the record that is not valid JSON holds every part of the way out
-  (above). How the fixture's dependency is resolved without a network is an open point (section
-  14, point 9). The real typosquat, `github.com/boltdb-go/bolt`, is never downloaded. It appears
-  only in the job against the live sources, as a hand-written `go.mod` with no package, run
-  through `compromised` alone; in a trial osv-scanner reported `MAL-2025-2545` for it (section 16).
+- **Fixture.** A small module that uses a harmless dependency kept in gofloor's test data. The fixed
+  local archive of section 9.3 holds a made-up `MAL-` report for that dependency, so the fixture
+  fails `compromised` alone: its `test` is `not run` for that reason and its other checks pass. The
+  fixture also proves rule 12 of section 5: a marker that its test leaves is absent after the run,
+  and present when the row is switched off. Copies of the fixed archive prove the reading and which
+  records count. Each copy holds, in place of the made-up report, the record that its sentence
+  names, unless the sentence says that it holds the made-up report. One with a damaged record, and
+  one with a record that counts and has an unknown range type for the fixture's dependency, each
+  make the check exit with 2. One with a record that counts and has an unknown range type, or a Go
+  entry whose `ranges` is not a list, for a module that the fixture does not require passes. One
+  with a record that is not valid JSON also makes the check exit with 2. One with a record that
+  counts and whose `affected` is not a list also makes the check exit with 2. One that holds the
+  made-up report and also a record that is not valid JSON, or a record that counts and whose
+  `affected` is not a list, fails the dependency; the fixture's `test` is `not run`, and the output
+  names the record that could not be read. A `GO-` record whose `aliases` name a `MAL-` identifier
+  fails the dependency it covers; one that names the identifier only under `related` passes, and so
+  does a withdrawn `MAL-` record. The made-up report's range begins at `0` and has a `fixed` event.
+  It covers one version of that dependency and not a later one, so the fixture proves the message
+  for a report that covers some versions, and that the later version passes; the real typosquat
+  below proves the message for a report that covers every version. With a `floor.json` that sets
+  `compromised.allow_unverified` to `true`, the copy with a record that is not valid JSON makes the
+  check `unverified` and the run exit with 0, also with `CI=true`, and its output names the record,
+  the reason and what is left unchecked. A copy with a record that counts and has an unknown range
+  type for the fixture's dependency also makes the check `unverified`. The copy that also holds the
+  made-up report still fails the dependency, and the fixture's `test` is `not run`; its output has
+  no entry under "Not verified, allowed by floor.json" and no line that says the setting was not
+  needed. With that setting, the copy with the withdrawn `MAL-` record passes, and the output says
+  that the setting was not needed. A run with no archive whose refresh cannot reach its server, with
+  `CI=true`, is `unverified` and exits with 0; how the server is made unreachable in a test is for
+  the plan. The same run without `CI` lists the check under "Not verified, allowed by floor.json"
+  and not under "Not verified on this host", and exits with 0. A run with a damaged copy of the
+  archive in the cache folder, whose refresh fails, still gives exit code 2, and so does a module
+  whose `go` line is below 1.17, which section 14, point 11 refuses before any check. With or
+  without an archive, a `floor.json` whose `allow_unverified` is `true` and whose `reason` is empty
+  is exit code 2, and so is one whose `allow_unverified` is `false` and that has a `reason`. Without
+  the setting, the output for the record that is not valid JSON holds every part of the way out
+  (above). How the fixture's dependency is resolved without a network is settled in section 14,
+  point 9. The real typosquat, `github.com/boltdb-go/bolt`, is never downloaded. It appears only in
+  the job against the live sources, as a hand-written `go.mod` with no package, run through
+  `compromised` alone; in a trial osv-scanner reported `MAL-2025-2545` for it (section 16).
 
 ## 7. Output
 
@@ -1077,20 +1077,21 @@ Mechanics:
    section 16); a `toolchain default` line counts as none, since gofloor sets the toolchain itself.
    It sets `GOTOOLCHAIN` to that toolchain for every Go command and every tool that reads that
    module's code, whatever Go the host has. So a local run and CI use the same compiler, the same
-   `go vet` and the same standard library. Before that, gofloor refuses a module that names a Go
-   release this version was not proven with (section 14, point 11): every check of such a module is
-   `error`, as when its toolchain cannot be had, and the cause, with the supported releases, is
-   printed once under its first check. A tool is built under exactly one toolchain, named in
-   `GOTOOLCHAIN` without `+auto`: the newer of the module's toolchain and the toolchain that the
-   tool's own module file names in its `go` line, which the tool's ledger row records (section 9.2).
-   So one tool version and one module toolchain give the same build on every machine and on every
-   day. With `+auto` the Go command chose a newer toolchain than the tool's module names, from a
-   list it read from the network (section 16). The build takes the newer of the two because a tool
-   built by a Go of an older release than the toolchain it runs under cannot load the code: a
-   govulncheck built by go1.26.0 refused the toolchain go1.27.3 (section 16). golangci-lint refuses
-   such a case by its own check: one built by go1.26.0 refused a module that named go1.27.4, with
-   exit code 3 and `can't load config`, and gofloor reads that exit code 3 as a check that could not
-   run. golangci-lint takes its target from the `go.mod` lines, not from `GOTOOLCHAIN` (read in its
+   `go vet` and the same standard library. Before it sets `GOTOOLCHAIN`, gofloor refuses a module
+   whose `go` line or toolchain is of a Go release this version was not proven with (section 14,
+   point 11): every check of such a module, even one with no packages, is `error`, as when its
+   toolchain cannot be had, and the cause, with the supported releases, is printed once under its
+   first check. A tool is built under exactly one toolchain, named in `GOTOOLCHAIN` without `+auto`:
+   the newer of the module's toolchain and the toolchain that the tool's own module file names in
+   its `go` line, which the tool's ledger row records (section 9.2). So one tool version and one
+   module toolchain give the same build on every machine and on every day. With `+auto` the Go
+   command chose a newer toolchain than the tool's module names, from a list it read from the
+   network (section 16). The build takes the newer of the two because a tool built by a Go of an
+   older release than the toolchain it runs under cannot load the code: a govulncheck built by
+   go1.26.0 refused the toolchain go1.27.3 (section 16). golangci-lint refuses such a case by its
+   own check: one built by go1.26.0 refused a module that named go1.27.4, with exit code 3 and
+   `can't load config`, and gofloor reads that exit code 3 as a check that could not run.
+   golangci-lint takes its target from the `go.mod` lines, not from `GOTOOLCHAIN` (read in its
    source). Where the two disagreed, it reported a type error in a file of the toolchain, exited
    with 1 and missed the finding in the code (section 16). So the plan has a test that the
    `GOTOOLCHAIN` gofloor sets always equals the toolchain that the Go command chooses from the
@@ -1098,9 +1099,9 @@ Mechanics:
    release their build toolchain is the module's own. A toolchain the machine lacks is downloaded by
    the Go command (network use 1 of section 12). When a module's toolchain cannot be had, none of
    that module's checks can run (section 4.4). The Go command itself exits with 1 for that, as it
-   does for code that does not build (section 16), so gofloor runs `go version` under each module's
-   toolchain before the first check. For the toolchain it set and the host's system and
-   architecture, it compares the line that `go version` prints with
+   does for code that does not build (section 16), so gofloor runs `go version` under the toolchain
+   of each module that it did not refuse, before the first check. For the toolchain it set and the
+   host's system and architecture, it compares the line that `go version` prints with
    `go version go1.x.y <goos>/<goarch>`; anything else means that the module's toolchain could not
    be had. A host Go whose version line carries more than `go1.x.y` (an `X:` field, for example) is
    not the toolchain of that name; the Go command then switches to the toolchain of that name, as
@@ -1215,14 +1216,15 @@ before the tests run: with no C compiler, Go's own exit code reads like a failin
 
 ### 9.4 Where the proofs run
 
-On every pull request to gofloor: Linux, macOS and Windows, each with the two supported Go
-releases, six jobs. A job's toolchain is the one its fixtures' module files name, because a
-module is checked under the toolchain its own `go.mod` names (section 8, mechanic 2); the test
-harness writes that line into a copy of each fixture. It is the newest toolchain of the job's Go
-release when the gofloor version is prepared, and the evidence pack names it. On a public
-repository these runners are free. Each job builds the two tools under its own toolchain,
-because both name `go 1.26.0` (section 8, mechanic 2). gofloor must also pass its own `check`
-under `strict`.
+On every pull request to gofloor: Linux, macOS and Windows, each with the two supported Go releases,
+six jobs. A job's toolchain is the one its fixtures' module files name, because a module is checked
+under the toolchain its own `go.mod` names (section 8, mechanic 2); the test harness writes it as
+the `toolchain` line of a copy of each fixture. It is the newest toolchain of the job's Go release
+when the gofloor version is prepared, and the evidence pack names it. Each fixture's `go` line names
+the older supported release, so that both jobs judge it supported (section 14, point 11); a fixture
+that proves a refusal of that point keeps its own lines. On a public repository these runners are
+free. Each job builds the two tools under its own toolchain, because both name `go 1.26.0`
+(section 8, mechanic 2). gofloor must also pass its own `check` under `strict`.
 
 "Supported" means these jobs pass on that system. Anything else is written as "expected to work,
 not verified": at the start, processor architectures other than the one each runner offers, and
@@ -1402,8 +1404,8 @@ Two limits:
 6. **Go:** the two most recent releases that every pinned tool passes the proofs with. Support
    for a new Go release starts when that is so; until then the two releases before it stay
    supported. In this document a Go release is a minor line, such as 1.27, and a toolchain is one
-   patch of it, such as go1.27.3. A module that names a Go release this version was not proven
-   with gives exit code 2 (section 14, point 11).
+   patch of it, such as go1.27.3. A module whose `go` line or toolchain is of a Go release this
+   version was not proven with gives exit code 2 (section 14, point 11).
 7. **Before version 1 the number is 0.x**, anything may change, and only the maintainer's own
    projects adopt.
 
