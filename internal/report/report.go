@@ -41,6 +41,9 @@ type Input struct {
 // Write writes the whole output of one run (section 7) and returns its exit
 // code.
 func Write(w io.Writer, in Input) int {
+	// judge first, so that a result it refuses stops the run before a line is
+	// written.
+	v := judge(in.Run)
 	several := len(in.Run.Modules) > 1
 	parts := [][]string{{headerLine(in.Header)}, summary(in, several)}
 	for _, mr := range in.Run.Modules {
@@ -50,15 +53,19 @@ func Write(w io.Writer, in Input) int {
 			}
 		}
 	}
-	parts = append(parts, skipped(in.Skipped), gaps(in.Run, several), end(in))
+	parts = append(parts, skipped(in.Skipped), gaps(in.Run, several), end(in, v))
 	writeParts(w, parts)
-	return ExitCode(in.Run, in.CI)
+	return exitCode(v, in.CI)
 }
 
 // ExitCode returns 1 when a check failed; else 2 when a check is error or, in
 // CI, has a Gap; else 0 (4.4). Not run and unverified never raise it.
 func ExitCode(r runner.Results, ci bool) int {
-	v := judge(r)
+	return exitCode(judge(r), ci)
+}
+
+// exitCode is ExitCode for a run already judged.
+func exitCode(v verdict, ci bool) int {
 	switch {
 	case len(v.failed) > 0:
 		return 1
@@ -183,19 +190,28 @@ func section(in Input, mr runner.ModuleRun, cr runner.CheckRun, several bool) []
 			lines = append(lines, finding(in.Dir, f)...)
 		}
 		for _, line := range g.Lines {
-			lines = append(lines, "    "+line)
+			lines = append(lines, indent("    ", line))
 		}
 	}
 	for _, line := range cr.Result.Text {
-		lines = append(lines, "  "+line)
+		lines = append(lines, indent("  ", line))
 	}
 	return lines
+}
+
+// indent is line after prefix, and an empty line for an empty line, so that no
+// line ends in spaces.
+func indent(prefix, line string) string {
+	if line == "" {
+		return ""
+	}
+	return prefix + line
 }
 
 // finding is one finding's lines: its path from dir (the file as it is when
 // that cannot be worked out), its line and column when it has them, and its
 // message's first line; then each later line of the message, whose leading
-// tabs print as two spaces each.
+// tabs print as two spaces each, and an empty one as an empty line.
 func finding(dir string, f checks.Finding) []string {
 	path, err := filepath.Rel(dir, f.File)
 	if err != nil {
@@ -213,7 +229,7 @@ func finding(dir string, f checks.Finding) []string {
 	for _, line := range msg[1:] {
 		rest := strings.TrimLeft(line, "\t")
 		tabs := len(line) - len(rest)
-		lines = append(lines, "      "+strings.Repeat("  ", tabs)+rest)
+		lines = append(lines, indent("      ", strings.Repeat("  ", tabs)+rest))
 	}
 	return lines
 }
@@ -257,8 +273,8 @@ func gaps(r runner.Results, several bool) []string {
 }
 
 // end is the last part: the suppressions when they were counted, the Result
-// line, and the rerun line when a check failed.
-func end(in Input) []string {
+// line from v, and the rerun line when a check failed.
+func end(in Input, v verdict) []string {
 	var lines []string
 	if in.Suppressions != nil {
 		total := 0
@@ -276,7 +292,6 @@ func end(in Input) []string {
 			lines = append(lines, fmt.Sprintf("  %s %d", rule, in.Suppressions[rule]))
 		}
 	}
-	v := judge(in.Run)
 	lines = append(lines, resultLine(v, in.CI))
 	if len(v.failed) > 0 {
 		lines = append(lines, "Rerun one check: go tool floor check "+v.failed[0])
@@ -291,11 +306,20 @@ type verdict struct {
 }
 
 // judge sorts the checks of r into a verdict. Check order is the order in which
-// the modules first name each check.
+// the modules first name each check. It panics for a result whose outcome is
+// gap and whose Gap is empty, which only a mistake in gofloor makes: such a
+// result would otherwise list nothing as not verified and pass in CI.
 func judge(r runner.Results) verdict {
 	var v verdict
 	for _, mr := range r.Modules {
 		for _, cr := range mr.Checks {
+			if cr.Result.Outcome == checks.Gap && cr.Result.Gap == "" {
+				where := ""
+				if len(r.Modules) > 1 {
+					where = " in module " + mr.Module.Path
+				}
+				panic("report: check " + cr.Name + where + " has the outcome gap and no Gap")
+			}
 			if !slices.Contains(v.order, cr.Name) {
 				v.order = append(v.order, cr.Name)
 			}

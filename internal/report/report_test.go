@@ -1,9 +1,9 @@
 package report
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -133,10 +133,10 @@ func TestTwoModules(t *testing.T) {
 			{Path: "testdata/inner", Module: true, Why: "it is inside testdata, which is not searched"},
 		}})
 	got := b.String()
-	if runtime.GOOS == "windows" {
-		got = strings.ReplaceAll(got, `\`, "/")
-	}
-	if want := golden(t, "two-modules.txt"); code != 1 || got != want {
+	// Only the finding's path has the host's separator; headings and skip
+	// paths are slash paths on every host.
+	want := strings.Replace(golden(t, "two-modules.txt"), "    tools/tool.go:", "    "+filepath.Join("tools", "tool.go")+":", 1)
+	if code != 1 || got != want {
 		t.Fatalf("code %d, output:\n%s\nwant:\n%s", code, got, want)
 	}
 }
@@ -232,5 +232,144 @@ func TestWriteErrorAndUsage(t *testing.T) {
 	if code := WriteUsage(&b, true, []string{"tidy", "build", "test"}, `unknown command "fix"`); code != 2 ||
 		b.String() != "Usage: go tool floor check [check ...]\nValid checks: tidy, build, test\nResult: ERROR (unknown command \"fix\")\n" {
 		t.Errorf("WriteUsage: %d\n%s", code, b.String())
+	}
+	b.Reset()
+	if code := WriteUsage(&b, false, []string{"tidy"}, `unknown check "lnt"`); code != 2 ||
+		b.String() != "Valid checks: tidy\nResult: ERROR (unknown check \"lnt\")\n" {
+		t.Errorf("WriteUsage without the usage line: %d\n%s", code, b.String())
+	}
+}
+
+// failedOutput is the whole output of a run of one module, ".", whose one
+// check, check, fails with no note and has section as its section, from a
+// header with only a version.
+func failedOutput(check, section string) string {
+	return "floor v0.0.0-test · target linux/amd64\n\n" +
+		fmt.Sprintf("%-18sFAIL    0.0 s\n\n", check) +
+		section +
+		"\nResult: FAIL (" + check + ")\nRerun one check: go tool floor check " + check + "\n"
+}
+
+// writeFailed writes the output of a run of one module, ".", whose one check,
+// check, gives r, from the folder dir.
+func writeFailed(check, dir string, r checks.Result) string {
+	var b strings.Builder
+	Write(&b, Input{Header: Header{Version: "v0.0.0-test"}, Run: one([]string{check}, []checks.Result{r}, []time.Duration{0}),
+		Dir: dir, Ledger: ledger.Embedded()})
+	return b.String()
+}
+
+func TestSectionLayout(t *testing.T) {
+	root := t.TempDir()
+	abs := filepath.Join(root, "a.go")
+	buildHead := "  build (1): the code does not compile or does not pass go vet\n" +
+		"    Why: code that does not compile cannot ship, and vet's findings are mistakes that compile.\n"
+	tidyHead := "  tidy (1): go.mod or go.sum does not match the code\n" +
+		"    Why: a module file that differs from the code builds differently on another machine.\n"
+	tests := []struct {
+		name, check, dir string
+		r                checks.Result
+		section          string
+	}{
+		{"the row's fix and two lines", "tidy", root,
+			checks.Result{Outcome: checks.Fail, Groups: []checks.Group{{Rule: "tidy", Count: 1,
+				Lines: []string{"-require example.com/dep v0.0.0", "+require example.com/dep v0.0.1"}}}},
+			"tidy\n" + tidyHead + "    Fix: go tool floor fix\n" +
+				"    -require example.com/dep v0.0.0\n    +require example.com/dep v0.0.1\n"},
+		{"the group's fix replaces the row's", "tidy", root,
+			checks.Result{Outcome: checks.Fail, Groups: []checks.Group{{Rule: "tidy", Count: 1, Fix: "go mod tidy -go=1.26.0",
+				Lines: []string{"-go 1.25"}}}},
+			"tidy\n" + tidyHead + "    Fix: go mod tidy -go=1.26.0\n    -go 1.25\n"},
+		{"a finding with no column", "build", root,
+			checks.Result{Outcome: checks.Fail, Groups: []checks.Group{{Rule: "build", Count: 1,
+				Findings: []checks.Finding{{File: abs, Line: 4, Message: "m"}}}}},
+			"build\n" + buildHead + "    a.go:4  m\n"},
+		{"a path that cannot be made relative prints as it is", "build", "",
+			checks.Result{Outcome: checks.Fail, Groups: []checks.Group{{Rule: "build", Count: 1,
+				Findings: []checks.Finding{{File: abs, Line: 4, Col: 2, Message: "m"}}}}},
+			"build\n" + buildHead + "    " + abs + ":4:2  m\n"},
+		{"a rule with no row", "build", root,
+			checks.Result{Outcome: checks.Fail, Groups: []checks.Group{{Rule: "norow", Count: 2,
+				Findings: []checks.Finding{{File: abs, Line: 1, Col: 1, Message: "m"}}, Lines: []string{"l"}}}},
+			"build\n  norow (2)\n    a.go:1:1  m\n    l\n"},
+		{"groups and text in one section", "build", root,
+			checks.Result{Outcome: checks.Fail, Groups: []checks.Group{{Rule: "build", Count: 1,
+				Findings: []checks.Finding{{File: abs, Line: 1, Col: 1, Message: "m"}}}}, Text: []string{"t1", "  t2"}},
+			"build\n" + buildHead + "    a.go:1:1  m\n  t1\n    t2\n"},
+	}
+	for _, tt := range tests {
+		if got, want := writeFailed(tt.check, tt.dir, tt.r), failedOutput(tt.check, tt.section); got != want {
+			t.Errorf("%s: output:\n%s\nwant:\n%s", tt.name, got, want)
+		}
+	}
+}
+
+// TestAnEmptyLinePrintsEmpty: an empty line of a group's Lines, of Text or of a
+// finding's message prints with no spaces, as Go's panic output has one before
+// its goroutine line.
+func TestAnEmptyLinePrintsEmpty(t *testing.T) {
+	root := t.TempDir()
+	r := checks.Result{Outcome: checks.Fail, Groups: []checks.Group{{Rule: "test", Count: 1,
+		Findings: []checks.Finding{{File: filepath.Join(root, "a_test.go"), Line: 3, Message: "first\n\nthird"}},
+		Lines:    []string{"panic: boom", "", "goroutine 7 [running]:"}}},
+		Text: []string{"a", "", "b"}}
+	want := failedOutput("test", "test\n"+
+		"  test (1): a test fails, races or depends on the order of tests\n"+
+		"    Why: a failing test, a data race or an order dependence is a defect that otherwise ships.\n"+
+		"    a_test.go:3  first\n\n      third\n"+
+		"    panic: boom\n\n    goroutine 7 [running]:\n"+
+		"  a\n\n  b\n")
+	if got := writeFailed("test", root, r); got != want {
+		t.Errorf("output:\n%q\nwant:\n%q", got, want)
+	}
+}
+
+func TestASuppressionRuleCountedZeroIsNotListed(t *testing.T) {
+	run := one([]string{"tidy"}, []checks.Result{{}}, []time.Duration{0})
+	var b strings.Builder
+	Write(&b, Input{Header: Header{Version: "v0.0.0-test"}, Run: run, Ledger: ledger.Embedded(),
+		Suppressions: map[string]int{"errcheck": 0, "gosec": 3}})
+	want := "floor v0.0.0-test · target linux/amd64\n\ntidy              ok      0.0 s\n\n" +
+		"Suppressions in this repo: 3\n  gosec 3\nResult: PASS\n"
+	if b.String() != want {
+		t.Errorf("output:\n%s\nwant:\n%s", b.String(), want)
+	}
+}
+
+// gapWithNoReason is a run whose check test, in the module tools when several
+// is true, has the outcome gap and an empty Gap.
+func gapWithNoReason(several bool) runner.Results {
+	bad := runner.CheckRun{Name: "test", Result: checks.Result{Outcome: checks.Gap, Note: "x"}}
+	if !several {
+		return runner.Results{Modules: []runner.ModuleRun{{Module: &repo.Module{Path: "."}, Checks: []runner.CheckRun{bad}}}}
+	}
+	return runner.Results{Modules: []runner.ModuleRun{
+		{Module: &repo.Module{Path: "."}, Checks: []runner.CheckRun{{Name: "test"}}},
+		{Module: &repo.Module{Path: "tools"}, Checks: []runner.CheckRun{bad}},
+	}}
+}
+
+// panicOf runs f and returns what it panicked with, nil when it did not.
+func panicOf(f func()) (v any) {
+	defer func() { v = recover() }()
+	f()
+	return nil
+}
+
+func TestAGapWithNoReasonStopsWrite(t *testing.T) {
+	var b strings.Builder
+	v := panicOf(func() { Write(&b, Input{Run: gapWithNoReason(true), Ledger: ledger.Embedded()}) })
+	if want := "report: check test in module tools has the outcome gap and no Gap"; v != want {
+		t.Errorf("Write panicked with %v, want %q", v, want)
+	}
+	if b.Len() != 0 {
+		t.Errorf("Write wrote before it panicked:\n%s", b.String())
+	}
+}
+
+func TestAGapWithNoReasonStopsExitCode(t *testing.T) {
+	v := panicOf(func() { ExitCode(gapWithNoReason(false), true) })
+	if want := "report: check test has the outcome gap and no Gap"; v != want {
+		t.Errorf("ExitCode panicked with %v, want %q", v, want)
 	}
 }
