@@ -105,12 +105,13 @@ type Check struct {
 
 // couldNotRun is the result of a check whose command could not run (5, rule
 // 10): an error noted "<command> could not run", whose Text first says how the
-// command ended and then gives each line it printed (tools.Output.Printed),
-// with two spaces before it.
+// command ended ("<command> exited with <code>:", or "<command> could not
+// start or was stopped: <err>" for Code -1) and then gives each line it printed
+// (tools.Output.Printed), with two spaces before it.
 func couldNotRun(command string, out tools.Output) Result {
 	first := fmt.Sprintf("%s exited with %d:", command, out.Code)
 	if out.Code == -1 {
-		first = fmt.Sprintf("%s could not start: %v", command, out.Err)
+		first = fmt.Sprintf("%s could not start or was stopped: %v", command, out.Err)
 	}
 	text := []string{first}
 	for _, line := range out.Printed() {

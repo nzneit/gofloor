@@ -48,7 +48,7 @@ func TestFixtureWritesTheToolchainLine(t *testing.T) {
 
 func TestEnvIsOffline(t *testing.T) {
 	removed := []string{"CI", "GOFLAGS", "GOTOOLCHAIN", "GOOS", "GOARCH", "GOAMD64", "CGO_ENABLED", "CC",
-		"GOWORK", "GOEXPERIMENT", "GOFIPS140"}
+		"GOWORK", "GOEXPERIMENT", "GOFIPS140", "GOPRIVATE", "GONOPROXY"}
 	for _, name := range removed {
 		t.Setenv(name, "x")
 	}

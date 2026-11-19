@@ -61,7 +61,8 @@ func TestTidyCouldNotRun(t *testing.T) {
 	}{
 		{tools.Output{Code: 1, Stderr: "go: updates to go.mod needed\n"}, "go mod tidy -diff exited with 1:"},
 		{tools.Output{Code: 2, Stderr: "flag provided but not defined: -diff\n"}, "go mod tidy -diff exited with 2:"},
-		{tools.Output{Code: -1, Err: errors.New("signal: killed")}, "go mod tidy -diff could not start: signal: killed"},
+		{tools.Output{Code: -1, Err: errors.New("signal: killed")}, "go mod tidy -diff could not start or was stopped: signal: killed"},
+		{tools.Output{Code: 0, Stdout: "x\n"}, "go mod tidy -diff exited with 0:"},
 	}
 	for _, tt := range tests {
 		in := input(t, floortest.Fixture(t, "clean"), floortest.Env(t))
@@ -108,7 +109,11 @@ func TestTidyNamesTheFilesOfItsDiff(t *testing.T) {
 		if tt.outcome != checks.Fail {
 			continue
 		}
-		if g := r.Groups[0]; len(r.Groups) != 1 || g.Count != tt.count || g.Lines[len(g.Lines)-1] == "" {
+		if len(r.Groups) != 1 || len(r.Groups[0].Lines) == 0 {
+			t.Errorf("Tidy with %q gave the groups %+v; want one with lines", tt.stdout, r.Groups)
+			continue
+		}
+		if g := r.Groups[0]; g.Count != tt.count || g.Lines[len(g.Lines)-1] == "" {
 			t.Errorf("Tidy with %q gave the groups %+v; want one of count %d with no empty line at the end", tt.stdout, r.Groups, tt.count)
 		}
 	}

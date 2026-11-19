@@ -108,12 +108,14 @@ func WriteModule(t testing.TB, files map[string]string) string {
 
 // removed are the variables Env drops from this process's environment.
 var removed = []string{"CI", "GOFLAGS", "GOTOOLCHAIN", "GOOS", "GOARCH", "GOAMD64", "CGO_ENABLED", "CC",
-	"GOWORK", "GOEXPERIMENT", "GOFIPS140"}
+	"GOWORK", "GOEXPERIMENT", "GOFIPS140", "GOPRIVATE", "GONOPROXY"}
 
 // Env returns this process's environment without CI, GOFLAGS, GOTOOLCHAIN,
 // GOOS, GOARCH, GOAMD64, CGO_ENABLED, CC, GOWORK, GOEXPERIMENT and GOFIPS140,
 // and with GOPROXY=off and GOENV=off, so that no go env file is read; then each
-// "NAME=value" in set replaces or adds that variable.
+// "NAME=value" in set replaces or adds that variable. GOPRIVATE and GONOPROXY
+// are dropped too, since the Go command fetches the paths they match straight
+// from version control whatever GOPROXY says.
 func Env(t testing.TB, set ...string) []string {
 	t.Helper()
 	env := without(os.Environ(), removed...)
