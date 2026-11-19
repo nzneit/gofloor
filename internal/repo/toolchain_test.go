@@ -1,0 +1,43 @@
+package repo
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestChooseToolchain(t *testing.T) {
+	sup := []string{"1.26", "1.27"}
+	const tail = " Supported releases: 1.26, 1.27."
+	k1, k2 := "Go release not supported", "toolchain line refused"
+	tests := []struct {
+		goLine, tcLine, want string
+		refusals             []string
+		note                 string
+	}{
+		{"1.26.0", "", "go1.26.0", nil, ""},
+		{"1.26.0", "go1.27.3", "go1.27.3", nil, ""},
+		{"1.26.0", "go1.26.0", "go1.26.0", nil, ""},
+		{"1.27", "", "go1.27.0", nil, ""},
+		{"1.27.4", "go1.27.3", "", []string{"The toolchain line go1.27.3 is older than the go line 1.27.4. For this repository's owners: remove the toolchain line, or raise it to go1.27.4 or later."}, k2},
+		{"1.27", "go1.26.5", "", []string{"The toolchain line go1.26.5 is older than the go line 1.27. For this repository's owners: remove the toolchain line, or raise it to go1.27.0 or later."}, k2},
+		{"1.26.0", "default", "", []string{"The toolchain line reads default. For this repository's owners: remove it, or write toolchain go1.26.0 or later."}, k2},
+		{"1.27", "default", "", []string{"The toolchain line reads default. For this repository's owners: remove it, or write toolchain go1.27.0 or later."}, k2},
+		{"1.25.0", "", "", []string{"The go line names Go 1.25, a release this gofloor version was not proven with." + tail}, k1},
+		{"1.16", "", "", []string{"The go line names Go 1.16, a release this gofloor version was not proven with." + tail}, k1},
+		{"", "", "", []string{"go.mod has no go line, which the Go command reads as go 1.16, a release this gofloor version was not proven with." + tail}, k1},
+		{"1.26.0", "go1.28.1", "", []string{"The toolchain go1.28.1 is of Go 1.28, a release this gofloor version was not proven with." + tail}, k1},
+		{"1.27rc2", "", "", []string{"The go line reads 1.27rc2, which is not a release this gofloor version was proven with." + tail}, k1},
+		{"1.26.0", "go1.27.3-custom", "", []string{"The toolchain line reads go1.27.3-custom, which is not a toolchain this gofloor version was proven with." + tail}, k1},
+		{"1.25.0", "go1.27.3", "", []string{"The go line names Go 1.25, a release this gofloor version was not proven with." + tail}, k1},
+		{"1.25.0", "go1.24.0", "", []string{
+			"The go line names Go 1.25, a release this gofloor version was not proven with." + tail,
+			"The toolchain line go1.24.0 is older than the go line 1.25.0. For this repository's owners: remove the toolchain line, or raise it to go1.25.0 or later.",
+		}, k1},
+	}
+	for _, tt := range tests {
+		got := ChooseToolchain(GoMod{Go: tt.goLine, Toolchain: tt.tcLine}, sup)
+		if got.Toolchain != tt.want || !slices.Equal(got.Refusals, tt.refusals) || got.Note != tt.note {
+			t.Errorf("ChooseToolchain(go %q, toolchain %q) = %+v; want %q, %q, %q", tt.goLine, tt.tcLine, got, tt.want, tt.refusals, tt.note)
+		}
+	}
+}
