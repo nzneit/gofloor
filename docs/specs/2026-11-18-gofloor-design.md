@@ -523,17 +523,42 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
   skipped, with no message, a record that was valid JSON but held a field, a range type or a
   time format that its schema binding did not know, so a `MAL-` report in such a record passed.
   The earlier trials had already needed several workarounds around it (section 16).
-- **The archive.** gofloor keeps the archive in its cache folder. A refresh (proposed: at most
-  once a day, section 14, point 8) asks whether the archive changed, as osv-scanner did: one
-  `HEAD` request, whose answer carries the archive's CRC-32C in the `x-goog-hash` header,
+- **The archive.** gofloor keeps the archive in its cache folder. A refresh (proposed: at
+  most once a day, section 14, point 8) asks whether the archive changed, as osv-scanner did:
+  one `HEAD` request, whose answer carries the archive's CRC-32C in the `x-goog-hash` header,
   compared with the CRC-32C of the local file (section 16). It downloads the archive whole
-  (about 13 MB) when it changed or when there is none. The download goes to a temporary file in
-  the cache folder and replaces the archive by a rename, only after the reading below passes.
-  When the answer to the `HEAD` request carries no CRC-32C, gofloor downloads the archive whole.
-  A refresh fails when the `HEAD` request or the download fails, or when the downloaded archive
-  fails the reading below. A failed refresh replaces nothing, and the archive on disk stays in
-  use. The HTTP client honours the machine's proxy settings (`HTTPS_PROXY`, `NO_PROXY`). With
-  no archive the check is the named gap of section 5.1, never a pass.
+  (about 13 MB) when it changed, when there is none, or when the answer carries no CRC-32C
+  that gofloor can use. The download goes to a temporary file in the cache folder. Its
+  CRC-32C must equal the one in the answer to the `GET`, when that answer carries one, since
+  the archive can change between the two requests. gofloor closes the file and renames it over
+  the archive only after the reading below passes. It then writes the state file, also
+  through a temporary file and a rename, so that the time of a successful refresh is written
+  only once its archive is in place (section 14, point 13). A refresh fails when either
+  request fails or answers with a status other than 200; when the body is cut short, is larger
+  than the size limit, comes with a `Content-Encoding` other than `identity`, or has a
+  CRC-32C other than its header's; or when the downloaded archive fails the reading below. A
+  failed refresh replaces nothing, and the archive on disk stays in use. On Windows a rename
+  over an archive that another run holds open can fail (read in the source, not tried); that
+  too is a failed refresh. At its start a refresh removes the temporary files of the archive
+  and of the state file that are older than the refresh's time limit (below), so that a
+  refresh that was killed does not leave its file for long. With no archive the check is the
+  named gap of section 5.1, never a pass. A run that cannot open the archive it has is a check
+  that could not run; whether it first retries for a short time is for the plan.
+- **The requests.** gofloor makes them with Go's standard library and sets what Go's default client
+  lacks (section 16). The client honours the machine's proxy settings (`HTTPS_PROXY` and `NO_PROXY`,
+  and their lowercase forms; the uppercase form wins when both are set), follows no redirect and
+  asks for no compression. It reads every `x-goog-hash` field and every comma-separated part of
+  each. It uses a CRC-32C only when the `crc32c=` parts are standard base64 that decodes to 4 bytes
+  and all agree. One that it cannot use makes a `HEAD` answer one with no CRC-32C, and fails the
+  refresh when it comes with the `GET`. The client gives up when an answer's headers take longer
+  than a limit, when the body sends nothing for a limit, or when the whole refresh takes longer than
+  its time limit. A proxy that does not answer the `CONNECT` request is given up after 1 minute,
+  Go's own limit. The plan sets the limits (proposed: 30 s, 30 s and 5 minutes) and the size limit
+  of the body (proposed: 256 MiB; the archive is about 13 MB). The `User-Agent`, also on the
+  `CONNECT` request, is `gofloor/<version>`, with the version from the tool's build information,
+  which names nothing of the adopter (section 16). When a refresh fails, the run says which proxy
+  the request used, or that it used none: Go ignores a proxy value that it cannot parse, with no
+  error (section 16).
 - **The reading.** Before gofloor first uses an archive, it reads every record in it and checks
   only what Go's `archive/zip` checks while reading: that the file is a zip archive, and each
   record's size (read in the source) and checksum. `archive/zip` does not check a record that
@@ -541,17 +566,21 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
   record is for the plan. gofloor checks that a record is valid JSON when it matches, not here
   (Failing closed, below). gofloor keeps the archive's SHA-256 in a state file of its own in its
   cache folder (section 8) and compares it before each run; when the hash differs, it reads every
-  record again. An archive on disk that fails this reading starts a refresh whatever the time
-  (section 14, point 8); while it stays in use, the check could not run (section 4.4). A
-  downloaded archive that fails it is a failed refresh (above). On one linux/amd64 machine, with
-  the file in memory, a reading that also ran `json.Valid` on each record took 158 ms for 9,962
-  records, and the hash 6 ms (section 16). Whether the records that count, and the records that
-  gofloor cannot read (Failing closed, below), are kept beside the hash, so that a run reads the
-  archive only when it changed, is for the plan; either way every run reports each record that
-  gofloor cannot read. A member whose name does not end in `.json` is read like any other record,
-  so one that is not valid JSON is a record that gofloor cannot read (Failing closed, below);
-  osv-scanner skipped such members unread (section 16). On 2026-11-18 every one of the 9,962
-  members ended in `.json` (counted by script in the 17:28 copy).
+  record again. gofloor computes the hash and reads the records through one open file, and keeps
+  beside the hash only what that reading produced (section 14, point 13). A state file that gofloor
+  cannot read counts as absent, and so does a refresh time later than the present time. A run that
+  cannot write the state file says so; its result stands, and the next run reads the archive again.
+  An archive on disk that fails this reading starts a refresh whatever the time (section 14,
+  point 8); while it stays in use, the check could not run (section 4.4). A downloaded archive that
+  fails it is a failed refresh (above). On one linux/amd64 machine, with the file in memory, a
+  reading that also ran `json.Valid` on each record took 158 ms for 9,962 records, and the hash 6 ms
+  (section 16). Whether the records that count, and the records that gofloor cannot read (Failing
+  closed, below), are kept beside the hash, so that a run reads the archive only when it changed, is
+  for the plan; either way every run reports each record that gofloor cannot read. A member whose
+  name does not end in `.json` is read like any other record, so one that is not valid JSON is a
+  record that gofloor cannot read (Failing closed, below); osv-scanner skipped such members unread
+  (section 16). On 2026-11-18 every one of the 9,962 members ended in `.json` (counted by script in
+  the 17:28 copy).
 - **Which records count.** A record counts when its `id` or an entry of its `aliases` begins
   with `MAL-`. A `MAL-` identifier that appears only under `related` does not count: `related`
   names a different record. `GO-2025-3451` names `MAL-2025-49377` there, a record that the
@@ -561,12 +590,16 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
 - **Failing closed.** gofloor makes these checks when it matches, on every run, and not in the
   reading.
   - *Unknown values.* In a record that counts, gofloor looks at each entry for the Go ecosystem
-    whose module the checked module requires (for a `replace`, also its replacement, section
-    14, point 20). A field of such an entry that decides which versions it covers may hold a value
-    that gofloor does not know: a range type other than `SEMVER` or `ECOSYSTEM`, an event other
-    than `introduced`, `fixed`, `last_affected` or `limit`, or a version it cannot parse. Such a
-    value in an entry for another module cannot change the outcome for this module, so it is
-    ignored; so are entries for other ecosystems and fields that gofloor does not use.
+    whose module the checked module requires (for a `replace`, also its replacement, section 14,
+    point 20). A field of such an entry that decides which versions it covers may hold a value that
+    gofloor does not know: a range type other than `SEMVER` or `ECOSYSTEM`; an event other than
+    `introduced`, `fixed`, `last_affected` or `limit`, or one that does not hold exactly one of
+    them; a version it cannot parse; a range with no `introduced` event, with both `fixed` and
+    `last_affected`, or with events of two kinds at one version, whose outcome the pseudo-code
+    leaves to the order of its sort; or an entry with neither `ranges` nor `versions`, which by the
+    pseudo-code covers no version (section 16). Such a value in an entry for another module cannot
+    change the outcome for this module, so it is ignored; so are entries for other ecosystems and
+    fields that gofloor does not use.
   - *Records gofloor cannot read.* gofloor uses these fields: a record's `id`, `aliases` and
     `withdrawn`; each entry's ecosystem; and, in each entry for the Go ecosystem, its module,
     `ranges` and `versions`. A record that counts, in which gofloor cannot tell which modules its
@@ -590,9 +623,9 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
     bad record in it shows on every run, as exit code 2 when no dependency fails, instead of
     leaving an old archive in use while runs pass: close to the loss for which osv-scanner was
     dropped. One risk remains: a download that keeps failing the reading is still a failed
-    refresh, so the old archive stays in use; the run says when a refresh last
-    succeeded and why this one failed. The maintainer chose, tentatively, no bound on how old
-    the archive may grow (section 14, point 8).
+    refresh, so the old archive stays in use; the run says when a refresh last succeeded and
+    why this one failed. The maintainer chose, tentatively, no bound on how old the archive may
+    grow (section 14, point 8).
 - **The requirements.** gofloor reads each module's requirements with `go mod edit -json`, under
   the module's toolchain: every `Require`, direct and indirect. By its help text it reads only
   `go.mod` and looks up nothing (section 16; not tried). From go 1.17 a module's `go.mod` is
@@ -601,17 +634,30 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
   none, is one that `compromised` could not check (exit code 2), whatever section 14, point 11
   decides. For a `replace`, gofloor matches both the required version and the replacement's
   module version, so that either can fail (section 14, point 20).
-- **The matching.** By the OSV schema a version is affected when it lies within any range or is
-  listed in `versions` (section 16). As osv-scanner did in a trial with a made-up archive,
-  `introduced` and `last_affected` include their version, `fixed` does not, and a list matches
-  exactly (section 16). The 15 `go.mod` files and the made-up archive of that trial become the
-  matching's test cases. In the archive of that day no version of a Go entry began with `v`
-  (section 16). gofloor compares those versions with the version in `go.mod` without its `v`.
-  `0` in `introduced` is the schema's special value for a version that sorts before any other
-  version (section 16), not a version that gofloor cannot parse. Likewise `*` in `limit` is the
-  schema's special value for infinity (section 16). Whether a Go entry version that begins with
-  `v` is read without it, or fails closed, is for the plan. How `limit` and pseudo-versions
-  compare is read from the schema and the Go module reference in the plan.
+- **The matching.** By the OSV schema a version is affected when it lies within any range or
+  is listed in `versions` (section 16). gofloor reads each version as SemVer 2.0.0 without a
+  `v`: the version in `go.mod` without its `v`, and each version of a Go entry as it stands,
+  in `SEMVER` and `ECOSYSTEM` ranges alike. A version of a Go entry that begins with `v`, or
+  that is not SemVer 2.0.0, is a version gofloor cannot parse (Failing closed). On 2026-11-18
+  no version of a Go entry began with `v`, and every value of a `SEMVER` range was SemVer; each
+  of the 59 `ECOSYSTEM` ranges, all in `GHSA-` records, held one that was not (section 16).
+  Versions are ordered by SemVer precedence, which ignores build metadata, so
+  `v2.0.0+incompatible` equals `2.0.0`. The Go command orders module versions by the same
+  precedence, so pseudo-versions and `+incompatible` versions need no rule of their own
+  (section 16). A range is evaluated as the schema's pseudo-code does (section 16):
+  `introduced` and `last_affected` include their version and `fixed` does not, as osv-scanner
+  also did in a trial with a made-up archive (section 16). A range that has `limit` events
+  covers only a version below at least one of them; they do not apply to the entry's other
+  ranges. `0` in `introduced` is the schema's special value for a version that sorts before
+  any other version, and a `limit` that contains `*` is infinity (section 16); neither is a
+  version that gofloor cannot parse. Read as `golang.org/x/mod/semver` reads it, `0` would be
+  `v0.0.0`, which every `v0.0.0` pseudo-version sorts below, so the placeholder
+  `v0.0.0-00010101000000-000000000000` would pass (section 16). A value of `versions` matches
+  a version of equal precedence, as in a range. gofloor compares versions with code of its
+  own on the standard library; its tests compare that code with a copy of
+  `golang.org/x/mod/semver` (three-clause BSD licence, whose notice the copy keeps) in the
+  test data. The 15 `go.mod` files and the made-up archive of that trial, and the hand-made
+  ranges of a later trial (section 16), become the matching's test cases.
 - **Rule.** A dependency fails at once when a record that counts covers the version of it that
   the checked module's `go.mod` requires or, for a `replace`, the replacement's module version
   (The requirements, above). There is no grace period, no reachability test and no suppression.
@@ -622,13 +668,14 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
 - **Message.** A report names the versions it covers. The message gives the module, the version
   in `go.mod`, and the versions the report covers, which gofloor takes from the record itself.
   When the covered version is a replacement's, the message gives the `replace` line in place of
-  the require line, and says to change or remove that `replace` line. When the report covers
-  every version, the message says to remove the dependency; all 20 `MAL-` reports for Go did so
-  on 2026-11-18 (section 16). When it covers only some versions, the message says to move to a
-  version the report does not cover, or to remove the dependency. That case is meant for an
-  attack on some versions of a real module; no `MAL-` report for Go was of that kind that day.
-  The message does not call any version safe, because gofloor knows only what is reported. In
-  both cases it says not to run the tests or the program before that.
+  the require line, and says to change or remove that `replace` line. When the covered version is
+  the required one and a `replace` applies to the module, the message gives both lines. When the
+  report covers every version, the message says to remove the dependency; all 20 `MAL-` reports for
+  Go did so on 2026-11-18 (section 16). When it covers only some versions, the message says to move
+  to a version the report does not cover, or to remove the dependency. That case is meant for an
+  attack on some versions of a real module; no `MAL-` report for Go was of that kind that day. The
+  message does not call any version safe, because gofloor knows only what is reported. In both cases
+  it says not to run the tests or the program before that.
 - **Fixture.** A small module that uses a harmless dependency kept in gofloor's test data. The
   fixed local archive of section 9.3 holds a made-up `MAL-` report for that dependency, so the
   fixture fails `compromised` alone: its `test` is `not run` for that reason and its other
@@ -1167,8 +1214,9 @@ way, which is a condition for version 1.
    adopter that tool is gofloor (sections 4.4 and 16).
 2. The Go vulnerability database, read by govulncheck itself and not through the Go command, on
    every vulnerability check.
-3. The OSV archive for Go, downloaded by gofloor itself for the `compromised` check, through the
-   machine's proxy settings (section 6.4).
+3. The OSV archive for Go, downloaded by gofloor itself for the `compromised` check, through
+   the proxy that `HTTPS_PROXY` names unless `NO_PROXY` excludes the host, with the root
+   certificates that Go's standard library finds on the host (sections 6.4 and 16).
 
 The only file that gofloor asks for itself is that public file, which names nothing about the
 adopter; there is no telemetry. No release binary of a tool is downloaded; Go toolchains come
@@ -1188,8 +1236,11 @@ What its own requests and the tools it runs reveal:
   it has none; otherwise one `HEAD` request that asks whether it has changed, and a whole
   download when it has or when the answer does not say (section 6.4). The requests name the
   ecosystem and nothing about the adopter, and matching is local, so `compromised` reveals
-  nothing about the adopter's modules. The refresh makes the same requests as osv-scanner
-  2.7.1, which a trace showed (section 16), apart from the `User-Agent`, which the plan sets.
+  nothing about the adopter's modules. The refresh makes the same requests as osv-scanner 2.7.1,
+  which a trace showed (section 16), apart from the `User-Agent`, which names gofloor and its
+  version, and the `Accept-Encoding: gzip` header of osv-scanner's `GET`, which gofloor does not
+  send. Through a proxy, each connection begins with a `CONNECT` request that names the host and
+  port. gofloor's own requests were tried against the server and through a local proxy (section 16).
 
 Reading the Go database from a whole local copy would make that matching local too. It works
 (section 16) and is added when an adopter needs it, together with a setting for the address of a
@@ -1332,11 +1383,23 @@ repository its scheduled scan is on manual trigger (a manual run executes the sc
     `compromised`, whose reading of `go.mod` relies on module graph pruning since go 1.17;
     `compromised` already refuses both with exit code 2 (section 6.4).
 12. **The settings' shape when two values in one object need different reasons.**
-13. **Two runs that build the same tool at the same time.** Open. Two runs that refresh the OSV
-    archive at the same time are settled by the rename of section 6.4, each with its own
-    temporary file; that was not tried. Proposed for the state file: it is written to a temporary
-    file and renamed too, and a run that cannot read it treats it as absent, so it refreshes and
-    reads the archive again.
+13. **Two runs that build the same tool at the same time.** Open for the tool builds. Two runs that
+    refresh or read the OSV archive at the same time were tried on 2026-11-18 with a prototype of
+    the steps of section 6.4, on linux/amd64, in a folder on tmpfs (section 16). The rename kept the
+    archive whole: no partial archive was seen under its name, and every archive left was one that
+    the server had served. A state file written through a rename was never seen torn; one written in
+    place was. Either order of the archive rename and the state write left at worst a hash that
+    differed from the archive, and the next run read every record again. With the state written
+    first, a kill between the two writes left the time of a refresh whose archive never arrived, and
+    the next run did not refresh. A run that hashed one archive and read another stored a wrong
+    pair, which a later run trusted. Section 6.4 follows from these results. Two limits are
+    accepted, so that the refresh needs no lock. Each of several runs that refresh at once downloads
+    the archive, and the last rename wins: when the archive changed during their downloads, the one
+    that was current when the earlier download began can stay in use until the next refresh. A run
+    that loaded the state file before another run's refresh, and wrote it after, puts back the older
+    refresh time, which costs one more `HEAD`. In the trial a lock around the refresh made one
+    download instead of eight; the standard library has no public file lock on Windows (read in the
+    source). Not tried: Windows, macOS, file systems other than tmpfs, and a power loss.
 14. **Peak memory on Windows**, which the standard library does not report for a child process.
 15. **The template's step that renames the module**, for 0.2.
 16. **The first evidence pack has no previous release** to compare with.
@@ -1346,8 +1409,12 @@ repository its scheduled scan is on manual trigger (a manual run executes the sc
     that every module that names another then gets exit code 2 (inferred, not run), and that a
     root module that names a newer one makes `go tool` exit with 1 before gofloor starts. It
     names the forms that worked with no network: one folder with `GOSUMDB=off` or
-    `GONOSUMDB=golang.org/toolchain`, and one folder that also holds the checksum database's
-    files.
+    `GONOSUMDB=golang.org/toolchain`, and one folder that also holds the checksum database's files.
+    It says that behind a proxy that intercepts TLS, the proxy's certificate authority must be among
+    the host's root certificates, or in the file or folders that `SSL_CERT_FILE` or `SSL_CERT_DIR`
+    names; and that on macOS and Windows, since Go 1.27, setting either variable replaces the
+    system's verifier when the adopter's `go` line is 1.27 or later (read in the source,
+    section 16).
 18. **Folders the Go command skips.** A folder that a `go.mod` `ignore` line names, or one
     renamed to begin with `_` or `.`, leaves `build`, `lint`, `vulnerabilities` and `test`, as it
     leaves `./...`. In 0.1 the output lists nested modules and every skipped folder that holds Go
@@ -1475,7 +1542,59 @@ Pages read on 2026-11-18, with the sentence each point rests on.
   version is considered affected if it lies within any one of the ranges or is listed in the
   versions list." On special values: "introduced allows a version of the value "0" to represent a
   version that sorts before any other version." and "limit allows versions containing the string
-  "*" to represent "infinity"."
+  "*" to represent "infinity"." On `SEMVER`: "The relation u < v denotes the precedence order
+  defined in section 11 of SemVer 2.0." On `limit`: "Sets an upper limit on the range being
+  described" and "limit events are typically not necessary for describing numbered (linear) version
+  ranges and should not be used." Its pseudo-code admits a range only when `v < evt.limit` for one
+  of its `limit` events, or when it has none, and then walks the sorted events: `introduced` when
+  `v >= evt.introduced`, `fixed` when `v >= evt.fixed`, `last_affected` when
+  `v > evt.last_affected`. "There must be at least one introduced object in the events array."
+  "Entries in the events array may be “last_affected” or “fixed” events, but not both."
+- The Go module reference, `https://go.dev/ref/mod` (checked word for word against the page fetched
+  on 2026-11-18): "The build metadata suffix is ignored for the purpose of comparing versions." Of
+  pseudo-versions: "These forms ensure that a pseudo-version compares higher than its base version,
+  but lower than the next tagged version." and "Pseudo-versions with the same base version prefix
+  sort chronologically." The `go` command "will also remove build metadata suffixes (except for
+  `+incompatible`)".
+- Read in the Go 1.27.3 source: the Go command orders the versions of every module but `go` and
+  `toolchain` with `golang.org/x/mod/semver.Compare` (`gover.ModCompare`, which minimal version
+  selection uses). Its vendored copy of that file equals the one in x/mod v0.43.0. That package
+  "recognizes vMAJOR and vMAJOR.MINOR (with no prerelease or build suffixes) as shorthands", so
+  `v0` is `v0.0.0`, and it orders invalid strings below valid ones. For a module whose only
+  replacement has no version, the Go command writes the placeholder
+  `v0.0.0-00010101000000-000000000000` (`vN.0.0-...` on a `/vN` path), with "a timestamp below
+  any real timestamp".
+- Read in the source of govulncheck 1.10.0: it evaluates only `SEMVER` ranges and only
+  `introduced` and `fixed`; it drops `last_affected` and `limit` when it decodes a record, does
+  not read `versions`, and takes an entry with no `SEMVER` range to cover every version.
+- `go mod edit -json` (go1.27.3) on hand-written `go.mod` files gave each version in full and
+  without build metadata other than `+incompatible`: `v1.2` as `v1.2.0`, `v1.2.3+meta` as
+  `v1.2.3`. It kept `+incompatible` and the placeholder. A replacement by a folder had no
+  version. It exited with 1 for `v2.0.0` on a path with no `/v2`, and for `v01.0.0`, `1.0.0`,
+  `master` and `v1.0.0-01`.
+- Code of 77 lines, standard library only, read SemVer 2.0.0 with no `v` and ordered by precedence.
+  On 255,318 strings it accepted exactly what semver.org's regular expression accepts, and differed
+  from a copy of `golang.org/x/mod/semver` only on that package's shorthands. On 20,757,136 ordered
+  pairs of 4,556 valid versions (the archive's, pseudo-versions of the three forms, `+incompatible`,
+  prereleases, build metadata), on 2,000,000 random pairs and in a 90-second fuzz run it ordered
+  them as that package does. Given to that package as `v0`, `introduced: "0"` missed
+  `v0.0.0-00010101000000-000000000000` and every other `v0.0.0` pseudo-version.
+- A range evaluation of 126 lines, standard library only, gave the answer of the schema's
+  pseudo-code, transcribed separately and ordered by that package, on 107 hand-made ranges and
+  on 208,828 probe versions against the archive's 15,238 Go entries. It departed from it only to
+  read as unknown a range that the schema forbids or whose outcome depends on the sort's order of
+  a tie, and to match a list by precedence. On the 15 `go.mod` files of the made-up archive's
+  trial it gave osv-scanner's answer; `go mod edit -json` refused the sixteenth, which
+  osv-scanner could not read.
+- Counted by script in the 17:28 copy on 2026-11-18: of 15,212 ranges in Go entries, 15,153 were
+  `SEMVER` and 59 `ECOSYSTEM`, all 59 in `GHSA-` records, each holding a value that is not SemVer
+  2.0.0 (such as `0.46` or `19.03.9`). No entry of any ecosystem had a `limit` event. 776 events
+  were `last_affected`, all in `GHSA-` records. Event versions included 1,843 pseudo-versions,
+  1,527 with `+incompatible` (all in `GO-` records), 3,330 prereleases and 3 with other build
+  metadata. Every value of a `SEMVER` range was valid SemVer 2.0.0. 55 of the 200 list values
+  were versions of major 2 or more on a path with no `/vN`, written without `+incompatible`. One
+  Go entry had neither `ranges` nor `versions`. Each of the 20 `MAL-` records had one range with
+  the single event `introduced: "0"`.
 
 Tried on 2026-11-18 on the machine of section 3:
 
@@ -1518,13 +1637,13 @@ in the tools' sources:
   seen; the source names no such client. With `--offline --download-offline-databases` and an
   empty cache its only request is a `GET` for
   `https://osv-vulnerabilities.storage.googleapis.com/Go/all.zip` (12.9 MB), with no body and
-  the header `User-Agent: osv-scanner_scan-source/2.7.1`. With a cached archive it sends one
-  `HEAD` for the same address and downloads again only when the archive has changed (by its
-  source it compares a checksum from the answer); an archive fetched at 11:28 local time had
-  changed by 13:01, and the server's copy was dated 12:18. Without a network the run with the
-  refresh flag exits with code 127 and does not use the cached archive. With
-  `--no-call-analysis=go` added and a cached archive it sent the one `HEAD` and started no Go
-  command. With `--offline` alone it makes no request.
+  the headers `User-Agent: osv-scanner_scan-source/2.7.1` and `Accept-Encoding: gzip` (the
+  proxy's log). With a cached archive it sends one `HEAD` for the same address and downloads
+  again only when the archive has changed (by its source it compares a checksum from the
+  answer); an archive fetched at 11:28 local time had changed by 13:01, and the server's copy
+  was dated 12:18. Without a network the run with the refresh flag exits with code 127 and does
+  not use the cached archive. With `--no-call-analysis=go` added and a cached archive it sent
+  the one `HEAD` and started no Go command. With `--offline` alone it makes no request.
 - `--offline` leaves osv-scanner's Go call analysis on. When a dependency has a report (tried
   with `GO-` reports alone and with `GO-` and `MAL-` reports together), osv-scanner then runs
   the Go command in the scanned module (`go version`, `go env GOMOD`, `go list -deps ./...`). In
@@ -1589,7 +1708,57 @@ in the tools' sources:
   requires `golang.org/x/text v0.3.0` sent one `HEAD`, exited with 1 and listed five `GO-` and
   three `GHSA-` reports, with no `MAL-` identifier under `id` or `aliases`. No run looked up a
   name or started a Go command. At 17:28 the archive held 9,962 records, 20 of them `MAL-`.
-- A Go program that uses only the standard library read every record of that archive with
+- A Go program that used only the standard library (go1.27.3, linux/amd64) made the refresh of
+  section 6.4 against the server on 2026-11-18 between 20:52 and 21:06 local time, with
+  `User-Agent: gofloor-trial/0`. With no archive it sent one `GET` over HTTP/2. The answer was 200,
+  with 12,956,844 bytes, no `Content-Encoding`, `x-goog-stored-content-encoding: identity` and two
+  `x-goog-hash` fields, `crc32c=iskPoA==` and `md5=MfFOSP/yaezRHngoAOrqSA==`. The body's CRC-32C
+  (`hash/crc32`, Castagnoli table, its 4 bytes big-endian in standard base64) equalled the `crc32c=`
+  value, and its MD5 equalled the `md5=` value and the ETag. Go had asked for gzip, its default for
+  a `GET`, and the body came uncompressed. The reading passed 9,963 records. With the archive in
+  place, three refreshes each sent one `HEAD`, whose answer had the same two fields, and no `GET`;
+  one of them went through a local proxy. A fourth `HEAD`, over HTTP/1.1, got the two as two
+  `x-goog-hash` lines, `crc32c` first. The server's copy did not change during the trial, so a
+  refresh that found it changed was tried only against a local server. Every answer carried
+  `Cache-Control: public, max-age=3600`.
+- Go's client sent `Host`, `User-Agent: Go-http-client/1.1` (`Go-http-client/2.0` over HTTP/2) and,
+  on a `GET` only, `Accept-Encoding: gzip`, and nothing else (logged byte for byte by a local
+  server). A `User-Agent` set on the request replaced the default in that request, but the `CONNECT`
+  request to a proxy still named `Go-http-client/1.1` until the transport's `ProxyConnectHeader` set
+  it. When the transport had asked for gzip and a local server answered with
+  `Content-Encoding: gzip`, Go decompressed the body and removed that header, and the body's CRC-32C
+  no longer equalled a header computed over the stored bytes. With compression disabled, the body
+  came as sent.
+- Through a local proxy, `HTTPS_PROXY` and `https_proxy` each sent the request as a `CONNECT` to
+  `osv-vulnerabilities.storage.googleapis.com:443`, also against the server itself; a value with no
+  scheme did too. When both forms were set, the uppercase one was used. `NO_PROXY` or `no_proxy`
+  naming the host, `googleapis.com`, `.googleapis.com`, `*.googleapis.com`,
+  `storage.googleapis.com`, `*` or `googleapis.com:443` made the client connect directly; `apis.com`
+  and `googleapis.com:8443` did not. `HTTP_PROXY` alone was not used. A proxy that was down, or
+  answered 403 or 407, failed the request, with no direct attempt. A proxy that never answered the
+  `CONNECT` held the request for 60 s. A value that Go could not parse
+  (`http://127.0.0.1:<port>%zz`) was ignored with no error, and the request went direct. Loopback
+  addresses never used the proxy. Read in the source: the variables are read once per process, and
+  an empty value counts as unset.
+- Against a local HTTPS server, over HTTP/2 and HTTP/1.1, Go's client returned a 404 or a 500 with
+  no error; only a check of the status refused it. A body shorter than its `Content-Length` gave
+  `unexpected EOF`. A server that stalled before its headers, or halfway through the body, held Go's
+  default client for 150 s, when the trial stopped it; by its source the default client has no limit
+  for either. With `ResponseHeaderTimeout` and a watchdog on the body, each stall failed after the
+  5 s the trial set. A server that accepted the connection and never began TLS failed after 10 s,
+  the default handshake limit. Go's default client followed a redirect from HTTPS to plain HTTP. The
+  settings of section 6.4 refused it. A run that was killed left its temporary file in the cache
+  folder. Without a comparison of the `GET` body's CRC-32C with the `GET` answer's, a valid archive
+  under a header that described another archive was installed.
+- Read in the source, not tried: on Linux, Go reads root certificates from the file that
+  `SSL_CERT_FILE` names, in place of six bundle paths, and from the directories that `SSL_CERT_DIR`
+  names, in place of `/etc/ssl/certs` and `/etc/pki/tls/certs`. On macOS and Windows it asks the
+  platform verifier. Since Go 1.27, `SSL_CERT_FILE` or `SSL_CERT_DIR` set on macOS or Windows
+  replaces the platform verifier, unless `GODEBUG=x509sslcertoverrideplatform=0`, which is the
+  default when the main module's `go` line is below 1.27. Under `go tool floor` in a made-up module,
+  the adopter's `go` line set that default (tried on Linux, through the build information);
+  `debug.ReadBuildInfo` named the tool's module and version, not the adopter's.
+- A Go program that uses only the standard library read every record of the 17:28 archive with
   `archive/zip`, which checks each record's CRC-32 at its end unless the record states 0 and has
   no data descriptor (read in the source), and checked each with `json.Valid`. The archive held
   9,962 records, 28.6 MB unpacked; every name ended in `.json` and each held one record. On one
@@ -1611,6 +1780,27 @@ in the tools' sources:
   none was withdrawn, and all 20 still covered every version. No version in an entry for the Go
   ecosystem, in a range or in a list, began with `v`; the 478 values that did were in the
   Packagist entries of nine `GHSA-` records (counted by script in the 17:28 copy on 2026-11-18).
+- A prototype of the refresh and the reading of section 6.4, standard library only, ran on
+  2026-11-18 on linux/amd64 (Go 1.27.3), in a folder on tmpfs, against a local HTTP server
+  that served a copy of the 17:28 archive and a copy with one made-up `MAL-` record. Of 420
+  refresh processes in 60 rounds of 2 or 8 at once, none left an archive that was not one of
+  the served versions; a separate process polled the name 39.3 million times and saw no other
+  size. Each of 50 failed refreshes (bodies cut short, truncated or damaged) removed its
+  temporary file. Hashing and reading through one open file gave a consistent pair 60 times of
+  60 while another process renamed archives in 9,036 times; opening the file twice by name gave
+  a wrong pair 33 and 24 times of 60, and a later run trusted the wrong records. When the
+  server changed the archive between two downloads, the earlier one could rename last. SIGKILL
+  at 300 moments near the two renames left a valid archive and a readable state file every
+  time; kills during the download left temporary files (34 of 40 kills, 440 MB), which a
+  removal by age removed while it kept a live download's file. Two writers of the state file
+  through a rename gave no torn read in 2,610 reads; written in place, 235 of 2,628 were empty,
+  cut short or mixed. A damaged state file was treated as absent and rewritten; a refresh time
+  in the future stopped refreshes until that time. Eight runs with `flock` around the refresh
+  made one download instead of eight. Read in the source of Go 1.27.3: on Windows `os.Rename`
+  calls `MoveFileEx` with `MOVEFILE_REPLACE_EXISTING`, `os.Open` does not share a file for
+  deletion, and the Go command retries a rename for up to two seconds because it can fail "if
+  the file is concurrently read or overwritten"; the public `syscall` package has no Windows
+  file lock.
 - `go help mod edit` (go1.27.3): "It reads only go.mod; it does not look up information about
   the modules involved." Read in the Go command's source (`gover.ExplicitIndirectVersion`): from
   go 1.17 a module's `go.mod` "is expected to list explicit requirements on every module that
