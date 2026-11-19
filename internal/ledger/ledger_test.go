@@ -43,6 +43,9 @@ func TestRowAndWithout(t *testing.T) {
 	if _, ok := off.Row("build"); ok || off.HasCheck("build") {
 		t.Fatal("Without(build) kept the build row")
 	}
+	if len(off.Rows) != len(l.Rows)-1 {
+		t.Fatalf("Without(build) left %d rows of %d, want %d", len(off.Rows), len(l.Rows), len(l.Rows)-1)
+	}
 	if !l.HasCheck("build") || len(l.Rows) != 3 {
 		t.Fatal("Without changed the ledger it was called on")
 	}

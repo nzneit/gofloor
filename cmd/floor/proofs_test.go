@@ -57,8 +57,18 @@ func TestRowProofs(t *testing.T) {
 					t.Errorf("proof 1: output lacks %q", e)
 				}
 			}
-			if code, out := runFloor(t, floortest.Fixture(t, name), l.Without(row.Rule), floortest.Env(t), "check"); code != 0 {
+			// Proof 2: exit 0 alone would also hold if the other checks were absent or not run.
+			code, out = runFloor(t, floortest.Fixture(t, name), l.Without(row.Rule), floortest.Env(t), "check")
+			if code != 0 || !strings.HasPrefix(lastLine(out), "Result: PASS") {
 				t.Errorf("proof 2, with the row switched off: code %d, output:\n%s", code, out)
+			}
+			for _, other := range l.Rows {
+				if other.Rule == row.Rule {
+					continue
+				}
+				if !strings.Contains(out, fmt.Sprintf("\n%-18sok ", other.Check)) && !strings.Contains(out, fmt.Sprintf("\n%-18sgap ", other.Check)) {
+					t.Errorf("proof 2, with the row switched off: check %s of row %s did not run and pass, output:\n%s", other.Check, other.Rule, out)
+				}
 			}
 		})
 	}
@@ -77,8 +87,14 @@ func TestProofOneAlone(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.fixture, func(t *testing.T) {
 			t.Parallel()
-			code, out := runFloor(t, floortest.Fixture(t, tt.fixture), ledger.Embedded(), floortest.Env(t), "check")
-			if code != 1 || !strings.Contains(out, "\n  "+tt.rule+" (") {
+			l := ledger.Embedded()
+			row, ok := l.Row(tt.rule)
+			if !ok {
+				t.Fatalf("the ledger has no row %s", tt.rule)
+			}
+			code, out := runFloor(t, floortest.Fixture(t, tt.fixture), l, floortest.Env(t), "check")
+			if code != 1 || !strings.Contains(out, "\n  "+tt.rule+" (") || !strings.Contains(out, "): "+row.DefectClass+"\n") ||
+				!strings.Contains(out, "\n    Why: "+row.Reason+"\n") {
 				t.Fatalf("code %d, output:\n%s", code, out)
 			}
 			for _, e := range tt.expect {
@@ -136,7 +152,6 @@ func TestNestedModules(t *testing.T) {
 	code, out := runFloor(t, floortest.Fixture(t, "nested"), ledger.Embedded(), floortest.Env(t), "check")
 	want := []string{
 		"\n\n.\ntidy ", "\n\nempty\ntidy ", "\n\ntools\ntidy ",
-		"\nbuild             not run  0.0 s   no packages\ntest              not run  0.0 s   no packages\n",
 		"\n\nSkipped folders\n" +
 			"  .hidden: Go files not checked; the folder's name begins with a dot\n" +
 			"  _old: Go files not checked; the folder's name begins with an underscore\n" +
@@ -149,6 +164,24 @@ func TestNestedModules(t *testing.T) {
 	for _, w := range want {
 		if !strings.Contains(out, w) {
 			t.Errorf("output lacks %q:\n%s", w, out)
+		}
+	}
+	// Each module's summary is a block of its own, headed by its path.
+	blocks := map[string]string{}
+	for _, b := range strings.Split(out, "\n\n") {
+		heading, _, _ := strings.Cut(b, "\n")
+		blocks[heading] = b + "\n"
+	}
+	ran := []string{"\nbuild             ok ", "\ntest              ok "}
+	for module, texts := range map[string][]string{
+		".":     ran,
+		"tools": ran,
+		"empty": {"\nbuild             not run  0.0 s   no packages\ntest              not run  0.0 s   no packages\n"},
+	} {
+		for _, w := range texts {
+			if !strings.Contains(blocks[module], w) {
+				t.Errorf("the block of module %s lacks %q:\n%s", module, w, out)
+			}
 		}
 	}
 }
@@ -175,7 +208,7 @@ func TestTheHostGapFixturePassesOnLinux(t *testing.T) {
 		t.Skipf("the fixture builds only on Linux and this host is %s; TestTheHostGapIsNamed runs it here", h)
 	}
 	code, out := runFloor(t, floortest.Fixture(t, "host-gap"), ledger.Embedded(), floortest.Env(t), "check")
-	if code != 0 || strings.Contains(out, "does not build for this host") {
+	if code != 0 || strings.Contains(out, "does not build for this host") || !strings.Contains(out, "\ntest              ok ") {
 		t.Fatalf("code %d, output:\n%s", code, out)
 	}
 }
