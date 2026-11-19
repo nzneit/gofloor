@@ -79,6 +79,13 @@ func test(ctx context.Context, in Input) Result {
 		return Result{Outcome: Error, Note: testCommand + " could not run", Gap: raceGap,
 			Text: []string{"go test printed a line that is not a test event:", "  " + bad}}
 	}
+	// A toolchain that cannot build a package outside the module, such as
+	// runtime/cgo with a C compiler that cannot compile, is not a failure of the
+	// code (M7), on any host and whatever else failed.
+	if path, lines, ok := foreignBuild(events, in.Module.GoMod.Module); ok {
+		text := append([]string{"go test could not build " + path + ", which is not part of this module:"}, indented(lines)...)
+		return Result{Outcome: Error, Note: testCommand + " could not run", Gap: raceGap, Text: text}
+	}
 	onTarget := in.Host == repo.Target
 	f := readFailures(events, onTarget)
 
@@ -306,6 +313,29 @@ func readFailures(events []testEvent, withBuilds bool) failures {
 		}
 	}
 	return f
+}
+
+// foreignBuild returns the import path of the first failed build that a fail
+// event names and that is neither module nor a package below it, with the
+// output lines of that build; the import path is FailedBuild's text before its
+// first space, without a " [<pkg>.test]" suffix. False when there is none.
+func foreignBuild(events []testEvent, module string) (path string, lines []string, ok bool) {
+	for _, e := range events {
+		if e.Action != "fail" || e.FailedBuild == "" {
+			continue
+		}
+		path, _, _ = strings.Cut(e.FailedBuild, " ")
+		if path == module || strings.HasPrefix(path, module+"/") {
+			continue
+		}
+		for _, b := range events {
+			if b.Action == "build-output" && b.ImportPath == e.FailedBuild {
+				lines = append(lines, outputLines(b.Output)...)
+			}
+		}
+		return path, lines, true
+	}
+	return "", nil, false
 }
 
 // leaves counts the names of tests that no other name of tests extends with /.

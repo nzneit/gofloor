@@ -119,3 +119,15 @@ func couldNotRun(command string, out tools.Output) Result {
 	}
 	return Result{Outcome: Error, Note: command + " could not run", Text: text}
 }
+
+// indented returns lines, each with two spaces before it; an empty line stays
+// empty.
+func indented(lines []string) []string {
+	out := make([]string, len(lines))
+	for i, line := range lines {
+		if line != "" {
+			out[i] = "  " + line
+		}
+	}
+	return out
+}

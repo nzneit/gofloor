@@ -266,6 +266,84 @@ func TestTestPrintsAFailedBuildOnce(t *testing.T) {
 	}
 }
 
+// cgoBuildText is the Text of the result of cgobuild.jsonl, cut from a real run of go1.27.3 on the
+// clean module with CGO_CFLAGS=-nostdinc, in which runtime/cgo could not be built.
+var cgoBuildText = []string{
+	"go test could not build runtime/cgo, which is not part of this module:",
+	"  # runtime/cgo",
+	"  cgo-builtin-prolog:1:10: fatal error: stddef.h: No such file or directory",
+	"  compilation terminated.",
+}
+
+// TestTestAToolchainThatCannotBuild: a failed build of a package outside the module is a run that
+// could not run, on every host, never a failure of the code (M7).
+func TestTestAToolchainThatCannotBuild(t *testing.T) {
+	for _, host := range []repo.Platform{repo.Target, {OS: "darwin", Arch: "arm64"}} {
+		r := canned(t, "cgobuild", host)
+		if r.Outcome != checks.Error || r.Note != "go test -json ./... could not run" || r.Gap != "" || len(r.Groups) != 0 ||
+			!slices.Equal(r.Text, cgoBuildText) {
+			t.Errorf("on %s: Test = %+v", host, r)
+		}
+	}
+}
+
+// TestTestWhichFailedBuildIsTheModules: the import path of a failed build is the text before its
+// first space; a package of the module, or the module's own, stays a failure of the code; a path
+// that only begins with the module's path is not the module's. A failed build outside the module
+// makes the run one that could not run whatever else failed, and keeps the race gap.
+func TestTestWhichFailedBuildIsTheModules(t *testing.T) {
+	failedTest := `{"Action":"run","Package":"example.com/clean/ft","Test":"TestX"}
+{"Action":"output","Package":"example.com/clean/ft","Test":"TestX","Output":"--- FAIL: TestX (0.00s)\n"}
+{"Action":"fail","Package":"example.com/clean/ft","Test":"TestX"}
+{"Action":"fail","Package":"example.com/clean/ft"}
+`
+	failedBuild := func(failed string) string {
+		return `{"ImportPath":"` + failed + `","Action":"build-output","Output":"# ` + failed + `\n"}
+{"ImportPath":"` + failed + `","Action":"build-output","Output":"\n"}
+{"ImportPath":"` + failed + `","Action":"build-output","Output":"x.go:1:1: broken\n"}
+{"ImportPath":"` + failed + `","Action":"build-fail"}
+{"Action":"fail","Package":"example.com/clean/uses","FailedBuild":"` + failed + `"}
+`
+	}
+	// foreign is the Text for the failed build failed, whose import path is path.
+	foreign := func(path, failed string) []string {
+		return []string{"go test could not build " + path + ", which is not part of this module:", "  # " + failed, "", "  x.go:1:1: broken"}
+	}
+	raceGap := "the race detector cannot run (this platform has none), so the tests ran without it"
+	tests := []struct {
+		stream  string
+		host    repo.Platform
+		outcome checks.Outcome
+		text    []string
+		gap     string
+	}{
+		{failedBuild("example.com/clean [example.com/clean.test]"), repo.Target, checks.Fail, nil, ""},
+		{failedBuild("example.com/clean/bf"), repo.Target, checks.Fail, nil, ""},
+		{failedBuild("example.com/cleaner"), repo.Target, checks.Error, foreign("example.com/cleaner", "example.com/cleaner"), ""},
+		{failedBuild("example.org/dep [example.com/clean/uses.test]"), repo.Target, checks.Error, foreign("example.org/dep", "example.org/dep [example.com/clean/uses.test]"), ""},
+		{failedTest + failedBuild("runtime/cgo"), repo.Target, checks.Error, foreign("runtime/cgo", "runtime/cgo"), ""},
+		{failedTest + failedBuild("runtime/cgo"), repo.Platform{OS: "plan9", Arch: "amd64"}, checks.Error, foreign("runtime/cgo", "runtime/cgo"), raceGap},
+	}
+	for _, tt := range tests {
+		in := input(t, floortest.Fixture(t, "clean"), floortest.Env(t))
+		in.Host = tt.host
+		in.Go.Exec = func(_ context.Context, _ string, _ []string, argv []string) tools.Output {
+			switch {
+			case argv[0] == "go" && argv[1] == "env":
+				return tools.Output{Stdout: "gcc\n"}
+			case argv[0] == "go" && argv[1] == "test":
+				return tools.Output{Stdout: tt.stream, Code: 1}
+			}
+			return tools.Output{} // gcc --version
+		}
+		r := checks.Test.Run(context.Background(), in)
+		if r.Outcome != tt.outcome || r.Gap != tt.gap || (tt.outcome == checks.Error) != (r.Note == "go test -json ./... could not run") ||
+			!slices.Equal(r.Text, tt.text) {
+			t.Errorf("on %s with the stream\n%s: Test = %+v\nwant the text %q", tt.host, tt.stream, r, tt.text)
+		}
+	}
+}
+
 // TestTestBeforeTheRun covers the modules in which go test is not started: no package compiles for
 // the host and none is left out of it, or every package is left out (M3).
 func TestTestBeforeTheRun(t *testing.T) {

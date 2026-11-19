@@ -1,0 +1,7 @@
+{"ImportPath":"runtime/cgo","Action":"build-output","Output":"# runtime/cgo\n"}
+{"ImportPath":"runtime/cgo","Action":"build-output","Output":"cgo-builtin-prolog:1:10: fatal error: stddef.h: No such file or directory\n"}
+{"ImportPath":"runtime/cgo","Action":"build-output","Output":"compilation terminated.\n"}
+{"ImportPath":"runtime/cgo","Action":"build-fail"}
+{"Time":"2026-11-19T16:36:14.942142061Z","Action":"start","Package":"example.com/clean"}
+{"Time":"2026-11-19T16:36:14.942204798Z","Action":"output","Package":"example.com/clean","Output":"FAIL\texample.com/clean [build failed]\n","OutputType":"frame"}
+{"Time":"2026-11-19T16:36:14.942213324Z","Action":"fail","Package":"example.com/clean","Elapsed":0,"FailedBuild":"runtime/cgo"}
