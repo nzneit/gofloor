@@ -159,27 +159,27 @@ osv-scanner skipped, with no message, a record that its schema binding did not a
 `MAL-` report in such a record passed; and the earlier trials had already needed several
 workarounds (section 16). So the only file that gofloor asks for itself is that public file
 (section 12). This amends point 18: gofloor now makes requests of its own, for that public file
-only, and still has no telemetry. Then the maintainer chose, tentatively, to check that each
-record is valid JSON when gofloor matches and not in the reading, so that a bad record shows on
-every run, as exit code 2 when no dependency fails, instead of keeping an old archive in use
-(section 6.4).
+only, and still has no telemetry. Then the maintainer chose to check that each record is valid
+JSON when gofloor matches and not in the reading, so that a bad record shows on every run, as
+exit code 2 when no dependency fails, instead of keeping an old archive in use (section 6.4):
+tentatively on 2026-11-18, and as final on 2026-11-19.
 
-The maintainer then accepted, for now, which records that gofloor cannot read concern every
-module, and that a member of the archive whose name does not end in `.json` is read like any
-other record (section 6.4). Failing closed lets one bad record upstream give exit code 2 to every
-adopter on the same day, so the maintainer also chose a way out: a setting in `floor.json`, with a
-written reason, under which two causes that keep `compromised` from a verdict make it `unverified`
-on every run. One is that gofloor has no archive and a refresh did not give it one; the other is a
-record that gofloor cannot read, or a value that it does not know, that concerns the module. For
-the run's exit code the check then counts as a pass; another check can still give 1 or 2. A
-dependency that a record gofloor can read covers still fails (sections 6.3 and 6.4). Every message
-for such a cause names that setting. This amends point 11: a passing run can also show a check
-that the adopter let go unverified. The setting is added before any adopter needed it, unlike a
-dial under point 8, because this need reaches every adopter at once and cannot wait for a release.
-A flag for one run was weighed and turned down. The exit code of a local run decides nothing,
-since there is no git hook. In CI a flag needs a commit to the workflow, as the setting needs one
-to `floor.json`, but it carries no reason. And the author under pressure would be the one most
-likely to type it.
+The maintainer then accepted which records that gofloor cannot read concern every module, and that a
+member of the archive whose name does not end in `.json` is read like any other record
+(section 6.4): "for now" on 2026-11-18, and without that limit on 2026-11-19. Failing closed lets
+one bad record upstream give exit code 2 to every adopter on the same day, so the maintainer also
+chose a way out: a setting in `floor.json`, with a written reason, under which two causes that keep
+`compromised` from a verdict make it `unverified` on every run. One is that gofloor has no archive
+and a refresh did not give it one; the other is a record that gofloor cannot read, or a value that
+it does not know, that concerns the module. For the run's exit code the check then counts as a pass;
+another check can still give 1 or 2. A dependency that a record gofloor can read covers still fails
+(sections 6.3 and 6.4). Every message for such a cause names that setting. This amends point 11: a
+passing run can also show a check that the adopter let go unverified. The setting is added before
+any adopter needed it, unlike a dial under point 8, because this need reaches every adopter at once
+and cannot wait for a release. A flag for one run was weighed and turned down. The exit code of a
+local run decides nothing, since there is no git hook. In CI a flag needs a commit to the workflow,
+as the setting needs one to `floor.json`, but it carries no reason. And the author under pressure
+would be the one most likely to type it.
 
 On 2026-11-19 the maintainer accepted, as then written, the 24 choices put to the maintainer that
 day, among them: each tool built under one exact toolchain, and each module's toolchain probed
@@ -193,8 +193,12 @@ folders that the output lists (section 5, rule 7); the instruction file's line f
 and publishing its counts (section 14, point 4); the reading and matching choices of the fifth
 round of trials, the note for a state file that cannot be written, and no lock (sections 6.4 and
 14, point 13); and the scope of the archive's way out, with no end date and an empty `reason` in
-the lines to copy (section 6.4). The choices that this document still marks as tentative, as
-accepted for now, as proposed or as for the maintainer to confirm were not among them.
+the lines to copy (section 6.4). Later that day the maintainer accepted the eight choices that
+were still marked tentative, for now, proposed or for the maintainer to confirm: the two choices
+above in this section; no bound on how old the archive may grow (section 14, point 8); points 6,
+9 and 10 of section 14; that both the `go` line and the toolchain gofloor sets are judged
+(section 14, point 11); and that the canary's size, run times and memory are published (section
+14, point 4). The maintainer then approved the written design.
 
 A limit stated plainly: "loosening needs a written reason" makes a bypass visible, not
 impossible. An agent can always write a reason. Judging the reason stays with review.
@@ -682,8 +686,8 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
     dropped. The setting below (When the archive breaks) lets such runs pass again, but only
     with a written reason and an entry in every run's output. One risk remains: a download
     that keeps failing the reading is still a failed refresh, so the old archive stays in use;
-    the run says when a refresh last succeeded and why this one failed. The maintainer chose,
-    tentatively, no bound on how old the archive may grow (section 14, point 8).
+    the run says when a refresh last succeeded and why this one failed. The maintainer chose no
+    bound on how old the archive may grow (section 14, point 8).
 - **When the archive breaks.** Four causes keep `compromised` from a verdict because of the
   archive and not because of the adopter's code: gofloor has no archive and a refresh did not
   give it one (the archive's gap, the named gap of section 5.1); the archive in use cannot be
@@ -1560,66 +1564,64 @@ repository its scheduled scan is on manual trigger (a manual run executes the sc
    answer, so the plan owes nothing here.
 3. **Scheduled workflows in a private repository.** GitHub's page states the 60-day rule for
    public repositories and says nothing of private ones.
-4. **The canary in CI.** `github/gh-actions-lock` is public and carries no licence. gofloor
-   reads it at a pinned commit and copies nothing from it. If that is not acceptable its numbers
-   are gathered on the maintainer's machine. The maintainer accepted on 2026-11-19 that gofloor's
-   public repository names it, and that of its findings it publishes only their counts, copying
-   none of its code. For the maintainer to confirm: sections 3 and 9 also publish its size in
-   lines, its run times and its memory, which copy nothing from it.
+4. **The canary in CI.** `github/gh-actions-lock` is public and carries no licence. gofloor reads it
+   at a pinned commit and copies nothing from it. If that is not acceptable its numbers are gathered
+   on the maintainer's machine. The maintainer accepted on 2026-11-19 that gofloor's public
+   repository names it, and that of its findings it publishes only their counts, copying none of its
+   code. Confirmed by the maintainer on 2026-11-19: sections 3 and 9 also publish its size in lines,
+   its run times and its memory, which copy nothing from it.
 5. **The tags left out of discovery** (section 5, rule 3): a tag such as `ignore`, which by
    custom means "never build this file". `cgo` and `unix` are not discovered tags; the Go
    command decides them, and they are judged for the target.
-6. **A suppression under several tag sets.** A suppression that one tag set uses and another
-   does not would be reported as unused in the second (section 7, rule 6). Proposed: a
+6. **A suppression under several tag sets.** A suppression that one tag set uses and another does
+   not would be reported as unused in the second (section 7, rule 6). Accepted on 2026-11-19: a
    suppression is unused only when no tag set that compiles its file uses it.
 7. **Lint paths.** That golangci-lint's `run.relative-path-mode` makes findings print relative to
    the directory the command runs in (section 8, mechanic 3). The plan tries it.
-8. **How often the OSV archive is refreshed.** Accepted on 2026-11-19: at most once a day, from
-   a time that gofloor keeps in the state file of section 6.4, beside the archive's SHA-256. The
-   plan says whether that time is of the last attempt or of the last success. A run with no archive,
-   or with one that fails the reading, refreshes whatever that time. The age of the archive file
-   does not serve: gofloor rewrites the file only when the archive has changed, which on
-   2026-11-18 happened within an hour (section 16), so the file's age does not show when gofloor
-   last asked. A run whose refresh fails uses the archive it has (section 6.4) and says when a
-   refresh last succeeded, a time the state file keeps whatever the plan chooses for the daily
-   limit. It also says why the refresh failed. The maintainer chose on 2026-11-18, tentatively,
-   to check that records are valid JSON when gofloor matches and not in the reading, so that a
-   bad record shows on every run (section 6.4). The maintainer also chose on 2026-11-18,
-   tentatively, no bound on how old the archive may grow while refreshes keep failing their
-   checksum, as for refreshes that fail for any other cause (section 12): that would add a
-   threshold and a new cause of exit code 2 for a failure that the next refresh may repair, and
-   the run already says when a refresh last succeeded and why this one failed. A run makes at
-   most one refresh, so a refresh that keeps failing is never retried in a loop. A refresh
-   replaces the archive only by a rename, after the reading of every record passed (section
-   6.4), so a refresh that is cut short leaves the archive as it was.
+8. **How often the OSV archive is refreshed.** Accepted on 2026-11-19: at most once a day, from a
+   time that gofloor keeps in the state file of section 6.4, beside the archive's SHA-256. The plan
+   says whether that time is of the last attempt or of the last success. A run with no archive, or
+   with one that fails the reading, refreshes whatever that time. The age of the archive file does
+   not serve: gofloor rewrites the file only when the archive has changed, which on 2026-11-18
+   happened within an hour (section 16), so the file's age does not show when gofloor last asked. A
+   run whose refresh fails uses the archive it has (section 6.4) and says when a refresh last
+   succeeded, a time the state file keeps whatever the plan chooses for the daily limit. It also
+   says why the refresh failed. The maintainer chose to check that records are valid JSON when
+   gofloor matches and not in the reading, so that a bad record shows on every run (section 6.4),
+   and no bound on how old the archive may grow while refreshes keep failing their checksum, as for
+   refreshes that fail for any other cause (section 12): both tentatively on 2026-11-18, and as
+   final on 2026-11-19. A bound would add a threshold and a new cause of exit code 2 for a failure
+   that the next refresh may repair, and the run already says when a refresh last succeeded and why
+   this one failed. A run makes at most one refresh, so a refresh that keeps failing is never
+   retried in a loop. A refresh replaces the archive only by a rename, after the reading of every
+   record passed (section 6.4), so a refresh that is cut short leaves the archive as it was.
 9. **The `compromised` fixture without a network.** How the fixture's harmless dependency is
-   resolved without a network (proposed: a module proxy folder in the test data, named through
-   `GOPROXY`). `compromised` reads `go.mod` with `go mod edit -json`, which by its help text
-   looks up nothing (not tried), and needs no resolved dependency (section 6.4); the other
-   checks do.
-10. **Standard-library advisories.** The belief that an advisory for the standard library is
-    never published before the toolchain that fixes it was tried on 2026-11-18 and is false
-    (section 16), so section 6.2 reads the fixing toolchain's date from its module. That date is
-    when the build of the toolchain started, up to eleven days before the toolchain was
-    published, and nothing promises that it stays so; a toolchain whose build is started again
-    could carry a later time. Proposed: the job against the live sources (section 9.3) reads the
-    date of one known toolchain and fails when it lies after the day that toolchain was
-    published.
+   resolved without a network (accepted on 2026-11-19: a module proxy folder in the test data, named
+   through `GOPROXY`). `compromised` reads `go.mod` with `go mod edit -json`, which by its help text
+   looks up nothing (not tried), and needs no resolved dependency (section 6.4); the other checks
+   do.
+10. **Standard-library advisories.** The belief that an advisory for the standard library is never
+    published before the toolchain that fixes it was tried on 2026-11-18 and is false (section 16),
+    so section 6.2 reads the fixing toolchain's date from its module. That date is when the build of
+    the toolchain started, up to eleven days before the toolchain was published, and nothing
+    promises that it stays so; a toolchain whose build is started again could carry a later time.
+    Accepted on 2026-11-19: the job against the live sources (section 9.3) reads the date of one
+    known toolchain and fails when it lies after the day that toolchain was published.
 11. **A Go release this gofloor version was not proven with.** What a run does when a module's
     `go.mod` names one. Accepted on 2026-11-19: exit code 2, naming the supported releases. A
-    release is judged by its minor line: any toolchain of a supported release is accepted, so
-    that raising the toolchain to a fixing patch (section 6.2, rule 4) never gives this. A
-    `go.mod` with no `go` line counts as go 1.16, as the Go command reads it, and so as a release
-    not proven. Under this rule such a module, like one whose `go` line is below 1.17, never
-    reaches `compromised`, whose reading of `go.mod` relies on module graph pruning since go
-    1.17; `compromised` refuses both with exit code 2 too (section 6.4). Read from that text,
-    and for the maintainer to confirm: both the `go` line and the toolchain that gofloor sets
-    (section 8, mechanic 2) are judged, because the `go` line sets the language version that the
-    tools read and the toolchain runs them, and section 9.4 proves the tools only under
-    toolchains of the supported releases and names no proof with an older `go` line. The
-    refusal comes before the toolchain probe of section 8, mechanic 2, so gofloor downloads no
-    toolchain for such a module; for the root module, the Go command may already have fetched
-    one before gofloor started (section 4.4).
+    release is judged by its minor line: any toolchain of a supported release is accepted, so that
+    raising the toolchain to a fixing patch (section 6.2, rule 4) never gives this. A `go.mod` with
+    no `go` line counts as go 1.16, as the Go command reads it, and so as a release not proven.
+    Under this rule such a module, like one whose `go` line is below 1.17, never reaches
+    `compromised`, whose reading of `go.mod` relies on module graph pruning since go 1.17;
+    `compromised` refuses both with exit code 2 too (section 6.4). Read from that text, and
+    confirmed by the maintainer on 2026-11-19: both the `go` line and the toolchain that gofloor
+    sets (section 8, mechanic 2) are judged, because the `go` line sets the language version that
+    the tools read and the toolchain runs them, and section 9.4 proves the tools only under
+    toolchains of the supported releases and names no proof with an older `go` line. The refusal
+    comes before the toolchain probe of section 8, mechanic 2, so gofloor downloads no toolchain for
+    such a module; for the root module, the Go command may already have fetched one before gofloor
+    started (section 4.4).
 12. **The settings' shape when two values in one object need different reasons.**
 13. **Two runs that build the same tool at the same time.** Open for the tool builds. Two runs that
     refresh or read the OSV archive at the same time were tried on 2026-11-18 with a prototype of
