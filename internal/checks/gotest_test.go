@@ -130,6 +130,12 @@ func canned(t *testing.T, name string, host repo.Platform) checks.Result {
 	return checks.Test.Run(context.Background(), in)
 }
 
+// cannedSeed is the seed canned runs with: that of a copy of the clean module.
+func cannedSeed(t *testing.T) int64 {
+	t.Helper()
+	return seedOf(t, input(t, floortest.Fixture(t, "clean"), floortest.Env(t)))
+}
+
 func TestTestSubtestFailure(t *testing.T) {
 	r := canned(t, "subtest", repo.Target)
 	want := []string{"=== RUN   TestA", "=== RUN   TestA/sub", "    st_test.go:8: got 1, want 2", "--- FAIL: TestA/sub (0.00s)", "--- FAIL: TestA (0.00s)"}
@@ -161,16 +167,102 @@ func TestTestHostGap(t *testing.T) {
 }
 
 func TestTestMixed(t *testing.T) {
+	seed := cannedSeed(t)
 	r := canned(t, "mixed", repo.Platform{OS: "darwin", Arch: "arm64"})
-	if r.Outcome != checks.Fail || r.Groups[0].Count != 1 ||
+	note := fmt.Sprintf("host darwin/arm64, seed %d; 1 test failed; 1 package does not build here; tests behind tags integration compiled, not run", seed)
+	if r.Outcome != checks.Fail || r.Groups[0].Count != 1 || r.Note != note ||
 		r.Gap != "the code does not build for this host (darwin/arm64), so the tests of 1 package did not run" ||
-		!strings.Contains(r.Note, "; 1 test failed") || !strings.Contains(r.Note, "; 1 package does not build here") ||
 		slices.ContainsFunc(r.Groups[0].Lines, func(l string) bool { return strings.Contains(l, "undefinedName") }) {
-		t.Fatalf("on darwin/arm64: %+v", r)
+		t.Fatalf("on darwin/arm64: %+v; want the note %q", r, note)
 	}
 	r = canned(t, "mixed", repo.Target)
-	if r.Outcome != checks.Fail || r.Groups[0].Count != 2 || r.Gap != "" {
-		t.Fatalf("on the target: %+v", r)
+	note = fmt.Sprintf("host linux/amd64, seed %d; 1 test failed; 1 package failed; tests behind tags integration compiled, not run", seed)
+	if r.Outcome != checks.Fail || r.Groups[0].Count != 2 || r.Gap != "" || r.Note != note {
+		t.Fatalf("on the target: %+v; want the note %q", r, note)
+	}
+}
+
+// TestTestShowsTheTestThatWasRunningWhenItsPackageDied reads died.jsonl, cut from a real run in
+// which four packages died: by log.Fatal, by a panic on a goroutine a test started, by the
+// timeout, and by the timeout after a test that failed with t.Error. A test that was running then
+// has a run event and no end, and its output, which holds the cause, is kept.
+func TestTestShowsTheTestThatWasRunningWhenItsPackageDied(t *testing.T) {
+	seed := cannedSeed(t)
+	r := canned(t, "died", repo.Target)
+	note := fmt.Sprintf("host linux/amd64, seed %d; 1 test failed; 3 packages failed; tests behind tags integration compiled, not run", seed)
+	if r.Outcome != checks.Fail || r.Note != note || len(r.Groups) != 1 || r.Groups[0].Count != 4 {
+		t.Fatalf("Test = %+v; want the note %q", r, note)
+	}
+	lines := r.Groups[0].Lines
+	at := func(line string) int { // the index of the first line that is line, or -1
+		return slices.Index(lines, line)
+	}
+	fatal := slices.IndexFunc(lines, func(l string) bool { return strings.HasSuffix(l, " boom from log.Fatal") })
+	timeouts := 0
+	for _, l := range lines {
+		if l == "panic: test timed out after 3s" {
+			timeouts++
+		}
+	}
+	failed, hangs := at("    th_test.go:6: got 1, want 2"), at("=== RUN   TestHangs")
+	if fatal < 0 || at("panic: boom in a goroutine") < 0 || timeouts != 2 || failed < 0 || hangs < failed ||
+		lines[len(lines)-1] != fmt.Sprintf("Reproduce: env GOTOOLCHAIN=%s CGO_ENABLED=1 go test -race -shuffle=%d ./gp ./hg ./lf ./th", floortest.Toolchain(t), seed) {
+		t.Fatalf("lines = %q", lines)
+	}
+}
+
+// TestTestNoteAndGapInFull runs on a host label without a race detector, with a stream that has a
+// failed test, a package that failed without one and a package that does not build: every part of
+// the note in its order, and both gaps, the race gap first. The stream is mixed.jsonl followed by
+// panic.jsonl.
+func TestTestNoteAndGapInFull(t *testing.T) {
+	var stream []byte
+	for _, name := range []string{"mixed", "panic"} {
+		data, err := os.ReadFile(filepath.Join("testdata", "events", name+".jsonl"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		stream = append(stream, data...)
+	}
+	in := input(t, floortest.Fixture(t, "clean"), floortest.Env(t))
+	in.Host = repo.Platform{OS: "plan9", Arch: "amd64"}
+	in.Go.Exec = func(_ context.Context, _ string, _ []string, argv []string) tools.Output {
+		switch {
+		case argv[0] == "go" && argv[1] == "env":
+			return tools.Output{Stdout: "gcc\n"}
+		case argv[0] == "go" && argv[1] == "test":
+			return tools.Output{Stdout: string(stream), Code: 1}
+		}
+		return tools.Output{} // gcc --version
+	}
+	r := checks.Test.Run(context.Background(), in)
+	seed := seedOf(t, in)
+	note := fmt.Sprintf("host plan9/amd64, seed %d; 1 test failed; 1 package failed; without the race detector: this platform has none; "+
+		"1 package does not build here; tests behind tags integration compiled, not run", seed)
+	gap := "the race detector cannot run (this platform has none), so the tests ran without it; " +
+		"the code does not build for this host (plan9/amd64), so the tests of 1 package did not run"
+	reproduce := fmt.Sprintf("Reproduce: env GOTOOLCHAIN=%s CGO_ENABLED=1 go test -shuffle=%d ./ft ./pi", in.Go.Toolchain, seed)
+	if r.Outcome != checks.Fail || r.Note != note || r.Gap != gap || r.Groups[0].Count != 2 ||
+		r.Groups[0].Lines[len(r.Groups[0].Lines)-1] != reproduce {
+		t.Fatalf("Test = %+v\nwant note %q\ngap %q\nlast line %q", r, note, gap, reproduce)
+	}
+}
+
+// TestTestPrintsAFailedBuildOnce reads sharedbuild.jsonl, cut from a real run in which two
+// packages import a third that does not compile: all three name its build, whose output is printed
+// once, under the first.
+func TestTestPrintsAFailedBuildOnce(t *testing.T) {
+	seed := cannedSeed(t)
+	r := canned(t, "sharedbuild", repo.Target)
+	want := []string{
+		"# example.com/clean/bf",
+		"bf/bf.go:3:23: undefined: undefinedName",
+		fmt.Sprintf("Seed: %d", seed),
+		fmt.Sprintf("Reproduce: env GOTOOLCHAIN=%s CGO_ENABLED=1 go test -race -shuffle=%d ./also ./bf ./uses", floortest.Toolchain(t), seed),
+	}
+	if r.Outcome != checks.Fail || r.Groups[0].Count != 3 || !slices.Equal(r.Groups[0].Lines, want) ||
+		r.Note != fmt.Sprintf("host linux/amd64, seed %d; 3 packages failed; tests behind tags integration compiled, not run", seed) {
+		t.Fatalf("Test = %+v", r)
 	}
 }
 
@@ -186,7 +278,7 @@ func TestTestBeforeTheRun(t *testing.T) {
 		{"t.go", "//go:build tools\n\npackage tools\n", repo.Target, checks.NotRun, "no packages", ""},
 		// plan9 has no race detector: no race gap is named all the same, since no test ran.
 		{"t.go", "//go:build tools\n\npackage tools\n", repo.Platform{OS: "plan9", Arch: "amd64"}, checks.NotRun, "no packages", ""},
-		{"l_linux.go", "package l\n", repo.Platform{OS: "darwin", Arch: "arm64"}, checks.Gap, "",
+		{"l_linux.go", "package l\n", repo.Platform{OS: "darwin", Arch: "arm64"}, checks.Gap, "host darwin/arm64, seed %d; 1 package does not build here",
 			"the code does not build for this host (darwin/arm64), so the tests of 1 package did not run"},
 	}
 	for _, tt := range tests {
@@ -204,7 +296,11 @@ func TestTestBeforeTheRun(t *testing.T) {
 			return tools.Output{Stdout: "gcc\n"}
 		}
 		r := checks.Test.Run(context.Background(), in)
-		if started || r.Outcome != tt.outcome || r.Gap != tt.gap || (tt.note != "" && r.Note != tt.note) {
+		note := tt.note
+		if strings.Contains(note, "%d") {
+			note = fmt.Sprintf(note, seedOf(t, in))
+		}
+		if started || r.Outcome != tt.outcome || r.Gap != tt.gap || r.Note != note {
 			t.Errorf("%s on %s: started %v, Test = %+v", tt.file, tt.host, started, r)
 		}
 	}
@@ -252,6 +348,9 @@ func TestTestCouldNotRun(t *testing.T) {
 		{tools.Output{Code: 1, Stderr: "no packages to test\n"}, repo.Target, "go test -json ./... exited with 1:", ""},
 		{tools.Output{Code: 2, Stderr: "go: updates to go.mod needed\n"}, repo.Target, "go test -json ./... exited with 2:", ""},
 		{tools.Output{Code: -1, Err: errors.New("signal: killed")}, repo.Target, "go test -json ./... could not start or was stopped: signal: killed", ""},
+		// Stopped in the middle of a line: judged before the stream is read.
+		{tools.Output{Code: -1, Err: errors.New("signal: interrupt"), Stdout: "{\"Action\":\"start\",\"Package\":\"example.com/clean\"}\n{\"Action\":\"out"},
+			repo.Target, "go test -json ./... could not start or was stopped: signal: interrupt", ""},
 		{tools.Output{Code: 1}, repo.Platform{OS: "plan9", Arch: "amd64"}, "go test -json ./... exited with 1:",
 			"the race detector cannot run (this platform has none), so the tests ran without it"},
 	}
@@ -265,7 +364,7 @@ func TestTestCouldNotRun(t *testing.T) {
 			return tools.Output{Stdout: "gcc\n"}
 		}
 		r := checks.Test.Run(context.Background(), in)
-		if r.Outcome != checks.Error || r.Note != "go test -json ./... could not run" || r.Text[0] != tt.first || r.Gap != tt.gap {
+		if r.Outcome != checks.Error || r.Note != "go test -json ./... could not run" || len(r.Text) == 0 || r.Text[0] != tt.first || r.Gap != tt.gap {
 			t.Errorf("Test with %+v on %s = %+v", tt.out, tt.host, r)
 		}
 	}
@@ -273,7 +372,9 @@ func TestTestCouldNotRun(t *testing.T) {
 
 // TestTestReproduceNamesTheFolderAndThePackages: the Reproduce line goes to the module's folder
 // from the folder the command was run in, or to its full path when no relative path leads there,
-// and writes the module's own package as . and a package outside the module as it is (C13).
+// in single quotes when it holds a character other than letters, digits, /, ., _ and - unless it
+// holds a quote itself; it writes the module's own package as . and a package outside the module
+// as it is (C13).
 func TestTestReproduceNamesTheFolderAndThePackages(t *testing.T) {
 	stream := `{"Action":"output","Package":"example.com/clean","Test":"TestX","Output":"--- FAIL: TestX (0.00s)\n"}
 {"Action":"fail","Package":"example.com/clean","Test":"TestX"}
@@ -281,41 +382,66 @@ func TestTestReproduceNamesTheFolderAndThePackages(t *testing.T) {
 {"Action":"output","Package":"example.org/other","Output":"FAIL\texample.org/other\t0.001s\n"}
 {"Action":"fail","Package":"example.org/other"}
 `
-	in := input(t, floortest.Fixture(t, "clean"), floortest.Env(t))
-	in.Go.Exec = func(_ context.Context, _ string, _ []string, argv []string) tools.Output {
-		switch {
-		case argv[0] == "go" && argv[1] == "env":
-			return tools.Output{Stdout: "gcc\n"}
-		case argv[0] == "go" && argv[1] == "test":
-			return tools.Output{Stdout: stream, Code: 1}
+	base := t.TempDir()
+	module := func(name string) string { // a copy of the clean module in base/name
+		dir := filepath.Join(base, name)
+		if err := os.CopyFS(dir, os.DirFS(floortest.Fixture(t, "clean"))); err != nil {
+			t.Fatal(err)
 		}
-		return tools.Output{} // gcc --version
+		return dir
 	}
-	mod := in.Module.Dir
-	for dir, cd := range map[string]string{
-		mod:               "",
-		filepath.Dir(mod): "cd " + filepath.Base(mod) + " && ",
-		".":               "cd " + mod + " && ", // filepath.Rel cannot lead from a relative folder to an absolute one
-	} {
-		in.Dir = dir
+	// quoted writes the temporary folder of this machine as the rule says, for the one row whose
+	// path is not chosen here.
+	quoted := func(dir string) string {
+		if strings.ContainsFunc(dir, func(c rune) bool {
+			return !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune("/._-", c))
+		}) {
+			return "'" + dir + "'"
+		}
+		return dir
+	}
+	plain := module("plain-dir_1.x")
+	tests := []struct{ mod, dir, cd string }{
+		{plain, plain, ""},
+		{plain, base, "cd plain-dir_1.x && "},
+		{plain, ".", "cd " + quoted(plain) + " && "}, // filepath.Rel cannot lead from a relative folder to an absolute one
+		{module("my module"), base, "cd 'my module' && "},
+		{module("it's"), base, "cd it's && "},
+	}
+	for _, tt := range tests {
+		in := input(t, tt.mod, floortest.Env(t))
+		in.Dir = tt.dir
+		in.Go.Exec = func(_ context.Context, _ string, _ []string, argv []string) tools.Output {
+			switch {
+			case argv[0] == "go" && argv[1] == "env":
+				return tools.Output{Stdout: "gcc\n"}
+			case argv[0] == "go" && argv[1] == "test":
+				return tools.Output{Stdout: stream, Code: 1}
+			}
+			return tools.Output{} // gcc --version
+		}
 		r := checks.Test.Run(context.Background(), in)
-		want := fmt.Sprintf("Reproduce: %senv GOTOOLCHAIN=%s CGO_ENABLED=1 go test -race -shuffle=%d . example.org/other", cd, in.Go.Toolchain, seedOf(t, in))
+		want := fmt.Sprintf("Reproduce: %senv GOTOOLCHAIN=%s CGO_ENABLED=1 go test -race -shuffle=%d . example.org/other", tt.cd, in.Go.Toolchain, seedOf(t, in))
 		if r.Outcome != checks.Fail || r.Groups[0].Count != 2 || r.Groups[0].Lines[len(r.Groups[0].Lines)-1] != want {
-			t.Errorf("run in %s: Test = %+v; want the last line %q", dir, r, want)
+			t.Errorf("module %s run in %s: Test = %+v; want the last line %q", tt.mod, tt.dir, r, want)
 		}
 	}
 }
 
+// TestTestUnreadableOutput: a line that does not decode, or decodes with no Action, is not a test
+// event.
 func TestTestUnreadableOutput(t *testing.T) {
-	in := input(t, floortest.Fixture(t, "clean"), floortest.Env(t))
-	in.Go.Exec = func(_ context.Context, _ string, _ []string, argv []string) tools.Output {
-		if argv[1] == "test" {
-			return tools.Output{Stdout: "{\"Action\":\"start\",\"Package\":\"example.com/clean\"}\nnot a test event\n", Code: 1}
+	for _, bad := range []string{"not a test event", "{}", "null"} {
+		in := input(t, floortest.Fixture(t, "clean"), floortest.Env(t))
+		in.Go.Exec = func(_ context.Context, _ string, _ []string, argv []string) tools.Output {
+			if argv[1] == "test" {
+				return tools.Output{Stdout: "{\"Action\":\"start\",\"Package\":\"example.com/clean\"}\n" + bad + "\n", Code: 1}
+			}
+			return tools.Output{Stdout: "gcc\n"}
 		}
-		return tools.Output{Stdout: "gcc\n"}
-	}
-	r := checks.Test.Run(context.Background(), in)
-	if r.Outcome != checks.Error || !slices.Equal(r.Text[:2], []string{"go test printed a line that is not a test event:", "  not a test event"}) {
-		t.Fatalf("Test = %+v", r)
+		r := checks.Test.Run(context.Background(), in)
+		if r.Outcome != checks.Error || len(r.Text) < 2 || !slices.Equal(r.Text[:2], []string{"go test printed a line that is not a test event:", "  " + bad}) {
+			t.Errorf("with the line %q: Test = %+v", bad, r)
+		}
 	}
 }

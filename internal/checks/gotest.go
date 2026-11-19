@@ -42,16 +42,13 @@ func test(ctx context.Context, in Input) Result {
 		return Result{Outcome: Error, Note: testCommand + " could not run",
 			Text: []string{"the shuffle seed could not be computed: " + err.Error()}}
 	}
-	note := fmt.Sprintf("host %s, seed %d", in.Host, seed)
 	if hp.Packages == 0 {
 		n := len(hp.Left)
-		return Result{Outcome: Gap, Note: note + "; " + notBuiltHere(n), Gap: hostGap(in.Host, n)}
+		return Result{Outcome: Gap, Note: fmt.Sprintf("host %s, seed %d; %s", in.Host, seed, notBuiltHere(n)), Gap: hostGap(in.Host, n)}
 	}
 
-	race := ""
 	args := []string{"test", "-json"}
 	if noRace == "" {
-		race = "-race "
 		args = append(args, "-race")
 	}
 	args = append(args, fmt.Sprintf("-shuffle=%d", seed), "./...")
@@ -60,6 +57,13 @@ func test(ctx context.Context, in Input) Result {
 	raceGap := ""
 	if noRace != "" {
 		raceGap = "the race detector cannot run (" + noRace + "), so the tests ran without it"
+	}
+	// A run that could not start or was stopped is judged before its stream,
+	// which can end in the middle of a line.
+	if out.Code == -1 {
+		r := couldNotRun(testCommand, out)
+		r.Gap = raceGap
+		return r
 	}
 	events, bad := decodeEvents(out.Stdout)
 	if bad != "" {
@@ -92,11 +96,32 @@ func test(ctx context.Context, in Input) Result {
 	if onTarget {
 		failedPackages += f.builds
 	}
-	if f.tests != 0 {
-		note += fmt.Sprintf("; %d %s failed", f.tests, plural(f.tests, "test", "tests"))
+	note := testNote(in.Host, seed, f.tests, failedPackages, noRace, notBuilt, in.Tags.TestTags)
+	if count := f.tests + failedPackages; count != 0 {
+		pkgs := make([]string, len(f.group))
+		for i, p := range f.group {
+			pkgs[i] = packageArg(in.Module.GoMod.Module, p)
+		}
+		lines := append(f.lines, fmt.Sprintf("Seed: %d", seed), reproduceLine(in, cc, noRace == "", seed, pkgs))
+		return Result{Outcome: Fail, Note: note, Gap: gap, Groups: []Group{{Rule: "test", Count: count, Lines: lines}}}
 	}
-	if failedPackages != 0 {
-		note += fmt.Sprintf("; %d %s failed", failedPackages, plural(failedPackages, "package", "packages"))
+	if gap != "" {
+		return Result{Outcome: Gap, Note: note, Gap: gap}
+	}
+	return Result{Outcome: OK, Note: note}
+}
+
+// testNote is the note of a run that go test finished: "host <host>, seed
+// <seed>", then each part that applies, each after "; ": the failed tests,
+// the failed packages, why the race detector did not run, the packages that
+// do not build here, and the tags whose tests were compiled and not run.
+func testNote(host repo.Platform, seed int64, tests, packages int, noRace string, notBuilt int, testTags []string) string {
+	note := fmt.Sprintf("host %s, seed %d", host, seed)
+	if tests != 0 {
+		note += fmt.Sprintf("; %d %s failed", tests, plural(tests, "test", "tests"))
+	}
+	if packages != 0 {
+		note += fmt.Sprintf("; %d %s failed", packages, plural(packages, "package", "packages"))
 	}
 	if noRace != "" {
 		note += "; without the race detector: " + noRace
@@ -104,32 +129,45 @@ func test(ctx context.Context, in Input) Result {
 	if notBuilt != 0 {
 		note += "; " + notBuiltHere(notBuilt)
 	}
-	if len(in.Tags.TestTags) != 0 {
-		note += "; tests behind tags " + strings.Join(in.Tags.TestTags, ", ") + " compiled, not run"
+	if len(testTags) != 0 {
+		note += "; tests behind tags " + strings.Join(testTags, ", ") + " compiled, not run"
 	}
+	return note
+}
 
-	if count := f.tests + failedPackages; count != 0 {
-		cd := ""
-		if rel := relative(in.Dir, in.Module.Dir); rel != "." {
-			cd = "cd " + rel + " && "
-		}
-		pkgs := make([]string, len(f.group))
-		for i, p := range f.group {
-			pkgs[i] = packageArg(in.Module.GoMod.Module, p)
-		}
-		cgo := 0
-		if cc {
-			cgo = 1
-		}
-		lines := append(f.lines, fmt.Sprintf("Seed: %d", seed),
-			fmt.Sprintf("Reproduce: %senv GOTOOLCHAIN=%s CGO_ENABLED=%d go test %s-shuffle=%d %s",
-				cd, in.Go.Toolchain, cgo, race, seed, strings.Join(pkgs, " ")))
-		return Result{Outcome: Fail, Note: note, Gap: gap, Groups: []Group{{Rule: "test", Count: count, Lines: lines}}}
+// reproduceLine is the command that reproduces a failed run of in's module
+// from the folder gofloor was run in (C13): "Reproduce: [cd <folder> && ]env
+// GOTOOLCHAIN=<toolchain> CGO_ENABLED=<0|1> go test [-race ]-shuffle=<seed>
+// <pkgs>", with CGO_ENABLED=1 when cgo is true.
+func reproduceLine(in Input, cgo, race bool, seed int64, pkgs []string) string {
+	cd := ""
+	if rel := relative(in.Dir, in.Module.Dir); rel != "." {
+		cd = "cd " + shellWord(rel) + " && "
 	}
-	if gap != "" {
-		return Result{Outcome: Gap, Note: note, Gap: gap}
+	enabled := 0
+	if cgo {
+		enabled = 1
 	}
-	return Result{Outcome: OK, Note: note}
+	raceFlag := ""
+	if race {
+		raceFlag = "-race "
+	}
+	return fmt.Sprintf("Reproduce: %senv GOTOOLCHAIN=%s CGO_ENABLED=%d go test %s-shuffle=%d %s",
+		cd, in.Go.Toolchain, enabled, raceFlag, seed, strings.Join(pkgs, " "))
+}
+
+// shellWord writes the folder dir for a command that bash and fish read alike:
+// as it is when it holds only ASCII letters, digits, /, ., _ and -, else in
+// single quotes, which both shells read alike when dir holds no single quote.
+// A dir that holds one is written as it is.
+func shellWord(dir string) string {
+	plain := !strings.ContainsFunc(dir, func(c rune) bool {
+		return !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune("/._-", c))
+	})
+	if plain || strings.Contains(dir, "'") {
+		return dir
+	}
+	return "'" + dir + "'"
 }
 
 // testEvent is the part of one go test -json event that test reads; real
@@ -139,7 +177,8 @@ type testEvent struct {
 }
 
 // decodeEvents decodes each non-empty line of stdout as a test event. bad is
-// the first line that does not decode, or empty when every line does.
+// the first line that does not decode, or decodes with no Action ("{}",
+// "null"), or empty when every line is an event.
 func decodeEvents(stdout string) (events []testEvent, bad string) {
 	for line := range strings.Lines(stdout) {
 		line = strings.TrimSuffix(line, "\n")
@@ -147,7 +186,7 @@ func decodeEvents(stdout string) (events []testEvent, bad string) {
 			continue
 		}
 		var e testEvent
-		if err := json.Unmarshal([]byte(line), &e); err != nil {
+		if err := json.Unmarshal([]byte(line), &e); err != nil || e.Action == "" {
 			return nil, line
 		}
 		events = append(events, e)
@@ -166,30 +205,57 @@ type failures struct {
 	lines                   []string
 }
 
-// readFailures reads events. A package whose build failed enters the group
-// only on the target (withBuilds), with the output of each failed build once,
-// under the first package that names it.
+// readFailures reads events. A failed package's lines are, in stream order,
+// the output of its failed tests, or for a package with none its own output
+// outside any test, and in both cases the output of each test that was running
+// when the package's binary died: a run event and no pass, fail or skip. A
+// test that dies by log.Fatal, os.Exit, a panic or the timeout gets no fail
+// event, and its output holds the cause. A package whose build failed enters
+// the group only on the target (withBuilds), with the output of each failed
+// build once, under the first package that names it.
 func readFailures(events []testEvent, withBuilds bool) failures {
+	type test struct{ pkg, name string }
 	var order []string
 	seen := map[string]bool{}
 	failedTests := map[string]map[string]bool{} // by package
 	failedBuild := map[string]string{}          // by failed package; "" when its build did not fail
+	started, ended := map[test]bool{}, map[test]bool{}
 	for _, e := range events {
 		if e.Package != "" && !seen[e.Package] {
 			seen[e.Package] = true
 			order = append(order, e.Package)
 		}
-		if e.Action != "fail" || e.Package == "" {
+		if e.Package == "" || e.Test == "" {
+			if e.Action == "fail" && e.Package != "" {
+				failedBuild[e.Package] = e.FailedBuild
+			}
 			continue
 		}
-		if e.Test == "" {
-			failedBuild[e.Package] = e.FailedBuild
-			continue
+		t := test{e.Package, e.Test}
+		switch e.Action {
+		case "run":
+			started[t] = true
+		case "pass", "skip":
+			ended[t] = true
+		case "fail":
+			ended[t] = true
+			if failedTests[e.Package] == nil {
+				failedTests[e.Package] = map[string]bool{}
+			}
+			failedTests[e.Package][e.Test] = true
 		}
-		if failedTests[e.Package] == nil {
-			failedTests[e.Package] = map[string]bool{}
+	}
+	// output appends the output events of package p that keep says to keep.
+	output := func(f *failures, p string, keep func(e testEvent) bool) {
+		for _, e := range events {
+			if e.Action == "output" && e.Package == p && keep(e) {
+				f.lines = append(f.lines, outputLines(e.Output)...)
+			}
 		}
-		failedTests[e.Package][e.Test] = true
+	}
+	running := func(e testEvent) bool {
+		t := test{e.Package, e.Test}
+		return e.Test != "" && started[t] && !ended[t]
 	}
 
 	var f failures
@@ -215,19 +281,11 @@ func readFailures(events []testEvent, withBuilds bool) failures {
 		case len(tests) != 0:
 			f.tests += leaves(tests)
 			f.group = append(f.group, p)
-			for _, e := range events {
-				if e.Action == "output" && e.Package == p && tests[e.Test] {
-					f.lines = append(f.lines, outputLines(e.Output)...)
-				}
-			}
+			output(&f, p, func(e testEvent) bool { return tests[e.Test] || running(e) })
 		case failed:
 			f.packages++
 			f.group = append(f.group, p)
-			for _, e := range events {
-				if e.Action == "output" && e.Package == p && e.Test == "" {
-					f.lines = append(f.lines, outputLines(e.Output)...)
-				}
-			}
+			output(&f, p, func(e testEvent) bool { return e.Test == "" || running(e) })
 		}
 	}
 	return f
