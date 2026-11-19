@@ -26,6 +26,12 @@ func raceRuns(t *testing.T) {
 	}
 }
 
+// ranAndPassed reports whether out holds a summary line of check that reads ok or gap; gap is
+// what a host gives where the race detector cannot run, outside CI.
+func ranAndPassed(out, check string) bool {
+	return strings.Contains(out, fmt.Sprintf("\n%-18sok ", check)) || strings.Contains(out, fmt.Sprintf("\n%-18sgap ", check))
+}
+
 func TestEveryRowHasItsFixture(t *testing.T) {
 	for _, row := range ledger.Embedded().Rows {
 		if _, err := os.Stat(filepath.Join(floortest.ModuleRoot(t), filepath.FromSlash(row.Fixture), "go.mod")); err != nil {
@@ -66,7 +72,7 @@ func TestRowProofs(t *testing.T) {
 				if other.Rule == row.Rule {
 					continue
 				}
-				if !strings.Contains(out, fmt.Sprintf("\n%-18sok ", other.Check)) && !strings.Contains(out, fmt.Sprintf("\n%-18sgap ", other.Check)) {
+				if !ranAndPassed(out, other.Check) {
 					t.Errorf("proof 2, with the row switched off: check %s of row %s did not run and pass, output:\n%s", other.Check, other.Rule, out)
 				}
 			}
@@ -172,17 +178,13 @@ func TestNestedModules(t *testing.T) {
 		heading, _, _ := strings.Cut(b, "\n")
 		blocks[heading] = b + "\n"
 	}
-	ran := []string{"\nbuild             ok ", "\ntest              ok "}
-	for module, texts := range map[string][]string{
-		".":     ran,
-		"tools": ran,
-		"empty": {"\nbuild             not run  0.0 s   no packages\ntest              not run  0.0 s   no packages\n"},
-	} {
-		for _, w := range texts {
-			if !strings.Contains(blocks[module], w) {
-				t.Errorf("the block of module %s lacks %q:\n%s", module, w, out)
-			}
+	for _, module := range []string{".", "tools"} {
+		if !strings.Contains(blocks[module], "\nbuild             ok ") || !ranAndPassed(blocks[module], "test") {
+			t.Errorf("the block of module %s lacks build ok, or test ok or gap:\n%s", module, out)
 		}
+	}
+	if w := "\nbuild             not run  0.0 s   no packages\ntest              not run  0.0 s   no packages\n"; !strings.Contains(blocks["empty"], w) {
+		t.Errorf("the block of module empty lacks %q:\n%s", w, out)
 	}
 }
 
@@ -208,7 +210,8 @@ func TestTheHostGapFixturePassesOnLinux(t *testing.T) {
 		t.Skipf("the fixture builds only on Linux and this host is %s; TestTheHostGapIsNamed runs it here", h)
 	}
 	code, out := runFloor(t, floortest.Fixture(t, "host-gap"), ledger.Embedded(), floortest.Env(t), "check")
-	if code != 0 || strings.Contains(out, "does not build for this host") || !strings.Contains(out, "\ntest              ok ") {
+	// The host gap's text is refused, so a gap on the test line can only be the race gap.
+	if code != 0 || strings.Contains(out, "does not build for this host") || !ranAndPassed(out, "test") {
 		t.Fatalf("code %d, output:\n%s", code, out)
 	}
 }
