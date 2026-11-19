@@ -91,6 +91,9 @@ func test(ctx context.Context, in Input) Result {
 	onTarget := in.Host == repo.Target
 	f := readFailures(events, onTarget)
 
+	// test runs only after build has passed for the target, so off the target
+	// a package that fails to build fails because of the host and counts with
+	// the packages that do not build here (M3); on the target it is a failure.
 	notBuilt := len(hp.Left)
 	if !onTarget {
 		notBuilt += f.builds

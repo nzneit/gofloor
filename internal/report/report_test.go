@@ -160,8 +160,9 @@ func TestFindingsAreRelativeToTheRunFolder(t *testing.T) {
 	}
 }
 
-// TestLeadingTabsOfLaterLines follows the controller's ruling 3: the compiler's
-// continuation lines begin with a tab, and each leading tab prints as two spaces.
+// TestLeadingTabsOfLaterLines: the compiler's continuation lines begin with a
+// tab, and each leading tab of a later line of a message prints as two spaces;
+// a tab after the text prints as it is.
 func TestLeadingTabsOfLaterLines(t *testing.T) {
 	root := t.TempDir()
 	run := one([]string{"build"}, []checks.Result{{Outcome: checks.Fail, Groups: []checks.Group{{Rule: "build", Count: 1,
@@ -178,8 +179,8 @@ func TestLeadingTabsOfLaterLines(t *testing.T) {
 	}
 }
 
-// TestAnOutcomeThatIsNoneStopsTheRun follows the controller's ruling 4: a value
-// that is no outcome panics instead of printing fmt's %!s(PANIC=...).
+// TestAnOutcomeThatIsNoneStopsTheRun: Write panics on a result whose Outcome is
+// none of the outcomes, instead of printing fmt's %!s(PANIC=...).
 func TestAnOutcomeThatIsNoneStopsTheRun(t *testing.T) {
 	defer func() {
 		if recover() == nil {

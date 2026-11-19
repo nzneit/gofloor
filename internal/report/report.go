@@ -39,7 +39,8 @@ type Input struct {
 }
 
 // Write writes the whole output of one run (section 7) and returns its exit
-// code.
+// code. It panics, before it writes anything, for a result whose outcome is
+// gap and whose Gap is empty, or whose outcome is none of the known ones.
 func Write(w io.Writer, in Input) int {
 	// judge first, so that a result it refuses stops the run before a line is
 	// written.
