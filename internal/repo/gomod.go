@@ -17,7 +17,8 @@ type GoMod struct {
 // ParseGoMod reads the module, go, toolchain and ignore lines, single or in
 // blocks, with comments, quoted values and CRLF; other lines are skipped.
 // Errors: a repeated module, go or toolchain line; such a line without exactly
-// one value; a block left open; a quote left open.
+// one value; a block left open; a quote left open; a quoted value that cannot
+// be unquoted.
 func ParseGoMod(data []byte) (GoMod, error) {
 	var gm GoMod
 	seen := map[string]bool{}

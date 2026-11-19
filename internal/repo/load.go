@@ -46,8 +46,10 @@ type Repo struct {
 
 // Load finds the root module, the nearest folder at or above dir with a go.mod,
 // and every module and skipped folder below it (5, rule 7). Errors: no go.mod
-// at or above dir, or a folder that cannot be read. A go.mod that cannot be
-// parsed is not an error here; its module carries GoModErr.
+// at or above dir, or a folder gofloor searches that cannot be read. A folder
+// that cannot be read inside a skipped folder is listed as a skip instead. A
+// go.mod that cannot be parsed is not an error here; its module carries
+// GoModErr.
 func Load(dir string) (*Repo, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
@@ -102,9 +104,6 @@ func (l *loader) newModule(rel string) *Module {
 	data, err := os.ReadFile(gomod)
 	if err == nil {
 		m.GoMod, err = ParseGoMod(data)
-		if err != nil {
-			err = fmt.Errorf("%s: %w", gomod, err)
-		}
 	}
 	m.GoModErr = err
 	l.repo.Modules = append(l.repo.Modules, m)
@@ -130,9 +129,7 @@ func (l *loader) walk(m *Module, rel string) error {
 			continue
 		}
 		if why := skipReason(m, sub, name); why != "" {
-			if err := l.skipped(sub, why); err != nil {
-				return err
-			}
+			l.skipped(sub, why)
 			continue
 		}
 		next := m
@@ -210,36 +207,35 @@ func slashed(p string) string {
 }
 
 // skipped records the folder at top, not searched for the reason why: each
-// folder at or below it that holds a go.mod, and top itself when it holds no
-// go.mod, why is not a testdata or vendor name, and its tree holds a .go file
-// outside those module folders.
-func (l *loader) skipped(top, why string) error {
-	hasGo, err := l.skippedTree(top, top, why, false)
-	if err != nil {
-		return err
-	}
+// folder at or below it that holds a go.mod, each that cannot be read, and top
+// itself when it holds no go.mod, why is not a testdata or vendor name, and the
+// part of its tree that could be read holds a .go file outside those module
+// folders.
+func (l *loader) skipped(top, why string) {
 	name := path.Base(top)
-	if hasGo && !holdsGoMod(l.host(top)) && name != "testdata" && name != "vendor" {
-		l.repo.Skipped = append(l.repo.Skipped, Skip{Path: top, Module: false, Why: why})
+	if l.skippedTree(top, top, why, false) && !holdsGoMod(l.host(top)) && name != "testdata" && name != "vendor" {
+		l.skip(top, false, why)
 	}
-	return nil
 }
 
-// skippedTree records each folder at or below rel that holds a go.mod, inside
-// the skipped folder top, and reports whether rel's tree holds a .go file
-// outside such folders. inModule is true when rel lies inside one of them.
-func (l *loader) skippedTree(top, rel, why string, inModule bool) (bool, error) {
-	if holdsGoMod(l.host(rel)) {
-		inModule = true
-		if rel == top {
-			l.repo.Skipped = append(l.repo.Skipped, Skip{Path: rel, Module: true, Why: why})
-		} else {
-			l.repo.Skipped = append(l.repo.Skipped, Skip{Path: rel, Module: true, Why: "it is inside " + top + ", which is not searched"})
-		}
+// skippedTree records rel, inside the skipped folder top, when it holds a
+// go.mod or cannot be read, and then each such folder below it. It reports
+// whether the part of rel's tree that could be read holds a .go file outside
+// those module folders; false when rel cannot be read. inModule is true when
+// rel lies inside one of the module folders.
+func (l *loader) skippedTree(top, rel, why string, inModule bool) bool {
+	reason := why
+	if rel != top {
+		reason = "it is inside " + top + ", which is not searched"
 	}
 	entries, err := os.ReadDir(l.host(rel))
 	if err != nil {
-		return false, err
+		l.skip(rel, false, reason+", and it cannot be read")
+		return false
+	}
+	if holdsGoMod(l.host(rel)) {
+		inModule = true
+		l.skip(rel, true, reason)
 	}
 	hasGo := false
 	for _, e := range entries {
@@ -248,13 +244,14 @@ func (l *loader) skippedTree(top, rel, why string, inModule bool) (bool, error) 
 			hasGo = hasGo || (!inModule && isGoFile(l.host(sub), e))
 			continue
 		}
-		subHasGo, err := l.skippedTree(top, sub, why, inModule)
-		if err != nil {
-			return false, err
-		}
-		hasGo = hasGo || subHasGo
+		hasGo = l.skippedTree(top, sub, why, inModule) || hasGo
 	}
-	return hasGo, nil
+	return hasGo
+}
+
+// skip adds the folder at rel to the skipped folders.
+func (l *loader) skip(rel string, module bool, why string) {
+	l.repo.Skipped = append(l.repo.Skipped, Skip{Path: rel, Module: module, Why: why})
 }
 
 // holdsGoMod reports whether the folder dir holds a go.mod, as the Go command

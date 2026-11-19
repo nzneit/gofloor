@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -131,5 +132,62 @@ func TestLoadKeepsAModuleWhoseGoModCannotBeParsed(t *testing.T) {
 	r, err := Load(root)
 	if err != nil || len(r.Modules) != 2 || r.Modules[1].GoModErr == nil {
 		t.Fatalf("Load = %+v, %v; want the bad module listed with GoModErr", r, err)
+	}
+	if got := r.Modules[1].GoModErr.Error(); !strings.HasPrefix(got, "line ") {
+		t.Errorf("GoModErr = %q, want the parser's own error, which begins with \"line \"", got)
+	}
+}
+
+// makeUnreadable takes every permission from each folder of rels, slash paths
+// under root, and gives them back when t ends. It skips t where that does not
+// stop a read of the folder.
+func makeUnreadable(t *testing.T, root string, rels ...string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("permission bits do not stop a read of a folder on Windows")
+	}
+	for _, rel := range rels {
+		dir := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.Chmod(dir, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := os.Chmod(dir, 0o700); err != nil {
+				t.Error(err)
+			}
+		})
+		if _, err := os.ReadDir(dir); err == nil {
+			t.Skipf("the folder %s can still be read at mode 0, as it can for root", dir)
+		}
+	}
+}
+
+func TestLoadListsAnUnreadableSkippedFolder(t *testing.T) {
+	root := writeTree(t, map[string]string{
+		"go.mod": "module example.com/root\n\ngo 1.26.0\n", "a.go": "package a\n",
+		".data/x.txt": "x\n", "_old/b.go": "package old\n", "_old/priv/c.go": "package priv\n",
+	})
+	makeUnreadable(t, root, ".data", "_old/priv")
+	r, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Skip{
+		{".data", false, "the folder's name begins with a dot, and it cannot be read"},
+		{"_old", false, "the folder's name begins with an underscore"},
+		{"_old/priv", false, "it is inside _old, which is not searched, and it cannot be read"},
+	}
+	if !reflect.DeepEqual(r.Skipped, want) {
+		t.Errorf("Skipped =\n%v\nwant\n%v", r.Skipped, want)
+	}
+}
+
+func TestLoadStopsOnAnUnreadableSearchedFolder(t *testing.T) {
+	root := writeTree(t, map[string]string{
+		"go.mod": "module example.com/root\n\ngo 1.26.0\n", "a.go": "package a\n", "pkg/b.go": "package pkg\n",
+	})
+	makeUnreadable(t, root, "pkg")
+	if r, err := Load(root); err == nil {
+		t.Fatalf("Load = %+v, nil; want the error of the folder pkg, which cannot be read", r)
 	}
 }
