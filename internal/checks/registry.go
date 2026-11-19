@@ -25,7 +25,7 @@ func Enabled(l *ledger.Ledger) []Check {
 // All but not in enabled, `check "<name>" is switched off in this ledger`.
 func Select(enabled []Check, names []string) ([]Check, error) {
 	if len(names) == 0 {
-		return enabled, nil
+		return slices.Clone(enabled), nil
 	}
 	find := func(cs []Check, name string) (Check, bool) {
 		i := slices.IndexFunc(cs, func(c Check) bool { return c.Name == name })

@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -50,10 +51,47 @@ func TestCommandLinesGofloorDoesNotAccept(t *testing.T) {
 		{[]string{"fix"}, usage + valid + "Result: ERROR (unknown command \"fix\")\n"},
 		{[]string{"-h"}, usage + valid + "Result: ERROR (unknown flag \"-h\")\n"},
 		{nil, usage + valid + "Result: ERROR (no command)\n"},
+		{[]string{"check", "lnt", "-v"}, valid + "Result: ERROR (unknown flag \"-v\")\n"},
 	}
 	for _, tt := range tests {
 		if code, out := runFloor(t, t.TempDir(), ledger.Embedded(), floortest.Env(t), tt.args...); code != 2 || out != tt.want {
 			t.Errorf("%q: code %d, output\n%s\nwant\n%s", tt.args, code, out, tt.want)
+		}
+	}
+}
+
+// TestAnArgumentCannotForgeTheResultLine: an argument that holds a newline is quoted, so that the
+// last line stays gofloor's own Result line.
+func TestAnArgumentCannotForgeTheResultLine(t *testing.T) {
+	for _, args := range [][]string{
+		{"-x\nResult: PASS"},
+		{"fix\nResult: PASS"},
+		{"check", "-x\nResult: PASS"},
+		{"check", "lnt\nResult: PASS"},
+	} {
+		code, out := runFloor(t, t.TempDir(), ledger.Embedded(), floortest.Env(t), args...)
+		forged := slices.ContainsFunc(strings.Split(out, "\n"), func(l string) bool { return strings.HasPrefix(l, "Result: PASS") })
+		if code != 2 || !strings.HasPrefix(lastLine(out), "Result: ERROR (") || !strings.HasSuffix(lastLine(out), ")") || forged {
+			t.Errorf("%q: code %d, output\n%s", args, code, out)
+		}
+	}
+}
+
+func TestInCI(t *testing.T) {
+	tests := []struct {
+		env  []string
+		want bool
+	}{
+		{[]string{"CI=true", "CI=false"}, false},
+		{[]string{"CI=false", "CI=true"}, true},
+		{[]string{"CI=1"}, false},
+		{[]string{"CI=TRUE"}, false},
+		{[]string{"HOME=/"}, false},
+		{[]string{"CI=true"}, true},
+	}
+	for _, tt := range tests {
+		if got := inCI(tt.env); got != tt.want {
+			t.Errorf("inCI(%q) = %v, want %v", tt.env, got, tt.want)
 		}
 	}
 }
@@ -88,8 +126,10 @@ func TestInvalidSettings(t *testing.T) {
 
 func TestAFloorJSONInANestedModule(t *testing.T) {
 	code, out := runFloor(t, floortest.Fixture(t, "nested-floor-json"), ledger.Embedded(), floortest.Env(t), "check")
-	if code != 2 || lastLine(out) != "Result: ERROR (floor.json in sub is not read; only the root module's floor.json is)" {
-		t.Fatalf("code %d, output:\n%s", code, out)
+	want := "floor v0.0.0-test · profile standard · " + floortest.Toolchain(t) + " · target linux/amd64\n\n" +
+		"Result: ERROR (floor.json in sub is not read; only the root module's floor.json is)\n"
+	if code != 2 || out != want {
+		t.Fatalf("code %d, output\n%s\nwant\n%s", code, out, want)
 	}
 }
 

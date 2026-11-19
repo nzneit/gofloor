@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"strings"
 
@@ -41,13 +42,13 @@ func run(ctx context.Context, inv invocation) int {
 	case len(inv.args) == 0:
 		return report.WriteUsage(w, true, valid, "no command")
 	case strings.HasPrefix(inv.args[0], "-"):
-		return report.WriteUsage(w, true, valid, `unknown flag "`+inv.args[0]+`"`)
+		return report.WriteUsage(w, true, valid, fmt.Sprintf("unknown flag %q", inv.args[0]))
 	case inv.args[0] != "check":
-		return report.WriteUsage(w, true, valid, `unknown command "`+inv.args[0]+`"`)
+		return report.WriteUsage(w, true, valid, fmt.Sprintf("unknown command %q", inv.args[0]))
 	}
 	for _, a := range inv.args[1:] {
 		if strings.HasPrefix(a, "-") {
-			return report.WriteUsage(w, false, valid, `unknown flag "`+a+`"`)
+			return report.WriteUsage(w, false, valid, fmt.Sprintf("unknown flag %q", a))
 		}
 	}
 	selected, err := checks.Select(checks.Enabled(l), inv.args[1:])

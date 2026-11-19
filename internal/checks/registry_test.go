@@ -47,6 +47,10 @@ func TestRegistry(t *testing.T) {
 		{checks.Enabled(l.Without("build")), []string{"test"}, []string{"test"}, ""},
 		{checks.Enabled(l.Without("build")), []string{"build"}, nil, `check "build" is switched off in this ledger`},
 	}
+	enabled := checks.Enabled(l)
+	if got, _ := checks.Select(enabled, nil); len(got) > 0 && &got[0] == &enabled[0] {
+		t.Errorf("Select(enabled, nil) returns enabled itself, not a new slice")
+	}
 	for _, tt := range tests {
 		got, err := checks.Select(tt.enabled, tt.args)
 		if (err == nil) != (tt.err == "") || (err != nil && err.Error() != tt.err) || !slices.Equal(names(got), tt.want) {
