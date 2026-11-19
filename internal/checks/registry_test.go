@@ -1,0 +1,56 @@
+package checks_test
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/nzneit/gofloor/internal/checks"
+	"github.com/nzneit/gofloor/internal/ledger"
+)
+
+// names gives the Name of each check of cs, in order.
+func names(cs []checks.Check) []string {
+	var out []string
+	for _, c := range cs {
+		out = append(out, c.Name)
+	}
+	return out
+}
+
+// TestEveryCheckHasItsRow fails when a check of All has no row in the ledger this version ships
+// with: such a check would silently not run, and a rule with no row cannot ship (7, rule 5).
+func TestEveryCheckHasItsRow(t *testing.T) {
+	if got, want := names(checks.Enabled(ledger.Embedded())), names(checks.All()); !slices.Equal(got, want) {
+		t.Fatalf("Enabled(Embedded()) = %v, All() = %v", got, want)
+	}
+}
+
+func TestRegistry(t *testing.T) {
+	if got := names(checks.All()); !slices.Equal(got, []string{"tidy", "build", "test"}) {
+		t.Fatalf("All = %v", got)
+	}
+	l := ledger.Embedded()
+	if got := names(checks.Enabled(l.Without("build"))); !slices.Equal(got, []string{"tidy", "test"}) {
+		t.Fatalf("Enabled without build = %v", got)
+	}
+	tests := []struct {
+		enabled []checks.Check
+		args    []string
+		want    []string
+		err     string
+	}{
+		{checks.Enabled(l), nil, []string{"tidy", "build", "test"}, ""},
+		{checks.Enabled(l), []string{"test"}, []string{"build", "test"}, ""},
+		{checks.Enabled(l), []string{"test", "tidy"}, []string{"tidy", "build", "test"}, ""},
+		{checks.Enabled(l), []string{"build", "build"}, []string{"build"}, ""},
+		{checks.Enabled(l), []string{"lint"}, nil, `unknown check "lint"`},
+		{checks.Enabled(l.Without("build")), []string{"test"}, []string{"test"}, ""},
+		{checks.Enabled(l.Without("build")), []string{"build"}, nil, `check "build" is switched off in this ledger`},
+	}
+	for _, tt := range tests {
+		got, err := checks.Select(tt.enabled, tt.args)
+		if (err == nil) != (tt.err == "") || (err != nil && err.Error() != tt.err) || !slices.Equal(names(got), tt.want) {
+			t.Errorf("Select(%v) = %v, %v; want %v, %q", tt.args, names(got), err, tt.want, tt.err)
+		}
+	}
+}
