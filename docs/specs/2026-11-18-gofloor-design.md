@@ -181,6 +181,19 @@ since there is no git hook. In CI a flag needs a commit to the workflow, as the 
 to `floor.json`, but it carries no reason. And the author under pressure would be the one most
 likely to type it.
 
+On 2026-11-19 the maintainer accepted the rest of the design's choices as written, among them: each
+tool built under one exact toolchain, and each module's toolchain probed before the first check
+(section 8); a failed refresh of the OSV archive leaving the archive on disk in use (section 6.4);
+the clock for a standard-library finding (section 6.2); rule 12 as written, with one more line in
+the message for code that already ran (sections 5 and 6.4); the toolchains of the proofs, and a
+release refused by its minor line only (section 14, point 11); cgo in the test run, and `build`
+never starting a test binary (section 5); the skipped folders that the output lists (section 5,
+rule 7); the instruction file's line for a run with no `Result:` line (section 10); a refresh at
+most once a day (section 14, point 8); naming the canary and publishing its counts (section 14,
+point 4); the reading and matching choices of the fifth round of trials, the note for a state file
+that cannot be written, and no lock (sections 6.4 and 14, point 13); and the scope of the archive's
+way out, with no end date and an empty `reason` in the lines to copy (section 6.4).
+
 A limit stated plainly: "loosening needs a written reason" makes a bypass visible, not
 impossible. An agent can always write a reason. Judging the reason stays with review.
 
@@ -561,8 +574,8 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
   skipped, with no message, a record that was valid JSON but held a field, a range type or a
   time format that its schema binding did not know, so a `MAL-` report in such a record passed.
   The earlier trials had already needed several workarounds around it (section 16).
-- **The archive.** gofloor keeps the archive in its cache folder. A refresh (proposed: at
-  most once a day, section 14, point 8) asks whether the archive changed, as osv-scanner did:
+- **The archive.** gofloor keeps the archive in its cache folder. A refresh (at most once a
+  day, section 14, point 8) asks whether the archive changed, as osv-scanner did:
   one `HEAD` request, whose answer carries the archive's CRC-32C in the `x-goog-hash` header,
   compared with the CRC-32C of the local file (section 16). It downloads the archive whole
   (about 13 MB) when it changed, when there is none, or when the answer carries no CRC-32C
@@ -785,7 +798,9 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
   to a version the report does not cover, or to remove the dependency. That case is meant for an
   attack on some versions of a real module; no `MAL-` report for Go was of that kind that day. The
   message does not call any version safe, because gofloor knows only what is reported. In both cases
-  it says not to run the tests or the program before that.
+  it says not to run the tests or the program before that. It also says that if this code already
+  ran on a machine, the secrets that machine could reach may be exposed, and that whoever handles
+  security for the repository should be told. It gives no procedure for that.
 - **Fixture.** A small module that uses a harmless dependency kept in gofloor's test data. The
   fixed local archive of section 9.3 holds a made-up `MAL-` report for that dependency, so the
   fixture fails `compromised` alone: its `test` is `not run` for that reason and its other
@@ -988,7 +1003,8 @@ Rules:
    - `compromised` prints, for each dependency, the `MAL-` identifier (the record's `id`, or the
      entry of its `aliases` that begins with `MAL-`), the `go.mod` require line, or the `replace`
      line when the covered version is a replacement's, and the versions the report covers, and
-     says what to do before the tests or the program are run (section 6.4); two records that
+     says what to do before the tests or the program are run, and whom to tell if the code
+     already ran (section 6.4); two records that
      count and name one `MAL-` identifier are printed once, with the versions that each of them
      covers; it also names each record that could not be read or that holds a value it does not
      know, whatever the outcome; when the archive keeps it from a verdict, it prints the text
@@ -1521,7 +1537,8 @@ repository its scheduled scan is on manual trigger (a manual run executes the sc
    public repositories and says nothing of private ones.
 4. **The canary in CI.** `github/gh-actions-lock` is public and carries no licence. gofloor
    reads it at a pinned commit and copies nothing from it. If that is not acceptable its numbers
-   are gathered on the maintainer's machine.
+   are gathered on the maintainer's machine. The maintainer accepted on 2026-11-19 that gofloor's
+   public repository names it and publishes only the counts of findings.
 5. **The tags left out of discovery** (section 5, rule 3): a tag such as `ignore`, which by
    custom means "never build this file". `cgo` and `unix` are not discovered tags; the Go
    command decides them, and they are judged for the target.
@@ -1530,9 +1547,9 @@ repository its scheduled scan is on manual trigger (a manual run executes the sc
    suppression is unused only when no tag set that compiles its file uses it.
 7. **Lint paths.** That golangci-lint's `run.relative-path-mode` makes findings print relative to
    the directory the command runs in (section 8, mechanic 3). The plan tries it.
-8. **How often the OSV archive is refreshed.** Proposed: at most once a day, judged from a time
-   that gofloor keeps in the state file of section 6.4, beside the archive's SHA-256. The plan
-   says whether that time is of the last attempt or of the last success. A run with no archive,
+8. **How often the OSV archive is refreshed.** Accepted on 2026-11-19: at most once a day, from
+   a time that gofloor keeps in the state file of section 6.4, beside the archive's SHA-256. The
+   plan says whether that time is of the last attempt or of the last success. A run with no archive,
    or with one that fails the reading, refreshes whatever that time. The age of the archive file
    does not serve: gofloor rewrites the file only when the archive has changed, which on
    2026-11-18 happened within an hour (section 16), so the file's age does not show when gofloor
@@ -1562,11 +1579,11 @@ repository its scheduled scan is on manual trigger (a manual run executes the sc
     date of one known toolchain and fails when it lies after the day that toolchain was
     published.
 11. **A Go release this gofloor version was not proven with.** What a run does when a module's
-    `go.mod` names one. Proposed: exit code 2, naming the supported releases. A release is
-    judged by its minor line: any toolchain of a supported release is accepted, so that raising
-    the toolchain to a fixing patch (section 6.2, rule 4) never gives this. A `go.mod` with no
-    `go` line counts as go 1.16, as the Go command reads it, and so as a release not proven.
-    Under this proposal such a module, like one whose `go` line is below 1.17, never reaches
+    `go.mod` names one. Accepted on 2026-11-19: exit code 2, naming the supported releases. A
+    release is judged by its minor line: any toolchain of a supported release is accepted, so
+    that raising the toolchain to a fixing patch (section 6.2, rule 4) never gives this. A
+    `go.mod` with no `go` line counts as go 1.16, as the Go command reads it, and so as a release
+    not proven. Under this rule such a module, like one whose `go` line is below 1.17, never reaches
     `compromised`, whose reading of `go.mod` relies on module graph pruning since go 1.17;
     `compromised` already refuses both with exit code 2 (section 6.4).
 12. **The settings' shape when two values in one object need different reasons.**
