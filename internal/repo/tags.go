@@ -27,12 +27,17 @@ type TagPlan struct {
 }
 
 // HostPlan is what a test run on a host can reach. Packages counts the package
-// folders with a file that compiles for the host; Left holds, sorted, the slash
-// paths of the folders with a file that compiles for Target and none for the
-// host.
+// folders with a file that compiles for the host with the run's own settings
+// (cgo on or off, and the build tag race when the race detector runs).
+// Excluded holds, sorted, the slash paths of the other folders with a file
+// that compiles for Target and one that compiles for the host's platform with
+// cgo off and no race tag: the run's settings leave them out. Left holds,
+// sorted, the slash paths of the remaining folders with a file that compiles
+// for Target: they do not build for this host.
 type HostPlan struct {
 	Packages int
 	Left     []string
+	Excluded []string
 }
 
 // knownOS and knownArch are the systems and architectures Go knows, copied
@@ -142,12 +147,17 @@ func DiscoverTags(m *Module, toolchain string) TagPlan {
 	return plan
 }
 
-// PlanHost returns the HostPlan of module m on host, with no tags, with cgo on
-// or off, and with release tags and experiments judged for toolchain. Reads
+// PlanHost returns the HostPlan of module m on host, with cgo on or off, with
+// the build tag race when race is true, as go test -race sets it, and with no
+// other tags; release tags and experiments are judged for toolchain. Reads
 // files only (M3).
-func PlanHost(m *Module, toolchain string, host Platform, cgo bool) HostPlan {
+func PlanHost(m *Module, toolchain string, host Platform, cgo, race bool) HostPlan {
 	j := newJudge(toolchain)
-	type reach struct{ host, target bool }
+	var tags []string
+	if race {
+		tags = []string{"race"}
+	}
+	type reach struct{ run, plain, target bool }
 	folders := map[string]*reach{}
 	for _, f := range readGoFiles(m) {
 		dir := path.Dir(f.path)
@@ -157,21 +167,26 @@ func PlanHost(m *Module, toolchain string, host Platform, cgo bool) HostPlan {
 			folders[dir] = r
 		}
 		// A file Go cannot judge is taken to compile (M7).
-		ok, err := j.match(host, nil, cgo, f)
-		r.host = r.host || ok || err != nil
+		ok, err := j.match(host, tags, cgo, f)
+		r.run = r.run || ok || err != nil
+		ok, err = j.match(host, nil, false, f)
+		r.plain = r.plain || ok || err != nil
 		ok, err = j.match(Target, nil, false, f)
 		r.target = r.target || ok || err != nil
 	}
 	var plan HostPlan
 	for dir, r := range folders {
 		switch {
-		case r.host:
+		case r.run:
 			plan.Packages++
+		case r.target && r.plain:
+			plan.Excluded = append(plan.Excluded, dir)
 		case r.target:
 			plan.Left = append(plan.Left, dir)
 		}
 	}
 	slices.Sort(plan.Left)
+	slices.Sort(plan.Excluded)
 	return plan
 }
 

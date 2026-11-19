@@ -239,3 +239,37 @@ func TestTheHostGapIsNamed(t *testing.T) {
 		t.Fatalf("in CI: code %d, output:\n%s", code, out)
 	}
 }
+
+// excludedEntry reports whether out names, under "Not verified on this host", the gap of 1 package
+// that the test run's own settings leave out; the race gap may come first.
+func excludedEntry(out string) bool {
+	const want = "1 package(s) do not build with the race detector or with cgo, so their tests did not run"
+	return strings.Contains(out, "\n\nNot verified on this host\n") && slices.ContainsFunc(strings.Split(out, "\n"), func(l string) bool {
+		return strings.HasPrefix(l, "  test: ") && strings.HasSuffix(l, want)
+	})
+}
+
+// TestExcludedPackagesAreNamed: a package whose files all build only without the race detector
+// (test-norace) or only without cgo (test-nocgo) is left out of a test run with it on, and named;
+// its test fails, so a run that reached it would read FAIL.
+func TestExcludedPackagesAreNamed(t *testing.T) {
+	for _, fixture := range []string{"test-norace", "test-nocgo"} {
+		t.Run(fixture, func(t *testing.T) {
+			if fixture == "test-norace" {
+				raceRuns(t)
+			} else if g := (tools.Go{Dir: t.TempDir(), Toolchain: floortest.Toolchain(t), Env: floortest.Env(t)}); !g.CCWorks(context.Background()) {
+				t.Skip("this host has no working C compiler, so the test run has cgo off and leaves no package out")
+			}
+			dir := floortest.Fixture(t, fixture)
+			code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "check")
+			if code != 0 || !strings.Contains(out, "\ntest              gap ") || !excludedEntry(out) ||
+				lastLine(out) != "Result: PASS with gaps (test)" {
+				t.Fatalf("outside CI: code %d, output:\n%s", code, out)
+			}
+			code, out = runFloor(t, dir, ledger.Embedded(), floortest.Env(t, "CI=true"), "check")
+			if code != 2 || !strings.Contains(out, "\ntest              gap ") || !excludedEntry(out) || lastLine(out) != "Result: ERROR (test)" {
+				t.Fatalf("in CI: code %d, output:\n%s", code, out)
+			}
+		})
+	}
+}

@@ -12,7 +12,8 @@ import (
 
 // Test runs the module's tests on the host with the race detector and the seed
 // of 5, rule 11, without discovered tags (rules 4, 6). A race detector the host
-// lacks, or packages that do not build here, are a named gap (5.1, M3),
+// lacks, packages that do not build here, or packages that the run's own
+// settings (the race detector, cgo) leave out are a named gap (5.1, M3),
 // whatever the outcome. After: compromised and build.
 var Test = Check{Name: "test", NeedsPackages: true, NeedsDependencies: true,
 	After: []string{"compromised", "build"}, Run: test}
@@ -31,8 +32,8 @@ func test(ctx context.Context, in Input) Result {
 	case repo.RaceNeedsCgo(in.Host) && !cc:
 		noRace = "no working C compiler"
 	}
-	hp := repo.PlanHost(in.Module, in.Go.Toolchain, in.Host, cc)
-	if hp.Packages == 0 && len(hp.Left) == 0 {
+	hp := repo.PlanHost(in.Module, in.Go.Toolchain, in.Host, cc, noRace == "")
+	if hp.Packages == 0 && len(hp.Left) == 0 && len(hp.Excluded) == 0 {
 		return Result{Outcome: NotRun, Note: "no packages"}
 	}
 	// The run never goes without the seed: an order that changes with each run
@@ -43,8 +44,16 @@ func test(ctx context.Context, in Input) Result {
 			Text: []string{"the shuffle seed could not be computed: " + err.Error()}}
 	}
 	if hp.Packages == 0 {
-		n := len(hp.Left)
-		return Result{Outcome: Gap, Note: fmt.Sprintf("host %s, seed %d; %s", in.Host, seed, notBuiltHere(n)), Gap: hostGap(in.Host, n)}
+		// No test runs, so the race gap is not named.
+		note := testNote(in.Host, seed, 0, 0, "", len(hp.Left), len(hp.Excluded), nil)
+		var gaps []string
+		if n := len(hp.Left); n != 0 {
+			gaps = append(gaps, hostGap(in.Host, n))
+		}
+		if n := len(hp.Excluded); n != 0 {
+			gaps = append(gaps, excludedGap(n))
+		}
+		return Result{Outcome: Gap, Note: note, Gap: strings.Join(gaps, "; ")}
 	}
 
 	args := []string{"test", "-json"}
@@ -84,19 +93,22 @@ func test(ctx context.Context, in Input) Result {
 	if notBuilt != 0 {
 		gaps = append(gaps, hostGap(in.Host, notBuilt))
 	}
-	gap := strings.Join(gaps, "; ")
 
 	if out.Code != 0 && (out.Code != 1 || f.tests+f.packages+f.builds == 0) {
 		r := couldNotRun(testCommand, out)
-		r.Gap = gap
+		r.Gap = strings.Join(gaps, "; ")
 		return r
 	}
+	if n := len(hp.Excluded); n != 0 {
+		gaps = append(gaps, excludedGap(n))
+	}
+	gap := strings.Join(gaps, "; ")
 
 	failedPackages := f.packages
 	if onTarget {
 		failedPackages += f.builds
 	}
-	note := testNote(in.Host, seed, f.tests, failedPackages, noRace, notBuilt, in.Tags.TestTags)
+	note := testNote(in.Host, seed, f.tests, failedPackages, noRace, notBuilt, len(hp.Excluded), in.Tags.TestTags)
 	if count := f.tests + failedPackages; count != 0 {
 		pkgs := make([]string, len(f.group))
 		for i, p := range f.group {
@@ -111,11 +123,13 @@ func test(ctx context.Context, in Input) Result {
 	return Result{Outcome: OK, Note: note}
 }
 
-// testNote is the note of a run that go test finished: "host <host>, seed
-// <seed>", then each part that applies, each after "; ": the failed tests,
-// the failed packages, why the race detector did not run, the packages that
-// do not build here, and the tags whose tests were compiled and not run.
-func testNote(host repo.Platform, seed int64, tests, packages int, noRace string, notBuilt int, testTags []string) string {
+// testNote is the note of a run that go test finished, or of one not started
+// because no package runs on the host: "host <host>, seed <seed>", then each
+// part that applies, each after "; ": the failed tests, the failed packages,
+// why the race detector did not run, the packages that do not build here, the
+// packages that the run's settings leave out, and the tags whose tests were
+// compiled and not run.
+func testNote(host repo.Platform, seed int64, tests, packages int, noRace string, notBuilt, excluded int, testTags []string) string {
 	note := fmt.Sprintf("host %s, seed %d", host, seed)
 	if tests != 0 {
 		note += fmt.Sprintf("; %d %s failed", tests, plural(tests, "test", "tests"))
@@ -128,6 +142,9 @@ func testNote(host repo.Platform, seed int64, tests, packages int, noRace string
 	}
 	if notBuilt != 0 {
 		note += "; " + notBuiltHere(notBuilt)
+	}
+	if excluded != 0 {
+		note += fmt.Sprintf("; %d %s with the race detector or cgo", excluded, plural(excluded, "package does not build", "packages do not build"))
 	}
 	if len(testTags) != 0 {
 		note += "; tests behind tags " + strings.Join(testTags, ", ") + " compiled, not run"
@@ -318,6 +335,12 @@ func outputLines(output string) []string {
 func hostGap(host repo.Platform, n int) string {
 	return fmt.Sprintf("the code does not build for this host (%s), so the tests of %d %s did not run",
 		host, n, plural(n, "package", "packages"))
+}
+
+// excludedGap is the gap for n packages that the test run's own settings, the
+// race detector or cgo, leave out; "package(s)" is written as it is.
+func excludedGap(n int) string {
+	return fmt.Sprintf("%d package(s) do not build with the race detector or with cgo, so their tests did not run", n)
 }
 
 // notBuiltHere is the note's part for n packages that do not build on the host.

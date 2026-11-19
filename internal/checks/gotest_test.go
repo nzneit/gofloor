@@ -306,6 +306,100 @@ func TestTestBeforeTheRun(t *testing.T) {
 	}
 }
 
+// excludedRun runs Test on a module written from files, on host, with a C compiler that works and
+// go test answering with stream and exit code 0; started says whether go test was started.
+func excludedRun(t *testing.T, files map[string]string, host repo.Platform, stream string) (r checks.Result, seed int64, started bool) {
+	t.Helper()
+	files["go.mod"] = goMod(t, "example.com/ex")
+	in := input(t, floortest.WriteModule(t, files), floortest.Env(t))
+	in.Host = host
+	in.Go.Exec = func(_ context.Context, _ string, _ []string, argv []string) tools.Output {
+		switch {
+		case argv[0] == "go" && argv[1] == "env":
+			return tools.Output{Stdout: "gcc\n"}
+		case argv[0] == "go" && argv[1] == "test":
+			started = true
+			return tools.Output{Stdout: stream}
+		}
+		return tools.Output{} // gcc --version
+	}
+	return checks.Test.Run(context.Background(), in), seedOf(t, in), started
+}
+
+// excludedGap is the gap of packages that the test run's own settings leave out, for 1 package.
+const excludedGap = "1 package(s) do not build with the race detector or with cgo, so their tests did not run"
+
+// TestTestExcludedPackagesAreAGap: a package that builds for the target and for this host's
+// platform, but not with the race detector or with cgo on, is named, in the gap and in the note.
+func TestTestExcludedPackagesAreAGap(t *testing.T) {
+	stream := `{"Action":"pass","Package":"example.com/ex"}` + "\n"
+	r, seed, _ := excludedRun(t, map[string]string{
+		"main.go":        "package main\n\nfunc main() {}\n",
+		"norace/n.go":    "//go:build !race\n\npackage norace\n",
+		"norace/n2.go":   "//go:build !race\n\npackage norace\n",
+		"nocgo/c.go":     "//go:build !cgo\n\npackage nocgo\n",
+		"nocgo/c_t.go":   "//go:build !cgo\n\npackage nocgo\n",
+		"single/s.go":    "//go:build !race\n\npackage single\n",
+		"single/s2.go":   "//go:build !race || !cgo\n\npackage single\n",
+		"counted/x.go":   "package counted\n",
+		"counted/y.go":   "//go:build !race\n\npackage counted\n",
+		"other/o_ios.go": "package other\n",
+	}, repo.Target, stream)
+	note := fmt.Sprintf("host linux/amd64, seed %d; 3 packages do not build with the race detector or cgo", seed)
+	gap := "3 package(s) do not build with the race detector or with cgo, so their tests did not run"
+	if r.Outcome != checks.Gap || r.Note != note || r.Gap != gap || len(r.Groups) != 0 {
+		t.Fatalf("Test = %+v\nwant note %q\ngap %q", r, note, gap)
+	}
+	r, seed, _ = excludedRun(t, map[string]string{
+		"main.go":     "package main\n\nfunc main() {}\n",
+		"norace/n.go": "//go:build !race\n\npackage norace\n",
+	}, repo.Target, stream)
+	note = fmt.Sprintf("host linux/amd64, seed %d; 1 package does not build with the race detector or cgo", seed)
+	if r.Outcome != checks.Gap || r.Note != note || r.Gap != excludedGap {
+		t.Fatalf("Test = %+v\nwant note %q\ngap %q", r, note, excludedGap)
+	}
+}
+
+// TestTestAllThreeGaps runs on a host label without a race detector, where cgo is on: the race
+// gap, the host gap and the gap of the excluded packages, in that order, and the note's parts in
+// theirs.
+func TestTestAllThreeGaps(t *testing.T) {
+	stream := `{"Action":"pass","Package":"example.com/ex"}` + "\n"
+	r, seed, _ := excludedRun(t, map[string]string{
+		"main.go":       "package main\n\nfunc main() {}\n",
+		"it_test.go":    "//go:build integration\n\npackage main\n",
+		"lx/l_linux.go": "package lx\n",
+		"nocgo/c.go":    "//go:build !cgo\n\npackage nocgo\n",
+	}, repo.Platform{OS: "plan9", Arch: "amd64"}, stream)
+	note := fmt.Sprintf("host plan9/amd64, seed %d; without the race detector: this platform has none; 1 package does not build here; "+
+		"1 package does not build with the race detector or cgo; tests behind tags integration compiled, not run", seed)
+	gap := "the race detector cannot run (this platform has none), so the tests ran without it; " +
+		"the code does not build for this host (plan9/amd64), so the tests of 1 package did not run; " + excludedGap
+	if r.Outcome != checks.Gap || r.Note != note || r.Gap != gap {
+		t.Fatalf("Test = %+v\nwant note %q\ngap %q", r, note, gap)
+	}
+}
+
+// TestTestOnlyExcludedPackages: when every package is excluded, no go test starts, and the result
+// is the gap.
+func TestTestOnlyExcludedPackages(t *testing.T) {
+	r, seed, started := excludedRun(t, map[string]string{"norace/n.go": "//go:build !race\n\npackage norace\n"}, repo.Target, "")
+	note := fmt.Sprintf("host linux/amd64, seed %d; 1 package does not build with the race detector or cgo", seed)
+	if started || r.Outcome != checks.Gap || r.Note != note || r.Gap != excludedGap {
+		t.Fatalf("started %v, Test = %+v\nwant note %q", started, r, note)
+	}
+	// With a package left out of this host too, both gaps, the host gap first.
+	r, seed, started = excludedRun(t, map[string]string{
+		"norace/n.go":   "//go:build !race\n\npackage norace\n",
+		"lx/l_linux.go": "package lx\n",
+	}, repo.Platform{OS: "darwin", Arch: "arm64"}, "")
+	note = fmt.Sprintf("host darwin/arm64, seed %d; 1 package does not build here; 1 package does not build with the race detector or cgo", seed)
+	gap := "the code does not build for this host (darwin/arm64), so the tests of 1 package did not run; " + excludedGap
+	if started || r.Outcome != checks.Gap || r.Note != note || r.Gap != gap {
+		t.Fatalf("started %v, Test = %+v\nwant note %q\ngap %q", started, r, note, gap)
+	}
+}
+
 // TestTestWithoutASeed: when the seed cannot be computed, no go test starts, neither on a host the
 // code builds for nor on one with the host gap alone, whose note would carry the seed.
 func TestTestWithoutASeed(t *testing.T) {

@@ -128,7 +128,7 @@ func TestAFileGoCannotJudgeIsTakenToCompile(t *testing.T) {
 		if got := DiscoverTags(m, "go1.27.3"); !reflect.DeepEqual(got, TagPlan{Sets: [][]string{{}}}) {
 			t.Errorf("%s: DiscoverTags = %+v", name, got)
 		}
-		if got := PlanHost(m, "go1.27.3", Platform{"darwin", "arm64"}, false); got.Packages != 1 || got.Left != nil {
+		if got := PlanHost(m, "go1.27.3", Platform{"darwin", "arm64"}, false, false); got.Packages != 1 || got.Left != nil {
 			t.Errorf("%s: PlanHost = %+v", name, got)
 		}
 	}
@@ -169,8 +169,42 @@ func TestPlanHostCgoAndAmd64Level(t *testing.T) {
 		{Platform{"linux", "arm64"}, false, HostPlan{Packages: 1, Left: []string{"v"}}},
 	}
 	for _, tt := range tests {
-		if got := PlanHost(m, "go1.27.3", tt.host, tt.cgo); got.Packages != tt.want.Packages || !slices.Equal(got.Left, tt.want.Left) {
+		if got := PlanHost(m, "go1.27.3", tt.host, tt.cgo, false); got.Packages != tt.want.Packages || !slices.Equal(got.Left, tt.want.Left) {
 			t.Errorf("PlanHost(%s, cgo %t) = %+v, want %+v", tt.host, tt.cgo, got, tt.want)
+		}
+	}
+}
+
+// TestPlanHostExcluded: a folder that compiles for the target and for the host's platform with cgo
+// off and no race tag, and not with the test run's own settings, is excluded, never left.
+func TestPlanHostExcluded(t *testing.T) {
+	m := loadModule(t, map[string]string{
+		"plain/p.go":         "package plain\n",
+		"norace/n.go":        "//go:build !race\n\npackage norace\n",
+		"norace/n_test.go":   "//go:build !race\n\npackage norace\n",
+		"nocgo/c.go":         "//go:build !cgo\n\npackage nocgo\n",
+		"lx/l_linux.go":      "//go:build !race\n\npackage lx\n",
+		"mixed/m.go":         "package mixed\n",
+		"mixed/m_test.go":    "//go:build !race\n\npackage mixed\n",
+		"nocgorace/x.go":     "//go:build !cgo && !race\n\npackage nocgorace\n",
+		"onlyrace/r_race.go": "//go:build race\n\npackage onlyrace\n",
+	})
+	tests := []struct {
+		host      Platform
+		cgo, race bool
+		want      HostPlan
+	}{
+		{Target, false, false, HostPlan{Packages: 6}},
+		{Target, false, true, HostPlan{Packages: 4, Excluded: []string{"lx", "nocgorace", "norace"}}},
+		{Target, true, false, HostPlan{Packages: 4, Excluded: []string{"nocgo", "nocgorace"}}},
+		{Target, true, true, HostPlan{Packages: 3, Excluded: []string{"lx", "nocgo", "nocgorace", "norace"}}},
+		// On a host that is not the target, a folder that does not build for it is left, never excluded.
+		{Platform{"darwin", "arm64"}, true, true, HostPlan{Packages: 3, Left: []string{"lx"}, Excluded: []string{"nocgo", "nocgorace", "norace"}}},
+	}
+	for _, tt := range tests {
+		got := PlanHost(m, "go1.27.3", tt.host, tt.cgo, tt.race)
+		if got.Packages != tt.want.Packages || !slices.Equal(got.Left, tt.want.Left) || !slices.Equal(got.Excluded, tt.want.Excluded) {
+			t.Errorf("PlanHost(%s, cgo %t, race %t) = %+v, want %+v", tt.host, tt.cgo, tt.race, got, tt.want)
 		}
 	}
 }
@@ -201,7 +235,7 @@ func TestPlanHost(t *testing.T) {
 		{Target, HostPlan{Packages: 3}},
 	}
 	for _, tt := range tests {
-		if got := PlanHost(m, "go1.27.3", tt.host, false); got.Packages != tt.want.Packages || !slices.Equal(got.Left, tt.want.Left) {
+		if got := PlanHost(m, "go1.27.3", tt.host, false, false); got.Packages != tt.want.Packages || !slices.Equal(got.Left, tt.want.Left) {
 			t.Errorf("PlanHost(%s) = %+v, want %+v", tt.host, got, tt.want)
 		}
 	}
