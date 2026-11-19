@@ -33,6 +33,26 @@ func TestChooseToolchain(t *testing.T) {
 			"The go line names Go 1.25, a release this gofloor version was not proven with." + tail,
 			"The toolchain line go1.24.0 is older than the go line 1.25.0. For this repository's owners: remove the toolchain line, or raise it to go1.25.0 or later.",
 		}, k1},
+		{"", "default", "", []string{
+			"go.mod has no go line, which the Go command reads as go 1.16, a release this gofloor version was not proven with." + tail,
+			"The toolchain line reads default. For this repository's owners: remove it.",
+		}, k1},
+		{"", "go1.28.1", "", []string{
+			"go.mod has no go line, which the Go command reads as go 1.16, a release this gofloor version was not proven with." + tail,
+			"The toolchain go1.28.1 is of Go 1.28, a release this gofloor version was not proven with." + tail,
+		}, k1},
+		{"", "go1.27.3", "", []string{"go.mod has no go line, which the Go command reads as go 1.16, a release this gofloor version was not proven with." + tail}, k1},
+		{"1.27rc2", "default", "", []string{
+			"The go line reads 1.27rc2, which is not a release this gofloor version was proven with." + tail,
+			"The toolchain line reads default. For this repository's owners: remove it.",
+		}, k1},
+		{"1.27rc2", "go1.28.1", "", []string{
+			"The go line reads 1.27rc2, which is not a release this gofloor version was proven with." + tail,
+			"The toolchain go1.28.1 is of Go 1.28, a release this gofloor version was not proven with." + tail,
+		}, k1},
+		{"1.25.0", "go1.25.3", "", []string{"The go line names Go 1.25, a release this gofloor version was not proven with." + tail}, k1},
+		{"1.026", "", "", []string{"The go line reads 1.026, which is not a release this gofloor version was proven with." + tail}, k1},
+		{"1.26.0", "go1.+27.3", "", []string{"The toolchain line reads go1.+27.3, which is not a toolchain this gofloor version was proven with." + tail}, k1},
 	}
 	for _, tt := range tests {
 		got := ChooseToolchain(GoMod{Go: tt.goLine, Toolchain: tt.tcLine}, sup)

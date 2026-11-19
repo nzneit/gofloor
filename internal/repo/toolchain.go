@@ -38,23 +38,34 @@ func ChooseToolchain(gm GoMod, supported []string) Choice {
 	switch tc := gm.Toolchain; tc {
 	case "":
 	case "default":
+		// With the go line missing or in a form gofloor does not read, there is
+		// no version to name as the least toolchain, so only removal is asked.
 		if goOK {
 			second = append(second, "The toolchain line reads default. For this repository's owners: remove it, or write toolchain "+goV.String()+" or later.")
+		} else {
+			second = append(second, "The toolchain line reads default. For this repository's owners: remove it.")
 		}
 	default:
 		tcV, ok := parseToolchainLine(tc)
+		judgeRelease := func() {
+			if !slices.Contains(supported, tcV.release()) {
+				first = append(first, "The toolchain "+tc+" is of Go "+tcV.release()+", a release this gofloor version was not proven with."+tail)
+			}
+		}
 		switch {
 		case !ok:
 			first = append(first, "The toolchain line reads "+tc+", which is not a toolchain this gofloor version was proven with."+tail)
 		case !goOK:
-			// With no go line gofloor reads, there is nothing to compare the toolchain line with.
+			// With the go line missing or in a form gofloor does not read, the
+			// toolchain line cannot be judged older than it; its release is judged.
+			judgeRelease()
 		case tcV.older(goV):
 			second = append(second, "The toolchain line "+tc+" is older than the go line "+gm.Go+". For this repository's owners: remove the toolchain line, or raise it to "+goV.String()+" or later.")
 		case goV.older(tcV):
 			chosen = tcV
 			// A toolchain of the go line's own release was judged with the go line.
-			if tcV.minor != goV.minor && !slices.Contains(supported, tcV.release()) {
-				first = append(first, "The toolchain "+tc+" is of Go "+tcV.release()+", a release this gofloor version was not proven with."+tail)
+			if tcV.minor != goV.minor {
+				judgeRelease()
 			}
 		}
 	}
