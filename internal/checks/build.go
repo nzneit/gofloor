@@ -48,7 +48,7 @@ func build(ctx context.Context, in Input) Result {
 
 	var names []string
 	var r reading
-	var failed *Result // the first command that did not exit 0
+	var failed *Result // the result of the first command that did not exit 0
 	run := func(name string, args []string) tools.Output {
 		out := in.Go.Analyse(ctx, args...)
 		if out.Code == 0 {
@@ -219,7 +219,7 @@ func onlyFileNamed(files []string, name string) (string, bool) {
 	return found, n == 1
 }
 
-// abs returns p joined to dir, or p itself when it is absolute.
+// abs returns p joined to dir, or p cleaned when it is absolute.
 func abs(dir, p string) string {
 	if filepath.IsAbs(p) {
 		return filepath.Clean(p)

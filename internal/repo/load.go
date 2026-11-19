@@ -46,8 +46,8 @@ type Repo struct {
 
 // Load finds the root module, the nearest folder at or above dir with a go.mod,
 // and every module and skipped folder below it (5, rule 7). Errors: no go.mod
-// at or above dir, or a folder gofloor searches that cannot be read. A folder
-// that cannot be read inside a skipped folder is listed as a skip instead. A
+// at or above dir, or a folder gofloor searches that cannot be read. A skipped
+// folder that cannot be read, or one inside it, is listed as a skip instead. A
 // go.mod that cannot be parsed is not an error here; its module carries
 // GoModErr.
 func Load(dir string) (*Repo, error) {
@@ -208,7 +208,7 @@ func slashed(p string) string {
 
 // skipped records the folder at top, not searched for the reason why: each
 // folder at or below it that holds a go.mod, each that cannot be read, and top
-// itself when it holds no go.mod, why is not a testdata or vendor name, and the
+// itself when it holds no go.mod, its name is not testdata or vendor, and the
 // part of its tree that could be read holds a .go file outside those module
 // folders.
 func (l *loader) skipped(top, why string) {

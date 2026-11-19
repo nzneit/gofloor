@@ -117,7 +117,7 @@ func skipIfGoModAbove(t *testing.T, dir string) {
 
 func TestLoadWithoutGoMod(t *testing.T) {
 	dir := t.TempDir()
-	skipIfGoModAbove(t, dir) // "a go.mod above the temporary folder (<path>) makes this case impossible here"
+	skipIfGoModAbove(t, dir)
 	_, err := Load(dir)
 	if err == nil || !strings.Contains(err.Error(), "no go.mod in ") {
 		t.Fatalf("Load in a folder with no go.mod above: %v", err)

@@ -194,7 +194,7 @@ func PlanHost(m *Module, toolchain string, host Platform, cgo, race bool) HostPl
 type goFile struct {
 	path    string // the slash path from the module's folder
 	dir     string // the folder on the host
-	name    string // the file's name
+	name    string // the base name, as MatchFile takes it
 	content []byte
 	readErr error           // why the file could not be read
 	expr    constraint.Expr // its build constraint; nil with none, or with one that cannot be parsed

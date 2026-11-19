@@ -129,13 +129,15 @@ func (g Go) CCWorks(ctx context.Context) bool {
 }
 
 // Fetch fetches the module's dependencies into the module cache and writes
-// nothing in the module's folder: go mod download reads a copy of go.mod and
-// go.sum in a temporary folder, which is removed. It returns nil when the Go
-// command exits 0. Otherwise the error's first line reads "the dependencies of
-// this module could not be fetched", and its other lines are what the Go
-// command printed, standard error first (M2).
+// nothing in the module's folder. It returns nil when the Go command exits 0.
+// Otherwise the error's first line reads "the dependencies of this module
+// could not be fetched", and its other lines are what the Go command printed,
+// standard error first (M2).
 func (g Go) Fetch(ctx context.Context) error {
 	const cause = "the dependencies of this module could not be fetched"
+	// Plain go mod download writes go.sum in the module's folder (M2), so it
+	// reads a copy of go.mod and go.sum in a temporary folder through
+	// -modfile, which takes its go.sum from beside the copy of go.mod.
 	tmp, err := os.MkdirTemp("", "gofloor-fetch-")
 	if err != nil {
 		return failure(cause, Output{Code: -1, Err: err})
