@@ -1,0 +1,90 @@
+package settings
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func TestParseValid(t *testing.T) {
+	spec := "Policy allows seven days for a fix that needs a regression run."
+	tests := []struct {
+		name, in string
+		want     Policy
+	}{
+		{"empty object", `{}`, Policy{Profile: "standard", GraceDays: 14, Counts: "called"}},
+		{"strict", `{"profile": "strict"}`, Policy{Profile: "strict", GraceDays: 0, Counts: "required"}},
+		{"example of 6.3", `{"profile": "strict", "vulnerabilities": {"grace_days": 7, "reason": "` + spec + `"}}`,
+			Policy{Profile: "strict", GraceDays: 7, Counts: "required", Reasons: map[string]string{"vulnerabilities": spec}}},
+		{"tighter needs no reason", `{"vulnerabilities": {"grace_days": 3, "counts": "required"}}`,
+			Policy{Profile: "standard", GraceDays: 3, Counts: "required"}},
+		{"one reason for two looser values", `{"profile": "strict", "vulnerabilities": {"grace_days": 7, "counts": "called", "reason": "r"}}`,
+			Policy{Profile: "strict", GraceDays: 7, Counts: "called", Reasons: map[string]string{"vulnerabilities": "r"}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := Parse([]byte(tt.in))
+			if err != nil || !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("Parse(%s) = %+v, %v; want %+v", tt.in, got, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestParseRefuses(t *testing.T) {
+	tests := []struct{ in, want string }{
+		{``, "floor.json: not valid JSON"},
+		{`[]`, "floor.json: the file must hold one JSON object"},
+		{`{} {}`, "floor.json: text after the JSON object"},
+		{`{"colour": 1}`, `floor.json: unknown key "colour"`},
+		{`{"vulnerabilities": {"grace": 3}}`, `floor.json: unknown key "vulnerabilities.grace"`},
+		{`{"profile": "strict", "profile": "standard"}`, `floor.json: key "profile" appears twice`},
+		{`{"vulnerabilities": {"counts": "called", "counts": "required"}}`, `floor.json: key "vulnerabilities.counts" appears twice`},
+		{`{"profile": "lenient"}`, `floor.json: profile must be "standard" or "strict"`},
+		{`{"profile": null}`, "floor.json: profile must not be null"},
+		{`{"vulnerabilities": null}`, "floor.json: vulnerabilities must not be null"},
+		{`{"vulnerabilities": {"reason": null}}`, "floor.json: vulnerabilities.reason must not be null"},
+		{`{"vulnerabilities": {"reason": 5}}`, "floor.json: vulnerabilities.reason must be a string"},
+		{`{"vulnerabilities": "x"}`, "floor.json: vulnerabilities must be an object"},
+		{`{"vulnerabilities": {"grace_days": -1}}`, "floor.json: vulnerabilities.grace_days must be a whole number from 0"},
+		{`{"vulnerabilities": {"grace_days": 7.5}}`, "floor.json: vulnerabilities.grace_days must be a whole number from 0"},
+		{`{"vulnerabilities": {"grace_days": "7"}}`, "floor.json: vulnerabilities.grace_days must be a whole number from 0"},
+		{`{"vulnerabilities": {"counts": "all"}}`, `floor.json: vulnerabilities.counts must be "called", "imported" or "required"`},
+		{`{"vulnerabilities": {"grace_days": 21}}`,
+			"floor.json: vulnerabilities.reason is required, because grace_days 21 is looser than the standard profile's 14"},
+		{`{"vulnerabilities": {"grace_days": 21, "reason": "   "}}`,
+			"floor.json: vulnerabilities.reason is required, because grace_days 21 is looser than the standard profile's 14"},
+		{`{"profile": "strict", "vulnerabilities": {"grace_days": 7, "counts": "imported"}}`,
+			`floor.json: vulnerabilities.reason is required, because grace_days 7 is looser than the strict profile's 0 and counts "imported" is looser than the strict profile's "required"`},
+		{`{"vulnerabilities": {"reason": "x"}}`,
+			"floor.json: vulnerabilities.reason is set, but no value in vulnerabilities is looser than the standard profile"},
+		{`{"vulnerabilities": {"reason": ""}}`,
+			"floor.json: vulnerabilities.reason is set, but no value in vulnerabilities is looser than the standard profile"},
+		{`{"vulnerabilities": {"grace_days": 14, "reason": "x"}}`,
+			"floor.json: vulnerabilities.reason is set, but no value in vulnerabilities is looser than the standard profile"},
+	}
+	for _, tt := range tests {
+		_, err := Parse([]byte(tt.in))
+		// Every message is exact, except that "not valid JSON" is followed by ": " and the decoder's text.
+		ok := err != nil && (err.Error() == tt.want ||
+			(tt.want == "floor.json: not valid JSON" && strings.HasPrefix(err.Error(), tt.want+": ")))
+		if !ok {
+			t.Errorf("Parse(%s) error = %v, want %q", tt.in, err, tt.want)
+		}
+	}
+}
+
+func TestLoad(t *testing.T) {
+	dir := t.TempDir()
+	if got, err := Load(dir); err != nil || got.Profile != "standard" || got.GraceDays != 14 {
+		t.Fatalf("Load with no floor.json = %+v, %v", got, err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "floor.json"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(dir); err == nil || !strings.HasPrefix(err.Error(), "floor.json: cannot read") {
+		t.Fatalf("Load of a floor.json that is a folder: %v", err)
+	}
+}
