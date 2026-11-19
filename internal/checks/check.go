@@ -1,0 +1,120 @@
+// Package checks holds the checks of the floor, one value each, run on one
+// module at a time: what each verifies, what keeps it from running, and what it
+// found. Plans 2 and 3 add compromised, lint and vulnerabilities as more
+// values.
+package checks
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/nzneit/gofloor/internal/repo"
+	"github.com/nzneit/gofloor/internal/settings"
+	"github.com/nzneit/gofloor/internal/tools"
+)
+
+// Outcome is one check's verdict on one module. String gives the words of 7,
+// rule 1: "ok", "FAIL", "gap", "not run", "error", "unverified".
+type Outcome int
+
+// The outcomes, in that order; OK is the zero value. No check of plan 1 gives
+// Unverified; plan 2's compromised does (6.4).
+const (
+	OK Outcome = iota
+	Fail
+	Gap
+	NotRun
+	Error
+	Unverified
+)
+
+// words are the outcomes' words, indexed by Outcome.
+var words = [...]string{"ok", "FAIL", "gap", "not run", "error", "unverified"}
+
+// String returns the outcome's words of 7, rule 1. It panics for a value that
+// is not one of the outcomes, which only a mistake in gofloor makes.
+func (o Outcome) String() string {
+	return words[o]
+}
+
+// Finding is one place a tool points at. File is absolute; Col is 0 when the
+// tool gave none; Message can hold further lines after a newline.
+type Finding struct {
+	File      string
+	Line, Col int
+	Message   string
+}
+
+// Group is what one rule found: Count findings or failures, printed under the
+// rule's heading as Findings, then Lines as the tool wrote them. Fix, when set,
+// takes the place of the ledger row's fix.
+type Group struct {
+	Rule     string
+	Count    int
+	Findings []Finding
+	Lines    []string
+	Fix      string
+}
+
+// Result is one check's result on one module. Note follows the duration on
+// the summary line. Gap, when set, is the entry under "Not verified on this
+// host", whatever the outcome. Text is printed under the check after Groups:
+// an error's cause, a tool's output.
+type Result struct {
+	Outcome Outcome
+	Note    string
+	Gap     string
+	Groups  []Group
+	Text    []string
+}
+
+// Shared is what every check of one run shares: the machine's environment, how
+// programs start, the host, the folder the command was run in, and the policy.
+// Plans 2 and 3 add fields that the command fills; the runner passes them on
+// unread.
+type Shared struct {
+	Env    []string
+	Exec   tools.ExecFunc
+	Host   repo.Platform
+	Dir    string
+	Policy settings.Policy
+}
+
+// Input is what one check gets for one module: the shared values, the module,
+// its Go command under its toolchain, and its tag plan, whose Sets are empty
+// when the module has no packages (M6).
+type Input struct {
+	Shared
+	Module *repo.Module
+	Go     tools.Go
+	Tags   repo.TagPlan
+}
+
+// Check is one check. A FAIL of a check in After, in the same module, makes it
+// not run, and a named run adds those first. NeedsPackages: not run in a
+// module with no packages. NeedsDependencies: error, without running, in a
+// module whose dependencies could not be fetched (M2). StopNote: the note its
+// own FAIL gives the checks that list it.
+type Check struct {
+	Name                             string
+	NeedsPackages, NeedsDependencies bool
+	After                            []string
+	StopNote                         string
+	Run                              func(ctx context.Context, in Input) Result
+}
+
+// couldNotRun is the result of a check whose command could not run (5, rule
+// 10): an error noted "<command> could not run", whose Text first says how the
+// command ended and then gives each line it printed (tools.Output.Printed),
+// with two spaces before it.
+func couldNotRun(command string, out tools.Output) Result {
+	first := fmt.Sprintf("%s exited with %d:", command, out.Code)
+	if out.Code == -1 {
+		first = fmt.Sprintf("%s could not start: %v", command, out.Err)
+	}
+	text := []string{first}
+	for _, line := range out.Printed() {
+		text = append(text, "  "+line)
+	}
+	return Result{Outcome: Error, Note: command + " could not run", Text: text}
+}

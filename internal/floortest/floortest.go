@@ -1,0 +1,139 @@
+// Package floortest holds helpers for gofloor's own tests: the toolchain they
+// check fixtures under, copies of the fixture modules with that toolchain
+// written in, and an environment that keeps every Go command offline. Only
+// tests import it.
+package floortest
+
+import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// supported matches a go1.N.P toolchain of the releases gofloor supports. It
+// is a second copy of the ledger's list, kept because floortest imports nothing
+// of gofloor.
+var supported = regexp.MustCompile(`^go1\.2[67]\.\d+$`)
+
+// Toolchain returns the toolchain under test: FLOOR_TEST_TOOLCHAIN when it is
+// not empty, else the Go running the tests. Fails the test unless it is a
+// go1.N.P toolchain of Go 1.26 or 1.27, which needs no download when it is the
+// running Go.
+func Toolchain(t testing.TB) string {
+	t.Helper()
+	tc := os.Getenv("FLOOR_TEST_TOOLCHAIN")
+	if tc == "" {
+		tc = runtime.Version()
+	}
+	if !supported.MatchString(tc) {
+		t.Fatalf("the toolchain under test is %q (FLOOR_TEST_TOOLCHAIN=%q, the running Go %s); it must read go1.26.<n> or go1.27.<n>",
+			tc, os.Getenv("FLOOR_TEST_TOOLCHAIN"), runtime.Version())
+	}
+	return tc
+}
+
+// ModuleRoot returns the folder of gofloor's own go.mod, found upward from the
+// working folder.
+func ModuleRoot(t testing.TB) string {
+	t.Helper()
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			t.Fatalf("no go.mod in the working folder or any folder above it")
+		}
+		dir = parent
+	}
+}
+
+// Fixture copies testdata/fixtures/<name> into a new temporary folder and
+// returns it, with "toolchain <Toolchain>" after the go line of every go.mod in
+// the copy, unless that go line names the same toolchain (C15).
+func Fixture(t testing.TB, name string) string {
+	t.Helper()
+	tc := Toolchain(t)
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS(filepath.Join(ModuleRoot(t), "testdata", "fixtures", name))); err != nil {
+		t.Fatal(err)
+	}
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || d.Name() != "go.mod" {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		lines := strings.SplitAfter(string(data), "\n")
+		for i, line := range lines {
+			if v, ok := strings.CutPrefix(strings.TrimSuffix(line, "\n"), "go "); ok && "go"+v != tc {
+				lines[i] = "go " + v + "\n\ntoolchain " + tc + "\n"
+			}
+		}
+		return os.WriteFile(path, []byte(strings.Join(lines, "")), 0o644)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// WriteModule writes files (slash path to content) into a new temporary
+// folder, as they are, and returns the folder.
+func WriteModule(t testing.TB, files map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for name, content := range files {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// removed are the variables Env drops from this process's environment.
+var removed = []string{"CI", "GOFLAGS", "GOTOOLCHAIN", "GOOS", "GOARCH", "GOAMD64", "CGO_ENABLED", "CC",
+	"GOWORK", "GOEXPERIMENT", "GOFIPS140"}
+
+// Env returns this process's environment without CI, GOFLAGS, GOTOOLCHAIN,
+// GOOS, GOARCH, GOAMD64, CGO_ENABLED, CC, GOWORK, GOEXPERIMENT and GOFIPS140,
+// and with GOPROXY=off and GOENV=off, so that no go env file is read; then each
+// "NAME=value" in set replaces or adds that variable.
+func Env(t testing.TB, set ...string) []string {
+	t.Helper()
+	env := without(os.Environ(), removed...)
+	for _, kv := range append([]string{"GOPROXY=off", "GOENV=off"}, set...) {
+		name, _, ok := strings.Cut(kv, "=")
+		if !ok || name == "" {
+			t.Fatalf("Env: %q is not NAME=value", kv)
+		}
+		env = append(without(env, name), kv)
+	}
+	return env
+}
+
+// without returns env without the entries that name one of names; names are
+// compared without case on Windows, as its environment does.
+func without(env []string, names ...string) []string {
+	return slices.DeleteFunc(slices.Clone(env), func(kv string) bool {
+		name, _, _ := strings.Cut(kv, "=")
+		return slices.ContainsFunc(names, func(n string) bool {
+			return n == name || runtime.GOOS == "windows" && strings.EqualFold(n, name)
+		})
+	})
+}

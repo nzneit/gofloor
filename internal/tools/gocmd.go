@@ -27,6 +27,23 @@ type Output struct {
 	Err            error
 }
 
+// Printed returns what the program printed as lines, standard error first and
+// then standard output, without the empty lines at the end of either.
+func (o Output) Printed() []string {
+	var lines []string
+	for _, s := range []string{o.Stderr, o.Stdout} {
+		var own []string
+		for line := range strings.Lines(s) {
+			own = append(own, strings.TrimSuffix(line, "\n"))
+		}
+		for len(own) > 0 && own[len(own)-1] == "" {
+			own = own[:len(own)-1]
+		}
+		lines = append(lines, own...)
+	}
+	return lines
+}
+
 // ExecFunc starts argv[0] with the rest of argv in folder dir with exactly
 // env, waits for it, and gives what it printed. Tests pass a fake.
 type ExecFunc func(ctx context.Context, dir string, env []string, argv []string) Output
@@ -200,15 +217,13 @@ func name(e string) string {
 }
 
 // failure returns an error whose first line is first and whose other lines
-// are each line out printed, standard error first, with two spaces before it,
+// are each line out printed (Output.Printed), with two spaces before it,
 // followed by out.Err when the program could not start or a signal stopped it.
 func failure(first string, out Output) error {
 	var b strings.Builder
 	b.WriteString(first)
-	for _, s := range []string{out.Stderr, out.Stdout} {
-		for line := range strings.Lines(s) {
-			b.WriteString("\n  " + strings.TrimSuffix(line, "\n"))
-		}
+	for _, line := range out.Printed() {
+		b.WriteString("\n  " + line)
 	}
 	if out.Err != nil {
 		b.WriteString("\n  " + out.Err.Error())

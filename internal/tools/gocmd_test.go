@@ -92,6 +92,24 @@ func TestEnvironmentOfEachMode(t *testing.T) {
 	}
 }
 
+func TestPrinted(t *testing.T) {
+	tests := []struct {
+		out  Output
+		want []string
+	}{
+		{Output{}, nil},
+		{Output{Stdout: "out\n", Stderr: "err\n"}, []string{"err", "out"}},
+		{Output{Stdout: "a\n\nb\n\n\n", Stderr: "e1\ne2\n\n"}, []string{"e1", "e2", "a", "", "b"}},
+		{Output{Stdout: "no line end", Stderr: "\n\n"}, []string{"no line end"}},
+		{Output{Stdout: "  indented\n", Code: -1, Err: errors.New("killed")}, []string{"  indented"}},
+	}
+	for _, tt := range tests {
+		if got := tt.out.Printed(); !slices.Equal(got, tt.want) {
+			t.Errorf("%+v.Printed() = %q, want %q", tt.out, got, tt.want)
+		}
+	}
+}
+
 // TestRealExec tells a program that could not start apart from one that exited with a code.
 func TestRealExec(t *testing.T) {
 	ctx := context.Background()
