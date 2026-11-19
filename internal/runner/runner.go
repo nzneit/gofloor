@@ -1,8 +1,8 @@
 // Package runner runs a list of checks on every module of a repository, in
 // order, once each module's toolchain is chosen and probed and, when a check
 // of the run needs them, its dependencies are fetched, and keeps a check from
-// running where rules 1, 2, 7 and 12 of section 5 say. Knows no check by name, only what each declares, so
-// a new check needs no change.
+// running where rules 1, 2, 7 and 12 of section 5 say. Knows no check by
+// name, only what each declares, so a new check needs no change.
 package runner
 
 import (

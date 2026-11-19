@@ -250,6 +250,9 @@ func TestFetchReadsACopyOfTheModuleFiles(t *testing.T) {
 // TestFetchWithARelativeTMPDIR: with TMPDIR relative, the copy's path given to the Go command,
 // which runs in the module's folder, is still absolute, so nothing is read or written there.
 func TestFetchWithARelativeTMPDIR(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("on Windows os.TempDir reads TMP, TEMP or USERPROFILE and never TMPDIR, so a relative TMPDIR cannot be set up there")
+	}
 	dir := writeFiles(t, map[string]string{"go.mod": "module example.com/m\n\ngo 1.26.0\n"})
 	work := t.TempDir()
 	if err := os.Mkdir(filepath.Join(work, "tmp"), 0o755); err != nil {

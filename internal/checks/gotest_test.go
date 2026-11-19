@@ -319,7 +319,12 @@ func TestTestWhichFailedBuildIsTheModules(t *testing.T) {
 	}{
 		{failedBuild("example.com/clean [example.com/clean.test]"), repo.Target, checks.Fail, nil, ""},
 		{failedBuild("example.com/clean/bf"), repo.Target, checks.Fail, nil, ""},
+		// The root package's external test package and its test binary are the module's own.
+		{failedBuild("example.com/clean_test [example.com/clean.test]"), repo.Target, checks.Fail, nil, ""},
+		{failedBuild("example.com/clean.test"), repo.Target, checks.Fail, nil, ""},
 		{failedBuild("example.com/cleaner"), repo.Target, checks.Error, foreign("example.com/cleaner", "example.com/cleaner"), ""},
+		{failedBuild("example.com/clean_testing"), repo.Target, checks.Error, foreign("example.com/clean_testing", "example.com/clean_testing"), ""},
+		{failedBuild("example.com/clean.tester"), repo.Target, checks.Error, foreign("example.com/clean.tester", "example.com/clean.tester"), ""},
 		{failedBuild("example.org/dep [example.com/clean/uses.test]"), repo.Target, checks.Error, foreign("example.org/dep", "example.org/dep [example.com/clean/uses.test]"), ""},
 		{failedTest + failedBuild("runtime/cgo"), repo.Target, checks.Error, foreign("runtime/cgo", "runtime/cgo"), ""},
 		{failedTest + failedBuild("runtime/cgo"), repo.Platform{OS: "plan9", Arch: "amd64"}, checks.Error, foreign("runtime/cgo", "runtime/cgo"), raceGap},

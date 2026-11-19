@@ -184,8 +184,9 @@ func reproduceLine(in Input, cgo, race bool, seed int64, pkgs []string) string {
 // as it is when it holds only ASCII letters, digits, /, ., _ and -, else in
 // single quotes, which both shells read alike only when dir holds no single
 // quote and no backslash: inside them fish reads \\ as one backslash and \'
-// as a quote, and bash reads every backslash as it is. A dir that holds a single quote
-// is written as it is; one that holds a backslash is quoted all the same.
+// as a quote, and bash reads every backslash as it is. A dir that holds a
+// single quote is written as it is; one that holds a backslash is quoted all
+// the same.
 func shellWord(dir string) string {
 	plain := !strings.ContainsFunc(dir, func(c rune) bool {
 		return !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune("/._-", c))
@@ -319,16 +320,18 @@ func readFailures(events []testEvent, withBuilds bool) failures {
 }
 
 // foreignBuild returns the import path of the first failed build that a fail
-// event names and that is neither module nor a package below it, with the
-// output lines of that build; the import path is FailedBuild's text before its
-// first space, without a " [<pkg>.test]" suffix. False when there is none.
+// event names and that is not the module's own, with the output lines of that
+// build; the import path is FailedBuild's text before its first space, without
+// a " [<pkg>.test]" suffix. The module's own are module, a path below it
+// (module/...), and the root package's external test package and test binary,
+// module_test and module.test. False when there is none.
 func foreignBuild(events []testEvent, module string) (path string, lines []string, ok bool) {
 	for _, e := range events {
 		if e.Action != "fail" || e.FailedBuild == "" {
 			continue
 		}
 		path, _, _ = strings.Cut(e.FailedBuild, " ")
-		if path == module || strings.HasPrefix(path, module+"/") {
+		if path == module || strings.HasPrefix(path, module+"/") || path == module+"_test" || path == module+".test" {
 			continue
 		}
 		for _, b := range events {
