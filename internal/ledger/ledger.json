@@ -1,0 +1,33 @@
+{
+  "supported_go_releases": ["1.26", "1.27"],
+  "rows": [
+    {
+      "rule": "tidy",
+      "check": "tidy",
+      "tool": "go",
+      "defect_class": "go.mod or go.sum does not match the code",
+      "reason": "a module file that differs from the code builds differently on another machine.",
+      "fix": "go tool floor fix",
+      "fixture": "testdata/fixtures/tidy",
+      "expect": ["-require example.com/dep v0.0.0"]
+    },
+    {
+      "rule": "build",
+      "check": "build",
+      "tool": "go",
+      "defect_class": "the code does not compile or does not pass go vet",
+      "reason": "code that does not compile cannot ship, and vet's findings are mistakes that compile.",
+      "fixture": "testdata/fixtures/build-vet",
+      "expect": ["main.go:19:13  show passes lock by value"]
+    },
+    {
+      "rule": "test",
+      "check": "test",
+      "tool": "go",
+      "defect_class": "a test fails, races or depends on the order of tests",
+      "reason": "a failing test, a data race or an order dependence is a defect that otherwise ships.",
+      "fixture": "testdata/fixtures/test-race",
+      "expect": ["--- FAIL: TestCounter", "race detected"]
+    }
+  ]
+}
