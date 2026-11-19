@@ -1,0 +1,18 @@
+floor v0.1.0 · profile standard · go1.27.3 · target linux/amd64
+
+tidy              ok      0.1 s
+compromised       ok      0.3 s
+build             ok      1.8 s   tag sets: none
+lint              ok      2.6 s
+vulnerabilities   ok      3.4 s   1 with no published fix
+test              gap     9.2 s   host windows/amd64, seed 6094128875533106407; without the race detector: no working C compiler
+
+vulnerabilities
+  GO-2026-0000  example.com/parser v1.4.0  no published fix
+    Called from internal/load/load.go:31
+
+Not verified on this host
+  test: the race detector cannot run (no working C compiler), so the tests ran without it
+
+Suppressions in this repo: 0
+Result: PASS with gaps (test)
