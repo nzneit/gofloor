@@ -1,0 +1,165 @@
+package repo
+
+import (
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func loadModule(t *testing.T, files map[string]string) *Module {
+	t.Helper()
+	files["go.mod"] = "module example.com/p\n\ngo 1.26.0\n"
+	r, err := Load(writeTree(t, files))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r.Modules[0]
+}
+
+func TestDiscoverTags(t *testing.T) {
+	m := loadModule(t, map[string]string{
+		"a.go":         "package p\n",
+		"b_test.go":    "//go:build cluster\n\npackage p\n",
+		"c.go":         "//go:build e2e && !cluster\n\npackage p\n",
+		"d.go":         "//go:build cluster || e2e\n\npackage p\n",
+		"e.go":         "//go:build linux && integration\n\npackage p\n",
+		"f_windows.go": "//go:build special\n\npackage p\n",
+		"g.go":         "//go:build windows && extra\n\npackage p\n",
+		"h.go":         "//go:build ignore\n\npackage main\n",
+		"i.go":         "//go:build go1.99 && future\n\npackage p\n",
+		"j.go":         "package p\n\nimport \"C\"\n",
+		"k.go":         "//go:build race\n\npackage p\n",
+		"l.go":         "//go:build amd64.v3 && fast\n\npackage p\n",
+		"m.go":         "//go:build cluster &&\n\npackage p\n",
+		"n.go":         "//go:build tools\n\npackage tools\n",
+	})
+	got := DiscoverTags(m, "go1.27.3")
+	want := TagPlan{
+		Sets:       [][]string{{}, {"cluster"}, {"e2e"}, {"integration"}},
+		Uncompiled: 8, // f_windows, g, h, i, j, k, l, n
+		TestTags:   []string{"cluster"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("DiscoverTags = %+v, want %+v", got, want)
+	}
+}
+
+func TestSmallestSetIsFirstInSortedOrder(t *testing.T) {
+	// No file compiles with no tags, so the empty set is not a set here (M6).
+	m := loadModule(t, map[string]string{"a.go": "//go:build (b && c) || (a && d) || (a && b && c)\n\npackage p\n"})
+	if got := DiscoverTags(m, "go1.27.3").Sets; !reflect.DeepEqual(got, [][]string{{"a", "d"}}) {
+		t.Fatalf("Sets = %v, want [[a d]]", got)
+	}
+}
+
+func TestReleaseTagsFollowTheToolchain(t *testing.T) {
+	m := loadModule(t, map[string]string{"a.go": "//go:build go1.27 && newapi\n\npackage p\n", "b.go": "package p\n"})
+	if got := DiscoverTags(m, "go1.26.0"); !reflect.DeepEqual(got.Sets, [][]string{{}}) || got.Uncompiled != 1 {
+		t.Errorf("under go1.26.0: %+v", got)
+	}
+	if got := DiscoverTags(m, "go1.27.3"); !reflect.DeepEqual(got.Sets, [][]string{{}, {"newapi"}}) || got.Uncompiled != 0 {
+		t.Errorf("under go1.27.3: %+v", got)
+	}
+	// jsonv2 is a default experiment of go1.27 and not of go1.26.
+	m = loadModule(t, map[string]string{"a.go": "//go:build goexperiment.jsonv2 && x\n\npackage p\n", "b.go": "package p\n"})
+	if got := DiscoverTags(m, "go1.26.0"); !reflect.DeepEqual(got.Sets, [][]string{{}}) || got.Uncompiled != 1 {
+		t.Errorf("experiment under go1.26.0: %+v", got)
+	}
+	if got := DiscoverTags(m, "go1.27.3"); !reflect.DeepEqual(got.Sets, [][]string{{}, {"x"}}) || got.Uncompiled != 0 {
+		t.Errorf("experiment under go1.27.3: %+v", got)
+	}
+}
+
+func TestANegatedTagNeedsNoSet(t *testing.T) {
+	m := loadModule(t, map[string]string{
+		"a.go": "//go:build !cluster\n\npackage p\n",
+		"b.go": "//go:build linux || cluster\n\npackage p\n",
+	})
+	if got := DiscoverTags(m, "go1.27.3"); !reflect.DeepEqual(got.Sets, [][]string{{}}) || got.Uncompiled != 0 {
+		t.Fatalf("DiscoverTags = %+v", got)
+	}
+}
+
+func TestNoSetWhenNoFileCompiles(t *testing.T) {
+	m := loadModule(t, map[string]string{"t.go": "//go:build tools\n\npackage tools\n"})
+	if got := DiscoverTags(m, "go1.27.3"); len(got.Sets) != 0 || got.Uncompiled != 1 {
+		t.Errorf("a module of one tools file: %+v", got)
+	}
+	m = loadModule(t, map[string]string{"i.go": "//go:build integration\n\npackage p\n"})
+	if got := DiscoverTags(m, "go1.27.3"); !reflect.DeepEqual(got.Sets, [][]string{{"integration"}}) || got.Uncompiled != 0 {
+		t.Errorf("a module of one integration file: %+v", got)
+	}
+	// A build line that cannot be parsed must reach go build, which reports it (M7).
+	m = loadModule(t, map[string]string{"x.go": "//go:build cluster &&\n\npackage p\n"})
+	if got := DiscoverTags(m, "go1.27.3"); !reflect.DeepEqual(got.Sets, [][]string{{}}) || got.Uncompiled != 0 {
+		t.Errorf("a module of one file whose build line cannot be parsed: %+v", got)
+	}
+}
+
+func TestPlusBuildLinesAndDottedNames(t *testing.T) {
+	m := loadModule(t, map[string]string{
+		"p.go": "// +build legacy\n\npackage p\n",
+		"q.go": "// +build linux\n// +build old\n\npackage p\n",
+		"r.go": "// +build nope\npackage p\n", // no blank line follows, so not a constraint
+		// More than 100 operators: go/build ignores a line it cannot parse.
+		"s.go": "// +build" + strings.Repeat(" x", 102) + "\n\npackage p\n",
+		// The name is cut at its first dot, so it excludes the target and its tag is not discovered.
+		"t_windows.pb_test.go": "//go:build special\n\npackage p\n",
+	})
+	want := TagPlan{Sets: [][]string{{}, {"legacy"}, {"old"}}, Uncompiled: 1}
+	if got := DiscoverTags(m, "go1.27.3"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("DiscoverTags = %+v, want %+v", got, want)
+	}
+}
+
+func TestAFileGoCannotJudgeIsTakenToCompile(t *testing.T) {
+	// A file that cannot be read, here one that is gone, a build line that
+	// cannot be parsed and imports that cannot be parsed reach go build, which
+	// reports them (M7).
+	for name, m := range map[string]*Module{
+		"gone":            {Dir: t.TempDir(), GoFiles: []string{"bad/gone.go"}},
+		"build line":      loadModule(t, map[string]string{"bad/x.go": "//go:build cluster &&\n\npackage bad\n"}),
+		"two build lines": loadModule(t, map[string]string{"bad/x.go": "//go:build a\n//go:build b\n\npackage bad\n"}),
+		"imports":         loadModule(t, map[string]string{"bad/x.go": "package bad\n\nimport (\n"}),
+	} {
+		if got := DiscoverTags(m, "go1.27.3"); !reflect.DeepEqual(got, TagPlan{Sets: [][]string{{}}}) {
+			t.Errorf("%s: DiscoverTags = %+v", name, got)
+		}
+		if got := PlanHost(m, "go1.27.3", Platform{"darwin", "arm64"}, false); got.Packages != 1 || got.Left != nil {
+			t.Errorf("%s: PlanHost = %+v", name, got)
+		}
+	}
+}
+
+func TestBaselineExperiments(t *testing.T) {
+	go126 := []string{"dwarf5", "greenteagc", "randomizedheapbase64", "regabiargs", "regabiwrappers"}
+	go127 := []string{"dwarf5", "greenteagc", "jsonv2", "randomizedheapbase64", "regabiargs", "regabiwrappers", "sizespecializedmalloc"}
+	for tc, want := range map[string][]string{"go1.26.0": go126, "go1.26.9": go126, "go1.27.3": go127, "go1.25.0": nil} {
+		if got := BaselineExperiments(tc); !slices.Equal(got, want) {
+			t.Errorf("BaselineExperiments(%s) = %v, want %v", tc, got, want)
+		}
+	}
+}
+
+func TestPlanHost(t *testing.T) {
+	m := loadModule(t, map[string]string{
+		"plain/p.go":       "package plain\n",
+		"lx/l_linux.go":    "package lx\n",
+		"bl/b.go":          "//go:build linux\n\npackage bl\n",
+		"win/w_windows.go": "package win\n",
+	})
+	tests := []struct {
+		host Platform
+		want HostPlan
+	}{
+		{Platform{"darwin", "arm64"}, HostPlan{Packages: 1, Left: []string{"bl", "lx"}}},
+		{Platform{"windows", "amd64"}, HostPlan{Packages: 2, Left: []string{"bl", "lx"}}},
+		{Target, HostPlan{Packages: 3}},
+	}
+	for _, tt := range tests {
+		if got := PlanHost(m, "go1.27.3", tt.host, false); got.Packages != tt.want.Packages || !slices.Equal(got.Left, tt.want.Left) {
+			t.Errorf("PlanHost(%s) = %+v, want %+v", tt.host, got, tt.want)
+		}
+	}
+}

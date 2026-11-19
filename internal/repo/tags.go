@@ -1,0 +1,444 @@
+package repo
+
+import (
+	"bytes"
+	"go/build"
+	"go/build/constraint"
+	"go/parser"
+	"go/token"
+	"io"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// TagPlan is the tag sets DiscoverTags finds for a module. Sets are the tag
+// sets under which at least one file compiles for Target, the empty set first
+// when it is one, then by size and sorted order; no sets means no packages
+// (M6). Uncompiled counts the files no set compiles for Target. TestTags are
+// the discovered tags named by a _test.go file, sorted.
+type TagPlan struct {
+	Sets       [][]string
+	Uncompiled int
+	TestTags   []string
+}
+
+// HostPlan is what a test run on a host can reach. Packages counts the package
+// folders with a file that compiles for the host; Left holds, sorted, the slash
+// paths of the folders with a file that compiles for Target and none for the
+// host.
+type HostPlan struct {
+	Packages int
+	Left     []string
+}
+
+// knownOS and knownArch are the systems and architectures Go knows, copied
+// from go1.27.3 src/internal/syslist/syslist.go.
+var (
+	knownOS = setOf("aix", "android", "darwin", "dragonfly", "freebsd", "hurd", "illumos", "ios", "js",
+		"linux", "nacl", "netbsd", "openbsd", "plan9", "solaris", "wasip1", "windows", "zos")
+	knownArch = setOf("386", "amd64", "amd64p32", "arm", "armbe", "arm64", "arm64be", "loong64", "mips",
+		"mipsle", "mips64", "mips64le", "mips64p32", "mips64p32le", "ppc", "ppc64", "ppc64le", "riscv",
+		"riscv64", "s390", "s390x", "sparc", "sparc64", "wasm")
+)
+
+// setOf returns names as a set.
+func setOf(names ...string) map[string]bool {
+	s := make(map[string]bool, len(names))
+	for _, n := range names {
+		s[n] = true
+	}
+	return s
+}
+
+// DiscoverTags returns the tag sets of 5, rule 3 for module m, judging release
+// tags and experiments for toolchain (such as "go1.27.3"). A file that cannot
+// be read or whose constraint cannot be parsed is taken to compile with no
+// tags and is not counted, so that build runs and the Go command reports it
+// (M7).
+func DiscoverTags(m *Module, toolchain string) TagPlan {
+	files := readGoFiles(m)
+	j := newJudge(toolchain)
+
+	// The tags that the considered files name and that are not judged (M5).
+	discovered, testTags := map[string]bool{}, map[string]bool{}
+	for _, f := range files {
+		if excludesTarget(f.name) {
+			continue
+		}
+		tagsOf(f.expr, func(tag string) {
+			if _, known := j.judge(tag); !known {
+				discovered[tag] = true
+				if strings.HasSuffix(f.name, "_test.go") {
+					testTags[tag] = true
+				}
+			}
+		})
+	}
+
+	// One set for each distinct constraint that names a discovered tag, and the
+	// empty set, merged by their text.
+	candidates := map[string][]string{"": {}}
+	seen := map[string]bool{}
+	for _, f := range files {
+		if f.expr == nil || excludesTarget(f.name) || seen[f.expr.String()] {
+			continue
+		}
+		seen[f.expr.String()] = true
+		var named []string
+		tagsOf(f.expr, func(tag string) {
+			if discovered[tag] && !slices.Contains(named, tag) {
+				named = append(named, tag)
+			}
+		})
+		if len(named) == 0 {
+			continue
+		}
+		slices.Sort(named)
+		if set, ok := smallestSet(f.expr, named, j); ok {
+			candidates[strings.Join(set, " ")] = set
+		}
+	}
+
+	// The sets under which a file compiles. A file Go cannot judge compiles
+	// under the empty set (M7).
+	compiled := make([]bool, len(files))
+	kept := map[string]bool{}
+	for i, f := range files {
+		if _, err := j.match(Target, nil, false, f); err != nil {
+			compiled[i], kept[""] = true, true
+		}
+	}
+	for key, set := range candidates {
+		for i, f := range files {
+			if ok, err := j.match(Target, set, false, f); ok && err == nil {
+				compiled[i], kept[key] = true, true
+			}
+		}
+	}
+
+	var plan TagPlan
+	for key := range kept {
+		plan.Sets = append(plan.Sets, candidates[key])
+	}
+	slices.SortFunc(plan.Sets, func(a, b []string) int {
+		if len(a) != len(b) {
+			return len(a) - len(b)
+		}
+		return slices.Compare(a, b)
+	})
+	for _, c := range compiled {
+		if !c {
+			plan.Uncompiled++
+		}
+	}
+	for tag := range testTags {
+		plan.TestTags = append(plan.TestTags, tag)
+	}
+	slices.Sort(plan.TestTags)
+	return plan
+}
+
+// PlanHost returns the HostPlan of module m on host, with no tags, with cgo on
+// or off, and with release tags and experiments judged for toolchain. Reads
+// files only (M3).
+func PlanHost(m *Module, toolchain string, host Platform, cgo bool) HostPlan {
+	j := newJudge(toolchain)
+	type reach struct{ host, target bool }
+	folders := map[string]*reach{}
+	for _, f := range readGoFiles(m) {
+		dir := path.Dir(f.path)
+		r := folders[dir]
+		if r == nil {
+			r = &reach{}
+			folders[dir] = r
+		}
+		// A file Go cannot judge is taken to compile (M7).
+		ok, err := j.match(host, nil, cgo, f)
+		r.host = r.host || ok || err != nil
+		ok, err = j.match(Target, nil, false, f)
+		r.target = r.target || ok || err != nil
+	}
+	var plan HostPlan
+	for dir, r := range folders {
+		switch {
+		case r.host:
+			plan.Packages++
+		case r.target:
+			plan.Left = append(plan.Left, dir)
+		}
+	}
+	slices.Sort(plan.Left)
+	return plan
+}
+
+// goFile is one .go file of a module, read once.
+type goFile struct {
+	path    string // the slash path from the module's folder
+	dir     string // the folder on the host
+	name    string // the file's name
+	content []byte
+	readErr error           // why the file could not be read
+	expr    constraint.Expr // its build constraint; nil with none, or with one that cannot be parsed
+	cgo     bool            // whether it imports "C"
+}
+
+// readGoFiles reads the files of m.GoFiles whose name does not begin with _ or
+// ., which Go never builds.
+func readGoFiles(m *Module) []*goFile {
+	var files []*goFile
+	for _, p := range m.GoFiles {
+		name := path.Base(p)
+		if strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".") {
+			continue
+		}
+		f := &goFile{path: p, dir: filepath.Join(m.Dir, filepath.FromSlash(path.Dir(p))), name: name}
+		f.content, f.readErr = os.ReadFile(filepath.Join(f.dir, name))
+		if f.readErr == nil {
+			f.expr = fileConstraint(f.content)
+			// Imports that cannot be parsed are left to the Go command, which
+			// reports them; those the parser did read still count.
+			if ast, _ := parser.ParseFile(token.NewFileSet(), name, f.content, parser.ImportsOnly); ast != nil {
+				for _, im := range ast.Imports {
+					if p, err := strconv.Unquote(im.Path.Value); err == nil && p == "C" {
+						f.cgo = true
+					}
+				}
+			}
+		}
+		files = append(files, f)
+	}
+	return files
+}
+
+// fileConstraint returns the build constraint of the file whose text is
+// content, as go/build reads it: its //go:build line among the comments before
+// the package clause, or with none, the // +build lines of the comments that
+// end at the last blank line before it, joined by and. A // +build line that
+// cannot be parsed is ignored, as go/build does. Nil when there is no
+// constraint, and when go/build refuses it: a //go:build line that cannot be
+// parsed, or more than one. Such a file names no tag; go/build's MatchFile
+// gives the error, and the Go command reports it (M7).
+func fileConstraint(content []byte) constraint.Expr {
+	end := 0 // the end of the comments in which // +build lines count
+	p := content
+	ended, inSlashStar := false, false
+	var goBuild []byte
+Lines:
+	for len(p) > 0 {
+		line := p
+		if i := bytes.IndexByte(line, '\n'); i >= 0 {
+			line, p = line[:i], p[i+1:]
+		} else {
+			p = p[len(p):]
+		}
+		line = bytes.TrimSpace(line)
+		if len(line) == 0 && !ended {
+			end = len(content) - len(p)
+			continue
+		}
+		if !bytes.HasPrefix(line, []byte("//")) {
+			ended = true
+		}
+		if !inSlashStar && constraint.IsGoBuild(string(line)) {
+			if goBuild != nil {
+				return nil
+			}
+			goBuild = line
+		}
+		for len(line) > 0 {
+			if inSlashStar {
+				i := bytes.Index(line, []byte("*/"))
+				if i < 0 {
+					continue Lines
+				}
+				inSlashStar = false
+				line = bytes.TrimSpace(line[i+2:])
+				continue
+			}
+			if bytes.HasPrefix(line, []byte("//")) {
+				continue Lines
+			}
+			if !bytes.HasPrefix(line, []byte("/*")) {
+				break Lines
+			}
+			inSlashStar = true
+			line = bytes.TrimSpace(line[2:])
+		}
+	}
+	if goBuild != nil {
+		x, err := constraint.Parse(string(goBuild))
+		if err != nil {
+			return nil
+		}
+		return x
+	}
+	var x constraint.Expr
+	for _, line := range strings.Split(string(content[:end]), "\n") {
+		line = strings.TrimSpace(line)
+		if !constraint.IsPlusBuild(line) {
+			continue
+		}
+		y, err := constraint.Parse(line)
+		if err != nil {
+			continue
+		}
+		if x == nil {
+			x = y
+		} else {
+			x = &constraint.AndExpr{X: x, Y: y}
+		}
+	}
+	return x
+}
+
+// tagsOf calls add for each tag that x names; x may be nil.
+func tagsOf(x constraint.Expr, add func(tag string)) {
+	switch x := x.(type) {
+	case *constraint.TagExpr:
+		add(x.Tag)
+	case *constraint.NotExpr:
+		tagsOf(x.X, add)
+	case *constraint.AndExpr:
+		tagsOf(x.X, add)
+		tagsOf(x.Y, add)
+	case *constraint.OrExpr:
+		tagsOf(x.X, add)
+		tagsOf(x.Y, add)
+	}
+}
+
+// smallestSet returns the first subset of named, the sorted discovered tags
+// that x names, under which x holds for the target: subsets by size, then in
+// index order, the empty subset first. False when none does.
+func smallestSet(x constraint.Expr, named []string, j judge) ([]string, bool) {
+	for k := 0; k <= len(named); k++ {
+		idx := make([]int, k)
+		for i := range idx {
+			idx[i] = i
+		}
+		for {
+			set := make([]string, k)
+			for i, n := range idx {
+				set[i] = named[n]
+			}
+			if x.Eval(func(tag string) bool {
+				if slices.Contains(named, tag) {
+					return slices.Contains(set, tag)
+				}
+				v, _ := j.judge(tag)
+				return v
+			}) {
+				return set, true
+			}
+			// The next subset of size k in index order.
+			i := k - 1
+			for i >= 0 && idx[i] == len(named)-k+i {
+				i--
+			}
+			if i < 0 {
+				break
+			}
+			idx[i]++
+			for n := i + 1; n < k; n++ {
+				idx[n] = idx[n-1] + 1
+			}
+		}
+	}
+	return nil, false
+}
+
+// excludesTarget reports whether a file's name excludes Target, as go/build's
+// goodOSArchFile reads it: after the first dot and a _test suffix are cut, its
+// last one or two _ parts are a known system or architecture other than
+// Target's.
+func excludesTarget(name string) bool {
+	name, _, _ = strings.Cut(name, ".")
+	i := strings.Index(name, "_")
+	if i < 0 {
+		return false
+	}
+	l := strings.Split(name[i:], "_")
+	if n := len(l); l[n-1] == "test" {
+		l = l[:n-1]
+	}
+	n := len(l)
+	if n >= 2 && knownOS[l[n-2]] && knownArch[l[n-1]] {
+		return l[n-2] != Target.OS || l[n-1] != Target.Arch
+	}
+	if n >= 1 && (knownOS[l[n-1]] || knownArch[l[n-1]]) {
+		return l[n-1] != Target.OS && l[n-1] != Target.Arch
+	}
+	return false
+}
+
+// judge holds what one toolchain sets: its release tags go1.1 to go1.<minor>
+// and its default experiments. A toolchain that is not of the form go1.N.P sets
+// neither.
+type judge struct {
+	release, experiments []string
+}
+
+func newJudge(toolchain string) judge {
+	v, _ := parseToolchainLine(toolchain)
+	var release []string
+	for k := 1; k <= v.minor; k++ {
+		release = append(release, "go1."+strconv.Itoa(k))
+	}
+	return judge{release: release, experiments: BaselineExperiments(toolchain)}
+}
+
+// judge returns how tag holds for Target when it is not discovered (M5);
+// known is false for a tag that is discovered.
+func (j judge) judge(tag string) (holds, known bool) {
+	switch tag {
+	case "linux", "unix", "amd64", "amd64.v1", "gc":
+		return true, true
+	case "cgo", "gccgo", "race", "msan", "asan", "boringcrypto", "ignore", "tools":
+		return false, true
+	}
+	if knownOS[tag] || knownArch[tag] {
+		return false, true
+	}
+	if arch, _, ok := strings.Cut(tag, "."); ok && knownArch[arch] {
+		return false, true
+	}
+	if name, ok := strings.CutPrefix(tag, "goexperiment."); ok {
+		return slices.Contains(j.experiments, name), true
+	}
+	if k, ok := strings.CutPrefix(tag, "go1."); ok && k != "" && strings.Trim(k, "0123456789") == "" {
+		return slices.Contains(j.release, tag), true
+	}
+	return false, false
+}
+
+// match reports whether go/build compiles f for p with the build tags tags and
+// cgo on or off: MatchFile holds and, with cgo off, f does not import "C". The
+// error is MatchFile's, for a file Go cannot judge.
+func (j judge) match(p Platform, tags []string, cgo bool, f *goFile) (bool, error) {
+	toolTags := make([]string, 0, len(j.experiments)+1)
+	if p.Arch == "amd64" {
+		toolTags = append(toolTags, "amd64.v1")
+	}
+	for _, e := range j.experiments {
+		toolTags = append(toolTags, "goexperiment."+e)
+	}
+	ctxt := build.Context{
+		GOOS: p.OS, GOARCH: p.Arch, Compiler: "gc", CgoEnabled: cgo,
+		BuildTags: tags, ToolTags: toolTags, ReleaseTags: j.release,
+		OpenFile: func(string) (io.ReadCloser, error) {
+			if f.readErr != nil {
+				return nil, f.readErr
+			}
+			return io.NopCloser(bytes.NewReader(f.content)), nil
+		},
+	}
+	ok, err := ctxt.MatchFile(f.dir, f.name)
+	if err != nil {
+		return false, err
+	}
+	return ok && (cgo || !f.cgo), nil
+}
