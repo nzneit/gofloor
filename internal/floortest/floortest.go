@@ -76,6 +76,9 @@ func Fixture(t testing.TB, name string) string {
 			return err
 		}
 		lines := strings.SplitAfter(string(data), "\n")
+		// A toolchain line equal to the go line is one go mod tidy removes,
+		// and go1.26.0 refuses such a go.mod with "go: updates to go.mod
+		// needed".
 		for i, line := range lines {
 			if v, ok := strings.CutPrefix(strings.TrimSuffix(line, "\n"), "go "); ok && "go"+v != tc {
 				lines[i] = "go " + v + "\n\ntoolchain " + tc + "\n"

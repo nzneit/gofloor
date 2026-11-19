@@ -14,7 +14,9 @@ import (
 // of 5, rule 11, without discovered tags (rules 4, 6). A race detector the host
 // lacks, packages that do not build here, or packages that the run's own
 // settings (the race detector, cgo) leave out are a named gap (5.1, M3),
-// whatever the outcome. After: compromised and build.
+// whatever the outcome: go test ./... leaves such packages out without a word,
+// and the gap keeps that silence from reading as a pass. After: compromised
+// and build.
 var Test = Check{Name: "test", NeedsPackages: true, NeedsDependencies: true,
 	After: []string{"compromised", "build"}, Run: test}
 

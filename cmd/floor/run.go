@@ -62,6 +62,8 @@ func run(ctx context.Context, inv invocation) int {
 		return report.WriteError(w, header, err.Error())
 	}
 	root := r.Modules[0]
+	// A root module that is refused, or whose go.mod cannot be read, has no
+	// toolchain in the header; the runner gives the cause on each of its checks.
 	if root.GoModErr == nil {
 		header.Toolchain = repo.ChooseToolchain(root.GoMod, l.SupportedGoReleases).Toolchain
 	}
