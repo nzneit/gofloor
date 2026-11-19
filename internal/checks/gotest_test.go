@@ -405,7 +405,7 @@ func excludedRun(t *testing.T, files map[string]string, host repo.Platform, stre
 }
 
 // excludedGap is the gap of packages that the test run's own settings leave out, for 1 package.
-const excludedGap = "1 package(s) do not build with the race detector or with cgo, so their tests did not run"
+const excludedGap = "1 package does not build with the race detector or with cgo, so its tests did not run"
 
 // TestTestExcludedPackagesAreAGap: a package that builds for the target and for this host's
 // platform, but not with the race detector or with cgo on, is named, in the gap and in the note.
@@ -424,7 +424,7 @@ func TestTestExcludedPackagesAreAGap(t *testing.T) {
 		"other/o_ios.go": "package other\n",
 	}, repo.Target, stream)
 	note := fmt.Sprintf("host linux/amd64, seed %d; 3 packages do not build with the race detector or cgo", seed)
-	gap := "3 package(s) do not build with the race detector or with cgo, so their tests did not run"
+	gap := "3 packages do not build with the race detector or with cgo, so their tests did not run"
 	if r.Outcome != checks.Gap || r.Note != note || r.Gap != gap || len(r.Groups) != 0 {
 		t.Fatalf("Test = %+v\nwant note %q\ngap %q", r, note, gap)
 	}

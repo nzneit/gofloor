@@ -243,7 +243,7 @@ func TestTheHostGapIsNamed(t *testing.T) {
 // excludedEntry reports whether out names, under "Not verified on this host", the gap of 1 package
 // that the test run's own settings leave out; the race gap may come first.
 func excludedEntry(out string) bool {
-	const want = "1 package(s) do not build with the race detector or with cgo, so their tests did not run"
+	const want = "1 package does not build with the race detector or with cgo, so its tests did not run"
 	return strings.Contains(out, "\n\nNot verified on this host\n") && slices.ContainsFunc(strings.Split(out, "\n"), func(l string) bool {
 		return strings.HasPrefix(l, "  test: ") && strings.HasSuffix(l, want)
 	})

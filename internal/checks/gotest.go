@@ -371,9 +371,12 @@ func hostGap(host repo.Platform, n int) string {
 }
 
 // excludedGap is the gap for n packages that the test run's own settings, the
-// race detector or cgo, leave out; "package(s)" is written as it is.
+// race detector or cgo, leave out.
 func excludedGap(n int) string {
-	return fmt.Sprintf("%d package(s) do not build with the race detector or with cgo, so their tests did not run", n)
+	if n == 1 {
+		return "1 package does not build with the race detector or with cgo, so its tests did not run"
+	}
+	return fmt.Sprintf("%d packages do not build with the race detector or with cgo, so their tests did not run", n)
 }
 
 // notBuiltHere is the note's part for n packages that do not build on the host.
