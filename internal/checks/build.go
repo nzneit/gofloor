@@ -5,12 +5,14 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/nzneit/gofloor/internal/repo"
 	"github.com/nzneit/gofloor/internal/tools"
 )
 
@@ -46,13 +48,20 @@ func build(ctx context.Context, in Input) Result {
 	var failed *Result // the first command that did not exit 0
 	run := func(name string, args []string) tools.Output {
 		out := in.Go.Analyse(ctx, args...)
-		if out.Code == 1 {
-			r.read(in.Module.Dir, out)
+		if out.Code == 0 {
+			return out
 		}
-		if out.Code != 0 && failed == nil {
-			res := couldNotRun("go "+strings.Join(args, " "), out)
-			res.Note = "go " + name + " could not run"
+		res := couldNotRun("go "+strings.Join(args, " "), out)
+		res.Note = "go " + name + " could not run"
+		if failed == nil {
 			failed = &res
+		}
+		if out.Code == 1 {
+			r.read(in.Module, out)
+		} else {
+			// Beside a finding of another tag set, a command that could not
+			// run still shows how it ended and what it printed (5, rule 10).
+			r.lines = append(r.lines, res.Text...)
 		}
 		return out
 	}
@@ -89,9 +98,10 @@ func build(ctx context.Context, in Input) Result {
 }
 
 // reading is what build read from the commands that exited 1, across tag sets:
-// the findings, each once; the number of distinct failures of the two shapes
-// that are not findings (an import cycle, two packages in one folder); and the
-// lines for the group, those failures' and any other line.
+// the findings, each once; the number of distinct failures that are not
+// findings (an import cycle, two packages in one folder, a malformed build line
+// in a file it cannot name); and the lines for the group: those failures', any
+// other line, and how each command that exited neither 0 nor 1 ended.
 type reading struct {
 	findings []Finding
 	failures int
@@ -100,9 +110,24 @@ type reading struct {
 }
 
 // read reads what one command printed, both streams, after dropping the lines
-// that begin with # or go: downloading (M7). A path is joined to dir when it is
-// not absolute.
-func (r *reading) read(dir string, out tools.Output) {
+// that begin with # or go: downloading (M7), with the files of module mod:
+//
+//  1. A position line is a finding, its path joined to mod.Dir when it is not
+//     absolute; each following line that begins with a tab is added to its
+//     message as it is. A position line whose message begins "internal
+//     compiler error" or is "too many errors" is not a finding: a crashed
+//     compiler and the compiler's cut-off are not defects of the code.
+//  2. A line "<name>.go: <message>" is a malformed build line, which the Go
+//     command names by the file's base name only. When exactly one file of mod
+//     has that base name, it is a finding at line 0 in that file; else the
+//     line is one failure, never a guessed path.
+//  3. A line "package <path>" followed by lines that begin with a tab, the last
+//     ending ": import cycle not allowed" or ": import cycle not allowed in
+//     test", is one failure, its tabs written as two spaces.
+//  4. A line that begins "found packages " is one failure.
+//
+// Any other line goes to the group's lines as it is.
+func (r *reading) read(mod *repo.Module, out tools.Output) {
 	var lines []string
 	for _, line := range out.Printed() {
 		if !strings.HasPrefix(line, "#") && !strings.HasPrefix(line, "go: downloading") {
@@ -113,7 +138,11 @@ func (r *reading) read(dir string, out tools.Output) {
 		line := lines[i]
 		i++
 		if m := positionLine.FindStringSubmatch(line); m != nil {
-			f := Finding{File: abs(dir, m[1]), Line: atoi(m[2]), Col: atoi(m[3]), Message: m[4]}
+			if strings.HasPrefix(m[4], "internal compiler error") || m[4] == "too many errors" {
+				r.lines = append(r.lines, line)
+				continue
+			}
+			f := Finding{File: abs(mod.Dir, m[1]), Line: atoi(m[2]), Col: atoi(m[3]), Message: m[4]}
 			for ; i < len(lines) && strings.HasPrefix(lines[i], "\t"); i++ {
 				f.Message += "\n" + lines[i]
 			}
@@ -121,7 +150,11 @@ func (r *reading) read(dir string, out tools.Output) {
 			continue
 		}
 		if m := fileLine.FindStringSubmatch(line); m != nil {
-			r.add(Finding{File: abs(dir, m[1]), Message: m[2]})
+			if p, ok := onlyFileNamed(mod.GoFiles, m[1]); ok {
+				r.add(Finding{File: filepath.Join(mod.Dir, filepath.FromSlash(p)), Message: m[2]})
+			} else {
+				r.fail([]string{line})
+			}
 			continue
 		}
 		if strings.HasPrefix(line, "package ") {
@@ -129,7 +162,8 @@ func (r *reading) read(dir string, out tools.Output) {
 			for end < len(lines) && strings.HasPrefix(lines[end], "\t") {
 				end++
 			}
-			if end > i && strings.HasSuffix(lines[end-1], ": import cycle not allowed") {
+			if end > i && (strings.HasSuffix(lines[end-1], ": import cycle not allowed") ||
+				strings.HasSuffix(lines[end-1], ": import cycle not allowed in test")) {
 				failure := []string{line}
 				for _, l := range lines[i:end] {
 					failure = append(failure, strings.ReplaceAll(l, "\t", "  "))
@@ -170,12 +204,24 @@ func (r *reading) fail(lines []string) {
 	r.lines = append(r.lines, lines...)
 }
 
-// abs returns path joined to dir, or path itself when it is absolute.
-func abs(dir, path string) string {
-	if filepath.IsAbs(path) {
-		return filepath.Clean(path)
+// onlyFileNamed returns the one slash path of files whose base name is name;
+// false when none or several have it.
+func onlyFileNamed(files []string, name string) (string, bool) {
+	found, n := "", 0
+	for _, f := range files {
+		if path.Base(f) == name {
+			found, n = f, n+1
+		}
 	}
-	return filepath.Join(dir, path)
+	return found, n == 1
+}
+
+// abs returns p joined to dir, or p itself when it is absolute.
+func abs(dir, p string) string {
+	if filepath.IsAbs(p) {
+		return filepath.Clean(p)
+	}
+	return filepath.Join(dir, p)
 }
 
 // atoi returns the number s holds, or 0 for the empty string; the patterns
