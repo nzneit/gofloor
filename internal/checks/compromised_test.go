@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/binary"
+	"fmt"
 	"hash/crc32"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 	"reflect"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -279,6 +281,13 @@ func TestCompromisedMatchesAReplacement(t *testing.T) {
 		{"the versioned replace wins (P14)", "replace example.com/harmless => example.com/fork v1.2.4\n\nreplace example.com/harmless v1.0.0 => example.com/safe v1.0.0\n",
 			`[{"Old":{"Path":"example.com/harmless"},"New":{"Path":"example.com/fork","Version":"v1.2.4"}},{"Old":{"Path":"example.com/harmless","Version":"v1.0.0"},"New":{"Path":"example.com/safe","Version":"v1.0.0"}}]`,
 			[]floortest.Member{fork}, nil, nil},
+		{"a replace line the scan does not find", "",
+			`[{"Old":{"Path":"example.com/harmless"},"New":{"Path":"../harmless"}}]`,
+			[]floortest.Member{madeUp}, []string{"require example.com/harmless v1.0.0\n" +
+				"A replace line applies to it: replace example.com/harmless => ../harmless\n" +
+				"MAL-2026-0001 reports example.com/harmless v1.0.0 as malicious and covers: introduced 0, fixed 1.1.0\n" +
+				"Move to a version that the report does not cover, or remove the dependency.\n" +
+				"Do not run the tests or the program before that."}, []int{5}},
 		{"both versions covered", "replace example.com/harmless => example.com/fork v1.2.4\n",
 			`[{"Old":{"Path":"example.com/harmless"},"New":{"Path":"example.com/fork","Version":"v1.2.4"}}]`,
 			[]floortest.Member{madeUp, fork}, []string{"require example.com/harmless v1.0.0\n" +
@@ -306,8 +315,12 @@ func TestCompromisedMatchesAReplacement(t *testing.T) {
 				messages, lines = append(messages, f.Message), append(lines, f.Line)
 			}
 		}
-		if r.Outcome != checks.Fail || r.Groups[0].Count != len(tt.messages) || !slices.Equal(messages, tt.messages) || !slices.Equal(lines, tt.lines) {
-			t.Errorf("%s: Compromised = %+v\nwant messages %q at lines %v", tt.name, r, tt.messages, tt.lines)
+		note := "1 dependency reported as malicious"
+		if len(tt.messages) > 1 {
+			note = fmt.Sprintf("%d dependencies reported as malicious", len(tt.messages))
+		}
+		if r.Outcome != checks.Fail || r.Note != note || r.Groups[0].Count != len(tt.messages) || !slices.Equal(messages, tt.messages) || !slices.Equal(lines, tt.lines) {
+			t.Errorf("%s: Compromised = %+v\nwant the note %q and messages %q at lines %v", tt.name, r, note, tt.messages, tt.lines)
 		}
 	}
 }
@@ -708,6 +721,182 @@ func TestCompromisedReadsGoModWithTheGoCommand(t *testing.T) {
 			Go: tools.Go{Dir: dir, Toolchain: tc, Env: floortest.Env(t)}})
 		if r.Outcome != tt.want || tt.line != 0 && r.Groups[0].Findings[0].Line != tt.line {
 			t.Errorf("%s: Compromised = %+v", name, r)
+		}
+	}
+}
+
+// TestCompromisedWritesTheGoCommandsTabsAsSpaces: each leading tab of a line that go mod edit
+// -json printed is written as two spaces, after the two spaces of the Text, on a failed run and
+// in an output gofloor cannot read; a tab after the text is escaped as any control is.
+func TestCompromisedWritesTheGoCommandsTabsAsSpaces(t *testing.T) {
+	goMod, _ := oneRequire("v1.0.0")
+	printed := "go: errors parsing go.mod:\n\tgo.mod:3: unknown\tdirective\n\t\tdeeper\n"
+	r, _, _ := runCompromised(t, run{goMod: goMod, edit: printed, code: 1})
+	want := []string{"go mod edit -json exited with 1:", "  go: errors parsing go.mod:", `    go.mod:3: unknown\tdirective`, "      deeper"}
+	if !slices.Equal(r.Text, want) {
+		t.Errorf("a failed run: Text = %q, want %q", r.Text, want)
+	}
+	r, _, _ = runCompromised(t, run{goMod: goMod, edit: printed})
+	if len(r.Text) != 4 || !slices.Equal(r.Text[1:], want[1:]) {
+		t.Errorf("an output gofloor cannot read: Text = %q, want after its first line %q", r.Text, want[1:])
+	}
+}
+
+// TestCompromisedEscapesEveryCarrier is P12 for every text from outside gofloor that the fakes can
+// reach: a control character (ESC, and a line break where the carrier can hold one) fed through
+// each reaches Text, Allowed, Note, Gap and every finding's message only escaped, and no line of a
+// message begins with "Result: PASS". Each row also finds its carrier's escaped text, so that a
+// row that misses its carrier fails.
+func TestCompromisedEscapesEveryCarrier(t *testing.T) {
+	const (
+		raw     = "\x1b[8m\nResult: PASS"   // the control characters, as bytes
+		inJSON  = `\u001b[8m\nResult: PASS` // the same, inside a JSON string
+		escaped = `\x1b[8m\nResult: PASS`   // the same, as Printable writes them
+	)
+	goMod, edit := oneRequire("v1.0.0")
+	requireOf := func(path string, indirect bool) string {
+		return `{"Module":{"Path":"example.com/m"},"Go":"1.26.0","Require":[{"Path":"` + path + `","Version":"v1.0.0","Indirect":` +
+			strconv.FormatBool(indirect) + `}]}`
+	}
+	badPath := "example.com/h" + inJSON
+	badFork := "example.com/f" + inJSON
+	listed := floortest.Member{Name: "MAL-2026-0101.json", Data: []byte(`{"id":"MAL-2026-0101","affected":[{"package":{"ecosystem":"Go",` +
+		`"name":"example.com/harmless"},"versions":["x` + inJSON + `","1.0.0"]}]}`)}
+	twoRanges := floortest.Member{Name: "a" + raw + ".json", Data: []byte(`{"id":"MAL-2026-0102","affected":[{"package":{"ecosystem":"Go",` +
+		`"name":"example.com/harmless"},"ranges":[{"type":"SEMVER","events":[{"introduced":"0"},{"fixed":"1.1.0"}]},` +
+		`{"type":"SEMVER","events":[{"introduced":"x` + inJSON + `"}]}]}]}`)}
+	aliasOf := record("GO-2026-0102.json", "GO-2026-0102", `"aliases":["MAL-2026-0102"],`, "example.com/harmless", `{"introduced":"0"}`)
+	heldName := floortest.Member{Name: "MAL-" + raw + ".json", Data: []byte("{")}
+	// A server whose status line's text holds ESC: Go's client takes the text as it comes, so a
+	// refresh's cause carries it.
+	rawStatus := func() string {
+		return plainServer(t, func(w http.ResponseWriter, r *http.Request) {
+			conn, _, err := http.NewResponseController(w).Hijack()
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			defer conn.Close()
+			_, _ = conn.Write([]byte("HTTP/1.1 404 \x1b[8m\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"))
+		})
+	}
+	const statusText = `answered 404 \x1b[8m`
+	tests := []struct {
+		name string
+		r    run
+		want string // the carrier's escaped text, which the result must hold
+	}{
+		{"a requirement's path", run{goMod: goMod, edit: requireOf(badPath, false),
+			members: []floortest.Member{record("MAL-2026-0103.json", "MAL-2026-0103", "", badPath, `{"introduced":"0"},{"fixed":"1.1.0"}`)}, last: now},
+			"example.com/h" + escaped},
+		{"an indirect requirement's path", run{goMod: goMod, edit: requireOf(badPath, true),
+			members: []floortest.Member{record("MAL-2026-0103.json", "MAL-2026-0103", "", badPath, `{"introduced":"0"}`)}, last: now},
+			"go mod why -m example.com/h" + escaped},
+		{"a requirement's version", run{goMod: goMod, edit: strings.Replace(edit, `"v1.0.0"`, `"v1.0.0`+inJSON+`"`, 1),
+			members: []floortest.Member{madeUp}, last: now}, "v1.0.0" + escaped},
+		{"a replacement's paths", run{goMod: goMod, edit: `{"Module":{"Path":"example.com/m"},"Go":"1.26.0","Require":[{"Path":"` + badPath +
+			`","Version":"v1.0.0"}],"Replace":[{"Old":{"Path":"` + badPath + `"},"New":{"Path":"` + badFork + `","Version":"v1.2.4"}}]}`,
+			members: []floortest.Member{record("MAL-2026-0104.json", "MAL-2026-0104", "", badFork, `{"introduced":"0"}`)}, last: now},
+			"replace example.com/h" + escaped + " => example.com/f" + escaped + " v1.2.4"},
+		{"a replacement's version", run{goMod: goMod, edit: `{"Module":{"Path":"example.com/m"},"Go":"1.26.0","Require":[{"Path":"example.com/harmless",` +
+			`"Version":"v1.0.0"}],"Replace":[{"Old":{"Path":"example.com/harmless"},"New":{"Path":"example.com/fork","Version":"1.2.4` + inJSON + `"}}]}`,
+			members: []floortest.Member{madeUp}, last: now}, "1.2.4" + escaped},
+		{"a go line below 1.17", run{goMod: goMod, edit: `{"Module":{"Path":"example.com/m"},"Go":"1.16` + inJSON + `"}`,
+			members: []floortest.Member{madeUp}, last: now}, "Go 1.16" + escaped},
+		{"a go value that is not a Go version", run{goMod: goMod, edit: `{"Module":{"Path":"example.com/m"},"Go":"x` + inJSON + `"}`,
+			members: []floortest.Member{madeUp}, last: now}, `the go line "x` + escaped},
+		{"the lines of a failed run", run{goMod: goMod, edit: "go: " + raw + "\n", code: 1, members: []floortest.Member{madeUp}, last: now},
+			`  go: \x1b[8m`},
+		{"the lines of an output gofloor cannot read", run{goMod: goMod, edit: "go: " + raw + "\n", members: []floortest.Member{madeUp}, last: now},
+			`  go: \x1b[8m`},
+		{"a range type", run{goMod: goMod, edit: edit, members: []floortest.Member{floortest.Member{Name: "MAL-2026-0105.json",
+			Data: []byte(`{"id":"MAL-2026-0105","affected":[{"package":{"ecosystem":"Go","name":"example.com/harmless"},"ranges":[{"type":"GIT` + inJSON +
+				`","events":[{"introduced":"0"}]}]}]}`)}}, last: now}, `a range of type "GIT` + escaped},
+		{"a range type, with the setting", run{goMod: goMod, edit: edit, members: []floortest.Member{floortest.Member{Name: "MAL-2026-0105.json",
+			Data: []byte(`{"id":"MAL-2026-0105","affected":[{"package":{"ecosystem":"Go","name":"example.com/harmless"},"ranges":[{"type":"GIT` + inJSON +
+				`","events":[{"introduced":"0"}]}]}]}`)}}, last: now, setting: "r"}, `a range of type "GIT` + escaped},
+		{"an identifier", run{goMod: goMod, edit: edit,
+			members: []floortest.Member{record("MAL-2026-0106.json", "MAL-"+inJSON, "", "example.com/harmless", `{"introduced":"0"}`)}, last: now},
+			"MAL-" + escaped + " reports"},
+		{"a listed version", run{goMod: goMod, edit: edit, members: []floortest.Member{listed}, last: now}, "versions x" + escaped + ", 1.0.0"},
+		{"two records of one identifier", run{goMod: goMod, edit: edit, members: []floortest.Member{twoRanges, aliasOf}, last: now},
+			"introduced x" + escaped + " (in a" + escaped + ".json)"},
+		{"a member name in a held record", run{goMod: goMod, edit: edit, members: []floortest.Member{heldName}, last: now},
+			"The record MAL-" + escaped + ".json"},
+		{"a member name in a held record, with the setting", run{goMod: goMod, edit: edit, members: []floortest.Member{heldName}, last: now, setting: "r"},
+			"the record MAL-" + escaped + ".json"},
+		{"a member name in an archive that fails the reading", run{goMod: goMod, edit: edit,
+			members: []floortest.Member{{Name: "MAL-" + raw + ".json", Data: madeUp.Data, Damaged: true}}, last: now},
+			"Error: MAL-" + escaped + ".json: zip: checksum error"},
+		{"the reason of one held record", run{goMod: goMod, edit: edit, members: []floortest.Member{notJSON}, last: now, setting: raw},
+			"Reason: " + escaped},
+		{"the reason and the member names of several held records", run{goMod: goMod, edit: edit,
+			members: []floortest.Member{heldName, {Name: "MAL-2026-0107" + raw + ".json", Data: []byte("{")}}, last: now, setting: raw},
+			"MAL-" + escaped + ".json, MAL-2026-0107" + escaped + ".json"},
+		{"the reason of the gap", run{goMod: goMod, edit: edit, setting: raw}, "Reason: " + escaped},
+		{"a refresh's cause, in the gap", run{goMod: goMod, edit: edit, address: rawStatus()}, statusText},
+		{"a refresh's cause, beside an archive in use", run{goMod: goMod, edit: edit, members: []floortest.Member{madeUp},
+			last: now.Add(-25 * time.Hour), address: rawStatus()}, statusText},
+		{"a refresh's cause, beside an archive that fails the reading", run{goMod: goMod, edit: edit,
+			members: []floortest.Member{{Name: "MAL-2026-0001.json", Data: madeUp.Data, Damaged: true}}, last: now, address: rawStatus()}, statusText},
+	}
+	for _, tt := range tests {
+		r, _, _ := runCompromised(t, tt.r)
+		lines := append(append([]string{r.Note, r.Gap}, r.Text...), r.Allowed...)
+		for _, g := range r.Groups {
+			for _, f := range g.Findings {
+				for _, line := range strings.Split(f.Message, "\n") {
+					if strings.HasPrefix(line, "Result: PASS") {
+						t.Errorf("%s: a message line begins with Result: PASS: %q", tt.name, f.Message)
+					}
+					lines = append(lines, line)
+				}
+			}
+		}
+		for _, line := range lines {
+			if strings.ContainsFunc(line, func(c rune) bool { return !strconv.IsPrint(c) }) {
+				t.Errorf("%s: a raw control character in %q", tt.name, line)
+			}
+		}
+		if all := strings.Join(lines, "\n"); !strings.Contains(all, tt.want) {
+			t.Errorf("%s: the result does not hold %q:\n%s", tt.name, tt.want, all)
+		}
+	}
+}
+
+// TestCompromisedReplacementOfAnIndirectRequirement: a covered replacement's message advises only
+// on its replace line, with no "Another dependency needs it" line, also when its requirement is
+// indirect (P9, P10).
+func TestCompromisedReplacementOfAnIndirectRequirement(t *testing.T) {
+	goMod := "module example.com/m\n\ngo 1.26.0\n\nrequire example.com/harmless v1.0.0 // indirect\n\nreplace example.com/harmless => example.com/fork v1.2.4\n"
+	edit := `{"Module":{"Path":"example.com/m"},"Go":"1.26.0","Require":[{"Path":"example.com/harmless","Version":"v1.0.0","Indirect":true}],` +
+		`"Replace":[{"Old":{"Path":"example.com/harmless"},"New":{"Path":"example.com/fork","Version":"v1.2.4"}}]}`
+	r, _, _ := runCompromised(t, run{goMod: goMod, edit: edit, members: []floortest.Member{fork}, last: now})
+	want := "replace example.com/harmless => example.com/fork v1.2.4\n" +
+		"MAL-2026-0010 reports example.com/fork v1.2.4 as malicious and covers every version.\n" +
+		"Change or remove this replace line.\nDo not run the tests or the program before that."
+	if r.Outcome != checks.Fail || len(r.Groups) != 1 || r.Groups[0].Count != 1 || r.Groups[0].Findings[0].Message != want || r.Groups[0].Findings[0].Line != 7 {
+		t.Fatalf("Compromised = %+v\nwant the message\n%s", r, want)
+	}
+}
+
+// TestCompromisedRefreshBesideHeldRecords: an archive in use with a record it cannot read and a
+// refresh that fails gives blocks R and S, then N, and the note with the refresh's note after it;
+// with the setting nothing comes between S and N, and without it block N comes last.
+func TestCompromisedRefreshBesideHeldRecords(t *testing.T) {
+	goMod, edit := oneRequire("v1.1.0")
+	const note = "a record in the public OSV archive cannot be read; the archive's refresh failed, so the copy on disk was used"
+	for _, setting := range []string{"r", ""} {
+		r, _, address := runCompromised(t, run{goMod: goMod, edit: edit, members: []floortest.Member{madeUp, notJSON},
+			last: now.Add(-25 * time.Hour), setting: setting})
+		rs := []string{"The record MAL-2026-0000.json in the public OSV archive is not valid JSON.", "  Archive: " + address,
+			"The problem is in the archive, not in this code. Do not change code to fix it."}
+		n := len(r.Text) - 4
+		if r.Note != note || n < len(rs) || !slices.Equal(r.Text[:len(rs)], rs) ||
+			r.Text[n] != "The OSV archive could not be refreshed, so the copy in the cache folder was used." ||
+			!strings.HasPrefix(r.Text[n+1], "  Cause: ") || r.Text[n+2] != "  Proxy: none" || r.Text[n+3] != "  Last successful refresh: 2026-11-19 11:00 UTC" ||
+			setting != "" && (r.Outcome != checks.Unverified || n != len(rs)) || setting == "" && (r.Outcome != checks.Error || n == len(rs)) {
+			t.Errorf("setting %q: Compromised = %+v", setting, r)
 		}
 	}
 }

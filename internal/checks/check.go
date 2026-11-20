@@ -57,8 +57,9 @@ type Group struct {
 }
 
 // Result is one check's result on one module. Note follows the summary line's
-// duration; Gap is its entry under "Not verified on this host"; Text prints
-// after Groups. Allowed is an unverified result's entry under "Not verified,
+// duration; Gap is its entry under "Not verified on this host", listed and
+// counted whatever the outcome, and an unverified result carries none; Text
+// prints after Groups. Allowed is an unverified result's entry under "Not verified,
 // allowed by floor.json"; HeldUp: the OSV archive or its download kept it from
 // a verdict; Unneeded: an ok result's line that its floor.json setting was not
 // needed.

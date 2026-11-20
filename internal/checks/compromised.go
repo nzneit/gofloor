@@ -6,9 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/nzneit/gofloor/internal/osv"
 	"github.com/nzneit/gofloor/internal/repo"
@@ -52,7 +50,11 @@ type dependency struct {
 	replaced bool
 }
 
-// The texts of "Fixed texts" that hold nothing from outside gofloor.
+// Some texts of "Fixed texts" that hold nothing from outside gofloor: the note
+// of block N, the gap's note and Gap, the note of an output gofloor cannot
+// read, the note and reason of the go line, the last line of a message, the
+// line that the setting was not needed, and the first lines of block W. The
+// other fixed texts are literals where they are used.
 const (
 	refreshNote   = "the archive's refresh failed, so the copy on disk was used"
 	missingNote   = "no copy of the OSV archive, and its refresh failed"
@@ -76,9 +78,7 @@ func compromised(ctx context.Context, in Input) Result {
 	out := in.Go.Plain(ctx, "mod", "edit", "-json")
 	if out.Code != 0 {
 		r := couldNotRun("go mod edit -json", out)
-		for i, line := range r.Text {
-			r.Text[i] = printable(line)
-		}
+		r.Text = goCommandText(r.Text)
 		return r
 	}
 	mod, r, ok := readGoMod(out)
@@ -170,7 +170,7 @@ func readGoMod(out tools.Output) (mod goModJSON, r Result, ok bool) {
 	}
 	if c := compareNumbers(major, "1"); c < 0 || c == 0 && compareNumbers(minor, "17") < 0 {
 		return mod, Result{Outcome: Error, Note: goLineNote,
-			Text: []string{"The go line names Go " + printable(mod.Go) + ", below 1.17." + goLineReason}}, false
+			Text: []string{"The go line names Go " + Printable(mod.Go) + ", below 1.17." + goLineReason}}, false
 	}
 	for _, req := range mod.Require {
 		if !osv.ValidVersion(req.Version) {
@@ -189,11 +189,24 @@ func readGoMod(out tools.Output) (mod goModJSON, r Result, ok bool) {
 // read for cause, followed by each line the command printed with two spaces
 // before it.
 func cannotRead(cause string, out tools.Output) Result {
-	printed := out.Printed()
-	for i, line := range printed {
-		printed[i] = printable(line)
+	text := append([]string{cannotReadGo + ": " + cause}, indented(out.Printed())...)
+	return Result{Outcome: Error, Note: cannotReadGo, Text: goCommandText(text)}
+}
+
+// goCommandText is text, whose lines indented by two spaces are lines the Go
+// command printed, as the output may print it: in such a line each leading tab
+// after the two spaces is written as two spaces, as report writes a finding's
+// message lines, and every line then goes through Printable.
+func goCommandText(text []string) []string {
+	out := make([]string, len(text))
+	for i, line := range text {
+		if printed, ok := strings.CutPrefix(line, "  "); ok {
+			rest := strings.TrimLeft(printed, "\t")
+			line = "  " + strings.Repeat("  ", len(printed)-len(rest)) + rest
+		}
+		out[i] = Printable(line)
 	}
-	return Result{Outcome: Error, Note: cannotReadGo, Text: append([]string{cannotReadGo + ": " + printable(cause)}, indented(printed)...)}
+	return out
 }
 
 // goNumbers returns the first two numbers of the go value v, which must begin
@@ -254,7 +267,7 @@ func failing(gomod string, data []byte, d dependency, reports []osv.Report) Find
 		lines = append(lines, replaceText(d.rep))
 	} else {
 		line = repo.RequireLine(data, d.req.Path)
-		first := "require " + printable(d.req.Path) + " " + printable(d.req.Version)
+		first := "require " + Printable(d.req.Path) + " " + Printable(d.req.Version)
 		if d.req.Indirect {
 			first += " // indirect"
 		}
@@ -280,21 +293,21 @@ func failing(gomod string, data []byte, d dependency, reports []osv.Report) Find
 		every = every || r.Every
 	}
 	for _, id := range ids {
-		head := printable(id) + " reports " + printable(path) + " " + printable(version) + " as malicious and covers"
+		head := Printable(id) + " reports " + Printable(path) + " " + Printable(version) + " as malicious and covers"
 		rs := byID[id]
 		switch {
 		case len(rs) == 1 && rs[0].Every:
 			lines = append(lines, head+" every version.")
 		case len(rs) == 1:
-			lines = append(lines, head+": "+printable(rs[0].Covers))
+			lines = append(lines, head+": "+Printable(rs[0].Covers))
 		default:
 			parts := make([]string, len(rs))
 			for i, r := range rs {
-				covers := printable(r.Covers)
+				covers := Printable(r.Covers)
 				if r.Every {
 					covers = "every version"
 				}
-				parts[i] = covers + " (in " + printable(r.Member) + ")"
+				parts[i] = covers + " (in " + Printable(r.Member) + ")"
 			}
 			lines = append(lines, head+": "+strings.Join(parts, "; "))
 		}
@@ -311,7 +324,7 @@ func failing(gomod string, data []byte, d dependency, reports []osv.Report) Find
 		lines = append(lines, "Move to a version that these reports do not cover, or remove the dependency.")
 	}
 	if !d.replaced && d.req.Indirect {
-		lines = append(lines, "Another dependency needs it; go mod why -m "+printable(d.req.Path)+" names what leads to it.")
+		lines = append(lines, "Another dependency needs it; go mod why -m "+Printable(d.req.Path)+" names what leads to it.")
 	}
 	lines = append(lines, doNotRun)
 	return Finding{File: gomod, Line: line, Message: strings.Join(lines, "\n")}
@@ -322,20 +335,21 @@ func failing(gomod string, data []byte, d dependency, reports []osv.Report) Find
 func replaceText(rep *replacement) string {
 	side := func(path, version string) string {
 		if version == "" {
-			return printable(path)
+			return Printable(path)
 		}
-		return printable(path) + " " + printable(version)
+		return Printable(path) + " " + Printable(version)
 	}
 	return "replace " + side(rep.Old.Path, rep.Old.Version) + " => " + side(rep.New.Path, rep.New.Version)
 }
 
 // archiveMissing is the archive's gap (5.1), or unverified with the setting: no
-// archive, and the refresh that a.Refresh describes failed.
+// archive, and the refresh that a.Refresh describes failed, or the read that
+// found no archive.
 func archiveMissing(a *osv.Archive, setting bool, reason string, floorJSON bool) Result {
-	cause := printable(a.Refresh.Cause.Error())
+	cause := Printable(a.Refresh.Cause.Error())
 	text := []string{
 		"gofloor has no copy of the public OSV archive, and the refresh that would download it failed.",
-		"  Archive: " + printable(a.Address),
+		"  Archive: " + Printable(a.Address),
 		"  Cause: " + cause,
 		"  Proxy: " + proxy(a.Refresh.Proxy),
 		"The cause may be the server, or this machine's network, proxy or cache folder. Do not change code to fix it.",
@@ -344,7 +358,7 @@ func archiveMissing(a *osv.Archive, setting bool, reason string, floorJSON bool)
 		return Result{Outcome: Unverified, Note: missingNote, Text: append(text, blockT(a)...), HeldUp: true,
 			Allowed: []string{
 				"gofloor has no copy of the public OSV archive, and its refresh failed: " + cause,
-				"Reason: " + printable(reason),
+				"Reason: " + Printable(reason),
 				"Left unchecked: every dependency of this module.",
 			}}
 	}
@@ -362,14 +376,14 @@ func archiveBroken(a *osv.Archive) Result {
 		what = "fails the reading"
 	}
 	text := []string{
-		"The OSV archive in the cache folder " + what + ": " + printable(a.Path),
-		"  Error: " + printable(a.Err.Error()),
+		"The OSV archive in the cache folder " + what + ": " + Printable(a.Path),
+		"  Error: " + Printable(a.Err.Error()),
 	}
 	if a.Refresh == nil {
 		text = append(text, "The refresh that this run made found the same file on the server.")
 	} else {
 		text = append(text, "The refresh that this run made to replace it failed:",
-			"  Cause: "+printable(a.Refresh.Cause.Error()), "  Proxy: "+proxy(a.Refresh.Proxy))
+			"  Cause: "+Printable(a.Refresh.Cause.Error()), "  Proxy: "+proxy(a.Refresh.Proxy))
 	}
 	text = append(text, "Removing that file makes the next run download the archive again; if that download fails, this check reports a gap. Do not change code to fix it.")
 	return Result{Outcome: Error, Note: "the OSV archive in the cache folder " + what, Text: append(text, blockT(a)...), HeldUp: true}
@@ -381,7 +395,7 @@ func proxy(p string) string {
 	if p == "" {
 		return "none"
 	}
-	return printable(p)
+	return Printable(p)
 }
 
 // withRefresh is note with the note of block N after it, joined by "; ", when
@@ -408,7 +422,7 @@ func blockN(a *osv.Archive) []string {
 	}
 	return []string{
 		"The OSV archive could not be refreshed, so the copy in the cache folder was used.",
-		"  Cause: " + printable(a.Refresh.Cause.Error()),
+		"  Cause: " + Printable(a.Refresh.Cause.Error()),
 		"  Proxy: " + proxy(a.Refresh.Proxy),
 		"  Last successful refresh: " + last,
 	}
@@ -420,7 +434,7 @@ func blockT(a *osv.Archive) []string {
 	if a.StateErr == nil {
 		return nil
 	}
-	return []string{"gofloor could not record this refresh: " + printable(a.StateErr.Error()) +
+	return []string{"gofloor could not record this refresh: " + Printable(a.StateErr.Error()) +
 		". This run's result stands; a later run may refresh again before a day has passed."}
 }
 
@@ -455,9 +469,9 @@ func heldNote(held []osv.Held) string {
 func blockR(held []osv.Held, address string) []string {
 	var lines []string
 	for _, h := range held {
-		lines = append(lines, "The record "+printable(h.Member)+" in the public OSV archive "+printable(h.Why)+".")
+		lines = append(lines, "The record "+Printable(h.Member)+" in the public OSV archive "+Printable(h.Why)+".")
 	}
-	return append(lines, "  Archive: "+printable(address))
+	return append(lines, "  Archive: "+Printable(address))
 }
 
 // blockS is block S, the line that says whose fault the held records are.
@@ -515,35 +529,13 @@ func heldEntry(held []osv.Held, note, reason string) []string {
 		if held[0].Unreadable {
 			left = "Left unchecked: whether that record names a dependency of this module."
 		}
-		return []string{"the record " + printable(held[0].Member) + " in the public OSV archive " + printable(held[0].Why),
-			"Reason: " + printable(reason), left}
+		return []string{"the record " + Printable(held[0].Member) + " in the public OSV archive " + Printable(held[0].Why),
+			"Reason: " + Printable(reason), left}
 	}
 	members := make([]string, len(held))
 	for i, h := range held {
-		members[i] = printable(h.Member)
+		members[i] = Printable(h.Member)
 	}
-	return []string{note + ": " + strings.Join(members, ", "), "Reason: " + printable(reason),
+	return []string{note + ": " + strings.Join(members, ", "), "Reason: " + Printable(reason),
 		"Left unchecked: whether those records name or cover a dependency of this module."}
-}
-
-// printable returns s with each rune that strconv.IsPrint calls not printable
-// written as Go writes it inside a quoted string, and each byte that is not
-// valid UTF-8 as \xNN (P12, D7); a quote and a backslash are copied as they
-// are. Text with none of these prints unchanged.
-func printable(s string) string {
-	var b strings.Builder
-	for i := 0; i < len(s); {
-		r, size := utf8.DecodeRuneInString(s[i:])
-		switch {
-		case r == utf8.RuneError && size == 1:
-			fmt.Fprintf(&b, `\x%02x`, s[i])
-		case !strconv.IsPrint(r):
-			q := strconv.QuoteRune(r)
-			b.WriteString(q[1 : len(q)-1])
-		default:
-			b.WriteString(s[i : i+size])
-		}
-		i += size
-	}
-	return b.String()
 }

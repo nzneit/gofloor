@@ -87,7 +87,8 @@ func Run(ctx context.Context, in Input) Results {
 		p := &prepared{m: m, goCmd: tools.Go{Dir: m.Dir, Env: in.Shared.Env, Exec: in.Shared.Exec}}
 		mods[i] = p
 		if m.GoModErr != nil {
-			p.stop("go.mod cannot be read", []string{"go.mod cannot be read: " + m.GoModErr.Error()})
+			// The error can hold a raw token of the file (P12).
+			p.stop("go.mod cannot be read", []string{"go.mod cannot be read: " + checks.Printable(m.GoModErr.Error())})
 			continue
 		}
 		choice := repo.ChooseToolchain(m.GoMod, in.Supported)

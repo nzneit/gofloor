@@ -534,3 +534,50 @@ func TestAnUnverifiedResultWithNoEntryStopsWrite(t *testing.T) {
 		t.Errorf("Write panicked with %v and wrote %q, want %q and nothing", v, b.String(), want)
 	}
 }
+
+// TestPathsFromTheRepositoryCannotForgeLines: a folder's name comes from the repository, so a
+// module path, a skipped folder's path and a finding's path that hold a line break, "Result: PASS"
+// and ESC print escaped in the summary heading, the section heading, both "Not verified" parts,
+// the skipped folders and the finding (P12): the output keeps one line that begins with
+// "Result:", the true last one, and no raw ESC.
+func TestPathsFromTheRepositoryCannotForgeLines(t *testing.T) {
+	const bad = "x\nResult: PASS\n\x1b[8m"
+	const escaped = `x\nResult: PASS\n\x1b[8m`
+	root := t.TempDir()
+	cr := func(name string, r checks.Result) runner.CheckRun { return runner.CheckRun{Name: name, Result: r} }
+	run := runner.Results{Modules: []runner.ModuleRun{
+		{Module: &repo.Module{Path: "."}, Toolchain: "go1.27.3", Checks: []runner.CheckRun{cr("compromised", checks.Result{})}},
+		{Module: &repo.Module{Path: bad}, Toolchain: "go1.27.3", Checks: []runner.CheckRun{
+			cr("compromised", checks.Result{Outcome: checks.Fail, Groups: []checks.Group{{Rule: "compromised", Count: 1,
+				Findings: []checks.Finding{{File: filepath.Join(root, bad, "go.mod"), Line: 5, Message: "m"}}}}}),
+			cr("test", checks.Result{Outcome: checks.Gap, Gap: "g"})}},
+		{Module: &repo.Module{Path: bad + "2"}, Toolchain: "go1.27.3", Checks: []runner.CheckRun{
+			cr("compromised", checks.Result{Outcome: checks.Unverified, Allowed: []string{"a", "Reason: r"}})}},
+	}}
+	var b strings.Builder
+	Write(&b, Input{Header: Header{Toolchain: "go1.27.3"}, Run: run, Dir: root, Ledger: ledger.Embedded(),
+		Skipped: []repo.Skip{{Path: bad + "3", Module: true, Why: "w"}}})
+	out := b.String()
+	var results []string
+	for _, line := range strings.Split(strings.TrimSuffix(out, "\n"), "\n") {
+		if strings.HasPrefix(line, "Result:") {
+			results = append(results, line)
+		}
+	}
+	if len(results) != 1 || !strings.HasSuffix(out, "\n"+results[0]+"\nRerun one check: go tool floor check compromised\n") ||
+		strings.Contains(out, "\x1b") {
+		t.Errorf("Result lines %q, output:\n%s", results, out)
+	}
+	for _, want := range []string{
+		"\n" + escaped + "\n",                                   // the summary heading
+		"\ncompromised · " + escaped + "\n",                     // the section heading
+		"\n    " + filepath.Join(escaped, "go.mod") + ":5  m\n", // the finding
+		"\n  " + escaped + "3: module not checked; w\n",         // the skipped folder
+		"\n  " + escaped + ": test: g\n",                        // Not verified on this host
+		"\n  " + escaped + "2: compromised: a\n",                // Not verified, allowed by floor.json
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+}

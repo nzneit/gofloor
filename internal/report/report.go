@@ -1,6 +1,8 @@
 // Package report gives the one plain-text output of section 7 and the exit
 // code of 4.4, made from the results of a run. Knows each check only by its
-// name and its result, and writes nothing until it has the whole run.
+// name and its result, and writes nothing until it has the whole run. Every
+// module path, skipped folder and finding path it prints goes through
+// checks.Printable, since a folder's name comes from the repository (P12).
 package report
 
 import (
@@ -149,7 +151,7 @@ func summary(in Input, several bool) []string {
 			if i > 0 {
 				lines = append(lines, "")
 			}
-			heading := mr.Module.Path
+			heading := checks.Printable(mr.Module.Path)
 			if mr.Toolchain != "" && mr.Toolchain != in.Header.Toolchain {
 				heading += " · " + mr.Toolchain
 			}
@@ -167,7 +169,7 @@ func summary(in Input, several bool) []string {
 func section(in Input, mr runner.ModuleRun, cr runner.CheckRun, several bool) []string {
 	heading := cr.Name
 	if several {
-		heading += " · " + mr.Module.Path
+		heading += " · " + checks.Printable(mr.Module.Path)
 	}
 	lines := []string{heading}
 	for _, g := range cr.Result.Groups {
@@ -209,14 +211,16 @@ func indent(prefix, line string) string {
 }
 
 // finding is one finding's lines: its path from dir (the file as it is when
-// that cannot be worked out), its line and column when it has them, and its
-// message's first line; then each later line of the message, whose leading
-// tabs print as two spaces each, and an empty one as an empty line.
+// that cannot be worked out) through checks.Printable, its line and column
+// when it has them, and its message's first line; then each later line of the
+// message, whose leading tabs print as two spaces each, and an empty one as an
+// empty line.
 func finding(dir string, f checks.Finding) []string {
 	path, err := filepath.Rel(dir, f.File)
 	if err != nil {
 		path = f.File
 	}
+	path = checks.Printable(path)
 	switch {
 	case f.Line == 0:
 	case f.Col == 0:
@@ -245,7 +249,7 @@ func skipped(skips []repo.Skip) []string {
 		if s.Module {
 			what = "module"
 		}
-		lines = append(lines, fmt.Sprintf("  %s: %s not checked; %s", s.Path, what, s.Why))
+		lines = append(lines, fmt.Sprintf("  %s: %s not checked; %s", checks.Printable(s.Path), what, s.Why))
 	}
 	return lines
 }
@@ -261,7 +265,7 @@ func gaps(r runner.Results, several bool) []string {
 			}
 			where := ""
 			if several {
-				where = mr.Module.Path + ": "
+				where = checks.Printable(mr.Module.Path) + ": "
 			}
 			lines = append(lines, "  "+where+cr.Name+": "+cr.Result.Gap)
 		}
@@ -285,7 +289,7 @@ func allowed(r runner.Results, several bool) []string {
 			}
 			where := ""
 			if several {
-				where = mr.Module.Path + ": "
+				where = checks.Printable(mr.Module.Path) + ": "
 			}
 			lines = append(lines, "  "+where+cr.Name+": "+cr.Result.Allowed[0])
 			for _, line := range cr.Result.Allowed[1:] {

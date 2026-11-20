@@ -285,6 +285,22 @@ func TestAGoModThatCannotBeRead(t *testing.T) {
 	}
 }
 
+// TestAGoModErrorIsEscaped: the error of a go.mod that cannot be read can hold a raw token of the
+// file, such as a quoted value with ESC in it, which the Text escapes (P12).
+func TestAGoModErrorIsEscaped(t *testing.T) {
+	_, err := repo.ParseGoMod([]byte("module \"a\\q\x1b[8m\"\n"))
+	if err == nil || !strings.Contains(err.Error(), "\x1b") {
+		t.Fatalf("ParseGoMod gave %v; want an error that holds the raw ESC", err)
+	}
+	cs, _ := floor(nil)
+	m := module(t, ".", "", "main.go")
+	m.GoModErr = err
+	r := run(t, cs, m)
+	if text := r.Modules[0].Checks[0].Result.Text[0]; text != `go.mod cannot be read: line 1: the quoted value "a\q\x1b[8m" cannot be read` {
+		t.Errorf("Text[0] = %q", text)
+	}
+}
+
 func TestProbesComeBeforeTheFirstCheck(t *testing.T) {
 	var log []string
 	c := checks.Check{Name: "tidy", NeedsDependencies: true, Run: func(_ context.Context, in checks.Input) checks.Result {
