@@ -4,10 +4,13 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/nzneit/gofloor/internal/checks"
 	"github.com/nzneit/gofloor/internal/ledger"
+	"github.com/nzneit/gofloor/internal/osv"
 	"github.com/nzneit/gofloor/internal/repo"
 	"github.com/nzneit/gofloor/internal/report"
 	"github.com/nzneit/gofloor/internal/runner"
@@ -17,19 +20,47 @@ import (
 
 // invocation is one run of the command: its arguments after the program name,
 // the folder it ran in, its environment, where it writes, its ledger, the
-// version for the header, and how programs start (nil: real processes).
+// version for the header, and how programs start (nil: real processes); then
+// gofloor's cache folder (<user cache folder>/gofloor, empty when cacheDirErr
+// says why the user's cache folder could not be found), the OSV archive's
+// address, and the clock of its refresh (nil: time.Now). These are the test
+// seams; no setting (A4, K5).
 type invocation struct {
-	args    []string
-	dir     string
-	env     []string
-	stdout  io.Writer
-	ledger  *ledger.Ledger
-	version string
-	exec    tools.ExecFunc
+	args        []string
+	dir         string
+	env         []string
+	stdout      io.Writer
+	ledger      *ledger.Ledger
+	version     string
+	exec        tools.ExecFunc
+	cacheDir    string
+	cacheDirErr error
+	archive     string
+	now         func() time.Time
+}
+
+// archiveSource is the osv.Source of inv's run: the folder osv in gofloor's
+// cache folder, the address, the User-Agent and the clock. It never gives the
+// loader a folder that is not absolute, the empty one included, since the
+// loader would then read and write inside the folder the command runs in: such
+// a folder becomes DirErr, `gofloor's cache folder "<dir>" is not an absolute
+// path`, as cacheDirErr does when it is set.
+func archiveSource(inv invocation) osv.Source {
+	s := osv.Source{Address: inv.archive, UserAgent: userAgent(inv.version), Now: inv.now}
+	switch {
+	case inv.cacheDirErr != nil:
+		s.DirErr = inv.cacheDirErr
+	case !filepath.IsAbs(inv.cacheDir):
+		s.DirErr = fmt.Errorf("gofloor's cache folder %q is not an absolute path", inv.cacheDir)
+	default:
+		s.Dir = filepath.Join(inv.cacheDir, "osv")
+	}
+	return s
 }
 
 // run does what the command line asks and returns the exit code, writing only
-// to inv.stdout. Only check exists in plan 1.
+// to inv.stdout and, through compromised, the cache folder. Only check exists
+// in plan 1.
 func run(ctx context.Context, inv invocation) int {
 	w, l := inv.stdout, inv.ledger
 	var valid []string
@@ -79,9 +110,10 @@ func run(ctx context.Context, inv invocation) int {
 	}
 
 	results := runner.Run(ctx, runner.Input{
-		Repo:      r,
-		Checks:    selected,
-		Shared:    checks.Shared{Env: inv.env, Exec: inv.exec, Host: repo.Host(), Dir: inv.dir, Policy: policy},
+		Repo:   r,
+		Checks: selected,
+		Shared: checks.Shared{Env: inv.env, Exec: inv.exec, Host: repo.Host(), Dir: inv.dir, Policy: policy,
+			OSV: osv.NewLoader(archiveSource(inv)), FloorJSON: root.HasFloorJSON},
 		Supported: l.SupportedGoReleases,
 	})
 	return report.Write(w, report.Input{

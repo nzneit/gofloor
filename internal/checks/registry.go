@@ -8,9 +8,10 @@ import (
 )
 
 // All returns every check this version has, in the order of section 5:
-// tidy, build and test in plan 1. Plans 2 and 3 insert theirs in place.
+// tidy, compromised, build and test; plan 3 inserts lint and vulnerabilities in
+// place.
 func All() []Check {
-	return []Check{Tidy, Build, Test}
+	return []Check{Tidy, Compromised, Build, Test}
 }
 
 // Enabled returns the checks of All with a row in l, in order; a check
@@ -54,7 +55,7 @@ func Select(enabled []Check, names []string) ([]Check, error) {
 		c, _ := find(enabled, n)
 		for _, a := range c.After {
 			// A check of After that is not in enabled, switched off or not in
-			// this version (compromised in plan 1), is left out.
+			// this version, is left out.
 			if _, ok := find(enabled, a); ok {
 				todo = append(todo, a)
 			}

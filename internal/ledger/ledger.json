@@ -12,6 +12,15 @@
       "expect": ["-require example.com/dep v0.0.0"]
     },
     {
+      "rule": "compromised",
+      "check": "compromised",
+      "tool": "gofloor",
+      "defect_class": "a dependency is a module reported as malicious",
+      "reason": "a malicious module's code runs with the rights of whoever tests or runs this code, and it was written to do harm.",
+      "fixture": "testdata/fixtures/compromised",
+      "expect": ["require example.com/harmless v1.0.0", "MAL-2026-0001 reports example.com/harmless v1.0.0 as malicious and covers: introduced 0, fixed 1.1.0"]
+    },
+    {
       "rule": "build",
       "check": "build",
       "tool": "go",
