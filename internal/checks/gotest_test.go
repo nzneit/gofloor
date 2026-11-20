@@ -414,6 +414,32 @@ func TestTestWithoutASeed(t *testing.T) {
 			t.Errorf("on %s: started %v, Test = %+v", host, started, r)
 		}
 	}
+	// With no first run the run that would start is the plain one, named as the second command
+	// (R8, point 4).
+	dir := floortest.WriteModule(t, func() map[string]string {
+		files := maps.Clone(nofirstFiles)
+		files["go.mod"] = goMod(t, "example.com/nofirst")
+		return files
+	}())
+	in := input(t, dir, floortest.Env(t))
+	in.Host = repo.Target
+	in.Module.HasGoSum = true // there is no go.sum, so repo.Seed cannot read it
+	_, err := repo.Seed(in.Module)
+	if err == nil {
+		t.Fatal("repo.Seed gave no error for a go.sum that does not exist")
+	}
+	started := false
+	in.Go.Exec = func(_ context.Context, _ string, _ []string, argv []string) tools.Output {
+		if argv[0] == "go" && argv[1] == "test" {
+			started = true
+		}
+		return tools.Output{Stdout: "gcc\n"}
+	}
+	r := checks.Test.Run(context.Background(), in)
+	want := []string{"the shuffle seed could not be computed: " + err.Error()}
+	if started || r.Outcome != checks.Error || r.Note != second+" could not run" || !slices.Equal(r.Text, want) {
+		t.Errorf("with no first run: started %v, Test = %+v", started, r)
+	}
 }
 
 // TestTestCouldNotRun: an exit code other than 0 or 1, or an exit 1 that no failure in the stream

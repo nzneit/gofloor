@@ -49,7 +49,13 @@ func test(ctx context.Context, in Input) Result {
 	// could turn a failure into a pass (5, rule 11).
 	seed, err := repo.Seed(in.Module)
 	if err != nil {
-		return Result{Outcome: Error, Note: testCommand + " could not run",
+		// The result names the plain run when there is no first run and the
+		// plain run would start, and the first run otherwise (R8, point 4).
+		name := testCommand
+		if hp.Packages == 0 && len(hp.Plain) != 0 {
+			name = secondCommand
+		}
+		return Result{Outcome: Error, Note: name + " could not run",
 			Text: []string{"the shuffle seed could not be computed: " + err.Error()}}
 	}
 	note := testNoteParts{host: in.Host, seed: seed, leftFiles: hp.LeftFiles, raceOrCgoFiles: hp.RaceOrCgoFiles}
