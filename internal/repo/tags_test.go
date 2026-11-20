@@ -175,6 +175,21 @@ func TestPlanHostCgoAndAmd64Level(t *testing.T) {
 	}
 }
 
+// TestPlanHostJudgesTheArm64Level: an arm64 host is judged at arm64.v8.0, the level the test run
+// pins (R2).
+func TestPlanHostJudgesTheArm64Level(t *testing.T) {
+	m := loadModule(t, map[string]string{
+		"plain/p.go": "package plain\n",
+		"v80/v.go":   "//go:build arm64.v8.0\n\npackage v80\n",
+		"v81/v.go":   "//go:build arm64.v8.1\n\npackage v81\n",
+	})
+	for host, want := range map[Platform]int{{"linux", "arm64"}: 2, {"darwin", "arm64"}: 2, Target: 1} {
+		if got := PlanHost(m, "go1.27.3", host, false, false).Packages; got != want {
+			t.Errorf("PlanHost(%s).Packages = %d, want %d", host, got, want)
+		}
+	}
+}
+
 // TestPlanHostExcluded: a folder that compiles for the target and for the host's platform with cgo
 // off and no race tag, and not with the test run's own settings, is excluded, never left.
 func TestPlanHostExcluded(t *testing.T) {

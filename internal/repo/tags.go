@@ -149,8 +149,9 @@ func DiscoverTags(m *Module, toolchain string) TagPlan {
 
 // PlanHost returns the HostPlan of module m on host, with cgo on or off, with
 // the build tag race when race is true, as go test -race sets it, and with no
-// other tags; release tags and experiments are judged for toolchain. Reads
-// files only (M3).
+// other tags; release tags and experiments are judged for toolchain. The host
+// is judged at the lowest CPU level, amd64.v1 or arm64.v8.0, which the test
+// run pins (section 8). Reads files only (M3).
 func PlanHost(m *Module, toolchain string, host Platform, cgo, race bool) HostPlan {
 	j := newJudge(toolchain)
 	var tags []string
@@ -437,8 +438,11 @@ func (j judge) judge(tag string) (holds, known bool) {
 // error is MatchFile's, for a file Go cannot judge.
 func (j judge) match(p Platform, tags []string, cgo bool, f *goFile) (bool, error) {
 	toolTags := make([]string, 0, len(j.experiments)+1)
-	if p.Arch == "amd64" {
+	switch p.Arch {
+	case "amd64":
 		toolTags = append(toolTags, "amd64.v1")
+	case "arm64":
+		toolTags = append(toolTags, "arm64.v8.0")
 	}
 	for _, e := range j.experiments {
 		toolTags = append(toolTags, "goexperiment."+e)

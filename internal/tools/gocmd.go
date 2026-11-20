@@ -92,8 +92,10 @@ func (g Go) Analyse(ctx context.Context, args ...string) Output {
 	return g.run(ctx, g.env("GOOS=linux", "GOARCH=amd64", "GOAMD64=v1", "CGO_ENABLED=0"), args)
 }
 
-// OnHost runs go with args for this host: GOOS and GOARCH are the host's, and
-// CGO_ENABLED is 1 when cgo is true, else 0 (5, rule 6).
+// OnHost runs go with args for this host: GOOS and GOARCH are the host's,
+// CGO_ENABLED is 1 when cgo is true, else 0, and the CPU level is the lowest,
+// GOAMD64=v1 and GOARM64=v8.0, each in place of whatever Env holds (section 5,
+// rule 6; section 8).
 func (g Go) OnHost(ctx context.Context, cgo bool, args ...string) Output {
 	return g.run(ctx, g.hostEnv(cgo), args)
 }
@@ -112,7 +114,7 @@ func (g Go) Probe(ctx context.Context) error {
 
 // CCWorks returns true when the host has a working C compiler: the words of go
 // env CC, split as the Go command splits them, run with --version, exit 0
-// within 30 seconds (C10).
+// within 30 seconds (C10). Both commands get OnHost's environment with cgo on.
 func (g Go) CCWorks(ctx context.Context) bool {
 	env := g.hostEnv(true)
 	out := g.run(ctx, env, []string{"env", "CC"})
@@ -188,7 +190,7 @@ func (g Go) hostEnv(cgo bool) []string {
 	if cgo {
 		enabled = "CGO_ENABLED=1"
 	}
-	return g.env("GOOS="+runtime.GOOS, "GOARCH="+runtime.GOARCH, enabled)
+	return g.env("GOOS="+runtime.GOOS, "GOARCH="+runtime.GOARCH, enabled, "GOAMD64=v1", "GOARM64=v8.0")
 }
 
 // env returns g.Env without the entries whose names every mode sets or own
