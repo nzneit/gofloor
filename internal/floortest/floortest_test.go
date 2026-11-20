@@ -3,9 +3,13 @@ package floortest
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net"
 	"net/url"
 	"os"
@@ -141,5 +145,95 @@ func TestRefusingAddress(t *testing.T) {
 	if c, err := net.DialTimeout("tcp", u.Host, 5*time.Second); err == nil {
 		c.Close()
 		t.Errorf("a connection to %s was accepted", u.Host)
+	}
+}
+
+// hash1 is the h1: hash of go.sum over files, by T1, 1.4: for each file in name order, the SHA-256
+// of its content in hex, two spaces, its name and a newline; h1: is the base64 SHA-256 of those
+// lines.
+func hash1(files map[string][]byte) string {
+	names := slices.Sorted(maps.Keys(files))
+	var b strings.Builder
+	for _, n := range names {
+		fmt.Fprintf(&b, "%x  %s\n", sha256.Sum256(files[n]), n)
+	}
+	sum := sha256.Sum256([]byte(b.String()))
+	return "h1:" + base64.StdEncoding.EncodeToString(sum[:])
+}
+
+// TestTheFixtureGoSumMatchesTheModuleProxy: a stale go.sum fails here, not in a Go command (D5).
+func TestTheFixtureGoSumMatchesTheModuleProxy(t *testing.T) {
+	root := ModuleRoot(t)
+	src := filepath.Join(root, "testdata", "modproxy", "example.com", "harmless", "v1.0.0")
+	read := func(name string) []byte {
+		b, err := os.ReadFile(filepath.Join(src, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	zipHash := hash1(map[string][]byte{
+		"example.com/harmless@v1.0.0/go.mod":      read("go.mod"),
+		"example.com/harmless@v1.0.0/harmless.go": read("harmless.go"),
+	})
+	mod := hash1(map[string][]byte{"go.mod": read("go.mod")})
+	want := "example.com/harmless v1.0.0 " + zipHash + "\nexample.com/harmless v1.0.0/go.mod " + mod + "\n"
+	got, err := os.ReadFile(filepath.Join(root, "testdata", "fixtures", "compromised", "go.sum"))
+	if err != nil || string(got) != want {
+		t.Fatalf("go.sum =\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestModuleProxy(t *testing.T) {
+	env := ModuleProxy(t)
+	values := map[string]string{}
+	for _, kv := range env {
+		name, value, _ := strings.Cut(kv, "=")
+		values[name] = value
+	}
+	if values["GONOSUMDB"] != "example.com/harmless" || values["GOMODCACHE"] == "" {
+		t.Fatalf("env = %q", env)
+	}
+	u, err := url.Parse(values["GOPROXY"])
+	if err != nil || u.Scheme != "file" {
+		t.Fatalf("GOPROXY = %q, %v", values["GOPROXY"], err)
+	}
+	p := u.Path
+	if runtime.GOOS == "windows" {
+		p = strings.TrimPrefix(p, "/") // file:///C:/...
+	}
+	dir := filepath.Join(filepath.FromSlash(p), "example.com", "harmless", "@v")
+	if b, err := os.ReadFile(filepath.Join(dir, "list")); err != nil || string(b) != "v1.0.0\nv1.1.0\n" {
+		t.Fatalf("list = %q, %v", b, err)
+	}
+	z, err := zip.OpenReader(filepath.Join(dir, "v1.0.0.zip"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer z.Close()
+	var names []string
+	for _, f := range z.File {
+		names = append(names, f.Name)
+	}
+	if !slices.Equal(names, []string{"example.com/harmless@v1.0.0/go.mod", "example.com/harmless@v1.0.0/harmless.go"}) {
+		t.Errorf("zip members = %q", names)
+	}
+	for _, name := range []string{"v1.0.0.mod", "v1.0.0.info", "v1.1.0.zip"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+func TestRecords(t *testing.T) {
+	var names []string
+	for _, m := range Records(t, "fixed") {
+		names = append(names, m.Name)
+	}
+	if !slices.Equal(names, []string{"GO-2026-0100.json", "MAL-2026-0001.json", "MAL-2026-0002.json"}) {
+		t.Errorf("Records(fixed) = %q", names)
+	}
+	if ms := Records(t, "fixed", "MAL-2026-0002.json", "MAL-2026-0001.json"); len(ms) != 2 || ms[0].Name != "MAL-2026-0002.json" || len(ms[1].Data) == 0 {
+		t.Errorf("Records(fixed, two names) = %+v", ms)
 	}
 }

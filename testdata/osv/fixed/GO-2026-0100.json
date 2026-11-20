@@ -1,0 +1,1 @@
+{"schema_version": "1.7.3", "id": "GO-2026-0100", "modified": "2026-11-20T00:00:00Z", "summary": "Made-up advisory that is not MAL-", "affected": [{"package": {"ecosystem": "Go", "name": "example.com/harmless"}, "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.0.1"}]}]}]}

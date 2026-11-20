@@ -89,6 +89,32 @@ func CacheFolder(t testing.TB, members []Member, last time.Time) string {
 	return dir
 }
 
+// Records returns the files of testdata/osv/<set> of gofloor's module as
+// archive members named by their file names: all of them in name order when
+// names is empty, else those named, in the order given.
+func Records(t testing.TB, set string, names ...string) []Member {
+	t.Helper()
+	dir := filepath.Join(ModuleRoot(t), "testdata", "osv", set)
+	if len(names) == 0 {
+		entries, err := os.ReadDir(dir) // sorted by name
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range entries {
+			names = append(names, e.Name())
+		}
+	}
+	members := make([]Member, 0, len(names))
+	for _, name := range names {
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		members = append(members, Member{Name: name, Data: data})
+	}
+	return members
+}
+
 // RefusingAddress is an https address on 127.0.0.1 at a port where a
 // listener was just opened and closed, so that a request there is refused at
 // once (B6, K11).
