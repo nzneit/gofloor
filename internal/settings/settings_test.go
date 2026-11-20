@@ -26,6 +26,7 @@ func TestParseValid(t *testing.T) {
 			Policy{Profile: "standard", GraceDays: 14, Counts: "called", AllowUnverified: true,
 				Reasons: map[string]string{"compromised": "MAL-2026-0000.json in the OSV archive is not valid JSON; reported upstream."}}},
 		{"the setting off needs no reason", `{"compromised": {"allow_unverified": false}}`, Policy{Profile: "standard", GraceDays: 14, Counts: "called"}},
+		{"the object without the setting", `{"compromised": {}}`, Policy{Profile: "standard", GraceDays: 14, Counts: "called"}},
 		{"the setting under strict", `{"profile": "strict", "compromised": {"allow_unverified": true, "reason": "r"}}`,
 			Policy{Profile: "strict", GraceDays: 0, Counts: "required", AllowUnverified: true, Reasons: map[string]string{"compromised": "r"}}},
 		{"two objects, two reasons", `{"vulnerabilities": {"grace_days": 21, "reason": "v"}, "compromised": {"allow_unverified": true, "reason": "c"}}`,
@@ -120,5 +121,33 @@ func TestLoadRefusesLinkToMissingFile(t *testing.T) {
 	}
 	if _, err := Load(dir); err == nil || !strings.HasPrefix(err.Error(), "floor.json: cannot read") {
 		t.Fatalf("Load of a floor.json that links to a missing file: %v", err)
+	}
+}
+
+// TestAReasonNeedsACharacterOneCanSee: a reason made only of characters that print nothing or look
+// blank (a zero-width space, a Hangul filler, a combining grapheme joiner, a no-break space, and
+// the like) reads as "reason": "" in a diff, so it is refused as an empty one is; one letter beside
+// them is enough. The characters are written as escapes, so that this file holds none of them.
+func TestAReasonNeedsACharacterOneCanSee(t *testing.T) {
+	blanks := []string{"\u200b", "\u3164", "\u034f", "\u00a0", "\u115f", "\u1160", "\uffa0", "\u2800", "\ufeff", "\u2060"}
+	objects := []struct{ object, looser, refusal string }{
+		{"compromised", `"allow_unverified": true`,
+			"floor.json: compromised.reason is required, because allow_unverified true is looser than the standard profile's false"},
+		{"vulnerabilities", `"grace_days": 21`,
+			"floor.json: vulnerabilities.reason is required, because grace_days 21 is looser than the standard profile's 14"},
+	}
+	for _, o := range objects {
+		file := func(reason string) []byte {
+			return []byte(`{"` + o.object + `": {` + o.looser + `, "reason": "` + reason + `"}}`)
+		}
+		for _, blank := range blanks {
+			if _, err := Parse(file(blank)); err == nil || err.Error() != o.refusal {
+				t.Errorf("%s, a reason of %+q alone: %v; want %q", o.object, blank, err, o.refusal)
+			}
+		}
+		beside := strings.Join(blanks, "") + "x"
+		if p, err := Parse(file(beside)); err != nil || p.Reasons[o.object] != beside {
+			t.Errorf("%s, one letter beside them: %+v, %v", o.object, p, err)
+		}
 	}
 }

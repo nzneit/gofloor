@@ -149,7 +149,7 @@ func Parse(data []byte) (Policy, error) {
 			return Policy{}, refuse("%s.reason must be a string", o.name)
 		}
 		switch {
-		case len(looser) > 0 && strings.IndexFunc(reason, func(r rune) bool { return !unicode.IsSpace(r) }) < 0:
+		case len(looser) > 0 && !visible(reason):
 			return Policy{}, refuse("%s.reason is required, because %s", o.name, strings.Join(looser, " and "))
 		case len(looser) == 0 && hasReason:
 			return Policy{}, refuse("%s.reason is set, but no value in %s is looser than the %s profile", o.name, o.name, base.Profile)
@@ -161,6 +161,21 @@ func Parse(data []byte) (Policy, error) {
 		}
 	}
 	return p, nil
+}
+
+// visible reports whether reason holds a character one can see: a letter, a
+// number, a punctuation mark or a symbol that is not one of the characters
+// that print blank (the Hangul fillers and the Braille blank). Spaces, format
+// characters such as a zero-width space, and marks alone do not count, since a
+// reason made only of them reads as "reason": "" in a diff.
+func visible(reason string) bool {
+	return strings.ContainsFunc(reason, func(r rune) bool {
+		switch r {
+		case '\u115f', '\u1160', '\u3164', '\uffa0', '\u2800':
+			return false
+		}
+		return unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsPunct(r) || unicode.IsSymbol(r)
+	})
 }
 
 // readObject reads data as exactly one JSON object whose keys are among keys,
