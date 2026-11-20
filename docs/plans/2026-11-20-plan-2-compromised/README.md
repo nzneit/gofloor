@@ -148,9 +148,12 @@ in one unexported helper of `internal/repo/gomod.go`, `opensBlock`, that `ParseG
 
 The fix wave after the build's three whole-branch reviews changed two more rules of plan 1, both
 listed under "Changes made while the plan was executed": a `reason` of `floor.json` must hold a
-character one can see, for every object with a reason, `vulnerabilities` included (X11); and the
-report escapes every module path, skipped folder and finding path it prints, and the runner the
-text of a `go.mod` that cannot be read (X15).
+character one can see, for every object with a reason, `vulnerabilities` included (X11); and
+gofloor escapes every module path, skipped folder and finding path that the report writes itself,
+a skipped folder's reason, the text of a `go.mod` that cannot be read and the errors that stop a
+run (X15). Three texts are not escaped yet and are left open (X17): the Go command's own output in
+plan 1's checks, the folder in the `Reproduce:` line of `test`, and the `go` and `toolchain`
+values in a toolchain's refusal.
 
 ---
 
@@ -171,7 +174,7 @@ text of a `go.mod` that cannot be read (X15).
 | `internal/settings/settings.go`, `settings_test.go` | The `compromised` object and `Policy.AllowUnverified` | 7 |
 | `internal/checks/check.go` | `Result.Allowed`, `Result.HeldUp`, `Result.Unneeded` | 8 |
 | `internal/report/report.go`, `report_test.go`, `testdata/example3.txt`, `testdata/unverified.txt` | The heading "Not verified, allowed by floor.json", the line that the setting was not needed, the pointer line | 8 |
-| `internal/checks/compromised.go`, `compromised_test.go`, `printable_test.go` | The check: requirements, outcomes of C9, the texts; `printable` | 9 |
+| `internal/checks/compromised.go`, `compromised_test.go`, `printable_test.go` | The check: requirements, outcomes of C9, the texts; the test of `printable`, which the fix wave moved to `printable.go` (next row) | 9 |
 | `internal/checks/printable.go` | `Printable`, moved out of `compromised.go` and exported in the fix wave (X15) | fix wave |
 | `internal/checks/check.go` | `Shared.OSV`, `Shared.FloorJSON` | 9 |
 | `internal/repo/gomod.go`, `gomod_test.go` | `RequireLine`, `ReplaceLine`, and `opensBlock`, the block rule they share with `ParseGoMod` | 9 |
@@ -535,7 +538,7 @@ gofloor makes one): `report: check <name> has the outcome unverified and no entr
 **The stop of a judgement on an Archive whose State was never set** (`osv`'s panic, X6; only a
 mistake in gofloor makes one): `osv: Judge on an Archive whose State was never set`.
 
-**The line that the setting was not needed** (`Result.Unneeded`; lines 866 to 871):
+**The line that the setting was not needed** (`Result.Unneeded`; lines 867 to 872):
 `compromised.allow_unverified in floor.json was not needed on this run. This repository's owners can remove the whole compromised object; a reason left without a looser value is refused.`
 
 **Blocks under the check.** A text is made of these blocks, in the order each case gives.
@@ -755,8 +758,12 @@ taken out of K14 after the build's reviews.
   network and an archive on disk makes one failed request on every run and prints the failed
   refresh on every run; where packets are dropped that request lasts until Go's dial limit of
   30 s (verify-round5-http.md, item 4). Spec lines 1755 to 1762.
-- **P3. No retry when the archive cannot be opened** (B3). A check that could not run at once; the
-  message names the file and the error. Why: a short retry hides nothing on Linux and macOS.
+- **P3. No retry when the archive cannot be opened** (B3). No retry of its own: when the run has
+  not refreshed yet, the one refresh of B8 follows, and when that refresh does not replace the
+  archive the run reads it once more and uses it if that reading succeeds; otherwise the check
+  could not run, and the message names the file and the error (or, when another process removed
+  the archive by then, the run has the archive's gap, X9). Why: a short retry hides nothing on
+  Linux and macOS.
   Alternative: retry for up to 2 s, as the Go command does on Windows (verify-round5-concurrency.md,
   "Read in the source"). Cost: on Windows a run that opens the archive at the moment another run
   renames a new one over it can get exit code 2 once; not tried. Spec lines 711 to 713.
@@ -849,7 +856,7 @@ taken out of K14 after the build's reviews.
 - **P12. No text from outside gofloor reaches the output with a character that is not printable**
   (D7, *mine*). A member's name, a record's identifier, a module path or a version taken from a
   record, a header's value, an error's text and the `reason` of `floor.json` are printed through
-  `checks.printable`, which writes each rune for which `strconv.IsPrint` is false as Go escapes it
+  `checks.Printable`, which writes each rune for which `strconv.IsPrint` is false as Go escapes it
   in a quoted string (`\n`, `\t`, `\x1b`, `\u0085`, and also `\u2028`, `\u2029`, `\u202e`,
   `\u200b`, `\ufeff`, `\u00ad` and the spaces that are not the ASCII space), and each byte that is
   not valid UTF-8 as `\xNN`. Text with none prints unchanged. A quote and a backslash are copied
@@ -860,8 +867,11 @@ taken out of K14 after the build's reviews.
   1; no browser tried); plan 1 left the stored `reason` open. Alternative: refuse a `floor.json`
   whose reason holds one. Cost if wrong: an escaped reason or member name reads oddly. Spec lines
   323 to 325. Widened in the fix wave (X15): the report also escapes every module path, skipped
-  folder and finding path it prints, plan 1's parts of the output included, and the runner the
-  text of a `go.mod` that cannot be read; the helper is `checks.Printable`, in a file of its own.
+  folder and finding path that it writes itself, plan 1's parts of the output included, and a
+  skipped folder's reason; the runner escapes the text of a `go.mod` that cannot be read; and the
+  errors that stop a run are escaped; the helper is `checks.Printable`, in a file of its own. Three
+  texts are not escaped yet (X17): the Go command's own output in plan 1's checks, the folder in
+  the `Reproduce:` line of `test`, and the `go` and `toolchain` values in a toolchain's refusal.
 - **P13. A key given more than once makes a record one that gofloor cannot read.** Built: the one
   `json.Unmarshal` of Task 3 decodes each field it reads into a type that counts the calls of its
   `UnmarshalJSON`, one per key that `encoding/json` matches to the field (about 20 lines). `id` or
@@ -1004,9 +1014,12 @@ Each changes nothing the spec fixes. Tasks cite them as K1 to K15.
 ## Changes made while the plan was executed
 
 The controller ruled on these while the tasks were built, and in the fix wave after three
-whole-branch reviews of the build. Each is built and tested. Each needs the maintainer's word, as
-P1 to P21 do. The task files are as they were approved; where they differ from this section, this
-section says what the code does. Code and tests cite them as X1 to X17.
+whole-branch reviews of the build. Each is built, and each is tested but for two parts that no
+test can fail: X5's limited reader, a second guard that `archive/zip` makes unreachable, since it
+returns `zip.ErrFormat` first; and X2's flag, since every text that reaches it is non-empty. Each
+needs the maintainer's word, as P1 to P21 do. The task files are as they were approved; where they
+differ from this section, this section says what the code does. Code and tests cite them as X1 to
+X17.
 
 - **X1. A key given more than once inside a range or an event** (widens P13). Built: a key given
   more than once inside a range (`type` or `events`, matched as `encoding/json` matches a field)
@@ -1051,9 +1064,11 @@ section says what the code does. Code and tests cite them as X1 to X17.
   hundreds of GiB; the reading runs on every run. When the plan was written the real archive held
   9,981 members and 28,664,009 uncompressed bytes in all, so one record is a few kilobytes.
   Alternative: no limit but `archive/zip`'s, or also a limit on the number of members (not built).
-  Cost if wrong: an archive that outgrows a limit fails the reading, so a download fails its
-  refresh and a copy on disk gives exit code 2, until a gofloor release raises the limit. Spec lines
-  731 to 735.
+  Cost if wrong: once the archive outgrows a limit, every download fails the reading, so every
+  refresh fails: every run keeps using the archive on disk, with block N and its note, and does
+  not see the reports added since; with no archive on disk it has the archive's gap. Only an
+  archive on disk that is itself above a limit fails the reading and gives exit code 2. This lasts
+  until a gofloor release raises the limit. Spec lines 731 to 735.
 - **X6. `State` starts at 1.** Built: the four values of `State` start at 1, so that an `Archive`
   nobody filled in is not `Ready`; `Judge` panics for a State that is none of the four:
   `osv: Judge on an Archive whose State was never set`. Why: with `Ready` as the zero value, an
@@ -1073,12 +1088,13 @@ section says what the code does. Code and tests cite them as X1 to X17.
   headers, and "Fixed texts" has one text for the time limit. Alternative: Go's error as it comes.
   Cost if wrong: none; a text only. Spec lines 723 to 724.
 - **X9. `Missing` always comes with `Refresh` set.** Built: every `Missing` is set through one
-  function, `missing`, which fills a nil `Refresh`; where no refresh failed (another process
-  removed the archive between two system calls of this run, or the cache folder is refused,
-  X10), `Refresh` holds that reason, with no proxy. Why: the gap's text is written from `Refresh`,
-  and a nil there would be a crash in a case nobody remembers. Alternative: a second refresh, or a
-  nil `Refresh`. Cost if wrong: in that race the gap's text says that a refresh failed where none
-  was tried, with the true cause on its `Cause:` line. Spec lines 710 to 711.
+  function, `missing`, which fills a nil `Refresh`; where no refresh failed (the user's cache
+  folder could not be found, `DirErr`; the cache folder is not absolute and is refused, X10; or
+  another process removed the archive between two system calls of this run), `Refresh` holds that
+  reason, with no proxy. Why: the gap's text is written from `Refresh`, and a nil there would be a
+  crash in a case nobody remembers. Alternative: a second refresh, or a nil `Refresh`. Cost if
+  wrong: in each of those three cases the gap's text says that a refresh failed where none was
+  tried, with the true cause on its `Cause:` line. Spec lines 710 to 711.
 - **X10. The cache folder is absolute, and private** (the fix wave). Built: `Load` refuses a cache
   folder that is not an absolute path, the empty one included, as the gap, with the cause
   `gofloor's cache folder "<dir>" is not an absolute path`, and reads, writes and requests nothing;
@@ -1095,8 +1111,10 @@ section says what the code does. Code and tests cite them as X1 to X17.
   or symbol (`unicode.IsLetter`, `IsNumber`, `IsPunct`, `IsSymbol`) that is not one of the
   characters that print blank, U+115F, U+1160, U+3164, U+FFA0 (the Hangul fillers) and U+2800 (the
   Braille blank); spaces, format characters such as U+200B, U+FEFF and U+2060, and marks alone do
-  not count. The refusal is plan 1's for an empty reason, unchanged. This changes a rule of plan 1
-  for every object with a reason, `vulnerabilities` included. Why: in a diff a reason made only of
+  not count. That list of characters that print blank is not complete: U+1D159 (MUSICAL SYMBOL
+  NULL NOTEHEAD), which usually prints blank, is still accepted alone. The refusal is plan 1's for
+  an empty reason, unchanged. This changes a rule of plan 1 for every object with a reason,
+  `vulnerabilities` included. Why: in a diff a reason made only of
   such characters reads as `"reason": ""`, the form gofloor's own text says is refused, so a
   reviewer can approve it believing gofloor refuses it. Alternative: plan 1's rule (one character
   that is not a space), or graphic and not a space, which still accepts the fillers and a lone
@@ -1117,11 +1135,12 @@ section says what the code does. Code and tests cite them as X1 to X17.
   tab is the Go command's indentation, not outside text, and an escaped indentation reads as
   damage. Alternative: `\t`, as P12 alone gives it. Cost if wrong: none; the form of an error text
   only.
-- **X15. The report and the runner escape what the repository names** (P12 widened, the fix wave).
+- **X15. Escaping widened to the report, the runner's `go.mod` error and the errors that stop a
+  run** (P12 widened, the fix wave; three texts are left, X17).
   Built: `report` passes through `checks.Printable` every module path, skipped folder and finding
-  path it prints: the summary heading, the section heading, the entries under "Not verified on
-  this host" and under "Not verified, allowed by floor.json", the skipped folders and each finding;
-  the runner passes the text of a `go.mod` that cannot be read through it; and the errors that stop
+  path it writes itself: the summary heading, the section heading, the entries under "Not verified
+  on this host" and under "Not verified, allowed by floor.json", the skipped folders and each
+  finding; the runner passes the text of a `go.mod` that cannot be read through it; and the errors that stop
   a run escape the paths they name, too. `Printable` is exported
   from `internal/checks`, in `printable.go`. Why: a review showed that a nested module in a folder
   whose name holds a line break and `Result: PASS` forged that line in the output, and that an
@@ -1138,11 +1157,19 @@ section says what the code does. Code and tests cite them as X1 to X17.
   (P, K and X items, the blocks and tables of "Fixed texts", "Review Focus"), or, for a fact about
   Go that a trial found, "tried on go1.26.0 and go1.27.3"; none cites the working papers or a task
   number. Two tests were renamed, `TestJudgeBeyondTheBrief` to `TestJudgeOrderAndEvery` and
-  `TestRangesBeyondTheTrial` to `TestRangesOutsideTheHandMadeSet`. What plan 1's checks print of
-  the Go command's own output is not escaped: left for plan 3. Why: the working papers stay outside
-  the repository and are removed after the merge, and the controller's C-numbers name other items
-  of plan 1 inside it. Alternative: commit the working papers. Cost if wrong: a fact that only a
-  trial showed is cited with no file to read.
+  `TestRangesBeyondTheTrial` to `TestRangesOutsideTheHandMadeSet`. Why: the working papers stay
+  outside the repository and are removed after the merge, and the controller's C-numbers name other
+  items of plan 1 inside it. Alternative: commit the working papers. Cost if wrong: a fact that
+  only a trial showed is cited with no file to read.
+
+  Left by X15, and open for the maintainer: three texts are not escaped. They are what plan 1's
+  checks print of the Go command's own output, which the fix wave left for plan 3; the nested
+  module's folder in the `Reproduce:` line of the check `test` (`reproduceLine` in
+  `internal/checks/gotest.go`); and the `go` and `toolchain` values of `go.mod` in a toolchain's
+  refusal (`internal/repo/toolchain.go`, printed by `internal/runner/runner.go`). The last two can
+  forge a `Result:` line. A failing test in a nested module whose folder name holds a line break
+  and `Result: PASS` prints that line in the `Reproduce:` line; the exit code is 1. A `go.mod` with
+  `go "1.26\nResult: PASS"` prints that line before the true last line; the exit code is 2.
 
 ## Spec wording this plan assumes
 
@@ -1160,8 +1187,10 @@ The sentences the spec would need for the maintainer's yes. The spec file itself
 3. Section 14, point 8 (P2): "Accepted on 2026-11-19: at most once a day, counted from the last
    successful refresh, the one time the state file keeps."
 4. Lines 712 to 713 (P3): "A run that cannot open the archive it has refreshes it whatever the time,
-   as for one that fails the reading, and could not run when that refresh does not replace it;
-   there is no other retry."
+   as for one that fails the reading. When that refresh does not replace it, the run reads it once
+   more and uses it when that reading succeeds, and could not run when it does not; there is no
+   other retry." (If another process removed the archive by then, the run has the archive's gap,
+   X9.)
 5. Lines 733 to 735 (P5): "After reading each record to its end gofloor compares its CRC-32 with the
    stated one, so a record that states 0 and has no data descriptor is checked too."
 6. Lines 772 to 782 (P6, P7, P13): "An absent or `null` `id` cannot be decoded; an absent or
@@ -1211,8 +1240,12 @@ The sentences the spec would need for the maintainer's yes. The spec file itself
     punctuation mark or a symbol that does not print blank."
 21. Lines 816 to 818 (P21): the sentence ends at "if that refresh fails, the run has the archive's
     gap"; the clause "which the setting covers" is left out of the message.
-22. Section 7, the rule of item 10 (P12, X15): "... the `reason` of `floor.json`, and every module
-    path, skipped folder and finding path the output prints, included ...".
+22. Section 7, the rule of item 10 (P12, X15): "... the `reason` of `floor.json`, every module
+    path, skipped folder and finding path that the report writes itself, a skipped folder's reason,
+    the text of a `go.mod` that cannot be read and the errors that stop a run included ...". The
+    rule does not yet cover three texts, which this wording leaves out (X17): the Go command's own
+    output in plan 1's checks, the folder in the `Reproduce:` line, and the `go` and `toolchain`
+    values in a toolchain's refusal.
 
 ## Deferred to later plans
 
