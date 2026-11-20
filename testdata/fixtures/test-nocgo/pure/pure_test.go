@@ -4,7 +4,7 @@ package pure
 
 import "testing"
 
-// TestLeftOut fails: it proves that the run left this package out.
-func TestLeftOut(t *testing.T) {
-	t.Fatal("this test ran, so the package was not left out")
+// TestWithoutCgo fails: only a run without cgo reaches it, and its failure must fail the check.
+func TestWithoutCgo(t *testing.T) {
+	t.Fatal("this test ran without cgo and failed")
 }

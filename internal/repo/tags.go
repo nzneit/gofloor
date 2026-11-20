@@ -50,10 +50,6 @@ type HostPlan struct {
 	// the plain form compiles and the full settings do: this host's platform,
 	// cgo on, and the tag race where the platform has a race detector.
 	RaceOrCgoFiles int
-	// Excluded is the folders with no file that the first run compiles, a file
-	// that compiles for Target and one that compiles for the host's platform
-	// with cgo off and no race tag: the run's settings leave them out.
-	Excluded []string
 }
 
 // knownOS and knownArch are the systems and architectures Go knows, copied
@@ -227,9 +223,7 @@ func PlanHost(m *Module, toolchain string, host Platform, cgo, race bool) HostPl
 		switch {
 		case r.run:
 			plan.Packages++
-		case r.target && r.plain:
-			plan.Excluded = append(plan.Excluded, dir)
-		case r.target:
+		case r.target && !r.plain:
 			plan.Left = append(plan.Left, dir)
 		}
 		if r.plainTest && r.plainOnly {
@@ -245,7 +239,6 @@ func PlanHost(m *Module, toolchain string, host Platform, cgo, race bool) HostPl
 	}
 	slices.Sort(plan.Left)
 	slices.Sort(plan.Plain)
-	slices.Sort(plan.Excluded)
 	// Left must be known before the test files are counted.
 	for _, f := range files {
 		switch {

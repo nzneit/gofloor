@@ -1,6 +1,6 @@
 //go:build !race
 
-// Package slow builds only without the race detector, so a test run with it on leaves it out.
+// Package slow builds only without the race detector, so only the run without it tests it.
 package slow
 
 // Answer returns 42.

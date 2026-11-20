@@ -1,0 +1,22 @@
+{"Time":"2026-11-20T03:49:14.932843047Z","Action":"start","Package":"example.com/lo"}
+{"Time":"2026-11-20T03:49:14.932969694Z","Action":"start","Package":"example.com/lo/plainonly"}
+{"Time":"2026-11-20T03:49:14.932979012Z","Action":"output","Package":"example.com/lo/plainonly","Output":"?   \texample.com/lo/plainonly\t[no test files]\n"}
+{"Time":"2026-11-20T03:49:14.932987457Z","Action":"skip","Package":"example.com/lo/plainonly","Elapsed":0}
+{"Time":"2026-11-20T03:49:14.935558365Z","Action":"output","Package":"example.com/lo","Output":"-test.shuffle 42\n"}
+{"Time":"2026-11-20T03:49:14.93561997Z","Action":"run","Package":"example.com/lo","Test":"TestSkipAlways"}
+{"Time":"2026-11-20T03:49:14.935622054Z","Action":"output","Package":"example.com/lo","Test":"TestSkipAlways","Output":"=== RUN   TestSkipAlways\n","OutputType":"frame"}
+{"Time":"2026-11-20T03:49:14.935661719Z","Action":"output","Package":"example.com/lo","Test":"TestSkipAlways","Output":"    lo_test.go:21: always skipped\n"}
+{"Time":"2026-11-20T03:49:14.935685784Z","Action":"output","Package":"example.com/lo","Test":"TestSkipAlways","Output":"--- SKIP: TestSkipAlways (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-20T03:49:14.935704168Z","Action":"skip","Package":"example.com/lo","Test":"TestSkipAlways","Elapsed":0}
+{"Time":"2026-11-20T03:49:14.935724326Z","Action":"run","Package":"example.com/lo","Test":"TestBoth"}
+{"Time":"2026-11-20T03:49:14.935725218Z","Action":"output","Package":"example.com/lo","Test":"TestBoth","Output":"=== RUN   TestBoth\n","OutputType":"frame"}
+{"Time":"2026-11-20T03:49:14.935793045Z","Action":"output","Package":"example.com/lo","Test":"TestBoth","Output":"--- PASS: TestBoth (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-20T03:49:14.935804075Z","Action":"pass","Package":"example.com/lo","Test":"TestBoth","Elapsed":0}
+{"Time":"2026-11-20T03:49:14.93581165Z","Action":"run","Package":"example.com/lo","Test":"TestSkipUnderRace"}
+{"Time":"2026-11-20T03:49:14.935812521Z","Action":"output","Package":"example.com/lo","Test":"TestSkipUnderRace","Output":"=== RUN   TestSkipUnderRace\n","OutputType":"frame"}
+{"Time":"2026-11-20T03:49:14.935838089Z","Action":"output","Package":"example.com/lo","Test":"TestSkipUnderRace","Output":"    lo_test.go:16: skipped under the race detector\n"}
+{"Time":"2026-11-20T03:49:14.935849581Z","Action":"output","Package":"example.com/lo","Test":"TestSkipUnderRace","Output":"--- SKIP: TestSkipUnderRace (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-20T03:49:14.935855822Z","Action":"skip","Package":"example.com/lo","Test":"TestSkipUnderRace","Elapsed":0}
+{"Time":"2026-11-20T03:49:14.935867805Z","Action":"output","Package":"example.com/lo","Output":"PASS\n","OutputType":"frame"}
+{"Time":"2026-11-20T03:49:15.936725512Z","Action":"output","Package":"example.com/lo","Output":"ok  \texample.com/lo\t1.004s\n"}
+{"Time":"2026-11-20T03:49:15.936773782Z","Action":"pass","Package":"example.com/lo","Elapsed":1.004}

@@ -240,35 +240,58 @@ func TestTheHostGapIsNamed(t *testing.T) {
 	}
 }
 
-// excludedEntry reports whether out names, under "Not verified on this host", the gap of 1 package
-// that the test run's own settings leave out; the race gap may come first.
-func excludedEntry(out string) bool {
-	const want = "1 package does not build with the race detector or with cgo, so its tests did not run"
-	return strings.Contains(out, "\n\nNot verified on this host\n") && slices.ContainsFunc(strings.Split(out, "\n"), func(l string) bool {
-		return strings.HasPrefix(l, "  test: ") && strings.HasSuffix(l, want)
-	})
+// firstRun reports whether the test run on this host has the race detector and cgo on, as test
+// decides them (5, rule 6).
+func firstRun(t *testing.T) (race, cgo bool) {
+	t.Helper()
+	h := repo.Host()
+	g := tools.Go{Dir: t.TempDir(), Toolchain: floortest.Toolchain(t), Env: floortest.Env(t)}
+	cgo = g.CCWorks(context.Background())
+	return repo.RaceSupported(h) && (cgo || !repo.RaceNeedsCgo(h)), cgo
 }
 
-// TestExcludedPackagesAreNamed: a package whose files all build only without the race detector
-// (test-norace) or only without cgo (test-nocgo) is left out of a test run with it on, and named;
-// its test fails, so a run that reached it would read FAIL.
-func TestExcludedPackagesAreNamed(t *testing.T) {
-	for _, fixture := range []string{"test-norace", "test-nocgo"} {
-		t.Run(fixture, func(t *testing.T) {
-			if fixture == "test-norace" {
-				raceRuns(t)
-			} else if g := (tools.Go{Dir: t.TempDir(), Toolchain: floortest.Toolchain(t), Env: floortest.Env(t)}); !g.CCWorks(context.Background()) {
-				t.Skip("this host has no working C compiler, so the test run has cgo off and leaves no package out")
+// TestTestsLeftOutOfTheFirstRunRunInTheSecond: a package whose files all build only without the
+// race detector (test-norace) or only without cgo (test-nocgo), and a test file that builds only
+// without the race detector beside other code (test-norace-file), are tested without them. A failing
+// test there fails the check on every host. A passing one passes with the note where the first run
+// has the race detector, and for test-nocgo cgo as well, so that no race gap makes the line a gap.
+func TestTestsLeftOutOfTheFirstRunRunInTheSecond(t *testing.T) {
+	tests := []struct {
+		fixture, file, failing, pkg, passing string
+		needsCgo                             bool // whether the passing variant also needs cgo in the first run
+	}{
+		{"test-norace", "slow/slow_test.go", "TestWithoutTheRaceDetector", "./slow",
+			"//go:build !race\n\npackage slow\n\nimport \"testing\"\n\nfunc TestWithoutTheRaceDetector(t *testing.T) {}\n", false},
+		{"test-nocgo", "pure/pure_test.go", "TestWithoutCgo", "./pure",
+			"//go:build !cgo\n\npackage pure\n\nimport \"testing\"\n\nfunc TestWithoutCgo(t *testing.T) {}\n", true},
+		{"test-norace-file", "allocs_test.go", "TestAllocs", ".",
+			"//go:build !race\n\npackage add\n\nimport \"testing\"\n\nfunc TestAllocs(t *testing.T) {}\n", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.fixture, func(t *testing.T) {
+			t.Parallel()
+			code, out := runFloor(t, floortest.Fixture(t, tt.fixture), ledger.Embedded(), floortest.Env(t), "check")
+			reproduce := slices.ContainsFunc(strings.Split(out, "\n"), func(l string) bool {
+				return strings.HasPrefix(l, "    Reproduce: env GOTOOLCHAIN=") && strings.HasSuffix(l, " "+tt.pkg)
+			})
+			// The report ends with "Rerun one check:" after a FAIL, and a host with a gap adds
+			// "; gaps: test" to the result line.
+			if code != 1 || !strings.Contains(out, "\ntest              FAIL ") || !strings.Contains(out, "--- FAIL: "+tt.failing) || !reproduce ||
+				!strings.Contains(out, "\nResult: FAIL (test)") {
+				t.Fatalf("with the failing test: code %d, output:\n%s", code, out)
 			}
-			dir := floortest.Fixture(t, fixture)
-			code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "check")
-			if code != 0 || !strings.Contains(out, "\ntest              gap ") || !excludedEntry(out) ||
-				lastLine(out) != "Result: PASS with gaps (test)" {
-				t.Fatalf("outside CI: code %d, output:\n%s", code, out)
+			race, cgo := firstRun(t)
+			if !race || tt.needsCgo && !cgo {
+				t.Skipf("the test run on this host (%s) lacks the race detector or cgo, so the passing variant would read gap or need no second run", repo.Host())
 			}
-			code, out = runFloor(t, dir, ledger.Embedded(), floortest.Env(t, "CI=true"), "check")
-			if code != 2 || !strings.Contains(out, "\ntest              gap ") || !excludedEntry(out) || lastLine(out) != "Result: ERROR (test)" {
-				t.Fatalf("in CI: code %d, output:\n%s", code, out)
+			dir := floortest.Fixture(t, tt.fixture)
+			if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(tt.file)), []byte(tt.passing), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			code, out = runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "check")
+			if code != 0 || !strings.Contains(out, "\ntest              ok ") ||
+				!strings.Contains(out, "; 1 package tested without the race detector and cgo") || lastLine(out) != "Result: PASS" {
+				t.Fatalf("with the passing test: code %d, output:\n%s", code, out)
 			}
 		})
 	}

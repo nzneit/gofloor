@@ -4,7 +4,8 @@ package slow
 
 import "testing"
 
-// TestLeftOut fails: it proves that the run left this package out.
-func TestLeftOut(t *testing.T) {
-	t.Fatal("this test ran, so the package was not left out")
+// TestWithoutTheRaceDetector fails: only the run without the race detector reaches it, and its
+// failure must fail the check.
+func TestWithoutTheRaceDetector(t *testing.T) {
+	t.Fatal("this test ran without the race detector and failed")
 }

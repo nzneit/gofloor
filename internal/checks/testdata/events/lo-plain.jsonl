@@ -1,0 +1,27 @@
+{"Time":"2026-11-20T03:49:15.997406359Z","Action":"start","Package":"example.com/lo"}
+{"Time":"2026-11-20T03:49:15.997988951Z","Action":"start","Package":"example.com/lo/plainonly"}
+{"Time":"2026-11-20T03:49:15.998226155Z","Action":"output","Package":"example.com/lo","Output":"-test.shuffle 42\n"}
+{"Time":"2026-11-20T03:49:15.998268675Z","Action":"run","Package":"example.com/lo","Test":"TestSkipAlways"}
+{"Time":"2026-11-20T03:49:15.998274155Z","Action":"output","Package":"example.com/lo","Test":"TestSkipAlways","Output":"=== RUN   TestSkipAlways\n","OutputType":"frame"}
+{"Time":"2026-11-20T03:49:15.998282912Z","Action":"output","Package":"example.com/lo","Test":"TestSkipAlways","Output":"    lo_test.go:21: always skipped\n"}
+{"Time":"2026-11-20T03:49:15.998290796Z","Action":"output","Package":"example.com/lo","Test":"TestSkipAlways","Output":"--- SKIP: TestSkipAlways (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-20T03:49:15.998292991Z","Action":"skip","Package":"example.com/lo","Test":"TestSkipAlways","Elapsed":0}
+{"Time":"2026-11-20T03:49:15.998297209Z","Action":"run","Package":"example.com/lo","Test":"TestBoth"}
+{"Time":"2026-11-20T03:49:15.998298441Z","Action":"output","Package":"example.com/lo","Test":"TestBoth","Output":"=== RUN   TestBoth\n","OutputType":"frame"}
+{"Time":"2026-11-20T03:49:15.998309882Z","Action":"output","Package":"example.com/lo","Test":"TestBoth","Output":"--- PASS: TestBoth (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-20T03:49:15.998311024Z","Action":"pass","Package":"example.com/lo","Test":"TestBoth","Elapsed":0}
+{"Time":"2026-11-20T03:49:15.998312297Z","Action":"run","Package":"example.com/lo","Test":"TestSkipUnderRace"}
+{"Time":"2026-11-20T03:49:15.998313259Z","Action":"output","Package":"example.com/lo","Test":"TestSkipUnderRace","Output":"=== RUN   TestSkipUnderRace\n","OutputType":"frame"}
+{"Time":"2026-11-20T03:49:15.998318879Z","Action":"output","Package":"example.com/lo","Test":"TestSkipUnderRace","Output":"--- PASS: TestSkipUnderRace (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-20T03:49:15.998320031Z","Action":"pass","Package":"example.com/lo","Test":"TestSkipUnderRace","Elapsed":0}
+{"Time":"2026-11-20T03:49:15.998321865Z","Action":"output","Package":"example.com/lo","Output":"PASS\n","OutputType":"frame"}
+{"Time":"2026-11-20T03:49:15.998406704Z","Action":"output","Package":"example.com/lo","Output":"ok  \texample.com/lo\t0.001s\n"}
+{"Time":"2026-11-20T03:49:15.998416001Z","Action":"pass","Package":"example.com/lo","Elapsed":0.001}
+{"Time":"2026-11-20T03:49:15.998564149Z","Action":"output","Package":"example.com/lo/plainonly","Output":"-test.shuffle 42\n"}
+{"Time":"2026-11-20T03:49:15.998590087Z","Action":"run","Package":"example.com/lo/plainonly","Test":"TestPlainOnly"}
+{"Time":"2026-11-20T03:49:15.998591169Z","Action":"output","Package":"example.com/lo/plainonly","Test":"TestPlainOnly","Output":"=== RUN   TestPlainOnly\n","OutputType":"frame"}
+{"Time":"2026-11-20T03:49:15.998613501Z","Action":"output","Package":"example.com/lo/plainonly","Test":"TestPlainOnly","Output":"--- PASS: TestPlainOnly (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-20T03:49:15.998614924Z","Action":"pass","Package":"example.com/lo/plainonly","Test":"TestPlainOnly","Elapsed":0}
+{"Time":"2026-11-20T03:49:15.998617058Z","Action":"output","Package":"example.com/lo/plainonly","Output":"PASS\n","OutputType":"frame"}
+{"Time":"2026-11-20T03:49:15.998695515Z","Action":"output","Package":"example.com/lo/plainonly","Output":"ok  \texample.com/lo/plainonly\t0.001s\n"}
+{"Time":"2026-11-20T03:49:15.998701887Z","Action":"pass","Package":"example.com/lo/plainonly","Elapsed":0.001}

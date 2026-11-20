@@ -1,0 +1,12 @@
+{"Time":"2026-11-20T03:49:16.338094202Z","Action":"start","Package":"example.com/nofirst"}
+{"Time":"2026-11-20T03:49:16.338260323Z","Action":"start","Package":"example.com/nofirst/sub"}
+{"Time":"2026-11-20T03:49:16.338266555Z","Action":"output","Package":"example.com/nofirst/sub","Output":"?   \texample.com/nofirst/sub\t[no test files]\n"}
+{"Time":"2026-11-20T03:49:16.33828006Z","Action":"skip","Package":"example.com/nofirst/sub","Elapsed":0}
+{"Time":"2026-11-20T03:49:16.339058679Z","Action":"output","Package":"example.com/nofirst","Output":"-test.shuffle 42\n"}
+{"Time":"2026-11-20T03:49:16.339090569Z","Action":"run","Package":"example.com/nofirst","Test":"TestPlain"}
+{"Time":"2026-11-20T03:49:16.339094306Z","Action":"output","Package":"example.com/nofirst","Test":"TestPlain","Output":"=== RUN   TestPlain\n","OutputType":"frame"}
+{"Time":"2026-11-20T03:49:16.3391071Z","Action":"output","Package":"example.com/nofirst","Test":"TestPlain","Output":"--- PASS: TestPlain (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-20T03:49:16.339108974Z","Action":"pass","Package":"example.com/nofirst","Test":"TestPlain","Elapsed":0}
+{"Time":"2026-11-20T03:49:16.339110947Z","Action":"output","Package":"example.com/nofirst","Output":"PASS\n","OutputType":"frame"}
+{"Time":"2026-11-20T03:49:16.339210854Z","Action":"output","Package":"example.com/nofirst","Output":"ok  \texample.com/nofirst\t0.001s\n"}
+{"Time":"2026-11-20T03:49:16.339223107Z","Action":"pass","Package":"example.com/nofirst","Elapsed":0.001}
