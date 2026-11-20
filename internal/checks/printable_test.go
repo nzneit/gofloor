@@ -2,9 +2,8 @@ package checks
 
 import "testing"
 
-// TestPrintable: the escapes are strconv's (plan-2-review-trials.md, trial 1, for the controls and
-// for which runes strconv.IsPrint refuses; the rows of U+2028, U+202E, 0xff and U+00A0 tried by the
-// reviser of this plan on go1.26.0 and go1.27.3, no report kept).
+// TestPrintable: the escapes are strconv's, for the controls and for the runes strconv.IsPrint
+// refuses (tried on go1.26.0 and go1.27.3).
 func TestPrintable(t *testing.T) {
 	for in, want := range map[string]string{
 		"MAL-2026-0000.json":  "MAL-2026-0000.json",

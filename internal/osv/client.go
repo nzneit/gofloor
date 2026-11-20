@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// clientOptions are settings only tests give (A5, K5): the limits for an
+// clientOptions are settings only tests give (K5): the limits for an
 // answer's headers, for a body that sends nothing, for a whole refresh, and of
 // a body's size; the roots that a server's certificate must chain to; the
 // proxy. A zero field means its default, as withDefaults gives it.
@@ -23,7 +23,7 @@ type clientOptions struct {
 	proxy                                    func(*http.Request) (*url.URL, error)
 }
 
-// withDefaults is o with each zero field replaced by its default (B1, K1):
+// withDefaults is o with each zero field replaced by its default (K1):
 // 30 s for headers, 30 s for a body that sends nothing, 5 minutes for a
 // refresh, 256 MiB for a body, the host's roots (nil) and
 // http.ProxyFromEnvironment.
@@ -58,7 +58,7 @@ type client struct {
 
 // newClient is a client with o's settings after withDefaults. Like Go's
 // default client, it keeps Go's dial and TLS handshake limits and speaks
-// HTTP/2 (verify-round5-http.md, consequence 2).
+// HTTP/2.
 func newClient(userAgent string, o clientOptions) *client {
 	o = o.withDefaults()
 	t := http.DefaultTransport.(*http.Transport).Clone()
@@ -138,7 +138,8 @@ func (c *client) get(ctx context.Context, address string, w io.Writer) (http.Hea
 	body := &idleReader{r: resp.Body, timer: timer, idle: idle}
 	n, err := io.Copy(w, io.LimitReader(body, c.o.maxBody+1))
 	if err != nil {
-		// Over HTTP/2 the read says only "context canceled" (verify-round5-http.md, item 4).
+		// Over HTTP/2 the read says only "context canceled" (tried on go1.26.0 and go1.27.3).
+
 		if cause := context.Cause(ctx); cause != nil {
 			return nil, cause
 		}

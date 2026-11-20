@@ -54,9 +54,8 @@ func corpus() []string {
 }
 
 // invalid are strings that are not SemVer 2.0.0. The last 18 are the distinct values of the
-// archive of 2026-11-18 that SemVer does not read (verify-round5-versions.md, question 3; its
-// out/oddities.txt), and the shorthands it held; the oracle reads some of them, such as "21",
-// only as its shorthand, which shorthand tells apart.
+// archive of 2026-11-18 that SemVer does not read, and the shorthands it held; the oracle reads
+// some of them, such as "21", only as its shorthand, which shorthand tells apart.
 var invalid = []string{"", "0", "1", "1.2", "0.46", "136", "4.0", "v1.0.0", "V1.0.0", "1.0.0.0", "1.0", "01.0.0",
 	"1.01.0", "1.0.01", "1.0.0-01", "1.0.0-00", "1.0.0-alpha.01", "1.0.0-", "1.0.0+", "1.0.0-+", "1.0.0-a..b",
 	"1.0.0+a..b", "1.0.0-a.", "1.0.0+a.", "1.0.0-.a", "1.0.0-alpha_beta", "1.0.0-ü", " 1.0.0", "1.0.0 ",

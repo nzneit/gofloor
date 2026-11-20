@@ -215,9 +215,9 @@ func TestLoadDownloadsAChangedArchive(t *testing.T) {
 	}
 }
 
-// TestAFailedRefreshKeepsTheArchive: each failure of B9 leaves the archive and the state file as
-// they were, removes the temporary file, and is the Archive's Refresh; with no archive the State is
-// Missing, the gap.
+// TestAFailedRefreshKeepsTheArchive: each failure of a refresh leaves the archive and the state
+// file as they were, removes the temporary file, and is the Archive's Refresh; with no archive the
+// State is Missing, the gap.
 func TestAFailedRefreshKeepsTheArchive(t *testing.T) {
 	good := zipBytes(t, reportA)
 	notZip := []byte("<html>a captive portal</html>")
@@ -306,7 +306,8 @@ func TestAFailedRefreshKeepsTheArchive(t *testing.T) {
 }
 
 // TestLoadRefreshesOnceWhenTheArchiveFailsTheReading: a fresh state does not stop the refresh of an
-// archive that fails the reading (B8; 14, point 8); a refresh that fails then leaves FailsReading.
+// archive that fails the reading (6.4, lines 742 to 743; 14, point 8); a refresh that fails then
+// leaves FailsReading.
 func TestLoadRefreshesOnceWhenTheArchiveFailsTheReading(t *testing.T) {
 	good := zipBytes(t, reportA)
 	damaged := zipBytes(t, floortest.Member{Name: "MAL-2026-0001.json", Data: []byte(madeUp), Damaged: true})
@@ -407,7 +408,7 @@ func TestLoadCannotOpenTheArchive(t *testing.T) {
 
 // TestStaleTemporaryFilesAreRemoved: at its start a refresh removes the temporary files of both
 // kinds older than its time limit by the run's clock (K4), and keeps a younger one, which may be
-// another run's live download (verify-round5-concurrency.md, "Proposed cleanup rule, tried").
+// another run's live download (6.4, lines 708 to 710).
 func TestStaleTemporaryFilesAreRemoved(t *testing.T) {
 	good := zipBytes(t, reportA)
 	o := &origin{body: good, headHash: googHash(good)}
@@ -433,7 +434,8 @@ func TestStaleTemporaryFilesAreRemoved(t *testing.T) {
 	}
 }
 
-// TestAStateFileThatCannotBeWritten: the refresh's result stands, and StateErr says why (B9).
+// TestAStateFileThatCannotBeWritten: the refresh's result stands, and StateErr says why (6.4, lines
+// 740 to 741).
 func TestAStateFileThatCannotBeWritten(t *testing.T) {
 	good := zipBytes(t, reportA)
 	o := &origin{body: good, getHash: googHash(good)}
@@ -462,7 +464,7 @@ func TestAStateTimeInTheFutureIsDue(t *testing.T) {
 }
 
 // unusedProxy is a proxy option for the address osv.invalid: a refresh that sends a request would
-// name it, so a Failure whose Proxy is "" shows that no request was sent (S11).
+// name it, so a Failure whose Proxy is "" shows that no request was sent (block G of "Fixed texts").
 func unusedProxy(t *testing.T) clientOptions {
 	u, err := url.Parse("http://127.0.0.1:1")
 	if err != nil {
@@ -533,9 +535,8 @@ func TestACacheFolderThatIsNotAbsolute(t *testing.T) {
 }
 
 // TestACacheFolderThatCannotBeWritten: with no archive, a temporary file that cannot be created is
-// the refresh's cause, and the State is Missing, the gap (B7: "found, made or written";
-// plan-2-review-trials.md, trial 5, gives Go's own error a random name, so only the prefix is
-// held). No request was sent.
+// the refresh's cause, and the State is Missing, the gap (5.1; Go's own error names a random file,
+// tried on go1.26.0 and go1.27.3, so only the prefix is held). No request was sent.
 func TestACacheFolderThatCannotBeWritten(t *testing.T) {
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 		t.Skip("root can write in a folder with mode 555, and Windows ignores the mode, so a folder that cannot be written cannot be made here")
@@ -588,7 +589,7 @@ func TestTheFailureNamesTheProxy(t *testing.T) {
 }
 
 // TestTheHarnessCacheFolderIsRead: the state file floortest writes is the one Load reads, so a run
-// on it makes no request (D4).
+// on it makes no request (9.3).
 func TestTheHarnessCacheFolderIsRead(t *testing.T) {
 	dir := floortest.CacheFolder(t, []floortest.Member{reportA}, clock)
 	s := Source{Dir: filepath.Join(dir, "osv"), Address: floortest.RefusingAddress(t), UserAgent: "gofloor/test",
@@ -599,7 +600,7 @@ func TestTheHarnessCacheFolderIsRead(t *testing.T) {
 }
 
 // TestATimeLimitThatEndsDuringTheHead: a time limit that ends before the HEAD's answer reads as the
-// refresh's limit, not as Go's "context deadline exceeded" (the controller's ruling for Task 6).
+// refresh's limit, not as Go's "context deadline exceeded" (X8).
 // The HEAD handler waits at most 3 s, as the row "too long" of TestAFailedRefreshKeepsTheArchive
 // does, so that only the 2 s time limit ends it.
 func TestATimeLimitThatEndsDuringTheHead(t *testing.T) {
@@ -664,7 +665,8 @@ func TestMissingAlwaysHasARefresh(t *testing.T) {
 
 // TestADanglingLinkIsReplaced: a symbolic link at all.zip to a file that does not exist is an
 // archive that exists and cannot be opened, so even with a fresh state the reading starts the one
-// refresh of B8, whose download is renamed over the link.
+// refresh it may make (14, point 8), whose download is renamed over the link.
+
 func TestADanglingLinkIsReplaced(t *testing.T) {
 	good := zipBytes(t, reportA)
 	o := &origin{body: good, getHash: googHash(good)}

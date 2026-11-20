@@ -44,8 +44,8 @@ func main() {
 }
 
 // userAgent is the User-Agent of the archive's requests: gofloor/<version>, and
-// gofloor/devel when the build names no version ("" or "(devel)") (A4; 6.4,
-// line 727).
+// gofloor/devel when the build names no version ("" or "(devel)") (6.4, line
+// 727).
 func userAgent(version string) string {
 	if version == "" || version == "(devel)" {
 		return "gofloor/devel"

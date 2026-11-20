@@ -40,7 +40,7 @@ func TestReadArchiveReadsEveryMember(t *testing.T) {
 }
 
 // TestReadArchiveRefusesADamagedMember: a checksum error fails the reading, names the member, and
-// the member's bytes, which io.ReadAll returns with the error (T5), are not used (B5).
+// the member's bytes, which io.ReadAll returns with the error, are not used (P5).
 func TestReadArchiveRefusesADamagedMember(t *testing.T) {
 	path := writeArchive(t, floortest.Member{Name: "MAL-2026-0001.json", Data: []byte(madeUp), Damaged: true})
 	recs, opened, err := readArchiveFile(path)
@@ -49,8 +49,8 @@ func TestReadArchiveRefusesADamagedMember(t *testing.T) {
 	}
 }
 
-// TestReadArchiveChecksAStatedCRCOfZero: archive/zip reads such a member with no error (T5, 5.2);
-// gofloor's own comparison fails it (B5, P5).
+// TestReadArchiveChecksAStatedCRCOfZero: archive/zip reads such a member with no error; gofloor's
+// own comparison fails it (P5).
 func TestReadArchiveChecksAStatedCRCOfZero(t *testing.T) {
 	path := writeArchive(t, floortest.Member{Name: "MAL-2026-0001.json", Data: []byte(madeUp), ZeroCRC: true})
 	if recs, _, err := readArchiveFile(path); !errors.Is(err, zip.ErrChecksum) || !strings.Contains(err.Error(), "MAL-2026-0001.json") || recs != nil {
@@ -59,7 +59,7 @@ func TestReadArchiveChecksAStatedCRCOfZero(t *testing.T) {
 }
 
 // TestReadArchiveRefusesAnArchiveWithNoMember: a zip with no member is not an archive of
-// records; read as one, it would pass every dependency (the controller's ruling on Task 3).
+// records; read as one, it would pass every dependency (X4).
 func TestReadArchiveRefusesAnArchiveWithNoMember(t *testing.T) {
 	recs, opened, err := readArchiveFile(writeArchive(t))
 	if !opened || err == nil || err.Error() != "the archive holds no record" || recs != nil {
@@ -143,9 +143,9 @@ func TestReadArchiveRefusesWhatIsNotAnArchive(t *testing.T) {
 }
 
 // TestReadArchiveReadsAMemberWithAnInsecureName: under GODEBUG=zipinsecurepath=0, zip.NewReader
-// returns zip.ErrInsecurePath, with a usable reader, for a member named ../x.json (tried by the
-// controller of this plan on go1.26.0 and go1.27.3); a member's name is only printed, so the
-// record is read and no error is returned.
+// returns zip.ErrInsecurePath, with a usable reader, for a member named ../x.json (tried on
+// go1.26.0 and go1.27.3); a member's name is only printed, so the record is read and no error is
+// returned.
 func TestReadArchiveReadsAMemberWithAnInsecureName(t *testing.T) {
 	t.Setenv("GODEBUG", "zipinsecurepath=0")
 	path := writeArchive(t, floortest.Member{Name: "../x.json", Data: []byte(madeUp)})

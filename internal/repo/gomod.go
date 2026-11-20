@@ -86,7 +86,7 @@ func opensBlock(tokens []string) (verb string, ok bool) {
 
 // RequireLine returns the number of the first line of the go.mod text data
 // that requires the module path, single or in a block; 0 when there is none or
-// the text cannot be tokenized. Only for printing (C7).
+// the text cannot be tokenized. Only for printing (P8).
 func RequireLine(data []byte, path string) int {
 	return firstLine(data, "require", func(values []string) bool {
 		return len(values) > 0 && values[0] == path

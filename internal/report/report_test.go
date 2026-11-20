@@ -433,7 +433,8 @@ func threeExample(r checks.Result) runner.Results {
 }
 
 // TestTheThirdExampleOfTheSpec: section 7's third example, word for word, in CI with exit code 2.
-// The check's own text is held by Task 9 and Task 12; here the report's layout is.
+// The check's own text is held by the tests of checks and of cmd/floor; here the report's layout
+// is.
 func TestTheThirdExampleOfTheSpec(t *testing.T) {
 	want := golden(t, "example3.txt")
 	run := threeExample(checks.Result{Outcome: checks.Error, Note: "a record in the public OSV archive cannot be read",
@@ -463,7 +464,7 @@ func TestTheSettingOnRun(t *testing.T) {
 const pointer = "compromised: held up by the OSV archive or its download, not by this code; see above.\n"
 
 // TestThePointerLine: the line before the Result line when compromised is error, or a gap in CI,
-// for a cause of the archive, and not unverified (7, rule 2; D1); once for the run, and never for
+// for a cause of the archive, and not unverified (7, rule 2; K7); once for the run, and never for
 // a result without HeldUp, whatever the check's name.
 func TestThePointerLine(t *testing.T) {
 	heldError := checks.Result{Outcome: checks.Error, HeldUp: true}

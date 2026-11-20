@@ -21,7 +21,8 @@ type Member struct {
 
 // WriteArchive writes members, in order, as a zip at path, each stored
 // uncompressed with its CRC-32 and sizes in its header and no data descriptor,
-// the way trial T5 made its cases. Fails t on an error.
+// so that a member can be damaged or state a CRC-32 of 0 (K9). Fails t on an
+// error.
 func WriteArchive(t testing.TB, path string, members []Member) {
 	t.Helper()
 	f, err := os.Create(path)
@@ -117,7 +118,7 @@ func Records(t testing.TB, set string, names ...string) []Member {
 
 // RefusingAddress is an https address on 127.0.0.1 at a port where a
 // listener was just opened and closed, so that a request there is refused at
-// once (B6, K11).
+// once (K11).
 func RefusingAddress(t testing.TB) string {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")

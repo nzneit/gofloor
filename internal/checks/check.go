@@ -76,8 +76,9 @@ type Result struct {
 
 // Shared is what every check of one run shares: the environment, how
 // programs start, the host, the folder the command ran in, the policy, the one
-// loading of the OSV archive (A3), and whether the root module's folder holds a
-// floor.json (D8, K6). The runner passes it on unread.
+// loading of the OSV archive (K8), and whether the root module's folder holds a
+// floor.json (K6). The runner passes it on unread.
+
 type Shared struct {
 	Env       []string
 	Exec      tools.ExecFunc

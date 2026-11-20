@@ -55,10 +55,10 @@ const proxyChild = "GOFLOOR_TEST_PROXY_CHILD"
 var proxyVariables = []string{"HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy", "REQUEST_METHOD"}
 
 // TestTheClientTakesItsProxyFromTheEnvironment: the zero options read HTTPS_PROXY, https_proxy and
-// NO_PROXY (6.4, lines 717 to 719). Go reads them once per process (verify-round5-http.md, item 3),
-// so each case runs this test binary again as a child, with this process's environment less every
-// proxy variable, plus the case's; the child prints proxyFor and makes no request. The values that
-// Go cannot parse are plan-2-review-trials.md, trial 8; the upper case winning is read in go1.27.3,
+// NO_PROXY (6.4, lines 717 to 719). Go reads them once per process, so each case runs this test
+// binary again as a child, with this process's environment less every proxy variable, plus the
+// case's; the child prints proxyFor and makes no request. What Go does with the values that it
+// cannot parse was tried on go1.26.0 and go1.27.3; the upper case winning is read in go1.27.3,
 // src/vendor/golang.org/x/net/http/httpproxy/proxy.go:92-106.
 func TestTheClientTakesItsProxyFromTheEnvironment(t *testing.T) {
 	if os.Getenv(proxyChild) != "" {
@@ -123,7 +123,7 @@ func TestTheProxyOfTheEnvironmentChild(t *testing.T) {
 }
 
 // TestTheClientSendsItsUserAgentAndNoAcceptEncoding: Go's default asks for gzip on a GET, which
-// changes the bytes when a server compresses (verify-round5-http.md, item 2).
+// changes the bytes when a server compresses.
 func TestTheClientSendsItsUserAgentAndNoAcceptEncoding(t *testing.T) {
 	var mu sync.Mutex
 	var seen []http.Header
@@ -153,9 +153,8 @@ func TestTheClientSendsItsUserAgentAndNoAcceptEncoding(t *testing.T) {
 }
 
 // TestTheProxySeesTheUserAgent: the CONNECT request carries gofloor's User-Agent, which only the
-// transport's ProxyConnectHeader sets (verify-round5-http.md, 2c); a proxy's refusal fails the
-// request with no direct attempt. Go's http.Server hands the CONNECT to the handler
-// (plan-2-review-trials.md, trial 2, both toolchains).
+// transport's ProxyConnectHeader sets; a proxy's refusal fails the request with no direct attempt.
+// Go's http.Server hands the CONNECT to the handler (tried on go1.26.0 and go1.27.3).
 func TestTheProxySeesTheUserAgent(t *testing.T) {
 	var mu sync.Mutex
 	var agent string
@@ -192,7 +191,8 @@ func TestProxyFor(t *testing.T) {
 	if got := newClient("gofloor/test", clientOptions{proxy: http.ProxyURL(u)}).proxyFor("https://osv.invalid/Go/all.zip"); got != "http://127.0.0.1:1" {
 		t.Errorf("proxyFor = %q", got)
 	}
-	// Loopback never goes through a proxy from the environment (verify-round5-http.md, item 3).
+	// Loopback never goes through a proxy from the environment;
+	// TestTheClientTakesItsProxyFromTheEnvironment holds it with HTTPS_PROXY set.
 	if got := newClient("gofloor/test", clientOptions{}).proxyFor("https://127.0.0.1:1/Go/all.zip"); got != "" {
 		t.Errorf("proxyFor of a loopback address = %q", got)
 	}
@@ -219,10 +219,11 @@ func wait(r *http.Request) {
 	}
 }
 
-// TestTheClientRefuses: each answer that 6.4 and B9 refuse is an error, with the text named. The
-// cases that wait for a limit have 200 ms; the others have 5 s, so that a slow machine cannot turn
-// their answer into a timeout. The tests run over HTTP/2, and a body cut short is unexpected EOF
-// there too (plan-2-review-trials.md, trial 3, both toolchains).
+// TestTheClientRefuses: each answer that 6.4 refuses (lines 702 to 705 and 719 to 724) is an error,
+// with the text named. The cases that wait for a limit have 200 ms; the others have 5 s, so that a
+// slow machine cannot turn their answer into a timeout. The tests run over HTTP/2, and a body cut
+// short is unexpected EOF there too (tried on go1.26.0 and go1.27.3).
+
 func TestTheClientRefuses(t *testing.T) {
 	const short, long = 200 * time.Millisecond, 5 * time.Second
 	tests := []struct {

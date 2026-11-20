@@ -60,7 +60,7 @@ func writeState(dir string, last time.Time) error {
 	return err
 }
 
-// due is whether a run must refresh (B2): true unless the archive exists and
+// due is whether a run must refresh (P2): true unless the archive exists and
 // its last known successful refresh lies within the 24 hours up to now.
 func due(archive bool, last time.Time, known bool, now time.Time) bool {
 	if !archive || !known || last.After(now) {

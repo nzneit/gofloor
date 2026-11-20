@@ -24,7 +24,7 @@ type Source struct {
 	opts clientOptions
 }
 
-// Loader is one run's access to the archive, shared by its modules (A3).
+// Loader is one run's access to the archive, shared by its modules (K8).
 type Loader struct {
 	s       Source
 	c       *client
@@ -38,10 +38,10 @@ func NewLoader(s Source) *Loader {
 }
 
 // Load refreshes the archive when due and reads it, refreshing once more when the
-// reading fails and no refresh was made (B8); the first call does the work and
-// every later call returns the same Archive. Never fails: the Archive's State,
-// Err, Refresh and StateErr say what happened, and Missing always comes with
-// Refresh set.
+// reading fails and no refresh was made (14, point 8: at most one refresh in a
+// run); the first call does the work and every later call returns the same
+// Archive. Never fails: the Archive's State, Err, Refresh and StateErr say what
+// happened, and Missing always comes with Refresh set.
 func (l *Loader) Load(ctx context.Context) *Archive {
 	l.once.Do(func() { l.archive = l.load(ctx) })
 	return l.archive

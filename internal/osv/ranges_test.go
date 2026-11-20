@@ -85,27 +85,27 @@ func TestHandMadeRanges(t *testing.T) {
 		{"every version: v0.0.0", every, "", "v0.0.0", C},
 		{"every version: +incompatible", every, "", "v2.0.0+incompatible", C},
 		{"every version: /v3 zero placeholder", every, "", "v3.0.0-00010101000000-000000000000", C},
-		{"trial C harmless 1.0.0", harmless, "", "v1.0.0", N},
-		{"trial C harmless 1.1.0", harmless, "", "v1.1.0", C},
-		{"trial C harmless 1.1.5", harmless, "", "v1.1.5", C},
-		{"trial C harmless 1.2.0", harmless, "", "v1.2.0", N},
+		{"made-up archive: harmless 1.0.0", harmless, "", "v1.0.0", N},
+		{"made-up archive: harmless 1.1.0", harmless, "", "v1.1.0", C},
+		{"made-up archive: harmless 1.1.5", harmless, "", "v1.1.5", C},
+		{"made-up archive: harmless 1.2.0", harmless, "", "v1.2.0", N},
 		{"fixed: prerelease of fixed version", harmless, "", "v1.2.0-rc.1", C},
 		{"fixed: prerelease of introduced version", harmless, "", "v1.1.0-rc.1", N},
 		{"fixed: form 2 pseudo-version inside", harmless, "", "v1.1.1" + p2, C},
 		{"fixed: form 2 pseudo-version after fixed", harmless, "", "v1.2.1" + p2, N},
 		{"fixed: form 3 pseudo-version on 1.2.0-rc.1", harmless, "", "v1.2.0-rc.1.0.20200101000000-abcdefabcdef", C},
-		{"trial C other 1.0.0", other, "", "v1.0.0", C},
-		{"trial C other 2.0.0+incompatible", other, "", "v2.0.0+incompatible", C},
-		{"trial C other 2.0.1+incompatible", other, "", "v2.0.1+incompatible", N},
+		{"made-up archive: other 1.0.0", other, "", "v1.0.0", C},
+		{"made-up archive: other 2.0.0+incompatible", other, "", "v2.0.0+incompatible", C},
+		{"made-up archive: other 2.0.1+incompatible", other, "", "v2.0.1+incompatible", N},
 		{"last_affected: pseudo-version after it", other, "", "v2.0.1" + p2 + "+incompatible", N},
-		{"trial C listed 1.0.0", "", listed, "v1.0.0", C},
-		{"trial C listed 1.1.0", "", listed, "v1.1.0", N},
-		{"trial C listed 1.3.0", "", listed, "v1.3.0", C},
-		{"trial C listed 1.3.1", "", listed, "v1.3.1", N},
-		{"trial C lastaff 1.0.0", lastaff, "", "v1.0.0", N},
-		{"trial C lastaff 1.1.0", lastaff, "", "v1.1.0", C},
-		{"trial C lastaff 1.2.0", lastaff, "", "v1.2.0", C},
-		{"trial C lastaff 1.2.1", lastaff, "", "v1.2.1", N},
+		{"made-up archive: listed 1.0.0", "", listed, "v1.0.0", C},
+		{"made-up archive: listed 1.1.0", "", listed, "v1.1.0", N},
+		{"made-up archive: listed 1.3.0", "", listed, "v1.3.0", C},
+		{"made-up archive: listed 1.3.1", "", listed, "v1.3.1", N},
+		{"made-up archive: lastaff 1.0.0", lastaff, "", "v1.0.0", N},
+		{"made-up archive: lastaff 1.1.0", lastaff, "", "v1.1.0", C},
+		{"made-up archive: lastaff 1.2.0", lastaff, "", "v1.2.0", C},
+		{"made-up archive: lastaff 1.2.1", lastaff, "", "v1.2.1", N},
 		{"limit 2.0.0: below introduced", limitV, "", "v0.9.0", N},
 		{"limit 2.0.0: at introduced", limitV, "", "v1.0.0", C},
 		{"limit 2.0.0: inside", limitV, "", "v1.9.9", C},
@@ -155,7 +155,7 @@ func TestHandMadeRanges(t *testing.T) {
 		{"fixed \"0\" is not special", fixedZero, "", "v1.0.0", U},
 		{"no introduced event", noIntro, "", "v0.5.0", U},
 		{"no events", noEvents, "", "v0.5.0", U},
-		{"neither ranges nor versions", "", "", "v1.0.0", U}, // C1: the prototype said not covered
+		{"neither ranges nor versions", "", "", "v1.0.0", U}, // 6.4, lines 768 to 769; the prototype said not covered
 		{"event with two kinds", twoKeys, "", "v0.5.0", U},
 		{"fixed and last_affected in one range", fixedAndLast, "", "v1.5.0", U},
 		{"tie introduced/fixed, record order", tieFixed, "", "v1.0.0", U},
@@ -189,7 +189,7 @@ func TestHandMadeRanges(t *testing.T) {
 		{"go.mod version not SemVer", every, "", "v1.2", U},
 	}
 	if len(tests) != 107 {
-		t.Fatalf("%d cases, want the trial's 107", len(tests))
+		t.Fatalf("%d cases, want 107", len(tests))
 	}
 	for _, tt := range tests {
 		if got, _ := cover(raw(tt.ranges), raw(tt.versions), tt.gomod); got != tt.want {
@@ -236,10 +236,10 @@ func TestUnknownValuesAreNamed(t *testing.T) {
 	}
 }
 
-// TestRangesBeyondTheTrial: cases outside the trial's 107. A range or a listed version that cannot
+// TestRangesOutsideTheHandMadeSet: cases outside the 107 of TestHandMadeRanges. A range or a listed version that cannot
 // be decoded is an unknown value of its own, and a range or a version beside it still covers (6.4,
 // lines 783 to 788). A limit event takes no part in the tie rule (section 16, lines 1979 to 1982).
-func TestRangesBeyondTheTrial(t *testing.T) {
+func TestRangesOutsideTheHandMadeSet(t *testing.T) {
 	covering := sem(`{"introduced":"0"}`)
 	missing := sem(`{"introduced":"1.1.0"}`, `{"fixed":"1.2.0"}`)
 	tests := []struct {
@@ -306,7 +306,7 @@ func TestDescribe(t *testing.T) {
 
 // TestRepeatedKeysInARange: a key that encoding/json would let the last of two win fails closed. A
 // range with more than one key matching type or events cannot be decoded, and an event with a key
-// given twice is not exactly one event (the controller's ruling, after P13). A covering range beside
+// given twice is not exactly one event (X1). A covering range beside
 // it still wins, and a lone key in another case is that field.
 func TestRepeatedKeysInARange(t *testing.T) {
 	const ev = "an event that is not exactly one of introduced, fixed, last_affected or limit"

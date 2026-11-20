@@ -21,7 +21,7 @@ func TestParseGoMod(t *testing.T) {
 		{"forms judged later", "module m\ngo 1.27rc2\ntoolchain go1.27.3-custom\n",
 			GoMod{Module: "m", Go: "1.27rc2", Toolchain: "go1.27.3-custom"}},
 		{"no go line", "module m\n", GoMod{Module: "m"}},
-		{"ignore( with no space (trial 7)", "module m\nignore(\n\t./node_modules\n)\n", GoMod{Module: "m", Ignore: []string{"./node_modules"}}},
+		{"ignore( with no space", "module m\nignore(\n\t./node_modules\n)\n", GoMod{Module: "m", Ignore: []string{"./node_modules"}}},
 	}
 	for _, tt := range tests {
 		got, err := ParseGoMod([]byte(tt.in))
@@ -65,7 +65,7 @@ func TestRequireAndReplaceLines(t *testing.T) {
 		t.Errorf("RequireLine of a text with an open quote = %d, want 0", got)
 	}
 	// require( and replace( with no space: the Go command reads the verb and the parenthesis
-	// (plan-2-review-trials.md, trial 7).
+	// (tried on go1.26.0 and go1.27.3).
 	noSpace := "module example.com/m\n\ngo 1.26.0\n\nrequire(\n\texample.com/a v1.0.0\n)\n\nreplace(\n\texample.com/a => ../a\n)\n"
 	if got := RequireLine([]byte(noSpace), "example.com/a"); got != 6 {
 		t.Errorf("RequireLine under require( = %d, want 6", got)

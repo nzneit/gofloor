@@ -9,7 +9,8 @@ import (
 
 // Printable returns s with each rune that strconv.IsPrint calls not printable
 // written as Go writes it inside a quoted string, and each byte that is not
-// valid UTF-8 as \xNN (P12, D7); a quote and a backslash are copied as they
+// valid UTF-8 as \xNN (P12); a quote and a backslash are copied as they
+
 // are. Text with none of these prints unchanged.
 func Printable(s string) string {
 	var b strings.Builder

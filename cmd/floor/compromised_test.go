@@ -314,7 +314,8 @@ func specPart(t *testing.T, file, heading, address string) string {
 
 // TestTheWayOutOfTheSpec holds the text under the check, the summary note, the pointer line and the
 // entry to section 7's third example and its run with the setting on, word for word, but for the
-// run's local address (C9; D4). It fixes the last line in CI, so it skips as
+// run's local address (the texts of each outcome in "Fixed texts"; K9). It fixes the last line in
+// CI, so it skips as
 // TestTheSettingMakesTheCheckUnverified does.
 func TestTheWayOutOfTheSpec(t *testing.T) {
 	raceRuns(t)

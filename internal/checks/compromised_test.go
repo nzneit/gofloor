@@ -97,8 +97,9 @@ func runCompromised(t *testing.T, r run) (checks.Result, string, string) {
 
 // plainServer starts a plain-HTTP test server with h and gives the archive's address on it. The
 // client takes such an address as it takes any (osv's TestTheClientSendsItsUserAgentAndNoAcceptEncoding
-// does the same), and a loopback address never goes through a proxy (verify-round5-http.md,
-// item 3); a test outside osv cannot give the client a TLS test server's roots.
+// does the same), and a loopback address never goes through a proxy (osv's
+// TestTheClientTakesItsProxyFromTheEnvironment holds that); a test outside osv cannot give the
+// client a TLS test server's roots.
 func plainServer(t *testing.T, h http.HandlerFunc) string {
 	t.Helper()
 	ts := httptest.NewServer(h)
@@ -184,7 +185,7 @@ func TestCompromisedPassesWhenNoRecordCovers(t *testing.T) {
 }
 
 // TestCompromisedFailsACoveredDependency: the message of 6.4 for a report that covers some versions,
-// at the require line (C7, C8), and block F once (5, rule 12).
+// at the require line (P8, P10), and block F once (5, rule 12).
 func TestCompromisedFailsACoveredDependency(t *testing.T) {
 	goMod, edit := oneRequire("v1.0.0")
 	r, gomod, _ := runCompromised(t, run{goMod: goMod, edit: edit, members: []floortest.Member{madeUp}, last: now})
@@ -233,7 +234,7 @@ func TestCompromisedReportsOfOneAndOfSeveralIdentifiers(t *testing.T) {
 }
 
 // TestCompromisedFindingWithNoLine: when the scan finds no line for a requirement, the finding has
-// the file and line 0, and its message still names the module (C7, P8).
+// the file and line 0, and its message still names the module (P8).
 func TestCompromisedFindingWithNoLine(t *testing.T) {
 	_, edit := oneRequire("v1.0.0")
 	r, gomod, _ := runCompromised(t, run{goMod: "module example.com/m\n\ngo 1.26.0\n", edit: edit, members: []floortest.Member{madeUp}, last: now})
@@ -243,8 +244,8 @@ func TestCompromisedFindingWithNoLine(t *testing.T) {
 	}
 }
 
-// TestCompromisedMatchesAReplacement: C6 and P14; the finding points at the replace line when the
-// covered version is the replacement's (C7).
+// TestCompromisedMatchesAReplacement: P14; the finding points at the replace line when the
+// covered version is the replacement's (P8).
 func TestCompromisedMatchesAReplacement(t *testing.T) {
 	const head = "module example.com/m\n\ngo 1.26.0\n\nrequire example.com/harmless v1.0.0\n\n"
 	const req = `"Require":[{"Path":"example.com/harmless","Version":"v1.0.0"}]`
@@ -326,7 +327,7 @@ func TestCompromisedMatchesAReplacement(t *testing.T) {
 }
 
 // TestCompromisedIndirectDependencyByAnAlias is Review Focus 4: a GO- record that names a MAL-
-// identifier under aliases, for a requirement marked // indirect (C4 step 3, C8 (a)).
+// identifier under aliases, for a requirement marked // indirect (6.4, lines 753 to 754; P9).
 func TestCompromisedIndirectDependencyByAnAlias(t *testing.T) {
 	goMod := "module example.com/m\n\ngo 1.26.0\n\nrequire example.com/harmless v1.0.0 // indirect\n"
 	edit := `{"Module":{"Path":"example.com/m"},"Go":"1.26.0","Require":[{"Path":"example.com/harmless","Version":"v1.0.0","Indirect":true}]}`
@@ -342,9 +343,8 @@ func TestCompromisedIndirectDependencyByAnAlias(t *testing.T) {
 	}
 }
 
-// TestCompromisedPlaceholderReplacedByAFolder is Review Focus 5 (verify-round5-versions.md,
-// question 5): introduced 0 covers the placeholder, and the message gives both lines (6.4,
-// lines 921 to 922).
+// TestCompromisedPlaceholderReplacedByAFolder is Review Focus 5: introduced 0 covers the
+// placeholder, and the message gives both lines (6.4, lines 921 to 922).
 func TestCompromisedPlaceholderReplacedByAFolder(t *testing.T) {
 	const zero = "v0.0.0-00010101000000-000000000000"
 	goMod := "module example.com/m\n\ngo 1.26.0\n\nrequire example.com/harmless " + zero + "\n\nreplace example.com/harmless => ./harmless\n"
@@ -361,7 +361,7 @@ func TestCompromisedPlaceholderReplacedByAFolder(t *testing.T) {
 }
 
 // TestCompromisedHeldUpByARecord: section 7's third example, word for word, but for the run's own
-// address (C9.5).
+// address.
 func TestCompromisedHeldUpByARecord(t *testing.T) {
 	goMod, edit := oneRequire("v1.1.0")
 	r, _, address := runCompromised(t, run{goMod: goMod, edit: edit, members: []floortest.Member{madeUp, notJSON}, last: now})
@@ -491,7 +491,7 @@ func TestCompromisedGap(t *testing.T) {
 }
 
 // TestCompromisedArchiveThatFailsTheReading: error, with or without the setting (6.4, lines 815 to
-// 818); the refresh that B8 makes is refused.
+// 818); the refresh that the failed reading starts is refused.
 func TestCompromisedArchiveThatFailsTheReading(t *testing.T) {
 	goMod, edit := oneRequire("v1.1.0")
 	damaged := []floortest.Member{{Name: "MAL-2026-0001.json", Data: madeUp.Data, Damaged: true}}
@@ -508,8 +508,8 @@ func TestCompromisedArchiveThatFailsTheReading(t *testing.T) {
 }
 
 // TestCompromisedArchiveThatCannotBeOpened: error, with or without the setting, which does not
-// cover it (6.4, lines 815 to 818); block B names the file and the error, and the refresh that B8
-// makes is refused.
+// cover it (6.4, lines 815 to 818); block B names the file and the error, and the refresh that the
+// failed reading starts is refused.
 func TestCompromisedArchiveThatCannotBeOpened(t *testing.T) {
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 		t.Skip("a file with mode 000 can be opened by root, and Windows ignores the mode, so a file that cannot be opened cannot be made here")
@@ -519,7 +519,7 @@ func TestCompromisedArchiveThatCannotBeOpened(t *testing.T) {
 		cache := floortest.CacheFolder(t, []floortest.Member{madeUp}, now)
 		path := filepath.Join(cache, "osv", "all.zip")
 		// t.TempDir removes the file whatever its mode: removing a file needs only its folder's
-		// write bit (plan-2-review-trials.md, trial 5).
+		// write bit (tried on go1.26.0 and go1.27.3).
 		if err := os.Chmod(path, 0); err != nil {
 			t.Fatal(err)
 		}
@@ -533,8 +533,8 @@ func TestCompromisedArchiveThatCannotBeOpened(t *testing.T) {
 }
 
 // TestCompromisedFindsTheSameBrokenFile (P19): the archive fails the reading, and the refresh that
-// B8 makes finds by its HEAD that the server holds the same file; Refresh is then nil, and block B
-// says so with no Cause and no Proxy line.
+// the failed reading starts finds by its HEAD that the server holds the same file; Refresh is then
+// nil, and block B says so with no Cause and no Proxy line.
 func TestCompromisedFindsTheSameBrokenFile(t *testing.T) {
 	goMod, edit := oneRequire("v1.1.0")
 	cache := floortest.CacheFolder(t, []floortest.Member{{Name: "MAL-2026-0001.json", Data: madeUp.Data, Damaged: true}}, now)
@@ -559,7 +559,7 @@ func TestCompromisedFindsTheSameBrokenFile(t *testing.T) {
 }
 
 // TestCompromisedStateFileThatCannotBeWritten: a refresh that succeeds and cannot record its time
-// adds block T, and the result stands (B9; 6.4, lines 740 to 741). A folder stands at state.json.
+// adds block T, and the result stands (6.4, lines 740 to 741). A folder stands at state.json.
 func TestCompromisedStateFileThatCannotBeWritten(t *testing.T) {
 	goMod, edit := oneRequire("v1.1.0")
 	cache := floortest.CacheFolder(t, nil, time.Time{})
@@ -581,7 +581,7 @@ func TestCompromisedStateFileThatCannotBeWritten(t *testing.T) {
 	}
 }
 
-// TestCompromisedUsesTheArchiveWhenItsRefreshFails: B10, with a state file, without one, and with
+// TestCompromisedUsesTheArchiveWhenItsRefreshFails: block N, with a state file, without one, and with
 // one whose time is later than the run's clock, which counts as absent (6.4, lines 739 to 740).
 func TestCompromisedUsesTheArchiveWhenItsRefreshFails(t *testing.T) {
 	goMod, edit := oneRequire("v1.1.0")
@@ -614,7 +614,7 @@ func TestCompromisedSettingNotNeeded(t *testing.T) {
 }
 
 // TestCompromisedWayOutWithAFloorJSON: the object to set, not a whole file (6.4, lines 840 to 843;
-// D8), for a record and for the archive's gap.
+// K6), for a record and for the archive's gap.
 func TestCompromisedWayOutWithAFloorJSON(t *testing.T) {
 	goMod, edit := oneRequire("v1.1.0")
 	object := []string{"as unverified by setting this object in the floor.json in the root module's folder:",
@@ -635,15 +635,15 @@ func TestCompromisedWayOutWithAFloorJSON(t *testing.T) {
 	}
 }
 
-// TestCompromisedReadsGoMod: what go mod edit -json gives, under both toolchains' shapes (T2), and
-// what keeps the check from running (C5, C9.1, P16).
+// TestCompromisedReadsGoMod: what go mod edit -json gives, under both toolchains' shapes (tried on
+// go1.26.0 and go1.27.3), and what keeps the check from running (6.4, lines 882 to 884; P16).
 func TestCompromisedReadsGoMod(t *testing.T) {
 	goMod, _ := oneRequire("v1.0.0")
 	nulls := `{"Module":{"Path":"example.com/m"},"Go":"1.26.0","Require":[{"Path":"example.com/harmless","Version":"v1.0.0"}],"Exclude":null,"Replace":null,"Retract":null,"Tool":null,"Ignore":null}`
 	if r, _, _ := runCompromised(t, run{goMod: goMod, edit: nulls, members: []floortest.Member{madeUp}, last: now}); r.Outcome != checks.Fail {
 		t.Errorf("go1.26.0's shape: Compromised = %+v", r)
 	}
-	// A go value whose first two numbers are 1.21 is not C5's, whatever follows them (S15).
+	// A go value whose first two numbers are 1.21 is not below 1.17, whatever follows them.
 	rc := `{"Module":{"Path":"example.com/m"},"Go":"1.21rc1","Require":[{"Path":"example.com/harmless","Version":"v1.0.0"}]}`
 	if r, _, _ := runCompromised(t, run{goMod: goMod, edit: rc, members: []floortest.Member{madeUp}, last: now}); r.Outcome != checks.Fail {
 		t.Errorf("go 1.21rc1: Compromised = %+v", r)
@@ -687,7 +687,7 @@ func TestCompromisedReadsGoMod(t *testing.T) {
 	}
 }
 
-// TestCompromisedEscapesControlCharacters: D7, P12.
+// TestCompromisedEscapesControlCharacters: P12.
 func TestCompromisedEscapesControlCharacters(t *testing.T) {
 	goMod, edit := oneRequire("v1.1.0")
 	bad := floortest.Member{Name: "MAL-\x1b[2J.json", Data: []byte("{")}
@@ -698,7 +698,8 @@ func TestCompromisedEscapesControlCharacters(t *testing.T) {
 }
 
 // TestCompromisedReadsGoModWithTheGoCommand: the real go mod edit -json, under the toolchain under
-// test, on T2's go.mod with every directive; and the sixteenth go.mod of trial C, which it refuses.
+// test, on a go.mod with every directive; and on one that requires v2.0.0 of a module path with no
+// /v2, which it refuses.
 func TestCompromisedReadsGoModWithTheGoCommand(t *testing.T) {
 	tc := floortest.Toolchain(t)
 	goMod := "module example.invalid/full\n\ngo 1.26.0\n\nrequire (\n\texample.invalid/direct v1.2.3\n\texample.invalid/indirect v0.4.0 // indirect\n)\n\n" +
@@ -710,8 +711,8 @@ func TestCompromisedReadsGoModWithTheGoCommand(t *testing.T) {
 		want  checks.Outcome
 		line  int
 	}{
-		"every directive":     {goMod, checks.Fail, 10},
-		"trial C's sixteenth": {"module example.invalid/probe\n\ngo 1.26.0\n\nrequire example.invalid/other v2.0.0\n", checks.Error, 0},
+		"every directive":    {goMod, checks.Fail, 10},
+		"v2.0.0 with no /v2": {"module example.invalid/probe\n\ngo 1.26.0\n\nrequire example.invalid/other v2.0.0\n", checks.Error, 0},
 	} {
 		dir := floortest.WriteModule(t, map[string]string{"go.mod": tt.goMod})
 		loader := osv.NewLoader(osv.Source{Dir: filepath.Join(floortest.CacheFolder(t, []floortest.Member{evil}, now), "osv"),

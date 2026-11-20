@@ -8,9 +8,8 @@ import (
 // harmlessEntry is an affected list with one Go entry for example.com/harmless.
 const harmlessEntry = `[{"package":{"ecosystem":"Go","name":"example.com/harmless"},"ranges":[{"type":"SEMVER","events":[{"introduced":"0"}]}]}]`
 
-// TestReadRecord holds the steps of C4, in order; each row marked P6 or P13 is a decision for the
-// maintainer. The rows of repeated keys are plan-2-review-trials.md, trial 4, "What each reading
-// catches", column (c).
+// TestReadRecord holds the steps of readRecord, in order; each row marked P6 or P13 is a decision
+// for the maintainer. The rows of repeated keys are the cases P13 names.
 func TestReadRecord(t *testing.T) {
 	tests := []struct {
 		name, data string

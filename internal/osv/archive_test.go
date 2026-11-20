@@ -31,9 +31,10 @@ func goRecord(id, extra, module, ranges string) string {
 	return `{"id":"` + id + `",` + extra + `"affected":[{"package":{"ecosystem":"Go","name":"` + module + `"},"ranges":` + ranges + `}]}`
 }
 
-// TestJudgeTrialC: trial C's archive and its 15 go.mod versions give osv-scanner's answers
-// (testdata/trialc/C-matrix.txt of the trial; the sixteenth, example.invalid/other v2.0.0, is
-// refused by go mod edit -json, which Task 9 holds).
+// TestJudgeTrialC: the made-up archive and the 15 go.mod versions of 6.4, lines 909 to 910, give
+// osv-scanner's answers (a sixteenth, example.invalid/other v2.0.0, is refused by go mod edit
+// -json, which checks' TestCompromisedReadsGoModWithTheGoCommand holds).
+
 func TestJudgeTrialC(t *testing.T) {
 	var members []floortest.Member
 	for i := 1; i <= 4; i++ {
@@ -127,16 +128,16 @@ func TestJudgeStates(t *testing.T) {
 	(&Archive{}).Judge(nil)
 }
 
-// TestJudgeBeyondTheBrief: rules of Judge that TestJudge does not hold.
-func TestJudgeBeyondTheBrief(t *testing.T) {
+// TestJudgeOrderAndEvery: rules of Judge that TestJudge does not hold.
+func TestJudgeOrderAndEvery(t *testing.T) {
 	every := `[{"type":"SEMVER","events":[{"introduced":"0"}]}]`
 	someVersions := `[{"type":"SEMVER","events":[{"introduced":"0"},{"fixed":"1.1.0"}]}]`
 	git := `[{"type":"GIT","events":[{"introduced":"0"}]}]`
-	// entry is one Go entry for module with ranges; record is a record with id and entries.
+	// entry is one Go entry for module with ranges; malRecord is a record with id and entries.
 	entry := func(module, ranges string) string {
 		return `{"package":{"ecosystem":"Go","name":"` + module + `"},"ranges":` + ranges + `}`
 	}
-	record := func(id string, entries ...string) floortest.Member {
+	malRecord := func(id string, entries ...string) floortest.Member {
 		return member(id+".json", `{"id":"`+id+`","affected":[`+strings.Join(entries, ",")+`]}`)
 	}
 	unknownFor := func(module string) string {
@@ -151,8 +152,8 @@ func TestJudgeBeyondTheBrief(t *testing.T) {
 		{
 			"two records hold one module up, each named, in the archive's order",
 			[]floortest.Member{
-				record("MAL-2026-0101", entry("example.com/a", git)),
-				record("MAL-2026-0102", entry("example.com/a", git)),
+				malRecord("MAL-2026-0101", entry("example.com/a", git)),
+				malRecord("MAL-2026-0102", entry("example.com/a", git)),
 			},
 			[]Dep{{"example.com/a", "v1.0.0"}},
 			Verdict{Held: []Held{
@@ -163,8 +164,8 @@ func TestJudgeBeyondTheBrief(t *testing.T) {
 		{
 			"each covered dependency at its index, a record that covers two under each",
 			[]floortest.Member{
-				record("MAL-2026-0201", entry("example.com/second", every)),
-				record("MAL-2026-0202", entry("example.com/first", every), entry("example.com/second", every)),
+				malRecord("MAL-2026-0201", entry("example.com/second", every)),
+				malRecord("MAL-2026-0202", entry("example.com/first", every), entry("example.com/second", every)),
 			},
 			[]Dep{{"example.com/first", "v1.0.0"}, {"example.com/second", "v1.0.0"}},
 			Verdict{Covered: []Covered{
@@ -180,7 +181,7 @@ func TestJudgeBeyondTheBrief(t *testing.T) {
 		{
 			"one record covers one dependency and holds the module up for another",
 			[]floortest.Member{
-				record("MAL-2026-0301", entry("example.com/c1", every), entry("example.com/c2", git)),
+				malRecord("MAL-2026-0301", entry("example.com/c1", every), entry("example.com/c2", git)),
 			},
 			[]Dep{{"example.com/c1", "v1.0.0"}, {"example.com/c2", "v1.0.0"}},
 			Verdict{
@@ -193,7 +194,7 @@ func TestJudgeBeyondTheBrief(t *testing.T) {
 		{
 			"every version from a later entry, the text from the first that covers",
 			[]floortest.Member{
-				record("MAL-2026-0401", entry("example.com/d", someVersions), entry("example.com/d", every)),
+				malRecord("MAL-2026-0401", entry("example.com/d", someVersions), entry("example.com/d", every)),
 			},
 			[]Dep{{"example.com/d", "v1.0.0"}},
 			Verdict{Covered: []Covered{{Dep: 0, Reports: []Report{

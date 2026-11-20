@@ -14,11 +14,21 @@ import (
 // castagnoli is the table of the CRC-32C that x-goog-hash gives.
 var castagnoli = crc32.MakeTable(crc32.Castagnoli)
 
-// refresh is one refresh by the steps of B9. replaced: a download was read and renamed
-// over the archive, and recs are its records; false with fail nil: the
-// server's file equals the archive on disk. fail: the refresh failed and the
-// archive is as it was; its Proxy is set only when a request was sent, and
-// Load sets LastSuccess. stateErr: it succeeded and its time was not written.
+// refresh is one refresh, in these steps (6.4, lines 692 to 710): make the
+// cache folder; remove the temporary files of both kinds older than the time
+// limit; with an archive on disk, send HEAD, and when the answer's CRC-32C
+// equals the archive's, write the state file and stop; otherwise GET into a
+// temporary file, refusing what the client refuses and a CRC-32C that cannot
+// be used or differs from the body's; read every member through that open
+// file; close it and rename it over the archive; then write the state file
+// through its own temporary file and a rename. Any failure removes the
+// temporary file and leaves the archive as it was.
+//
+// replaced: a download was read and renamed over the archive, and recs are
+// its records; false with fail nil: the server's file equals the archive on
+// disk. fail: the refresh failed and the archive is as it was; its Proxy is
+// set only when a request was sent, and Load sets LastSuccess. stateErr: it
+// succeeded and its time was not written.
 func refresh(ctx context.Context, s Source, c *client, now time.Time) (recs []record, replaced bool, stateErr error, fail *Failure) {
 	limit := s.opts.withDefaults().totalTimeout
 	ctx, cancel := context.WithTimeoutCause(ctx, limit, fmt.Errorf("the refresh took longer than %v", limit))

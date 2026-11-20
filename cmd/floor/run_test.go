@@ -19,7 +19,7 @@ import (
 var testNow = time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
 
 // runFloorIn runs floor in dir with the ledger l and the environment env, with cache as gofloor's
-// cache folder, an archive address that refuses (B6) and testNow as the clock.
+// cache folder, an archive address that refuses (K11) and testNow as the clock.
 func runFloorIn(t *testing.T, cache, dir string, l *ledger.Ledger, env []string, args ...string) (int, string) {
 	t.Helper()
 	var out strings.Builder
@@ -29,7 +29,7 @@ func runFloorIn(t *testing.T, cache, dir string, l *ledger.Ledger, env []string,
 }
 
 // runFloor runs floor as runFloorIn does, in a cache folder of the test's own that holds the fixed
-// archive, last refreshed at testNow (D4).
+// archive, last refreshed at testNow (K9; 9.3).
 func runFloor(t *testing.T, dir string, l *ledger.Ledger, env []string, args ...string) (int, string) {
 	t.Helper()
 	return runFloorIn(t, floortest.CacheFolder(t, floortest.Records(t, "fixed"), testNow), dir, l, env, args...)
@@ -184,7 +184,7 @@ func TestUserAgent(t *testing.T) {
 }
 
 // TestNoUserCacheFolder is Review Focus 1: with no user cache folder the refresh fails with that
-// cause, and with no archive the check is the archive's gap (B7; 5.1).
+// cause, and with no archive the check is the archive's gap (5.1).
 func TestNoUserCacheFolder(t *testing.T) {
 	var out strings.Builder
 	code := run(context.Background(), invocation{args: []string{"check", "compromised"}, dir: floortest.Fixture(t, "clean"),
@@ -205,7 +205,7 @@ func TestNoUserCacheFolder(t *testing.T) {
 }
 
 // TestTheUserCacheFolder: main's reading of os.UserCacheDir. A relative HOME gives a relative
-// folder with no error (plan-2-review-trials.md, trial 5), which would put the cache inside the
+// folder with no error (tried on go1.26.0 and go1.27.3), which would put the cache inside the
 // folder the command runs in, against "Writes" (K15).
 func TestTheUserCacheFolder(t *testing.T) {
 	user := t.TempDir()
@@ -274,7 +274,7 @@ func TestTheArchiveAddressIsTheSpecs(t *testing.T) {
 
 // TestTheWayOutUnderANestedModule is Review Focus 2: under the block of the nested module tools, the
 // way out names the root module's folder and, since the root has a floor.json without the setting,
-// the object to set (6.4, lines 840 to 845; D8). Its one bad record is written here.
+// the object to set (6.4, lines 840 to 845; K6). Its one bad record is written here.
 func TestTheWayOutUnderANestedModule(t *testing.T) {
 	dir := floortest.Fixture(t, "nested")
 	if err := os.WriteFile(filepath.Join(dir, "floor.json"), []byte(`{"profile": "standard"}`), 0o644); err != nil {

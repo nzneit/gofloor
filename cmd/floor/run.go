@@ -24,7 +24,7 @@ import (
 // gofloor's cache folder (<user cache folder>/gofloor, empty when cacheDirErr
 // says why the user's cache folder could not be found), the OSV archive's
 // address, and the clock of its refresh (nil: time.Now). These are the test
-// seams; no setting (A4, K5).
+// seams; no setting (K5).
 type invocation struct {
 	args        []string
 	dir         string

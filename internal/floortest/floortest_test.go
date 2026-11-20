@@ -85,8 +85,8 @@ func TestEnvIsOffline(t *testing.T) {
 }
 
 // TestWriteArchive: the archive reads back in order; a damaged member gives zip.ErrChecksum with its
-// bytes, as T5 saw; a member that states a CRC-32 of 0 has no data descriptor and reads with no
-// error, the case archive/zip leaves unchecked (T5, 5.2).
+// bytes; a member that states a CRC-32 of 0 has no data descriptor and reads with no error, the
+// case archive/zip leaves unchecked (P5).
 func TestWriteArchive(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "all.zip")
 	data := []byte(`{"id":"MAL-2026-0001"}`)
@@ -148,7 +148,7 @@ func TestRefusingAddress(t *testing.T) {
 	}
 }
 
-// hash1 is the h1: hash of go.sum over files, by T1, 1.4: for each file in name order, the SHA-256
+// hash1 is the h1: hash of go.sum over files: for each file in name order, the SHA-256
 // of its content in hex, two spaces, its name and a newline; h1: is the base64 SHA-256 of those
 // lines.
 func hash1(files map[string][]byte) string {
@@ -161,7 +161,7 @@ func hash1(files map[string][]byte) string {
 	return "h1:" + base64.StdEncoding.EncodeToString(sum[:])
 }
 
-// TestTheFixtureGoSumMatchesTheModuleProxy: a stale go.sum fails here, not in a Go command (D5).
+// TestTheFixtureGoSumMatchesTheModuleProxy: a stale go.sum fails here, not in a Go command (K10).
 func TestTheFixtureGoSumMatchesTheModuleProxy(t *testing.T) {
 	root := ModuleRoot(t)
 	src := filepath.Join(root, "testdata", "modproxy", "example.com", "harmless", "v1.0.0")

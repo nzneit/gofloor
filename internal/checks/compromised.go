@@ -21,7 +21,7 @@ var Compromised = Check{Name: "compromised", StopNote: "a compromised dependency
 
 // goModJSON is what compromised reads of go mod edit -json's output: go1.26.0
 // prints null where go1.27.3 leaves a key out, and both read as an empty list
-// here (T2).
+// here (tried on go1.26.0 and go1.27.3).
 type goModJSON struct {
 	Go      string
 	Require []requirement
@@ -70,7 +70,9 @@ const (
 )
 
 // compromised reads the module's requirements with go mod edit -json, loads
-// the OSV archive and judges them, in the order of C9.
+// the OSV archive and judges them. The outcome is decided in this order: a
+// go.mod it cannot read, no archive, an archive that cannot be opened or fails
+// the reading, a covered dependency, records that hold the module up, and ok.
 func compromised(ctx context.Context, in Input) Result {
 	if in.OSV == nil {
 		panic("checks: compromised run with no OSV loader in Shared")
@@ -111,7 +113,7 @@ func compromised(ctx context.Context, in Input) Result {
 	switch {
 	case len(v.Covered) > 0:
 		gomod := filepath.Join(in.Module.Dir, "go.mod")
-		// A go.mod that cannot be read gives findings with no line (C7).
+		// A go.mod that cannot be read gives findings with no line (P8).
 		data, _ := os.ReadFile(gomod)
 		findings := make([]Finding, 0, len(v.Covered))
 		for _, c := range v.Covered {
@@ -242,7 +244,7 @@ func compareNumbers(a, b string) int {
 
 // applies returns the replace that applies to req: the first whose left side
 // names req's path with its version, else the first that names the path alone
-// (C6, P14); nil when none does.
+// (P14); nil when none does.
 func applies(replaces []replacement, req requirement) *replacement {
 	for _, version := range []string{req.Version, ""} {
 		for i, rep := range replaces {
@@ -256,7 +258,7 @@ func applies(replaces []replacement, req requirement) *replacement {
 
 // failing is the finding for one covered dependency, at the line of gomod
 // (whose text is data) that requires it, or that replaces it when the covered
-// version is the replacement's (C7), with the message of "Fixed texts".
+// version is the replacement's (P8), with the message of "Fixed texts".
 func failing(gomod string, data []byte, d dependency, reports []osv.Report) Finding {
 	var lines []string
 	var line int
@@ -399,7 +401,7 @@ func proxy(p string) string {
 }
 
 // withRefresh is note with the note of block N after it, joined by "; ", when
-// a is an archive in use whose refresh failed (B10); note alone otherwise.
+// a is an archive in use whose refresh failed; note alone otherwise.
 func withRefresh(note string, a *osv.Archive) string {
 	switch {
 	case a.State != osv.Ready || a.Refresh == nil:
@@ -410,7 +412,7 @@ func withRefresh(note string, a *osv.Archive) string {
 	return note + "; " + refreshNote
 }
 
-// blockN is block N, for an archive in use whose refresh failed (B10); nil
+// blockN is block N, for an archive in use whose refresh failed; nil
 // otherwise.
 func blockN(a *osv.Archive) []string {
 	if a.State != osv.Ready || a.Refresh == nil {
@@ -428,8 +430,8 @@ func blockN(a *osv.Archive) []string {
 	}
 }
 
-// blockT is block T, when the refresh could not record its time (B9); nil
-// otherwise.
+// blockT is block T, when the refresh could not record its time (6.4, lines
+// 740 to 741); nil otherwise.
 func blockT(a *osv.Archive) []string {
 	if a.StateErr == nil {
 		return nil
@@ -449,7 +451,7 @@ func unreadable(held []osv.Held) int {
 	return n
 }
 
-// heldNote is the summary note of records that hold the module up (C9.5).
+// heldNote is the summary note of records that hold the module up.
 func heldNote(held []osv.Held) string {
 	u, n := unreadable(held), len(held)
 	switch {
@@ -490,7 +492,8 @@ func blockS(held []osv.Held) string {
 
 // blockW is block W, the setting, after its first line first: the whole
 // floor.json when the root module's folder has none, the object to set when it
-// has one (D8), and for the gap the line on whom the setting is meant for.
+// has one (K6), and for the gap the line on whom the setting is meant for.
+
 func blockW(first string, floorJSON, gap bool) []string {
 	lines := []string{first}
 	if floorJSON {
