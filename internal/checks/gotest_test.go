@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -601,6 +602,78 @@ func TestTestReproduceNamesTheFolderAndThePackages(t *testing.T) {
 		want := fmt.Sprintf("Reproduce: %senv GOTOOLCHAIN=%s CGO_ENABLED=1 go test -race -shuffle=%d . example.org/other", tt.cd, in.Go.Toolchain, seedOf(t, in))
 		if r.Outcome != checks.Fail || r.Groups[0].Count != 2 || r.Groups[0].Lines[len(r.Groups[0].Lines)-1] != want {
 			t.Errorf("module %s run in %s: Test = %+v; want the last line %q", tt.mod, tt.dir, r, want)
+		}
+	}
+}
+
+// testCall is one go test command that Test started, its arguments and its environment.
+type testCall struct{ argv, env []string }
+
+// runTestIn runs Test on in with a fake Go command: go env CC prints gcc, which works when cc is
+// true, and each go test command gets the next of answers; one more fails t. It returns the result
+// and the go test commands in the order they ran.
+func runTestIn(t *testing.T, in checks.Input, cc bool, answers ...tools.Output) (checks.Result, []testCall) {
+	t.Helper()
+	var calls []testCall
+	in.Go.Exec = func(_ context.Context, _ string, env []string, argv []string) tools.Output {
+		switch {
+		case len(argv) > 1 && argv[1] == "env":
+			return tools.Output{Stdout: "gcc\n"}
+		case slices.Equal(argv, []string{"gcc", "--version"}):
+			if cc {
+				return tools.Output{}
+			}
+			return tools.Output{Code: 1}
+		case len(argv) > 1 && argv[0] == "go" && argv[1] == "test":
+			calls = append(calls, testCall{slices.Clone(argv), slices.Clone(env)})
+			if len(calls) > len(answers) {
+				t.Errorf("go test command %d, with %d answers: %q", len(calls), len(answers), argv)
+				return tools.Output{Code: -1, Err: errors.New("no answer for this go test command")}
+			}
+			return answers[len(calls)-1]
+		}
+		t.Errorf("an unexpected command: %q", argv)
+		return tools.Output{Code: -1, Err: errors.New("an unexpected command")}
+	}
+	return checks.Test.Run(context.Background(), in), calls
+}
+
+// runTest is runTestIn on a module written from files (slash path to content) with a go.mod for
+// module (goMod), on the host label host; files is not changed. It also returns the module's seed.
+func runTest(t *testing.T, module string, files map[string]string, host repo.Platform, cc bool,
+	answers ...tools.Output) (checks.Result, int64, []testCall) {
+	t.Helper()
+	files = maps.Clone(files)
+	files["go.mod"] = goMod(t, module)
+	in := input(t, floortest.WriteModule(t, files), floortest.Env(t))
+	in.Host = host
+	r, calls := runTestIn(t, in, cc, answers...)
+	return r, seedOf(t, in), calls
+}
+
+func TestTestCountsSkippedTests(t *testing.T) {
+	files := map[string]string{
+		"sk.go":      "package sk\n",
+		"sk_test.go": "package sk\n",
+		"it_test.go": "//go:build integration\n\npackage sk\n",
+	}
+	ev := func(action, test string) string {
+		return fmt.Sprintf(`{"Action":%q,"Package":"example.com/sk","Test":%q}`, action, test) + "\n"
+	}
+	done := `{"Action":"pass","Package":"example.com/sk"}` + "\n"
+	tests := []struct{ stream, part string }{
+		{ev("run", "TestS") + ev("skip", "TestS") + done, "; 1 test skipped"},
+		{ev("skip", "TestS") + ev("skip", "TestT") + ev("pass", "TestU") + done, "; 2 tests skipped"},
+		// A parent and its subtest count once, as failed tests do.
+		{ev("skip", "TestP/a") + ev("skip", "TestP") + done, "; 1 test skipped"},
+		// A package with no test files is a skip event without a test, as lo-race.jsonl shows.
+		{`{"Action":"skip","Package":"example.com/sk/none"}` + "\n" + done, ""},
+	}
+	for _, tt := range tests {
+		r, seed, _ := runTest(t, "example.com/sk", files, repo.Target, true, tools.Output{Stdout: tt.stream})
+		note := fmt.Sprintf("host linux/amd64, seed %d%s; tests behind tags integration compiled, not run", seed, tt.part)
+		if r.Outcome != checks.OK || r.Note != note {
+			t.Errorf("with the stream\n%s: Test = %+v; want the note %q", tt.stream, r, note)
 		}
 	}
 }

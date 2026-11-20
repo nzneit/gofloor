@@ -47,7 +47,7 @@ func test(ctx context.Context, in Input) Result {
 	}
 	if hp.Packages == 0 {
 		// No test runs, so the race gap is not named.
-		note := testNote(in.Host, seed, 0, 0, "", len(hp.Left), len(hp.Excluded), nil)
+		note := testNote(in.Host, seed, 0, 0, "", len(hp.Left), len(hp.Excluded), 0, nil)
 		var gaps []string
 		if n := len(hp.Left); n != 0 {
 			gaps = append(gaps, hostGap(in.Host, n))
@@ -90,13 +90,14 @@ func test(ctx context.Context, in Input) Result {
 	}
 	onTarget := in.Host == repo.Target
 	f := readFailures(events, onTarget)
+	failedTests, builds := f.tests.leaves(), len(f.builds)
 
 	// test runs only after build has passed for the target, so off the target
 	// a package that fails to build fails because of the host and counts with
 	// the packages that do not build here (M3); on the target it is a failure.
 	notBuilt := len(hp.Left)
 	if !onTarget {
-		notBuilt += f.builds
+		notBuilt += builds
 	}
 	var gaps []string
 	if raceGap != "" {
@@ -106,7 +107,7 @@ func test(ctx context.Context, in Input) Result {
 		gaps = append(gaps, hostGap(in.Host, notBuilt))
 	}
 
-	if out.Code != 0 && (out.Code != 1 || f.tests+f.packages+f.builds == 0) {
+	if out.Code != 0 && (out.Code != 1 || failedTests+len(f.packages)+builds == 0) {
 		r := couldNotRun(testCommand, out)
 		r.Gap = strings.Join(gaps, "; ")
 		return r
@@ -116,12 +117,12 @@ func test(ctx context.Context, in Input) Result {
 	}
 	gap := strings.Join(gaps, "; ")
 
-	failedPackages := f.packages
+	failedPackages := len(f.packages)
 	if onTarget {
-		failedPackages += f.builds
+		failedPackages += builds
 	}
-	note := testNote(in.Host, seed, f.tests, failedPackages, noRace, notBuilt, len(hp.Excluded), in.Tags.TestTags)
-	if count := f.tests + failedPackages; count != 0 {
+	note := testNote(in.Host, seed, failedTests, failedPackages, noRace, notBuilt, len(hp.Excluded), f.skippedTests(), in.Tags.TestTags)
+	if count := failedTests + failedPackages; count != 0 {
 		pkgs := make([]string, len(f.group))
 		for i, p := range f.group {
 			pkgs[i] = packageArg(in.Module.GoMod.Module, p)
@@ -139,9 +140,9 @@ func test(ctx context.Context, in Input) Result {
 // because no package runs on the host: "host <host>, seed <seed>", then each
 // part that applies, each after "; ": the failed tests, the failed packages,
 // why the race detector did not run, the packages that do not build here, the
-// packages that the run's settings leave out, and the tags whose tests were
-// compiled and not run.
-func testNote(host repo.Platform, seed int64, tests, packages int, noRace string, notBuilt, excluded int, testTags []string) string {
+// packages that the run's settings leave out, the skipped tests, and the tags
+// whose tests were compiled and not run.
+func testNote(host repo.Platform, seed int64, tests, packages int, noRace string, notBuilt, excluded, skipped int, testTags []string) string {
 	note := fmt.Sprintf("host %s, seed %d", host, seed)
 	if tests != 0 {
 		note += fmt.Sprintf("; %d %s failed", tests, plural(tests, "test", "tests"))
@@ -157,6 +158,9 @@ func testNote(host repo.Platform, seed int64, tests, packages int, noRace string
 	}
 	if excluded != 0 {
 		note += fmt.Sprintf("; %d %s with the race detector or cgo", excluded, plural(excluded, "package does not build", "packages do not build"))
+	}
+	if skipped != 0 {
+		note += fmt.Sprintf("; %d %s skipped", skipped, plural(skipped, "test", "tests"))
 	}
 	if len(testTags) != 0 {
 		note += "; tests behind tags " + strings.Join(testTags, ", ") + " compiled, not run"
@@ -226,15 +230,54 @@ func decodeEvents(stdout string) (events []testEvent, bad string) {
 	return events, ""
 }
 
-// failures is what a test stream says failed: tests, the leaf failed tests;
-// packages, the failed packages with no failed test and no failed build;
-// builds, the packages whose fail event names a failed build. group holds the
-// packages of the FAIL group in the order each first appears, and lines their
-// output.
+// byPackage holds test names by package path.
+type byPackage map[string]map[string]bool
+
+// add puts the test name of the package pkg in b.
+func (b byPackage) add(pkg, name string) {
+	if b[pkg] == nil {
+		b[pkg] = map[string]bool{}
+	}
+	b[pkg][name] = true
+}
+
+// leaves counts, package by package, the names of b that no other name of the
+// same package extends with /.
+func (b byPackage) leaves() int {
+	n := 0
+	for _, names := range b {
+		n += leaves(names)
+	}
+	return n
+}
+
+// failures is the reading of one test stream, held as sets by package and test
+// name so that the readings of two runs merge by union: tests, the failed tests
+// of each package with a failed test and no failed build; packages, the failed
+// packages with no failed test and no failed build; builds, the packages whose
+// fail event names a failed build; skipped, the tests with a skip event;
+// reported, the tests with a pass or fail event. group holds the packages of
+// the FAIL group in the order each first appears, and lines their output.
 type failures struct {
-	tests, packages, builds int
-	group                   []string
-	lines                   []string
+	tests, skipped, reported byPackage
+	packages, builds         map[string]bool
+	group                    []string
+	lines                    []string
+}
+
+// skippedTests counts the tests that skipped themselves: a skip event and no
+// pass or fail event, by package and test name; of those, a name that another
+// extends with / is not counted, as for failed tests (R4).
+func (f failures) skippedTests() int {
+	only := byPackage{}
+	for p, names := range f.skipped {
+		for name := range names {
+			if !f.reported[p][name] {
+				only.add(p, name)
+			}
+		}
+	}
+	return only.leaves()
 }
 
 // readFailures reads events. A failed package's lines are, in stream order,
@@ -245,13 +288,16 @@ type failures struct {
 // started, or the timeout gets no fail event, and its output holds the cause.
 // A package whose build failed enters the group only on the target
 // (withBuilds), with the output of each failed build once, under the first
-// package that names it.
+// package that names it. The tests with a skip event and those with a pass or
+// fail event are recorded whatever failed.
 func readFailures(events []testEvent, withBuilds bool) failures {
 	type test struct{ pkg, name string }
+	f := failures{tests: byPackage{}, skipped: byPackage{}, reported: byPackage{},
+		packages: map[string]bool{}, builds: map[string]bool{}}
 	var order []string
 	seen := map[string]bool{}
-	failedTests := map[string]map[string]bool{} // by package
-	failedBuild := map[string]string{}          // by failed package; "" when its build did not fail
+	failedTests := byPackage{}
+	failedBuild := map[string]string{} // by failed package; "" when its build did not fail
 	started, ended := map[test]bool{}, map[test]bool{}
 	for _, e := range events {
 		if e.Package != "" && !seen[e.Package] {
@@ -268,14 +314,16 @@ func readFailures(events []testEvent, withBuilds bool) failures {
 		switch e.Action {
 		case "run":
 			started[t] = true
-		case "pass", "skip":
+		case "pass":
 			ended[t] = true
+			f.reported.add(e.Package, e.Test)
+		case "skip":
+			ended[t] = true
+			f.skipped.add(e.Package, e.Test)
 		case "fail":
 			ended[t] = true
-			if failedTests[e.Package] == nil {
-				failedTests[e.Package] = map[string]bool{}
-			}
-			failedTests[e.Package][e.Test] = true
+			f.reported.add(e.Package, e.Test)
+			failedTests.add(e.Package, e.Test)
 		}
 	}
 	// output appends the output events of package p that keep says to keep.
@@ -291,14 +339,13 @@ func readFailures(events []testEvent, withBuilds bool) failures {
 		return e.Test != "" && started[t] && !ended[t]
 	}
 
-	var f failures
 	printed := map[string]bool{} // the failed builds whose output is in lines
 	for _, p := range order {
 		tests := failedTests[p]
 		build, failed := failedBuild[p]
 		switch {
 		case build != "":
-			f.builds++
+			f.builds[p] = true
 			if !withBuilds {
 				continue
 			}
@@ -312,11 +359,11 @@ func readFailures(events []testEvent, withBuilds bool) failures {
 				}
 			}
 		case len(tests) != 0:
-			f.tests += leaves(tests)
+			f.tests[p] = tests
 			f.group = append(f.group, p)
 			output(&f, p, func(e testEvent) bool { return tests[e.Test] || running(e) })
 		case failed:
-			f.packages++
+			f.packages[p] = true
 			f.group = append(f.group, p)
 			output(&f, p, func(e testEvent) bool { return e.Test == "" || running(e) })
 		}
