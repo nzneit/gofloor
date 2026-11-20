@@ -52,7 +52,7 @@ func TestReadRecord(t *testing.T) {
 		{"withdrawn null, then Withdrawn a time (P13)", `{"id":"MAL-1","withdrawn":null,"Withdrawn":"2026-11-01T00:00:00Z"}`, true, `has the key "withdrawn" more than once`, "", nil},
 		{"a lone WITHDRAWN does not withdraw", `{"id":"MAL-1","WITHDRAWN":"2026-11-01T00:00:00Z","affected":` + harmlessEntry + `}`, true, "", "MAL-1", []string{"example.com/harmless"}},
 		{"a lone Withdrawn is not read", `{"id":"MAL-1","Withdrawn":"yesterday"}`, true, "", "MAL-1", nil},
-		{"withdrawn with an escaped letter is withdrawn", `{"id":"MAL-1","withdrawn":"2026-11-01T00:00:00Z","affected":` + harmlessEntry + `}`, false, "", "", nil},
+		{"withdrawn with an escaped letter is withdrawn", `{"id":"MAL-1","withdr\u0061wn":"2026-11-01T00:00:00Z","affected":` + harmlessEntry + `}`, false, "", "", nil},
 		{"affected twice (P13)", `{"id":"MAL-1","affected":` + harmlessEntry + `,"affected":[]}`, true, `has the key "affected" more than once`, "", nil},
 		{"affected twice, not counting (P13)", `{"id":"GO-1","affected":[],"affected":[]}`, false, "", "", nil},
 		{"affected absent (P6)", `{"id":"MAL-1"}`, true, "", "MAL-1", nil},
