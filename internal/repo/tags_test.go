@@ -158,11 +158,19 @@ func TestTestTagsAreThoseOfTheSmallestSet(t *testing.T) {
 		"//go:build integration":          {"integration"},
 		"//go:build integration && !race": {"integration"},
 		"//go:build integration || e2e":   {"e2e"},
+		// cgo is off on the target, so no tag set satisfies the line and no tag is named.
+		"//go:build integration && cgo": nil,
 	} {
 		m := loadModule(t, map[string]string{"a.go": "package p\n", "a_test.go": line + "\n\npackage p\n"})
 		if got := DiscoverTags(m, "go1.27.3").TestTags; !slices.Equal(got, want) {
 			t.Errorf("%s: TestTags = %q, want %q", line, got, want)
 		}
+	}
+	// A test file and a file that is no test behind the same line: the tag is named for the test
+	// file all the same.
+	m := loadModule(t, map[string]string{"a.go": "//go:build integration\n\npackage p\n", "a_test.go": "//go:build integration\n\npackage p\n"})
+	if got := DiscoverTags(m, "go1.27.3").TestTags; !slices.Equal(got, []string{"integration"}) {
+		t.Errorf("a shared line: TestTags = %q, want [integration]", got)
 	}
 }
 
@@ -233,6 +241,7 @@ func TestPlanHostForTwoRuns(t *testing.T) {
 		"lxfile/l_linux_test.go": "package lxfile\n",
 		"lxpkg/l_linux.go":       "package lxpkg\n",
 		"lxpkg/l_linux_test.go":  "package lxpkg\n",
+		"onlyrace/r.go":          "//go:build race\n\npackage onlyrace\n",
 	})
 	darwin, windows := Platform{"darwin", "arm64"}, Platform{"windows", "arm64"}
 	tests := []struct {
@@ -242,14 +251,15 @@ func TestPlanHostForTwoRuns(t *testing.T) {
 	}{
 		// Linux with a C compiler: whole is left out whole, notest has no test file, cgonorace's
 		// test runs nowhere here: a test file behind cgo && !race runs only on a host with a C
-		// compiler and no race detector.
-		{Target, true, true, HostPlan{Packages: 9, Plain: []string{"nocgo", "norace", "pair", "whole"}}},
+		// compiler and no race detector. onlyrace is compiled only by a first run with the race
+		// detector.
+		{Target, true, true, HostPlan{Packages: 10, Plain: []string{"nocgo", "norace", "pair", "whole"}}},
 		// Linux without one: the first run is plain, so no second run; the race and cgo test files
 		// are counted.
 		{Target, false, false, HostPlan{Packages: 11, RaceOrCgoFiles: 2}},
-		{darwin, true, true, HostPlan{Packages: 8, Left: []string{"lxpkg"}, Plain: []string{"nocgo", "norace", "pair", "whole"}, LeftFiles: 1}},
+		{darwin, true, true, HostPlan{Packages: 9, Left: []string{"lxpkg"}, Plain: []string{"nocgo", "norace", "pair", "whole"}, LeftFiles: 1}},
 		// macOS without a C compiler: the race detector runs, cgo is off.
-		{darwin, false, true, HostPlan{Packages: 8, Left: []string{"lxpkg"}, Plain: []string{"norace", "pair", "whole"}, LeftFiles: 1, RaceOrCgoFiles: 1}},
+		{darwin, false, true, HostPlan{Packages: 9, Left: []string{"lxpkg"}, Plain: []string{"norace", "pair", "whole"}, LeftFiles: 1, RaceOrCgoFiles: 1}},
 		{windows, true, false, HostPlan{Packages: 10, Left: []string{"lxpkg"}, Plain: []string{"nocgo"}, LeftFiles: 1}},
 		{windows, false, false, HostPlan{Packages: 10, Left: []string{"lxpkg"}, LeftFiles: 1, RaceOrCgoFiles: 2}},
 	}

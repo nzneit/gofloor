@@ -56,7 +56,7 @@ func ReleaseToolchain(t *testing.T) string {
 }
 
 func TestEnvironmentOfEachMode(t *testing.T) {
-	base := []string{"PATH=/bin", "GOOS=windows", "GOARCH=arm64", "GOAMD64=v3", "GOARM64=v9.0", "CGO_ENABLED=1",
+	base := []string{"PATH=/bin", "GOOS=windows", "GOARCH=arm64", "GOAMD64=v3", "GOARM64=v9.0", "GORISCV64=rva22u64", "CGO_ENABLED=1",
 		"GOTOOLCHAIN=auto", "GOWORK=/w/go.work", "GOPROXY=https://proxy.example",
 		"GOFLAGS=-tags=x -mod=mod", "GOEXPERIMENT=jsonv2", "GOFIPS140=latest"}
 	var calls []call
@@ -67,7 +67,7 @@ func TestEnvironmentOfEachMode(t *testing.T) {
 	g.OnHost(ctx, false, "test", "./...")
 	g.Plain(ctx, "mod", "tidy", "-diff")
 	common := map[string]string{"GOTOOLCHAIN": "go1.27.3", "GOWORK": "off", "GOFLAGS": "-buildvcs=false",
-		"GOEXPERIMENT": ",", "GOFIPS140": "off", "GOPROXY": "https://proxy.example", "PATH": "/bin"}
+		"GOEXPERIMENT": ",", "GOFIPS140": "off", "GOPROXY": "https://proxy.example", "PATH": "/bin", "GORISCV64": "rva22u64"}
 	want := []map[string]string{
 		{"GOOS": "linux", "GOARCH": "amd64", "GOAMD64": "v1", "GOARM64": "v9.0", "CGO_ENABLED": "0"},
 		{"GOOS": runtime.GOOS, "GOARCH": runtime.GOARCH, "GOAMD64": "v1", "GOARM64": "v8.0", "CGO_ENABLED": "1"},

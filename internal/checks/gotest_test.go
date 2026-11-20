@@ -816,6 +816,17 @@ func TestTestFirstRunCouldNotRun(t *testing.T) {
 	}
 }
 
+// TestTestFirstRunCouldNotRunNamesTheRaceGapAlone (R8, point 1): a first run whose stream was not
+// read names the race gap alone, also when a test file needs the race detector or cgo.
+func TestTestFirstRunCouldNotRunNamesTheRaceGapAlone(t *testing.T) {
+	files := map[string]string{"gf.go": "package gf\n", "g_test.go": "//go:build cgo\n\npackage gf\n"}
+	r, _, calls := runTest(t, "example.com/gf", files, repo.Target, false, tools.Output{Code: -1, Err: errors.New("signal: killed")})
+	const gap = "the race detector cannot run (no working C compiler), so the tests ran without it"
+	if len(calls) != 1 || r.Outcome != checks.Error || r.Note != "go test -json ./... could not run" || r.Gap != gap {
+		t.Errorf("Test = %+v after %d commands; want the gap %q", r, len(calls), gap)
+	}
+}
+
 // TestTestWithNoFirstRun: when the first run's settings compile no file, the plain form tests every
 // folder it compiles, once, with ./... (R1, point 2; Q3, Q4).
 func TestTestWithNoFirstRun(t *testing.T) {
