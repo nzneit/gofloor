@@ -588,9 +588,32 @@ Every requirement of sections 4 to 8 that plan 1 does not build, with the plan t
 
 ## Decisions that need the maintainer's word
 
-Each is a place where plan 1 builds something the spec does not say, or says otherwise. Each says
+Each is a place where plan 1 builds something the spec did not say, or said otherwise. Each says
 what the plan builds, why, the alternative, and the spec lines. Tasks cite them as M1 to M9. The
-spec is not edited; the wording each one assumes is under "Spec wording this plan assumes".
+spec lines here and in the sections below are those of the spec at `32a2a6f`, as it was when this
+plan was written.
+
+**Confirmed by the maintainer on 2026-11-20: M1 to M9, as built.** The maintainer took the
+controller's recommendation on each. The spec states them since that day; the wording is under
+"Spec wording this plan assumes". M9 changes no spec text: the suppressions line is printed from
+plan 3 on. Two costs were named before the confirmation:
+
+- By M1 a repository that builds only through a workspace file (`go.work`) does not pass `build`,
+  because each module is checked alone. The spec did not mention workspaces before.
+- By M6 a module whose files all import `"C"` passes, with its tests `not run`.
+
+Two things were found while the spec was amended, and the maintainer was told them after the
+confirmation:
+
+- M8 makes an exception to the spec's rule that exit code 2 is given only when nothing is known to
+  be wrong with the code. The exception is written into section 4.4. If the maintainer prefers the
+  rule whole, M8's alternative (a `FAIL`) restores it.
+- Through `go tool`, M8 concerns nested modules only: a root module whose `go.mod` cannot be
+  parsed stops in the Go command, with exit code 1 and no `Result:` line, before gofloor starts
+  (tried on 2026-11-20 with go1.27.3 on Linux).
+
+A flaw in M3's clause was found on 2026-11-20 and is not decided (spec section 14, point 21; the
+last group of "Changes made while the plan was executed").
 
 - **M1. The author's Go environment.** Every Go command gofloor runs, in every mode, the probe and
   `go env CC` included, gets `GOTOOLCHAIN=<toolchain>`, `GOWORK=off`, `GOFLAGS=-buildvcs=false`,
@@ -748,8 +771,32 @@ Places where the spec leaves the choice to the plan. Tasks cite them as C1 to C2
 
 ## Spec wording this plan assumes
 
-One line per change, with the spec lines and the exact words. None is applied to the spec until
-the maintainer agrees.
+One line per change, with the spec lines and the exact words. The maintainer agreed to all 22 on
+2026-11-20, and the spec holds each since that day. The list below is kept as it was written, as
+the record of what the plan assumed. Where the spec's words differ from it, the spec's hold.
+Apart from a pointer to another section here and there, they differ in these lines, most because
+a reader who checked the amended spec against the code found the words below false or incomplete
+in a case:
+
+- Line 12 is an unnumbered paragraph after the mechanics, so that no mechanic is renumbered, and
+  one more sentence names what follows from it: a `go.work` file is not used, the author's
+  `GOFLAGS` is ignored whole, and code that builds only with an experiment set does not pass
+  `build`.
+- Line 13 has one more sentence: a module whose files all import `"C"` has no packages for the
+  target, and its tests do not run either.
+- Line 15 says "a package of the module", excepts the build of a package outside the module
+  (E21), and adds that `test` is `not run`, `no packages` when no package builds on the host with
+  none of the discovered tags and none is left out.
+- Line 16 is the second paragraph of mechanic 2. The fetch runs only when a check of the run needs
+  the dependencies (E15). The checks that wait for it are "`tidy`, `build` and `test` among them",
+  since later plans add checks that need the dependencies; they could not run "also in a module
+  with no packages", and `compromised` runs.
+- Line 18 says "in the system's temporary folder", and that this folder can lie inside the
+  repository.
+- Line 20 adds "unless another tag set gave a finding; that output is then shown beside the
+  findings" (E12).
+- Line 21 has the exception named under M8 above.
+- Lines 2, 3 and 10 say the same in other words, fitted to their places.
 
 1. Line 1018 (C6): "Invalid settings print only the header, without the profile, and
    `Result: ERROR (<the cause>)`."
@@ -806,9 +853,15 @@ the maintainer agrees.
 Plan 1 was executed on 2026-11-19, task by task, each task reviewed before the next began. The
 controller of that run ruled on the points below, where a review or a trial showed that the
 plan's text was wrong, silent or unsafe. Where a task file and this section differ, this section
-and the code hold; the task files are left as they were written. None of this has the
-maintainer's word yet: each line is a ruling to confirm or to turn down. E-numbers are cited
-nowhere else.
+and the code hold; the task files are left as they were written. E-numbers are cited nowhere
+else.
+
+The maintainer confirmed E1 to E19 and E21 to E23 on 2026-11-20, on the controller's
+recommendation. The spec states those that change what it says: E2, E3, E5, E10, E12 to E16, E18,
+E19 and E21 to E23. The others are matters of the code and its tests, and the spec is silent at
+their level. E20 is not confirmed and the spec does not hold it: it waits for the maintainer's
+choice of how tests that the race detector or cgo leave out are treated. The two groups at the
+end of this section, and the one added on 2026-11-20, are still for the maintainer to decide.
 
 **Texts and rules that changed**
 
@@ -938,6 +991,28 @@ answer its findings (F-numbers are that review's own).
 - A cause that holds a path (`floor.json in <path> is not read`, `no go.mod in <dir>`) is printed
   raw, so a folder name with a line break can still forge a line.
 - On a file system that ignores case, `Floor.json` is read as `floor.json`.
+
+**Found on 2026-11-20 and not changed, for the maintainer to decide**
+
+These came from a survey of the tests a run leaves out and from the reader of the amended spec.
+The survey's designs for tests that the race detector or cgo leave out are not listed here; they
+wait for the maintainer's choice, with E20.
+
+- Off the target, a package of the module that fails to build in the test run counts in the host
+  gap (M3, E13), on the ground that `build` passed for the target. `build` never compiled a file
+  that exists only for the host's system, such as `x_darwin_test.go`, so a compile error in one
+  reads as a gap on that host and no run reports it as a failure (spec section 14, point 21;
+  `internal/checks/gotest.go`, where the packages that failed to build are added to the gap's
+  number).
+- Rule 4's note is false for a tag that a build line negates: with `//go:build !integration` the
+  tests run in the run with no tags, and the note says that they are compiled and not run
+  (the tag plan's `TestTags`, `internal/repo/tags.go`).
+- In a module whose every file sits behind a discovered tag, `test` reads `not run`, `no
+  packages`, and rule 4's line is not printed.
+- A failed build of a package of a nested module whose path is below the module's path reads as
+  the module's own (E21 judges by the import path).
+- The spec's 5.1 says that the list of gaps is fixed, with three gaps. The code has a fourth,
+  E20's.
 
 ## Task index
 
