@@ -52,11 +52,13 @@ func test(ctx context.Context, in Input) Result {
 		return Result{Outcome: Error, Note: testCommand + " could not run",
 			Text: []string{"the shuffle seed could not be computed: " + err.Error()}}
 	}
-	note := testNoteParts{host: in.Host, seed: seed}
+	note := testNoteParts{host: in.Host, seed: seed, leftFiles: hp.LeftFiles, raceOrCgoFiles: hp.RaceOrCgoFiles}
 	if hp.Packages == 0 && len(hp.Plain) == 0 {
-		// No test runs, so the race gap is not named.
+		// No test runs, so the race gap is not named; the gaps of the test files
+		// that no run reaches are named beside the host gap (R7).
 		note.notBuilt = len(hp.Left)
-		return Result{Outcome: Gap, Note: testNote(note), Gap: hostGap(in.Host, len(hp.Left))}
+		gap := append([]string{hostGap(in.Host, len(hp.Left))}, testFileGaps(in.Host, hp)...)
+		return Result{Outcome: Gap, Note: testNote(note), Gap: strings.Join(gap, "; ")}
 	}
 
 	onTarget := in.Host == repo.Target
@@ -72,7 +74,8 @@ func test(ctx context.Context, in Input) Result {
 		runs = append(runs, judgeRun(testCommand, cc, noRace == "", in.Go.OnHost(ctx, cc, args...), module, onTarget))
 	}
 	// gaps gives the gaps of the runs started: the race gap, named since a
-	// command started, and the host gap, named once a stream was read (Q1).
+	// command started, then the host gap and the gaps of the test files that no
+	// run reaches, each named once a stream was read (Q1).
 	// notBuilt is the host gap's number, which the note's part 5 also gives (R8,
 	// point 7). Off the target, test runs only after build has passed for the
 	// target, so a package that fails to build fails because of the host and
@@ -94,8 +97,11 @@ func test(ctx context.Context, in Input) Result {
 		if !onTarget {
 			notBuilt += len(builds)
 		}
-		if read && notBuilt != 0 {
-			named = append(named, hostGap(in.Host, notBuilt))
+		if read {
+			if notBuilt != 0 {
+				named = append(named, hostGap(in.Host, notBuilt))
+			}
+			named = append(named, testFileGaps(in.Host, hp)...)
 		}
 		return strings.Join(named, "; "), notBuilt
 	}
@@ -244,6 +250,8 @@ type testNoteParts struct {
 	noRace         string   // why the race detector did not run (part 3)
 	plainTested    int      // the packages tested without the race detector and cgo (part 4)
 	notBuilt       int      // the packages that do not build here, the host gap's number (part 5)
+	leftFiles      int      // the test files that do not build here (part 6)
+	raceOrCgoFiles int      // the test files that need the race detector or cgo (part 7)
 	skipped        int      // the skipped tests (part 8)
 	testTags       []string // the tags whose tests were compiled and not run (part 9)
 }
@@ -253,7 +261,9 @@ type testNoteParts struct {
 // part of p that applies, each after "; ", in the order of R6: the failed
 // tests, the failed packages, why the race detector did not run, the packages
 // tested without the race detector and cgo, the packages that do not build
-// here, the skipped tests, and the tags whose tests were compiled and not run.
+// here, the test files that do not build here, the test files that need the
+// race detector or cgo, the skipped tests, and the tags whose tests were
+// compiled and not run.
 func testNote(p testNoteParts) string {
 	note := fmt.Sprintf("host %s, seed %d", p.host, p.seed)
 	if n := p.failedTests; n != 0 {
@@ -270,6 +280,18 @@ func testNote(p testNoteParts) string {
 	}
 	if p.notBuilt != 0 {
 		note += "; " + notBuiltHere(p.notBuilt)
+	}
+	switch n := p.leftFiles; {
+	case n == 1:
+		note += "; 1 test file does not build here"
+	case n > 1:
+		note += fmt.Sprintf("; %d test files do not build here", n)
+	}
+	switch n := p.raceOrCgoFiles; {
+	case n == 1:
+		note += "; 1 test file needs the race detector or cgo"
+	case n > 1:
+		note += fmt.Sprintf("; %d test files need the race detector or cgo", n)
 	}
 	if n := p.skipped; n != 0 {
 		note += fmt.Sprintf("; %d %s skipped", n, plural(n, "test", "tests"))
@@ -571,6 +593,27 @@ func outputLines(output string) []string {
 func hostGap(host repo.Platform, n int) string {
 	return fmt.Sprintf("the code does not build for this host (%s), so the tests of %d %s did not run",
 		host, n, plural(n, "package", "packages"))
+}
+
+// testFileGaps are the gaps of R3 for the test files of hp that no run on host
+// reaches, in the order of R6, each when its count is not zero: those that do
+// not build for host (part of the host gap), then those that need the race
+// detector or cgo.
+func testFileGaps(host repo.Platform, hp repo.HostPlan) []string {
+	var gaps []string
+	switch n := hp.LeftFiles; {
+	case n == 1:
+		gaps = append(gaps, fmt.Sprintf("1 test file does not build for this host (%s), so its tests did not run", host))
+	case n > 1:
+		gaps = append(gaps, fmt.Sprintf("%d test files do not build for this host (%s), so their tests did not run", n, host))
+	}
+	switch n := hp.RaceOrCgoFiles; {
+	case n == 1:
+		gaps = append(gaps, "1 test file needs the race detector or cgo, which the test run on this host does not have, so its tests did not run")
+	case n > 1:
+		gaps = append(gaps, fmt.Sprintf("%d test files need the race detector or cgo, which the test run on this host does not have, so their tests did not run", n))
+	}
+	return gaps
 }
 
 // notBuiltHere is the note's part for n packages that do not build on the host.

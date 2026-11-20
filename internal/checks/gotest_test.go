@@ -351,42 +351,37 @@ func TestTestWhichFailedBuildIsTheModules(t *testing.T) {
 	}
 }
 
-// TestTestBeforeTheRun covers the modules in which go test is not started: no package compiles for
-// the host and none is left out of it, or every package is left out (M3).
+// TestTestBeforeTheRun covers the modules in which go test is not started (M3, R7): no package
+// compiles for the host and none is left out of it, or every package is left out, and then the gap
+// of R3, point 1 beside the host gap.
 func TestTestBeforeTheRun(t *testing.T) {
+	darwin := repo.Platform{OS: "darwin", Arch: "arm64"}
+	toolsOnly := map[string]string{"t.go": "//go:build tools\n\npackage tools\n"}
+	needsCgo := "//go:build cgo\n\npackage cg\n"
 	tests := []struct {
-		file, content string
-		host          repo.Platform
-		outcome       checks.Outcome
-		note, gap     string
+		files     map[string]string
+		host      repo.Platform
+		cc        bool
+		outcome   checks.Outcome
+		note, gap string // <seed> stands for the seed
 	}{
-		{"t.go", "//go:build tools\n\npackage tools\n", repo.Target, checks.NotRun, "no packages", ""},
+		{toolsOnly, repo.Target, true, checks.NotRun, "no packages", ""},
 		// plan9 has no race detector: no race gap is named all the same, since no test ran.
-		{"t.go", "//go:build tools\n\npackage tools\n", repo.Platform{OS: "plan9", Arch: "amd64"}, checks.NotRun, "no packages", ""},
-		{"l_linux.go", "package l\n", repo.Platform{OS: "darwin", Arch: "arm64"}, checks.Gap, "host darwin/arm64, seed %d; 1 package does not build here",
+		{toolsOnly, repo.Platform{OS: "plan9", Arch: "amd64"}, true, checks.NotRun, "no packages", ""},
+		{map[string]string{"l_linux.go": "package l\n"}, darwin, true, checks.Gap, "host darwin/arm64, seed <seed>; 1 package does not build here",
 			"the code does not build for this host (darwin/arm64), so the tests of 1 package did not run"},
+		{map[string]string{"l_linux.go": "package l\n", "cg/g_test.go": needsCgo}, darwin, false, checks.Gap,
+			"host darwin/arm64, seed <seed>; 1 package does not build here; 1 test file needs the race detector or cgo",
+			"the code does not build for this host (darwin/arm64), so the tests of 1 package did not run; " +
+				"1 test file needs the race detector or cgo, which the test run on this host does not have, so its tests did not run"},
+		// With no package left out the result stays no packages, as plan 1 has it.
+		{map[string]string{"cg/g_test.go": needsCgo}, darwin, false, checks.NotRun, "no packages", ""},
 	}
 	for _, tt := range tests {
-		dir := floortest.WriteModule(t, map[string]string{
-			"go.mod": goMod(t, "example.com/before"),
-			tt.file:  tt.content,
-		})
-		in := input(t, dir, floortest.Env(t))
-		in.Host = tt.host
-		started := false
-		in.Go.Exec = func(_ context.Context, _ string, _ []string, argv []string) tools.Output {
-			if argv[0] == "go" && argv[1] == "test" {
-				started = true
-			}
-			return tools.Output{Stdout: "gcc\n"}
-		}
-		r := checks.Test.Run(context.Background(), in)
-		note := tt.note
-		if strings.Contains(note, "%d") {
-			note = fmt.Sprintf(note, seedOf(t, in))
-		}
-		if started || r.Outcome != tt.outcome || r.Gap != tt.gap || r.Note != note {
-			t.Errorf("%s on %s: started %v, Test = %+v", tt.file, tt.host, started, r)
+		r, seed, calls := runTest(t, "example.com/before", tt.files, tt.host, tt.cc)
+		note := strings.ReplaceAll(tt.note, "<seed>", strconv.FormatInt(seed, 10))
+		if len(calls) != 0 || r.Outcome != tt.outcome || r.Gap != tt.gap || r.Note != note {
+			t.Errorf("%v on %s: %d commands, Test = %+v", tt.files, tt.host, len(calls), r)
 		}
 	}
 }
@@ -515,6 +510,13 @@ func TestTestReproduceNamesTheFolderAndThePackages(t *testing.T) {
 
 // testCall is one go test command that Test started, its arguments and its environment.
 type testCall struct{ argv, env []string }
+
+// String prints the command's arguments and the values of CGO_ENABLED, GOAMD64 and GOARM64 in its
+// environment, and nothing else of the environment, which holds the folders of this machine.
+func (c testCall) String() string {
+	return fmt.Sprintf("%q CGO_ENABLED=%s GOAMD64=%s GOARM64=%s", c.argv,
+		envValue(c.env, "CGO_ENABLED"), envValue(c.env, "GOAMD64"), envValue(c.env, "GOARM64"))
+}
 
 // runTestIn runs Test on in with a fake Go command: go env CC prints gcc, which works when cc is
 // true, and each go test command gets the next of answers; one more fails t. It returns the result
@@ -919,5 +921,162 @@ func TestTestSecondRunWithoutARaceDetector(t *testing.T) {
 	note := fmt.Sprintf("host plan9/amd64, seed %d; without the race detector: this platform has none; 1 package tested without the race detector and cgo", seed)
 	if r.Outcome != checks.Gap || r.Note != note || r.Gap != "the race detector cannot run (this platform has none), so the tests ran without it" {
 		t.Fatalf("Test = %+v; want the note %q", r, note)
+	}
+}
+
+// TestTestGapsForTestFiles: the gaps of R3 and their note parts, singular and plural; on the target
+// no test file is left to the host gap.
+func TestTestGapsForTestFiles(t *testing.T) {
+	darwin := repo.Platform{OS: "darwin", Arch: "arm64"}
+	needsCgo := "//go:build cgo\n\npackage gf\n"
+	pass := tools.Output{Stdout: `{"Action":"pass","Package":"example.com/gf"}` + "\n"}
+	tests := []struct {
+		files     map[string]string
+		host      repo.Platform
+		cc        bool
+		part, gap string
+	}{
+		{map[string]string{"g_test.go": needsCgo}, darwin, false, "1 test file needs the race detector or cgo",
+			"1 test file needs the race detector or cgo, which the test run on this host does not have, so its tests did not run"},
+		{map[string]string{"g_test.go": needsCgo, "h_test.go": needsCgo}, darwin, false, "2 test files need the race detector or cgo",
+			"2 test files need the race detector or cgo, which the test run on this host does not have, so their tests did not run"},
+		{map[string]string{"f_linux_test.go": "package gf\n"}, darwin, true, "1 test file does not build here",
+			"1 test file does not build for this host (darwin/arm64), so its tests did not run"},
+		{map[string]string{"f_linux_test.go": "package gf\n", "g_linux_test.go": "package gf\n"}, darwin, true, "2 test files do not build here",
+			"2 test files do not build for this host (darwin/arm64), so their tests did not run"},
+		{map[string]string{"f_linux_test.go": "package gf\n"}, repo.Target, true, "", ""},
+		// The commonest case of R3, point 1: the target with no C compiler. Part 3 comes before
+		// part 7, and the race gap before the gap of R3, point 1.
+		{map[string]string{"g_test.go": needsCgo}, repo.Target, false,
+			"without the race detector: no working C compiler; 1 test file needs the race detector or cgo",
+			"the race detector cannot run (no working C compiler), so the tests ran without it; " +
+				"1 test file needs the race detector or cgo, which the test run on this host does not have, so its tests did not run"},
+	}
+	for _, tt := range tests {
+		files := maps.Clone(tt.files)
+		files["gf.go"] = "package gf\n"
+		r, seed, _ := runTest(t, "example.com/gf", files, tt.host, tt.cc, pass)
+		note, outcome := fmt.Sprintf("host %s, seed %d", tt.host, seed), checks.OK
+		if tt.part != "" {
+			note, outcome = note+"; "+tt.part, checks.Gap
+		}
+		if r.Outcome != outcome || r.Note != note || r.Gap != tt.gap {
+			t.Errorf("%v on %s: Test = %+v\nwant the note %q and the gap %q", tt.files, tt.host, r, note, tt.gap)
+		}
+	}
+}
+
+// TestTestSecondRunCouldNotRunKeepsTheGaps (Q1; R8, points 1 and 7): on a host label that is not
+// the target, a second run that could not run carries the gaps of the first: the host gap and the
+// gap of a test file that only the target compiles. When it could not run after its stream was
+// read, a package whose build failed in it counts in the host gap's number, and part 5 of the note
+// has that number.
+func TestTestSecondRunCouldNotRunKeepsTheGaps(t *testing.T) {
+	files := map[string]string{
+		"main.go":            "package main\n\nfunc main() {}\n",
+		"norace/n.go":        "package norace\n",
+		"norace/n_test.go":   "//go:build !race\n\npackage norace\n",
+		"lx/l_linux.go":      "package lx\n",
+		"fx/f.go":            "package fx\n",
+		"fx/f_linux_test.go": "package fx\n",
+	}
+	pass := tools.Output{Stdout: `{"Action":"pass","Package":"example.com/kg"}` + "\n"}
+	failed := tools.Output{Code: 1, Stdout: `{"Action":"run","Package":"example.com/kg","Test":"TestX"}
+{"Action":"output","Package":"example.com/kg","Test":"TestX","Output":"--- FAIL: TestX (0.00s)\n"}
+{"Action":"fail","Package":"example.com/kg","Test":"TestX"}
+{"Action":"fail","Package":"example.com/kg"}
+`}
+	// A run that prints a failed build of the module's own package and exits 2 could not run.
+	noBuild := tools.Output{Code: 2, Stdout: `{"ImportPath":"example.com/kg/norace [example.com/kg/norace.test]","Action":"build-fail"}
+{"Action":"fail","Package":"example.com/kg/norace","FailedBuild":"example.com/kg/norace [example.com/kg/norace.test]"}
+`}
+	const fileGap = "1 test file does not build for this host (darwin/arm64), so its tests did not run"
+	onePackage := "the code does not build for this host (darwin/arm64), so the tests of 1 package did not run; " + fileGap
+	twoPackages := "the code does not build for this host (darwin/arm64), so the tests of 2 packages did not run; " + fileGap
+	tests := []struct {
+		run1, run2 tools.Output
+		outcome    checks.Outcome
+		note, gap  string // <seed> stands for the seed
+	}{
+		{pass, tools.Output{Code: 2, Stderr: "go: broken\n"}, checks.Error, second + " could not run", onePackage},
+		{pass, noBuild, checks.Error, second + " could not run", twoPackages},
+		// R8, point 7: part 5 of the note has the host gap's number, though the second run could not run.
+		{failed, noBuild, checks.Fail,
+			"host darwin/arm64, seed <seed>; 1 test failed; 2 packages do not build here; 1 test file does not build here", twoPackages},
+	}
+	for _, tt := range tests {
+		r, seed, calls := runTest(t, "example.com/kg", files, repo.Platform{OS: "darwin", Arch: "arm64"}, true, tt.run1, tt.run2)
+		note := strings.ReplaceAll(tt.note, "<seed>", strconv.FormatInt(seed, 10))
+		if len(calls) != 2 || r.Outcome != tt.outcome || r.Note != note || r.Gap != tt.gap {
+			t.Errorf("runs %+v and %+v: Test = %+v after %d commands; want the note %q and the gap %q",
+				tt.run1, tt.run2, r, len(calls), note, tt.gap)
+		}
+	}
+}
+
+// TestTestNoteAndGapsInOrderWithoutARaceDetector: on a platform without a race detector and with a C
+// compiler, R6's parts 1 to 6, 8 and 9 and three gaps, each in its order. The first run's stream is
+// mixed.jsonl followed by panic.jsonl; the second skips one test.
+func TestTestNoteAndGapsInOrderWithoutARaceDetector(t *testing.T) {
+	files := map[string]string{
+		"main.go":            "package main\n\nfunc main() {}\n",
+		"it_test.go":         "//go:build integration\n\npackage main\n",
+		"nocgo/c.go":         "package nocgo\n",
+		"nocgo/c_test.go":    "//go:build !cgo\n\npackage nocgo\n",
+		"lx/l_linux.go":      "package lx\n",
+		"fx/f.go":            "package fx\n",
+		"fx/f_linux_test.go": "package fx\n",
+	}
+	skipped := `{"Action":"skip","Package":"example.com/clean/nocgo","Test":"TestS"}
+{"Action":"pass","Package":"example.com/clean/nocgo"}
+`
+	r, seed, _ := runTest(t, "example.com/clean", files, repo.Platform{OS: "plan9", Arch: "amd64"}, true,
+		tools.Output{Stdout: stream(t, "mixed", "panic"), Code: 1}, tools.Output{Stdout: skipped})
+	note := fmt.Sprintf("host plan9/amd64, seed %d; 1 test failed; 1 package failed; without the race detector: this platform has none; "+
+		"1 package tested without the race detector and cgo; 2 packages do not build here; 1 test file does not build here; "+
+		"1 test skipped; tests behind tags integration compiled, not run", seed)
+	gap := "the race detector cannot run (this platform has none), so the tests ran without it; " +
+		"the code does not build for this host (plan9/amd64), so the tests of 2 packages did not run; " +
+		"1 test file does not build for this host (plan9/amd64), so its tests did not run"
+	reproduce := fmt.Sprintf("Reproduce: env GOTOOLCHAIN=%s CGO_ENABLED=1 go test -shuffle=%d ./ft ./pi", floortest.Toolchain(t), seed)
+	if r.Outcome != checks.Fail || r.Note != note || r.Gap != gap || r.Groups[0].Count != 2 || r.Groups[0].Lines[len(r.Groups[0].Lines)-1] != reproduce {
+		t.Fatalf("Test = %+v\nwant the note %q\nthe gap %q\nthe last line %q", r, note, gap, reproduce)
+	}
+}
+
+// TestTestNoteAndGapsInOrderOnMacOSWithoutACompiler: the race detector runs and cgo is off, so R6's
+// parts 1 and 4 to 9 and the gaps of the host and of R3, each in its order. The second run fails
+// with subtest.jsonl.
+func TestTestNoteAndGapsInOrderOnMacOSWithoutACompiler(t *testing.T) {
+	files := map[string]string{
+		"main.go":            "package main\n\nfunc main() {}\n",
+		"it_test.go":         "//go:build integration\n\npackage main\n",
+		"norace/n.go":        "package norace\n",
+		"norace/n_test.go":   "//go:build !race\n\npackage norace\n",
+		"cg/g.go":            "package cg\n",
+		"cg/g_test.go":       "//go:build cgo\n\npackage cg\n",
+		"lx/l_linux.go":      "package lx\n",
+		"fx/f.go":            "package fx\n",
+		"fx/f_linux_test.go": "package fx\n",
+	}
+	skipped := `{"Action":"skip","Package":"example.com/clean","Test":"TestK"}
+{"Action":"pass","Package":"example.com/clean"}
+`
+	darwin := repo.Platform{OS: "darwin", Arch: "arm64"}
+	r, seed, calls := runTest(t, "example.com/clean", files, darwin, false,
+		tools.Output{Stdout: skipped}, tools.Output{Stdout: stream(t, "subtest"), Code: 1})
+	note := fmt.Sprintf("host darwin/arm64, seed %d; 1 test failed; 1 package tested without the race detector and cgo; "+
+		"1 package does not build here; 1 test file does not build here; 1 test file needs the race detector or cgo; "+
+		"1 test skipped; tests behind tags integration compiled, not run", seed)
+	gap := "the code does not build for this host (darwin/arm64), so the tests of 1 package did not run; " +
+		"1 test file does not build for this host (darwin/arm64), so its tests did not run; " +
+		"1 test file needs the race detector or cgo, which the test run on this host does not have, so its tests did not run"
+	reproduce := fmt.Sprintf("Reproduce: env GOTOOLCHAIN=%s CGO_ENABLED=0 go test -shuffle=%d ./st", floortest.Toolchain(t), seed)
+	if r.Outcome != checks.Fail || r.Note != note || r.Gap != gap || r.Groups[0].Count != 1 || r.Groups[0].Lines[len(r.Groups[0].Lines)-1] != reproduce {
+		t.Fatalf("Test = %+v\nwant the note %q\nthe gap %q\nthe last line %q", r, note, gap, reproduce)
+	}
+	if len(calls) != 2 || !slices.Contains(calls[0].argv, "-race") || envValue(calls[0].env, "CGO_ENABLED") != "0" ||
+		slices.Contains(calls[1].argv, "-race") || calls[1].argv[len(calls[1].argv)-1] != "./norace" {
+		t.Errorf("commands = %q", calls)
 	}
 }

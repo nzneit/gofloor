@@ -217,14 +217,16 @@ func TestTheHostGapFixturePassesOnLinux(t *testing.T) {
 }
 
 // TestTheHostGapIsNamed provokes the host gap of 5.1 (9.3): on another system, b's files are all
-// for Linux and c does not compile, so the tests of 2 packages do not run.
+// for Linux and c does not compile, so the tests of 2 packages do not run, and a's Linux test file
+// does not build there.
 func TestTheHostGapIsNamed(t *testing.T) {
 	h := repo.Host()
 	if h.OS == "linux" {
 		t.Skip("the fixture builds on Linux, so the host gap cannot be provoked here; plan 4's macOS and Windows jobs run it")
 	}
 	dir := floortest.Fixture(t, "host-gap")
-	want := "the code does not build for this host (" + h.String() + "), so the tests of 2 packages did not run"
+	want := "the code does not build for this host (" + h.String() + "), so the tests of 2 packages did not run; " +
+		"1 test file does not build for this host (" + h.String() + "), so its tests did not run"
 	entry := func(out string) bool {
 		return slices.ContainsFunc(strings.Split(out, "\n"), func(l string) bool {
 			return strings.HasPrefix(l, "  test: ") && strings.HasSuffix(l, want) // the race gap may come first
@@ -236,6 +238,27 @@ func TestTheHostGapIsNamed(t *testing.T) {
 	}
 	code, out = runFloor(t, dir, ledger.Embedded(), floortest.Env(t, "CI=true"), "check")
 	if code != 2 || !entry(out) {
+		t.Fatalf("in CI: code %d, output:\n%s", code, out)
+	}
+}
+
+// TestTheRaceOrCgoGapIsNamed provokes the gap of R3, point 1 with the C compiler disabled (9.3): on
+// every host the test run then has cgo off, so the test file of test-needs-cgo behind
+// //go:build cgo runs nowhere here. On Linux and Windows the race gap comes first.
+func TestTheRaceOrCgoGapIsNamed(t *testing.T) {
+	const want = "1 test file needs the race detector or cgo, which the test run on this host does not have, so its tests did not run"
+	entry := func(out string) bool {
+		return slices.ContainsFunc(strings.Split(out, "\n"), func(l string) bool {
+			return strings.HasPrefix(l, "  test: ") && strings.HasSuffix(l, want)
+		})
+	}
+	dir := floortest.Fixture(t, "test-needs-cgo")
+	code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t, "CC=floor-no-such-cc"), "check")
+	if code != 0 || !strings.Contains(out, "\ntest              gap ") || !entry(out) || lastLine(out) != "Result: PASS with gaps (test)" {
+		t.Fatalf("outside CI: code %d, output:\n%s", code, out)
+	}
+	code, out = runFloor(t, dir, ledger.Embedded(), floortest.Env(t, "CC=floor-no-such-cc", "CI=true"), "check")
+	if code != 2 || !entry(out) || lastLine(out) != "Result: ERROR (test)" {
 		t.Fatalf("in CI: code %d, output:\n%s", code, out)
 	}
 }
