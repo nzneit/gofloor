@@ -588,9 +588,32 @@ Every requirement of sections 4 to 8 that plan 1 does not build, with the plan t
 
 ## Decisions that need the maintainer's word
 
-Each is a place where plan 1 builds something the spec does not say, or says otherwise. Each says
+Each is a place where plan 1 builds something the spec did not say, or said otherwise. Each says
 what the plan builds, why, the alternative, and the spec lines. Tasks cite them as M1 to M9. The
-spec is not edited; the wording each one assumes is under "Spec wording this plan assumes".
+spec lines here and in the sections below are those of the spec at `32a2a6f`, as it was when this
+plan was written.
+
+**Confirmed by the maintainer on 2026-11-20: M1 to M9, as built.** The maintainer took the
+controller's recommendation on each. The spec states them since that day; the wording is under
+"Spec wording this plan assumes". M9 changes no spec text: the suppressions line is printed from
+plan 3 on. Two costs were named before the confirmation:
+
+- By M1 a repository that builds only through a workspace file (`go.work`) does not pass `build`,
+  because each module is checked alone. The spec did not mention workspaces before.
+- By M6 a module whose files all import `"C"` passes, with its tests `not run`.
+
+Two things were found while the spec was amended, and the maintainer was told them after the
+confirmation:
+
+- M8 makes an exception to the spec's rule that exit code 2 is given only when nothing is known to
+  be wrong with the code. The exception is written into section 4.4. If the maintainer prefers the
+  rule whole, M8's alternative (a `FAIL`) restores it.
+- Through `go tool`, M8 concerns nested modules only: a root module whose `go.mod` cannot be
+  parsed stops in the Go command, with exit code 1 and no `Result:` line, before gofloor starts
+  (tried on 2026-11-20 with go1.27.3 on Linux).
+
+A flaw in M3's clause was found on 2026-11-20 and is not decided (spec section 14, point 21; the
+last group of "Changes made while the plan was executed").
 
 - **M1. The author's Go environment.** Every Go command gofloor runs, in every mode, the probe and
   `go env CC` included, gets `GOTOOLCHAIN=<toolchain>`, `GOWORK=off`, `GOFLAGS=-buildvcs=false`,
@@ -748,8 +771,32 @@ Places where the spec leaves the choice to the plan. Tasks cite them as C1 to C2
 
 ## Spec wording this plan assumes
 
-One line per change, with the spec lines and the exact words. None is applied to the spec until
-the maintainer agrees.
+One line per change, with the spec lines and the exact words. The maintainer agreed to all 22 on
+2026-11-20, and the spec holds each since that day. The list below is kept as it was written, as
+the record of what the plan assumed. Where the spec's words differ from it, the spec's hold.
+Apart from a pointer to another section here and there, they differ in these lines, most because
+a reader who checked the amended spec against the code found the words below false or incomplete
+in a case:
+
+- Line 12 is an unnumbered paragraph after the mechanics, so that no mechanic is renumbered, and
+  one more sentence names what follows from it: a `go.work` file is not used, the author's
+  `GOFLAGS` is ignored whole, and code that builds only with an experiment set does not pass
+  `build`.
+- Line 13 has one more sentence: a module whose files all import `"C"` has no packages for the
+  target, and its tests do not run either.
+- Line 15 says "a package of the module", excepts the build of a package outside the module
+  (E21), and adds that `test` is `not run`, `no packages` when no package builds on the host with
+  none of the discovered tags and none is left out.
+- Line 16 is the second paragraph of mechanic 2. The fetch runs only when a check of the run needs
+  the dependencies (E15). The checks that wait for it are "`tidy`, `build` and `test` among them",
+  since later plans add checks that need the dependencies; they could not run "also in a module
+  with no packages", and `compromised` runs.
+- Line 18 says "in the system's temporary folder", and that this folder can lie inside the
+  repository.
+- Line 20 adds "unless another tag set gave a finding; that output is then shown beside the
+  findings" (E12).
+- Line 21 has the exception named under M8 above.
+- Lines 2, 3 and 10 say the same in other words, fitted to their places.
 
 1. Line 1018 (C6): "Invalid settings print only the header, without the profile, and
    `Result: ERROR (<the cause>)`."
@@ -800,6 +847,181 @@ the maintainer agrees.
 22. Lines 383 to 384, and 14, point 5 (spec lines 1584 to 1586) (M5): "The tags `ignore` and
     `tools`, which by custom mean "never build this file", are not discovered; a file behind either
     is judged false and counted on the `build` line."
+
+## Changes made while the plan was executed
+
+Plan 1 was executed on 2026-11-19, task by task, each task reviewed before the next began. The
+controller of that run ruled on the points below, where a review or a trial showed that the
+plan's text was wrong, silent or unsafe. Where a task file and this section differ, this section
+and the code hold; the task files are left as they were written. E-numbers are cited nowhere
+else.
+
+The maintainer confirmed E1 to E19 and E21 to E23 on 2026-11-20, on the controller's
+recommendation. The spec states those that change what it says: E2, E3, E5, E10, E12 to E16, E18,
+E19 and E21 to E23. The others are matters of the code and its tests, and the spec is silent at
+their level. E20 is withdrawn: later on 2026-11-20 the maintainer chose a second test run in its
+place (spec section 5, rule 13, and the end of section 2), which plan 1b builds
+(`docs/plans/2026-11-20-plan-1b-left-out-tests.md`). Until plan 1b is built, the code has E20's
+gap and not what the spec says. The groups at the end of this section are still for the
+maintainer to decide, apart from the points marked as settled.
+
+**Texts and rules that changed**
+
+- **E1 (Task 10, plan defect).** The canned `go test -json` streams ended each `Time` value in an
+  escaped quote, so no line parsed. Corrected in the task file itself (`4f71284`).
+- **E2 (Task 2).** A `floor.json` that is a symbolic link to a missing file is `floor.json: cannot
+  read: ...`, not "no floor.json". A mistake is never read as a default.
+- **E3 (Task 3; C6).** A folder that cannot be read inside a skipped folder does not stop the run.
+  It is listed as its own skip line, `Skip{its path, false, why}`, with `why` the skipped folder's
+  reason (or `it is inside <F>, which is not searched`) followed by `, and it cannot be read`. A
+  folder gofloor searches that cannot be read still stops the run. The Go command never opens the
+  first kind (a container's data folder at mode 0700 is the likely case).
+- **E4 (Task 3).** For a `go.mod` that cannot be parsed, `GoModErr` is the parser's own error
+  (`line N: ...`) without the file's path, since the output names the module already.
+- **E5 (Task 4; M4, C11).** With a go line that is missing or cannot be read, the toolchain line is
+  still judged: `default` gives `The toolchain line reads default. For this repository's owners:
+  remove it.` (a new fixed text), a `go1.N.P` line of a release not supported gives the first-kind
+  sentence, and no "older than the go line" comparison is made. The owners see every cause in one
+  run.
+- **E6 (Task 5).** A leading byte order mark is dropped before a file's build line is read, and a
+  file counts as cgo only when its imports parse, both as go/build does.
+- **E7 (Tasks 7, 8).** `tools.Output` gains `Printed() []string`: what the program printed as
+  lines, standard error first, without the empty lines at the end of either. `tools.failure`,
+  `checks.couldNotRun` and tidy's lines use it.
+- **E8 (Task 8).** `couldNotRun` writes `<command> could not start or was stopped: <err>` for Code
+  -1, since a signal that stops a started program gives -1 too.
+- **E9 (Task 8; C15).** `floortest.Env` also drops `GOPRIVATE` and `GONOPROXY`, which send a
+  matching module path to version control despite `GOPROXY=off`.
+- **E10 (Task 8).** `tidy` is FAIL only when the diff's first line is exactly `diff current/go.mod
+  tidy/go.mod` or `diff current/go.sum tidy/go.sum`; any other header is could not run.
+- **E11 (Task 9 on; C15).** A test that writes a `go.mod` with a toolchain line writes it only when
+  it differs from the go line. The whole suite is run under go1.27.3 and with
+  `FLOOR_TEST_TOOLCHAIN=go1.26.0` before every commit.
+- **E12 (Task 9; M7).** `build` reads an import cycle that a test file closes (`: import cycle not
+  allowed in test`) as FAIL. A malformed build line, which the Go command names by base name only,
+  is a finding at line 0 when exactly one file of the module has that name; otherwise the line is
+  shown as printed and counts once. A position line that says `internal compiler error` or `too
+  many errors` is not a finding. A command of another tag set that could not run is shown beside
+  the findings.
+- **E13 (Task 10; M3).** When `repo.Seed` fails, `test` starts no `go test` and is `error` with
+  `the shuffle seed could not be computed: <err>`. On the target host the host gap's number is
+  `len(hp.Left)`; elsewhere it is that plus the packages that failed to build.
+- **E14 (Task 10).** Under a failed package the output of each test that was still running when
+  the binary died is kept (a timeout, `log.Fatal`, a panic on another goroutine). A run with Code
+  -1 is judged before its stream is read. A line with an empty `Action` is not a test event. The
+  folder of the `cd` part of `Reproduce:` is put in single quotes when it holds anything but
+  letters, digits, `/`, `.`, `_` and `-`. Two more real streams: `died.jsonl`, `sharedbuild.jsonl`.
+- **E15 (Task 11; M2).** The fetch runs only when a check of the run declares `NeedsDependencies`.
+  A stopped module carries an explicit flag.
+- **E16 (Task 12; C13).** Module headings, skip paths and their reasons print as slash paths on
+  every host; only a finding's path and the `cd` of `Reproduce:` use the host's separator. Each
+  leading tab of a later message line prints as two spaces. An empty line prints as an empty
+  line. With several modules, a section of the root module is headed `<check> · .` and its gap
+  line reads `  .: <check>: <gap>`.
+- **E17 (Task 12).** A result with the outcome `gap` and no `Gap` text makes the report panic
+  before it writes anything; it used to print `Result: PASS`. An outcome is printed through its
+  `String` method called directly, so that a value that is no outcome stops the run.
+- **E18 (Task 13).** An unknown flag or command is quoted in the result line as `%q` writes it, so
+  that an argument holding a line break cannot forge a `Result:` line.
+
+- **E19 (Task 14; C8).** Proof 2 also requires that the last line begins `Result: PASS` and that
+  the check of every other row has an `ok` or `gap` line, so that a check that did not run does
+  not count as a pass. The Go files in the skipped folders of the fixture `nested` hold a type
+  error, so that a run fails if a check reaches them.
+
+After Task 14 one reviewer read the whole branch and ran the built command. The four points below
+answer its findings (F-numbers are that review's own).
+
+- **E20 (final review, F1 and F3; M3).** `repo.PlanHost` takes two more facts, whether the test
+  run has cgo on and whether the race detector runs, and judges the host run with the build tag
+  `race` set when it does. `HostPlan` gains `Excluded`: the packages that build for the host's
+  platform with cgo off and no `race` tag, and that the run's own cgo setting or the `race` tag
+  leaves out. `test` names them in a gap of their own, after the race gap and the host gap: `1
+  package does not build with the race detector or with cgo, so its tests did not run`, or `<n>
+  packages do not build with the race detector or with cgo, so their tests did not run` (new
+  fixed texts). The note gains `<n> package does not build with the race detector or cgo`, or
+  `<n> packages do not build with the race detector or cgo`, before its tags part. When no
+  package runs, the result is `gap` with no command, and it names the host gap and this gap.
+  Before, a package whose files all say `//go:build !race` was left out in silence, and one whose
+  files all say `//go:build !cgo` was named with the host gap's text.
+- **E21 (final review, F2; M7).** A failed build of a package that is not the module's own means
+  that the test run could not run, on every host and whatever else failed: `error`, the note `go
+  test -json ./... could not run`, and the text `go test could not build <import path>, which is
+  not part of this module:` followed by the build's output (a new fixed text). The module's own
+  are `<module>`, every path below `<module>/`, and the root package's `<module>_test` and
+  `<module>.test`. The case found was a C compiler that cannot build `runtime/cgo`, which read as
+  FAIL for clean code. One more real stream: `cgobuild.jsonl`.
+- **E22 (final review, F7).** The fetch makes the path of its temporary folder absolute, so that
+  a relative `TMPDIR` no longer gives a relative `-modfile`.
+- **E23 (final review, F6, F8, F9).** Proof 3 requires that `test` ran. `couldNotRun` keeps an
+  empty printed line empty. The target's name comes from `repo.Target` and the note `no packages`
+  from `checks.NoPackages`. Comments that were no longer true are corrected.
+
+**Found by the final review and not changed, for the maintainer to decide**
+
+The first three points are settled by the maintainer's choice of 2026-11-20 and are built by plan
+1b: a second test run, no gap for what the race detector or cgo leaves out, and the CPU level
+pinned for amd64 and arm64 (the level variables of other architectures still pass through). The
+sixth point goes with E20's gap.
+
+- A test file that says `//go:build !race` beside other code is left out by `go test -race`, and
+  nothing names it: a failing test in it reads `ok` where the race detector runs. The same holds
+  for a `!cgo` test file where the run has cgo on. E20 covers only a package that is left out
+  whole. The choices are a note part, a gap, or a second `go test` without `-race`.
+- E20's gap is a gap like any other, so in CI it is exit 2: a repository with one package that
+  the race detector or cgo leaves out cannot pass in CI.
+- The host's `GOAMD64` (and `GOARM64`, `GOPPC64`, `GORISCV64`, `GO386`, `GOARM`) passes through to
+  `go test`, and the host run is judged at the lowest level. With `GOAMD64=v3` set, a package
+  whose files all say `//go:build !amd64.v3` is counted and never run.
+- By E21, a dependency that builds for linux/amd64 and not for another host is `error` there. It
+  was a host gap by M3.
+- A C compiler that compiles and cannot link makes each test binary a failed build of the
+  module's own, so clean code reads FAIL. A probe that also links would settle it.
+- A result that could not run after its stream was read names the race gap and the host gap and
+  not E20's gap.
+- A module cache inside the repository (F4) prints one skip line for each cached module.
+- Offline, the fetch of a module with a `vendor` folder fails (F5), which makes `build` and `test`
+  errors that the Go command itself would not have.
+- The `Reproduce:` line sets `GOTOOLCHAIN` and `CGO_ENABLED` and not `GOWORK`, `GOFLAGS` or
+  `GOEXPERIMENT` (F10), so a `go.work` above the module changes what it runs.
+- CI is detected only for `CI=true` exactly (F11; C17).
+- A run in which no check ran prints `Result: PASS`. The shipped command cannot reach it.
+
+**Left as the plan has it, for the maintainer to decide**
+
+- `report.Write` returns only an exit code; a failed write to standard output does not change it.
+- `GO111MODULE` and `GODEBUG` pass through to the Go command (M1 fixes five other variables). With
+  `GO111MODULE=off` the fetch fails; with `gotestjsonbuildtext=1` in `GODEBUG` a package that does
+  not build is read as a failed package.
+- The search for the smallest tag set that satisfies one build line has no bound.
+- A reason in `floor.json` is stored with any control characters it holds; plan 2 prints reasons.
+- A cause that holds a path (`floor.json in <path> is not read`, `no go.mod in <dir>`) is printed
+  raw, so a folder name with a line break can still forge a line.
+- On a file system that ignores case, `Floor.json` is read as `floor.json`.
+
+**Found on 2026-11-20 and not changed, for the maintainer to decide**
+
+These came from a survey of the tests a run leaves out and from the reader of the amended spec.
+What the maintainer chose on 2026-11-20 for those tests is in the spec (end of section 2) and in
+plan 1b, and is not listed here. The second point below is settled by that choice (plan 1b
+corrects the note), and the last one changes with it: until plan 1b is built, the code has E20's
+gap and lacks the two gaps for test files that the spec's 5.1 now lists.
+
+- Off the target, a package of the module that fails to build in the test run counts in the host
+  gap (M3, E13), on the ground that `build` passed for the target. `build` never compiled a file
+  that exists only for the host's system, such as `x_darwin_test.go`, so a compile error in one
+  reads as a gap on that host and no run reports it as a failure (spec section 14, point 21;
+  `internal/checks/gotest.go`, where the packages that failed to build are added to the gap's
+  number).
+- Rule 4's note is false for a tag that a build line negates: with `//go:build !integration` the
+  tests run in the run with no tags, and the note says that they are compiled and not run
+  (the tag plan's `TestTags`, `internal/repo/tags.go`).
+- In a module whose every file sits behind a discovered tag, `test` reads `not run`, `no
+  packages`, and rule 4's line is not printed.
+- A failed build of a package of a nested module whose path is below the module's path reads as
+  the module's own (E21 judges by the import path).
+- The spec's 5.1 says that the list of gaps is fixed, with three gaps. The code has a fourth,
+  E20's.
 
 ## Task index
 

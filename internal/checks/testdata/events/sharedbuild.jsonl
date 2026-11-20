@@ -1,0 +1,12 @@
+{"ImportPath":"example.com/clean/bf","Action":"build-output","Output":"# example.com/clean/bf\n"}
+{"ImportPath":"example.com/clean/bf","Action":"build-output","Output":"bf/bf.go:3:23: undefined: undefinedName\n"}
+{"ImportPath":"example.com/clean/bf","Action":"build-fail"}
+{"Time":"2026-11-19T14:02:23.794489015Z","Action":"start","Package":"example.com/clean/also"}
+{"Time":"2026-11-19T14:02:23.794589083Z","Action":"output","Package":"example.com/clean/also","Output":"FAIL\texample.com/clean/also [build failed]\n","OutputType":"frame"}
+{"Time":"2026-11-19T14:02:23.794598872Z","Action":"fail","Package":"example.com/clean/also","Elapsed":0,"FailedBuild":"example.com/clean/bf"}
+{"Time":"2026-11-19T14:02:23.79460876Z","Action":"start","Package":"example.com/clean/bf"}
+{"Time":"2026-11-19T14:02:23.794621875Z","Action":"output","Package":"example.com/clean/bf","Output":"FAIL\texample.com/clean/bf [build failed]\n","OutputType":"frame"}
+{"Time":"2026-11-19T14:02:23.794625842Z","Action":"fail","Package":"example.com/clean/bf","Elapsed":0,"FailedBuild":"example.com/clean/bf"}
+{"Time":"2026-11-19T14:02:23.794629359Z","Action":"start","Package":"example.com/clean/uses"}
+{"Time":"2026-11-19T14:02:23.794632695Z","Action":"output","Package":"example.com/clean/uses","Output":"FAIL\texample.com/clean/uses [build failed]\n","OutputType":"frame"}
+{"Time":"2026-11-19T14:02:23.794633978Z","Action":"fail","Package":"example.com/clean/uses","Elapsed":0,"FailedBuild":"example.com/clean/bf"}

@@ -1268,37 +1268,37 @@ events also carry `Time` and `Elapsed`, which the decoder ignores.
 `subtest.jsonl` (package `st`):
 
 ```
-{"Time":"2026-11-19T03:34:50.05571387Z\","Action":"start","Package":"example.com/clean/st"}
-{"Time":"2026-11-19T03:34:50.059419466Z\","Action":"output","Package":"example.com/clean/st","Output":"-test.shuffle 42\n"}
-{"Time":"2026-11-19T03:34:50.059490579Z\","Action":"run","Package":"example.com/clean/st","Test":"TestA"}
-{"Time":"2026-11-19T03:34:50.059491601Z\","Action":"output","Package":"example.com/clean/st","Test":"TestA","Output":"=== RUN   TestA\n","OutputType":"frame"}
-{"Time":"2026-11-19T03:34:50.059516718Z\","Action":"run","Package":"example.com/clean/st","Test":"TestA/ok"}
-{"Time":"2026-11-19T03:34:50.05951779Z\","Action":"output","Package":"example.com/clean/st","Test":"TestA/ok","Output":"=== RUN   TestA/ok\n","OutputType":"frame"}
-{"Time":"2026-11-19T03:34:50.059558286Z\","Action":"output","Package":"example.com/clean/st","Test":"TestA/ok","Output":"--- PASS: TestA/ok (0.00s)\n","OutputType":"frame"}
-{"Time":"2026-11-19T03:34:50.0595814Z\","Action":"pass","Package":"example.com/clean/st","Test":"TestA/ok","Elapsed":0}
-{"Time":"2026-11-19T03:34:50.059601608Z\","Action":"run","Package":"example.com/clean/st","Test":"TestA/sub"}
-{"Time":"2026-11-19T03:34:50.059602569Z\","Action":"output","Package":"example.com/clean/st","Test":"TestA/sub","Output":"=== RUN   TestA/sub\n","OutputType":"frame"}
-{"Time":"2026-11-19T03:34:50.05965068Z\","Action":"output","Package":"example.com/clean/st","Test":"TestA/sub","Output":"    st_test.go:8: got 1, want 2\n","OutputType":"error"}
-{"Time":"2026-11-19T03:34:50.059668082Z\","Action":"output","Package":"example.com/clean/st","Test":"TestA/sub","Output":"--- FAIL: TestA/sub (0.00s)\n","OutputType":"frame"}
-{"Time":"2026-11-19T03:34:50.059677801Z\","Action":"fail","Package":"example.com/clean/st","Test":"TestA/sub","Elapsed":0}
-{"Time":"2026-11-19T03:34:50.059693149Z\","Action":"output","Package":"example.com/clean/st","Test":"TestA","Output":"--- FAIL: TestA (0.00s)\n","OutputType":"frame"}
-{"Time":"2026-11-19T03:34:50.059699081Z\","Action":"fail","Package":"example.com/clean/st","Test":"TestA","Elapsed":0}
-{"Time":"2026-11-19T03:34:50.05970941Z\","Action":"output","Package":"example.com/clean/st","Output":"FAIL\n","OutputType":"frame"}
-{"Time":"2026-11-19T03:34:50.05978959Z\","Action":"output","Package":"example.com/clean/st","Output":"FAIL\texample.com/clean/st\t0.004s\n","OutputType":"frame"}
-{"Time":"2026-11-19T03:34:50.05980028Z\","Action":"fail","Package":"example.com/clean/st","Elapsed":0.004}
+{"Time":"2026-11-19T03:34:50.05571387Z","Action":"start","Package":"example.com/clean/st"}
+{"Time":"2026-11-19T03:34:50.059419466Z","Action":"output","Package":"example.com/clean/st","Output":"-test.shuffle 42\n"}
+{"Time":"2026-11-19T03:34:50.059490579Z","Action":"run","Package":"example.com/clean/st","Test":"TestA"}
+{"Time":"2026-11-19T03:34:50.059491601Z","Action":"output","Package":"example.com/clean/st","Test":"TestA","Output":"=== RUN   TestA\n","OutputType":"frame"}
+{"Time":"2026-11-19T03:34:50.059516718Z","Action":"run","Package":"example.com/clean/st","Test":"TestA/ok"}
+{"Time":"2026-11-19T03:34:50.05951779Z","Action":"output","Package":"example.com/clean/st","Test":"TestA/ok","Output":"=== RUN   TestA/ok\n","OutputType":"frame"}
+{"Time":"2026-11-19T03:34:50.059558286Z","Action":"output","Package":"example.com/clean/st","Test":"TestA/ok","Output":"--- PASS: TestA/ok (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-19T03:34:50.0595814Z","Action":"pass","Package":"example.com/clean/st","Test":"TestA/ok","Elapsed":0}
+{"Time":"2026-11-19T03:34:50.059601608Z","Action":"run","Package":"example.com/clean/st","Test":"TestA/sub"}
+{"Time":"2026-11-19T03:34:50.059602569Z","Action":"output","Package":"example.com/clean/st","Test":"TestA/sub","Output":"=== RUN   TestA/sub\n","OutputType":"frame"}
+{"Time":"2026-11-19T03:34:50.05965068Z","Action":"output","Package":"example.com/clean/st","Test":"TestA/sub","Output":"    st_test.go:8: got 1, want 2\n","OutputType":"error"}
+{"Time":"2026-11-19T03:34:50.059668082Z","Action":"output","Package":"example.com/clean/st","Test":"TestA/sub","Output":"--- FAIL: TestA/sub (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-19T03:34:50.059677801Z","Action":"fail","Package":"example.com/clean/st","Test":"TestA/sub","Elapsed":0}
+{"Time":"2026-11-19T03:34:50.059693149Z","Action":"output","Package":"example.com/clean/st","Test":"TestA","Output":"--- FAIL: TestA (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-19T03:34:50.059699081Z","Action":"fail","Package":"example.com/clean/st","Test":"TestA","Elapsed":0}
+{"Time":"2026-11-19T03:34:50.05970941Z","Action":"output","Package":"example.com/clean/st","Output":"FAIL\n","OutputType":"frame"}
+{"Time":"2026-11-19T03:34:50.05978959Z","Action":"output","Package":"example.com/clean/st","Output":"FAIL\texample.com/clean/st\t0.004s\n","OutputType":"frame"}
+{"Time":"2026-11-19T03:34:50.05980028Z","Action":"fail","Package":"example.com/clean/st","Elapsed":0.004}
 ```
 
 `panic.jsonl` (package `pi`):
 
 ```
-{"Time":"2026-11-19T03:34:50.055705695Z\","Action":"start","Package":"example.com/clean/pi"}
-{"Time":"2026-11-19T03:34:50.061570142Z\","Action":"output","Package":"example.com/clean/pi","Output":"panic: boom\n"}
-{"Time":"2026-11-19T03:34:50.061577276Z\","Action":"output","Package":"example.com/clean/pi","Output":"\n"}
-{"Time":"2026-11-19T03:34:50.06157937Z\","Action":"output","Package":"example.com/clean/pi","Output":"goroutine 1 [running]:\n"}
-{"Time":"2026-11-19T03:34:50.061580662Z\","Action":"output","Package":"example.com/clean/pi","Output":"example.com/clean/pi.init.0()\n"}
-{"Time":"2026-11-19T03:34:50.061582015Z\","Action":"output","Package":"example.com/clean/pi","Output":"\t/home/gopher/clean/pi/pi.go:3 +0x2b\n"}
-{"Time":"2026-11-19T03:34:50.061635405Z\","Action":"output","Package":"example.com/clean/pi","Output":"FAIL\texample.com/clean/pi\t0.006s\n","OutputType":"frame"}
-{"Time":"2026-11-19T03:34:50.061647908Z\","Action":"fail","Package":"example.com/clean/pi","Elapsed":0.006}
+{"Time":"2026-11-19T03:34:50.055705695Z","Action":"start","Package":"example.com/clean/pi"}
+{"Time":"2026-11-19T03:34:50.061570142Z","Action":"output","Package":"example.com/clean/pi","Output":"panic: boom\n"}
+{"Time":"2026-11-19T03:34:50.061577276Z","Action":"output","Package":"example.com/clean/pi","Output":"\n"}
+{"Time":"2026-11-19T03:34:50.06157937Z","Action":"output","Package":"example.com/clean/pi","Output":"goroutine 1 [running]:\n"}
+{"Time":"2026-11-19T03:34:50.061580662Z","Action":"output","Package":"example.com/clean/pi","Output":"example.com/clean/pi.init.0()\n"}
+{"Time":"2026-11-19T03:34:50.061582015Z","Action":"output","Package":"example.com/clean/pi","Output":"\t/home/gopher/clean/pi/pi.go:3 +0x2b\n"}
+{"Time":"2026-11-19T03:34:50.061635405Z","Action":"output","Package":"example.com/clean/pi","Output":"FAIL\texample.com/clean/pi\t0.006s\n","OutputType":"frame"}
+{"Time":"2026-11-19T03:34:50.061647908Z","Action":"fail","Package":"example.com/clean/pi","Elapsed":0.006}
 ```
 
 `buildfail.jsonl` (package `bf`, go1.27.3):
@@ -1307,9 +1307,9 @@ events also carry `Time` and `Elapsed`, which the decoder ignores.
 {"ImportPath":"example.com/clean/bf [example.com/clean/bf.test]","Action":"build-output","Output":"# example.com/clean/bf [example.com/clean/bf.test]\n"}
 {"ImportPath":"example.com/clean/bf [example.com/clean/bf.test]","Action":"build-output","Output":"bf/bf.go:3:23: undefined: undefinedName\n"}
 {"ImportPath":"example.com/clean/bf [example.com/clean/bf.test]","Action":"build-fail"}
-{"Time":"2026-11-19T03:34:49.957995544Z\","Action":"start","Package":"example.com/clean/bf"}
-{"Time":"2026-11-19T03:34:49.9580734Z\","Action":"output","Package":"example.com/clean/bf","Output":"FAIL\texample.com/clean/bf [build failed]\n","OutputType":"frame"}
-{"Time":"2026-11-19T03:34:49.958084Z\","Action":"fail","Package":"example.com/clean/bf","Elapsed":0,"FailedBuild":"example.com/clean/bf [example.com/clean/bf.test]"}
+{"Time":"2026-11-19T03:34:49.957995544Z","Action":"start","Package":"example.com/clean/bf"}
+{"Time":"2026-11-19T03:34:49.9580734Z","Action":"output","Package":"example.com/clean/bf","Output":"FAIL\texample.com/clean/bf [build failed]\n","OutputType":"frame"}
+{"Time":"2026-11-19T03:34:49.958084Z","Action":"fail","Package":"example.com/clean/bf","Elapsed":0,"FailedBuild":"example.com/clean/bf [example.com/clean/bf.test]"}
 ```
 
 `buildfail-go1.26.jsonl` (package `bf`, go1.26.0):
@@ -1318,9 +1318,9 @@ events also carry `Time` and `Elapsed`, which the decoder ignores.
 {"ImportPath":"example.com/clean/bf [example.com/clean/bf.test]","Action":"build-output","Output":"# example.com/clean/bf [example.com/clean/bf.test]\n"}
 {"ImportPath":"example.com/clean/bf [example.com/clean/bf.test]","Action":"build-output","Output":"bf/bf.go:3:23: undefined: undefinedName\n"}
 {"ImportPath":"example.com/clean/bf [example.com/clean/bf.test]","Action":"build-fail"}
-{"Time":"2026-11-19T03:34:54.826003934Z\","Action":"start","Package":"example.com/clean/bf"}
-{"Time":"2026-11-19T03:34:54.826061763Z\","Action":"output","Package":"example.com/clean/bf","Output":"FAIL\texample.com/clean/bf [build failed]\n"}
-{"Time":"2026-11-19T03:34:54.826066181Z\","Action":"fail","Package":"example.com/clean/bf","Elapsed":0,"FailedBuild":"example.com/clean/bf [example.com/clean/bf.test]"}
+{"Time":"2026-11-19T03:34:54.826003934Z","Action":"start","Package":"example.com/clean/bf"}
+{"Time":"2026-11-19T03:34:54.826061763Z","Action":"output","Package":"example.com/clean/bf","Output":"FAIL\texample.com/clean/bf [build failed]\n"}
+{"Time":"2026-11-19T03:34:54.826066181Z","Action":"fail","Package":"example.com/clean/bf","Elapsed":0,"FailedBuild":"example.com/clean/bf [example.com/clean/bf.test]"}
 ```
 
 `mixed.jsonl` (packages `bf` and `ft`, go1.27.3, in stream order):
@@ -1329,23 +1329,23 @@ events also carry `Time` and `Elapsed`, which the decoder ignores.
 {"ImportPath":"example.com/clean/bf [example.com/clean/bf.test]","Action":"build-output","Output":"# example.com/clean/bf [example.com/clean/bf.test]\n"}
 {"ImportPath":"example.com/clean/bf [example.com/clean/bf.test]","Action":"build-output","Output":"bf/bf.go:3:23: undefined: undefinedName\n"}
 {"ImportPath":"example.com/clean/bf [example.com/clean/bf.test]","Action":"build-fail"}
-{"Time":"2026-11-19T03:34:49.957995544Z\","Action":"start","Package":"example.com/clean/bf"}
-{"Time":"2026-11-19T03:34:49.9580734Z\","Action":"output","Package":"example.com/clean/bf","Output":"FAIL\texample.com/clean/bf [build failed]\n","OutputType":"frame"}
-{"Time":"2026-11-19T03:34:49.958084Z\","Action":"fail","Package":"example.com/clean/bf","Elapsed":0,"FailedBuild":"example.com/clean/bf [example.com/clean/bf.test]"}
-{"Time":"2026-11-19T03:34:50.055630203Z\","Action":"start","Package":"example.com/clean/ft"}
-{"Time":"2026-11-19T03:34:50.059049812Z\","Action":"output","Package":"example.com/clean/ft","Output":"-test.shuffle 42\n"}
-{"Time":"2026-11-19T03:34:50.059115124Z\","Action":"run","Package":"example.com/clean/ft","Test":"TestPasses"}
-{"Time":"2026-11-19T03:34:50.059119292Z\","Action":"output","Package":"example.com/clean/ft","Test":"TestPasses","Output":"=== RUN   TestPasses\n","OutputType":"frame"}
-{"Time":"2026-11-19T03:34:50.059162694Z\","Action":"output","Package":"example.com/clean/ft","Test":"TestPasses","Output":"--- PASS: TestPasses (0.00s)\n","OutputType":"frame"}
-{"Time":"2026-11-19T03:34:50.059171139Z\","Action":"pass","Package":"example.com/clean/ft","Test":"TestPasses","Elapsed":0}
-{"Time":"2026-11-19T03:34:50.059178173Z\","Action":"run","Package":"example.com/clean/ft","Test":"TestFails"}
-{"Time":"2026-11-19T03:34:50.059179295Z\","Action":"output","Package":"example.com/clean/ft","Test":"TestFails","Output":"=== RUN   TestFails\n","OutputType":"frame"}
-{"Time":"2026-11-19T03:34:50.059206095Z\","Action":"output","Package":"example.com/clean/ft","Test":"TestFails","Output":"    ft_test.go:6: got 1, want 2\n","OutputType":"error"}
-{"Time":"2026-11-19T03:34:50.059218027Z\","Action":"output","Package":"example.com/clean/ft","Test":"TestFails","Output":"--- FAIL: TestFails (0.00s)\n","OutputType":"frame"}
-{"Time":"2026-11-19T03:34:50.05922462Z\","Action":"fail","Package":"example.com/clean/ft","Test":"TestFails","Elapsed":0}
-{"Time":"2026-11-19T03:34:50.059232825Z\","Action":"output","Package":"example.com/clean/ft","Output":"FAIL\n","OutputType":"frame"}
-{"Time":"2026-11-19T03:34:50.059404267Z\","Action":"output","Package":"example.com/clean/ft","Output":"FAIL\texample.com/clean/ft\t0.004s\n","OutputType":"frame"}
-{"Time":"2026-11-19T03:34:50.059417412Z\","Action":"fail","Package":"example.com/clean/ft","Elapsed":0.004}
+{"Time":"2026-11-19T03:34:49.957995544Z","Action":"start","Package":"example.com/clean/bf"}
+{"Time":"2026-11-19T03:34:49.9580734Z","Action":"output","Package":"example.com/clean/bf","Output":"FAIL\texample.com/clean/bf [build failed]\n","OutputType":"frame"}
+{"Time":"2026-11-19T03:34:49.958084Z","Action":"fail","Package":"example.com/clean/bf","Elapsed":0,"FailedBuild":"example.com/clean/bf [example.com/clean/bf.test]"}
+{"Time":"2026-11-19T03:34:50.055630203Z","Action":"start","Package":"example.com/clean/ft"}
+{"Time":"2026-11-19T03:34:50.059049812Z","Action":"output","Package":"example.com/clean/ft","Output":"-test.shuffle 42\n"}
+{"Time":"2026-11-19T03:34:50.059115124Z","Action":"run","Package":"example.com/clean/ft","Test":"TestPasses"}
+{"Time":"2026-11-19T03:34:50.059119292Z","Action":"output","Package":"example.com/clean/ft","Test":"TestPasses","Output":"=== RUN   TestPasses\n","OutputType":"frame"}
+{"Time":"2026-11-19T03:34:50.059162694Z","Action":"output","Package":"example.com/clean/ft","Test":"TestPasses","Output":"--- PASS: TestPasses (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-19T03:34:50.059171139Z","Action":"pass","Package":"example.com/clean/ft","Test":"TestPasses","Elapsed":0}
+{"Time":"2026-11-19T03:34:50.059178173Z","Action":"run","Package":"example.com/clean/ft","Test":"TestFails"}
+{"Time":"2026-11-19T03:34:50.059179295Z","Action":"output","Package":"example.com/clean/ft","Test":"TestFails","Output":"=== RUN   TestFails\n","OutputType":"frame"}
+{"Time":"2026-11-19T03:34:50.059206095Z","Action":"output","Package":"example.com/clean/ft","Test":"TestFails","Output":"    ft_test.go:6: got 1, want 2\n","OutputType":"error"}
+{"Time":"2026-11-19T03:34:50.059218027Z","Action":"output","Package":"example.com/clean/ft","Test":"TestFails","Output":"--- FAIL: TestFails (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-19T03:34:50.05922462Z","Action":"fail","Package":"example.com/clean/ft","Test":"TestFails","Elapsed":0}
+{"Time":"2026-11-19T03:34:50.059232825Z","Action":"output","Package":"example.com/clean/ft","Output":"FAIL\n","OutputType":"frame"}
+{"Time":"2026-11-19T03:34:50.059404267Z","Action":"output","Package":"example.com/clean/ft","Output":"FAIL\texample.com/clean/ft\t0.004s\n","OutputType":"frame"}
+{"Time":"2026-11-19T03:34:50.059417412Z","Action":"fail","Package":"example.com/clean/ft","Elapsed":0.004}
 ```
 
 - [ ] **Step 3: Write the failing tests in `internal/checks/gotest_test.go`**

@@ -1,0 +1,8 @@
+{"Time":"2026-11-19T03:34:50.055705695Z","Action":"start","Package":"example.com/clean/pi"}
+{"Time":"2026-11-19T03:34:50.061570142Z","Action":"output","Package":"example.com/clean/pi","Output":"panic: boom\n"}
+{"Time":"2026-11-19T03:34:50.061577276Z","Action":"output","Package":"example.com/clean/pi","Output":"\n"}
+{"Time":"2026-11-19T03:34:50.06157937Z","Action":"output","Package":"example.com/clean/pi","Output":"goroutine 1 [running]:\n"}
+{"Time":"2026-11-19T03:34:50.061580662Z","Action":"output","Package":"example.com/clean/pi","Output":"example.com/clean/pi.init.0()\n"}
+{"Time":"2026-11-19T03:34:50.061582015Z","Action":"output","Package":"example.com/clean/pi","Output":"\t/home/gopher/clean/pi/pi.go:3 +0x2b\n"}
+{"Time":"2026-11-19T03:34:50.061635405Z","Action":"output","Package":"example.com/clean/pi","Output":"FAIL\texample.com/clean/pi\t0.006s\n","OutputType":"frame"}
+{"Time":"2026-11-19T03:34:50.061647908Z","Action":"fail","Package":"example.com/clean/pi","Elapsed":0.006}

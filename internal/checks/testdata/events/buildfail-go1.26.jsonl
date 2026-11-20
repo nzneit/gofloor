@@ -1,0 +1,6 @@
+{"ImportPath":"example.com/clean/bf [example.com/clean/bf.test]","Action":"build-output","Output":"# example.com/clean/bf [example.com/clean/bf.test]\n"}
+{"ImportPath":"example.com/clean/bf [example.com/clean/bf.test]","Action":"build-output","Output":"bf/bf.go:3:23: undefined: undefinedName\n"}
+{"ImportPath":"example.com/clean/bf [example.com/clean/bf.test]","Action":"build-fail"}
+{"Time":"2026-11-19T03:34:54.826003934Z","Action":"start","Package":"example.com/clean/bf"}
+{"Time":"2026-11-19T03:34:54.826061763Z","Action":"output","Package":"example.com/clean/bf","Output":"FAIL\texample.com/clean/bf [build failed]\n"}
+{"Time":"2026-11-19T03:34:54.826066181Z","Action":"fail","Package":"example.com/clean/bf","Elapsed":0,"FailedBuild":"example.com/clean/bf [example.com/clean/bf.test]"}

@@ -1,0 +1,18 @@
+{"Time":"2026-11-19T03:34:50.05571387Z","Action":"start","Package":"example.com/clean/st"}
+{"Time":"2026-11-19T03:34:50.059419466Z","Action":"output","Package":"example.com/clean/st","Output":"-test.shuffle 42\n"}
+{"Time":"2026-11-19T03:34:50.059490579Z","Action":"run","Package":"example.com/clean/st","Test":"TestA"}
+{"Time":"2026-11-19T03:34:50.059491601Z","Action":"output","Package":"example.com/clean/st","Test":"TestA","Output":"=== RUN   TestA\n","OutputType":"frame"}
+{"Time":"2026-11-19T03:34:50.059516718Z","Action":"run","Package":"example.com/clean/st","Test":"TestA/ok"}
+{"Time":"2026-11-19T03:34:50.05951779Z","Action":"output","Package":"example.com/clean/st","Test":"TestA/ok","Output":"=== RUN   TestA/ok\n","OutputType":"frame"}
+{"Time":"2026-11-19T03:34:50.059558286Z","Action":"output","Package":"example.com/clean/st","Test":"TestA/ok","Output":"--- PASS: TestA/ok (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-19T03:34:50.0595814Z","Action":"pass","Package":"example.com/clean/st","Test":"TestA/ok","Elapsed":0}
+{"Time":"2026-11-19T03:34:50.059601608Z","Action":"run","Package":"example.com/clean/st","Test":"TestA/sub"}
+{"Time":"2026-11-19T03:34:50.059602569Z","Action":"output","Package":"example.com/clean/st","Test":"TestA/sub","Output":"=== RUN   TestA/sub\n","OutputType":"frame"}
+{"Time":"2026-11-19T03:34:50.05965068Z","Action":"output","Package":"example.com/clean/st","Test":"TestA/sub","Output":"    st_test.go:8: got 1, want 2\n","OutputType":"error"}
+{"Time":"2026-11-19T03:34:50.059668082Z","Action":"output","Package":"example.com/clean/st","Test":"TestA/sub","Output":"--- FAIL: TestA/sub (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-19T03:34:50.059677801Z","Action":"fail","Package":"example.com/clean/st","Test":"TestA/sub","Elapsed":0}
+{"Time":"2026-11-19T03:34:50.059693149Z","Action":"output","Package":"example.com/clean/st","Test":"TestA","Output":"--- FAIL: TestA (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-19T03:34:50.059699081Z","Action":"fail","Package":"example.com/clean/st","Test":"TestA","Elapsed":0}
+{"Time":"2026-11-19T03:34:50.05970941Z","Action":"output","Package":"example.com/clean/st","Output":"FAIL\n","OutputType":"frame"}
+{"Time":"2026-11-19T03:34:50.05978959Z","Action":"output","Package":"example.com/clean/st","Output":"FAIL\texample.com/clean/st\t0.004s\n","OutputType":"frame"}
+{"Time":"2026-11-19T03:34:50.05980028Z","Action":"fail","Package":"example.com/clean/st","Elapsed":0.004}
