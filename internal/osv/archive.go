@@ -20,7 +20,9 @@ const (
 // Failure is a refresh that failed in this run: why; the proxy its request
 // used, as scheme, host and port, "" for none or when it failed before its
 // first request; and the last successful refresh that the state file records,
-// zero when it records none or a time later than the run's clock.
+// zero when it records none or a time later than the run's clock. As an
+// Archive's Refresh with Missing it may also say why there is no archive when
+// no refresh failed: then Cause is that reason and Proxy is "".
 type Failure struct {
 	Cause       error
 	Proxy       string
@@ -28,9 +30,12 @@ type Failure struct {
 }
 
 // Archive is one run's loading of the archive, whose records only Judge reads.
-// Address is where it comes from; Path the archive file; Err why it cannot be
-// opened or read; Refresh this run's failed refresh, nil when none failed;
-// StateErr why the refresh time could not be written, nil when it was.
+// Address is where it comes from; Path the archive file, set only when the
+// cache folder is used: empty with DirErr and with a Dir that Load refuses;
+// Err why it cannot be opened or read; Refresh this run's failed refresh, nil
+// when none failed, and with Missing it may also say why there is no archive
+// when no refresh failed; StateErr why the refresh time could not be written,
+// nil when it was.
 type Archive struct {
 	State         State
 	Address, Path string

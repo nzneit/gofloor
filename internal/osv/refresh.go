@@ -23,7 +23,7 @@ func refresh(ctx context.Context, s Source, c *client, now time.Time) (recs []re
 	limit := s.opts.withDefaults().totalTimeout
 	ctx, cancel := context.WithTimeoutCause(ctx, limit, fmt.Errorf("the refresh took longer than %v", limit))
 	defer cancel()
-	if err := os.MkdirAll(s.Dir, 0o777); err != nil {
+	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 		return nil, false, nil, &Failure{Cause: fmt.Errorf("the cache folder %s cannot be made: %w", s.Dir, err)}
 	}
 	removeStale(s.Dir, now.Add(-limit))
@@ -53,6 +53,8 @@ func refresh(ctx context.Context, s Source, c *client, now time.Time) (recs []re
 		if err != nil {
 			return nil, false, nil, failed(requestErr(err))
 		}
+		// An x-goog-hash that cannot be used makes a HEAD answer one with no
+		// CRC-32C, and the GET follows: the spec's rule (6.4, lines 721 to 722).
 		if remote, found, err := crc32cOf(h); err == nil && found && remote == local {
 			return nil, false, writeState(s.Dir, now), nil
 		}

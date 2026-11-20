@@ -40,19 +40,14 @@ type invocation struct {
 }
 
 // archiveSource is the osv.Source of inv's run: the folder osv in gofloor's
-// cache folder, the address, the User-Agent and the clock. It never gives the
-// loader a folder that is not absolute, the empty one included, since the
-// loader would then read and write inside the folder the command runs in: such
-// a folder becomes DirErr, `gofloor's cache folder "<dir>" is not an absolute
-// path`, as cacheDirErr does when it is set.
+// cache folder, or DirErr when cacheDirErr says why there is none; the address,
+// the User-Agent and the clock. The loader itself refuses a folder that is not
+// absolute.
 func archiveSource(inv invocation) osv.Source {
 	s := osv.Source{Address: inv.archive, UserAgent: userAgent(inv.version), Now: inv.now}
-	switch {
-	case inv.cacheDirErr != nil:
+	if inv.cacheDirErr != nil {
 		s.DirErr = inv.cacheDirErr
-	case !filepath.IsAbs(inv.cacheDir):
-		s.DirErr = fmt.Errorf("gofloor's cache folder %q is not an absolute path", inv.cacheDir)
-	default:
+	} else {
 		s.Dir = filepath.Join(inv.cacheDir, "osv")
 	}
 	return s

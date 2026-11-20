@@ -149,6 +149,29 @@ func TestLoadWithNoArchiveDownloadsIt(t *testing.T) {
 	noTemporaryFiles(t, s)
 }
 
+// TestTheCacheFoldersGrantNothingToOthers: the folders a refresh makes, gofloor and osv, have mode
+// 0700, whatever the umask lets through, since an archive placed there is trusted as it is.
+func TestTheCacheFoldersGrantNothingToOthers(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows does not keep a folder's Unix mode, so the bits for group and others cannot be read there")
+	}
+	good := zipBytes(t, reportA)
+	s := serve(t, &origin{body: good, getHash: googHash(good)})
+	s.Dir = filepath.Join(t.TempDir(), "gofloor", "osv")
+	if a := NewLoader(s).Load(context.Background()); a.State != Ready {
+		t.Fatalf("Load = %+v, refresh %+v", a, a.Refresh)
+	}
+	for _, dir := range []string{filepath.Dir(s.Dir), s.Dir} {
+		info, err := os.Stat(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if perm := info.Mode().Perm(); perm&0o077 != 0 {
+			t.Errorf("%s has mode %v; want nothing for group and others", dir, perm)
+		}
+	}
+}
+
 func TestLoadWithAFreshStateMakesNoRequest(t *testing.T) {
 	good := zipBytes(t, reportA)
 	o := &origin{body: good}
@@ -453,7 +476,7 @@ func TestNoCacheFolder(t *testing.T) {
 		Now: func() time.Time { return clock }, opts: unusedProxy(t)}
 	a := NewLoader(s).Load(context.Background())
 	if a.State != Missing || a.Refresh == nil || a.Refresh.Cause.Error() != "the user's cache folder could not be found: $HOME is not defined" ||
-		a.Refresh.Proxy != "" {
+		a.Refresh.Proxy != "" || a.Path != "" {
 		t.Fatalf("Load = %+v, refresh %+v", a, a.Refresh)
 	}
 	file := filepath.Join(t.TempDir(), "file")
@@ -465,6 +488,47 @@ func TestNoCacheFolder(t *testing.T) {
 	if a := NewLoader(s).Load(context.Background()); a.State != Missing || a.Refresh == nil ||
 		!strings.HasPrefix(a.Refresh.Cause.Error(), "the cache folder "+s.Dir+" cannot be made: ") || a.Refresh.Proxy != "" {
 		t.Fatalf("a cache folder under a file: Load = %+v, refresh %+v", a, a.Refresh)
+	}
+}
+
+// TestACacheFolderThatIsNotAbsolute: Load refuses an empty or a relative Dir as the gap, with no
+// request, no Path, and nothing read or made in the folder the run is in, where such a Dir would
+// otherwise point. The working folder holds an archive and a fresh state file, which a Dir of ""
+// would read.
+func TestACacheFolderThatIsNotAbsolute(t *testing.T) {
+	work := t.TempDir()
+	t.Chdir(work)
+	good := zipBytes(t, reportA)
+	if err := os.WriteFile("all.zip", good, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeState(".", clock); err != nil {
+		t.Fatal(err)
+	}
+	// "relative/osv" is relative on every system, and %q writes it with no escape.
+	for _, dir := range []string{"", "relative/osv"} {
+		o := &origin{body: good, headHash: googHash(good), getHash: googHash(good)}
+		s := serve(t, o)
+		s.Dir = dir
+		a := NewLoader(s).Load(context.Background())
+		want := `gofloor's cache folder "` + dir + `" is not an absolute path`
+		if a.State != Missing || a.Refresh == nil || a.Refresh.Cause.Error() != want || a.Refresh.Proxy != "" || a.Path != "" {
+			t.Errorf("Dir %q: Load = %+v, refresh %+v; want Missing caused by %q", dir, a, a.Refresh, want)
+		}
+		if heads, gets := o.counts(); heads+gets != 0 {
+			t.Errorf("Dir %q: %d HEAD, %d GET; want none", dir, heads, gets)
+		}
+	}
+	entries, err := os.ReadDir(work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	if strings.Join(names, " ") != "all.zip state.json" {
+		t.Errorf("the working folder holds %q; want only all.zip and state.json", names)
 	}
 }
 

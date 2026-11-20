@@ -114,7 +114,9 @@ func (c *client) head(ctx context.Context, address string) (http.Header, error) 
 
 // get sends GET, copies the body to w and returns the answer's header. Errors:
 // as head; the body could not be taken whole and as sent ("Fixed texts", the
-// refusals of the client); or ctx's cause when it ends.
+// refusals of the client); or ctx's cause when it ends, but only once the
+// answer's headers have come: before them it is Go's error, and refresh maps
+// the time limit for both requests.
 func (c *client) get(ctx context.Context, address string, w io.Writer) (http.Header, error) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)

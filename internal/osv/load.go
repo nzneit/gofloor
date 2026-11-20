@@ -11,8 +11,10 @@ import (
 
 // Source is where one run's archive comes from and is kept: Dir holds all.zip and
 // state.json, and is empty when DirErr says why the user's cache folder could
-// not be found; Address is the archive's URL; UserAgent goes on every request;
-// Now is the run's clock, nil for time.Now. Tests in osv also set its options.
+// not be found; Load refuses a Dir that is not an absolute path, the empty one
+// included, as the gap, and reads and writes nothing then. Address is the
+// archive's URL; UserAgent goes on every request; Now is the run's clock, nil
+// for time.Now. Tests in osv also set its options.
 type Source struct {
 	Dir                string
 	DirErr             error
@@ -52,12 +54,20 @@ func (l *Loader) load(ctx context.Context) *Archive {
 	if s.Now != nil {
 		now = s.Now()
 	}
-	path := filepath.Join(s.Dir, "all.zip")
-	a := &Archive{Address: s.Address, Path: path}
+	a := &Archive{Address: s.Address}
 	if s.DirErr != nil {
 		missing(a, fmt.Errorf("the user's cache folder could not be found: %w", s.DirErr), time.Time{})
 		return a
 	}
+	// A folder that is not absolute would be read and written inside the
+	// folder the run is in, which in an adopter's repository a pull request
+	// writes.
+	if !filepath.IsAbs(s.Dir) {
+		missing(a, fmt.Errorf("gofloor's cache folder %q is not an absolute path", s.Dir), time.Time{})
+		return a
+	}
+	path := filepath.Join(s.Dir, "all.zip")
+	a.Path = path
 	last, known := readState(filepath.Join(s.Dir, "state.json"))
 	success := lastSuccess(last, known, now)
 	exists := func() bool {

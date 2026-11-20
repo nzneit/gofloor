@@ -65,16 +65,20 @@ func TestTheClientTakesItsProxyFromTheEnvironment(t *testing.T) {
 		return
 	}
 	tests := []struct {
-		name string
-		env  []string
-		want string
+		name     string
+		env      []string
+		loopback bool // want is for the loopback address, not for osv.invalid
+		want     string
 	}{
-		{"a user and a password", []string{"HTTPS_PROXY=http://user:secret@127.0.0.1:1"}, "http://127.0.0.1:1"},
-		{"a value Go ignores", []string{"HTTPS_PROXY=%zz"}, ""},
-		{"a value Go reads as a proxy named http", []string{"HTTPS_PROXY=http://[::1"}, "http://http:"},
-		{"NO_PROXY names the host", []string{"HTTPS_PROXY=http://127.0.0.1:1", "NO_PROXY=osv.invalid"}, ""},
-		{"https_proxy alone", []string{"https_proxy=http://127.0.0.1:2"}, "http://127.0.0.1:2"},
-		{"both cases, the upper one wins", []string{"HTTPS_PROXY=http://127.0.0.1:1", "https_proxy=http://127.0.0.1:2"}, "http://127.0.0.1:1"},
+		{"a user and a password", []string{"HTTPS_PROXY=http://user:secret@127.0.0.1:1"}, false, "http://127.0.0.1:1"},
+		{"a value Go ignores", []string{"HTTPS_PROXY=%zz"}, false, ""},
+		{"a value Go reads as a proxy named http", []string{"HTTPS_PROXY=http://[::1"}, false, "http://http:"},
+		{"NO_PROXY names the host", []string{"HTTPS_PROXY=http://127.0.0.1:1", "NO_PROXY=osv.invalid"}, false, ""},
+		{"https_proxy alone", []string{"https_proxy=http://127.0.0.1:2"}, false, "http://127.0.0.1:2"},
+		{"both cases, the upper one wins", []string{"HTTPS_PROXY=http://127.0.0.1:1", "https_proxy=http://127.0.0.1:2"}, false, "http://127.0.0.1:1"},
+		// Loopback never goes through a proxy from the environment, which every "Proxy: none"
+		// expected for a test's loopback address rests on.
+		{"a loopback address with HTTPS_PROXY set", []string{"HTTPS_PROXY=http://127.0.0.1:1"}, true, ""},
 	}
 	for _, tt := range tests {
 		if runtime.GOOS == "windows" && strings.HasPrefix(tt.name, "both cases") {
@@ -90,25 +94,32 @@ func TestTheClientTakesItsProxyFromTheEnvironment(t *testing.T) {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestTheProxyOfTheEnvironmentChild$", "-test.count=1")
 		cmd.Env = append(append(env, proxyChild+"=1"), tt.env...)
 		out, err := cmd.Output()
+		prefix := "proxyFor="
+		if tt.loopback {
+			prefix = "loopback="
+		}
 		got, found := "", false
 		for _, line := range strings.Split(string(out), "\n") {
-			if v, ok := strings.CutPrefix(line, "proxyFor="); ok {
+			if v, ok := strings.CutPrefix(line, prefix); ok {
 				got, found = v, true
 			}
 		}
 		if err != nil || !found || got != fmt.Sprintf("%q", tt.want) {
-			t.Errorf("%s: the child printed %q, %v; want proxyFor=%q", tt.name, out, err, tt.want)
+			t.Errorf("%s: the child printed %q, %v; want %s%q", tt.name, out, err, prefix, tt.want)
 		}
 	}
 }
 
-// TestTheProxyOfTheEnvironmentChild prints proxyFor of a zero-option client, and only in the child
-// that TestTheClientTakesItsProxyFromTheEnvironment starts.
+// TestTheProxyOfTheEnvironmentChild prints proxyFor of a zero-option client, for osv.invalid and
+// for a loopback address, and only in the child that TestTheClientTakesItsProxyFromTheEnvironment
+// starts.
 func TestTheProxyOfTheEnvironmentChild(t *testing.T) {
 	if os.Getenv(proxyChild) == "" {
 		return
 	}
-	fmt.Printf("proxyFor=%q\n", newClient("gofloor/test", clientOptions{}).proxyFor("https://osv.invalid/Go/all.zip"))
+	c := newClient("gofloor/test", clientOptions{})
+	fmt.Printf("proxyFor=%q\n", c.proxyFor("https://osv.invalid/Go/all.zip"))
+	fmt.Printf("loopback=%q\n", c.proxyFor("https://127.0.0.1:1/Go/all.zip"))
 }
 
 // TestTheClientSendsItsUserAgentAndNoAcceptEncoding: Go's default asks for gzip on a GET, which
@@ -184,6 +195,18 @@ func TestProxyFor(t *testing.T) {
 	// Loopback never goes through a proxy from the environment (verify-round5-http.md, item 3).
 	if got := newClient("gofloor/test", clientOptions{}).proxyFor("https://127.0.0.1:1/Go/all.zip"); got != "" {
 		t.Errorf("proxyFor of a loopback address = %q", got)
+	}
+}
+
+// TestTheStatusTextNamesTheMethodAndTheAddress: an answer other than 200 is refused with the
+// whole text "<method> <address> answered <status>".
+func TestTheStatusTextNamesTheMethodAndTheAddress(t *testing.T) {
+	address, c := tlsServer(t, func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) }, 5*time.Second)
+	if _, err := c.head(context.Background(), address); err == nil || err.Error() != "HEAD "+address+" answered 404 Not Found" {
+		t.Errorf("head: %v; want %q", err, "HEAD "+address+" answered 404 Not Found")
+	}
+	if _, err := c.get(context.Background(), address, io.Discard); err == nil || err.Error() != "GET "+address+" answered 404 Not Found" {
+		t.Errorf("get: %v; want %q", err, "GET "+address+" answered 404 Not Found")
 	}
 }
 

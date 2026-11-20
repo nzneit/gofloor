@@ -58,10 +58,12 @@ func cover(ranges, versions json.RawMessage, gomod string) (coverage, string) {
 		return unknown, neitherText
 	}
 
-	why := ""
+	// Whether a value was unknown is a flag of its own, so that an unknown
+	// value with an empty text still gives unknown.
+	isUnknown, why := false, ""
 	note := func(text string) {
-		if why == "" {
-			why = text
+		if !isUnknown {
+			isUnknown, why = true, text
 		}
 	}
 	if !versionsOK {
@@ -93,7 +95,7 @@ func cover(ranges, versions json.RawMessage, gomod string) (coverage, string) {
 			note(text)
 		}
 	}
-	if why != "" {
+	if isUnknown {
 		return unknown, why
 	}
 	return notCovered, ""

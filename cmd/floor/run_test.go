@@ -222,9 +222,9 @@ func TestTheUserCacheFolder(t *testing.T) {
 	}
 }
 
-// TestTheSourceOfTheArchive: the one place that builds the osv.Source never gives it a folder that
-// is not absolute, since the loader would then read and write inside the folder the command runs
-// in (Task 11 ruling, point 1); the other fields come from the invocation as they are.
+// TestTheSourceOfTheArchive: the one place that builds the osv.Source gives the folder osv in
+// gofloor's cache folder, or cacheDirErr as DirErr; a folder that is not absolute is passed on, and
+// the loader refuses it; the other fields come from the invocation as they are.
 func TestTheSourceOfTheArchive(t *testing.T) {
 	now := func() time.Time { return testNow }
 	base := invocation{version: "v0.1.0", archive: "https://127.0.0.1:1/Go/all.zip", now: now}
@@ -245,13 +245,11 @@ func TestTheSourceOfTheArchive(t *testing.T) {
 		t.Errorf("no user cache folder: Dir %q, DirErr %v", s.Dir, s.DirErr)
 	}
 
-	// "relative/gofloor" is relative on every system, and %q writes it with no escape.
-	for _, dir := range []string{"", "relative/gofloor"} {
+	for _, dir := range []string{"", filepath.Join("relative", "gofloor")} {
 		inv = base
 		inv.cacheDir = dir
-		want := `gofloor's cache folder "` + dir + `" is not an absolute path`
-		if s := archiveSource(inv); s.Dir != "" || s.DirErr == nil || s.DirErr.Error() != want {
-			t.Errorf("the folder %q: Dir %q, DirErr %v; want no Dir and %q", dir, s.Dir, s.DirErr, want)
+		if s := archiveSource(inv); s.Dir != filepath.Join(dir, "osv") || s.DirErr != nil {
+			t.Errorf("the folder %q: Dir %q, DirErr %v; want Dir %q", dir, s.Dir, s.DirErr, filepath.Join(dir, "osv"))
 		}
 	}
 }

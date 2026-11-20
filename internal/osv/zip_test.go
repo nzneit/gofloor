@@ -2,6 +2,7 @@ package osv
 
 import (
 	"archive/zip"
+	"bytes"
 	"errors"
 	"io/fs"
 	"os"
@@ -63,6 +64,64 @@ func TestReadArchiveRefusesAnArchiveWithNoMember(t *testing.T) {
 	recs, opened, err := readArchiveFile(writeArchive(t))
 	if !opened || err == nil || err.Error() != "the archive holds no record" || recs != nil {
 		t.Fatalf("readArchiveFile = %v, %v, %v", recs, opened, err)
+	}
+}
+
+// storedZip writes members as a zip of stored (uncompressed) members in memory and returns a
+// reader over it and its size.
+func storedZip(t *testing.T, members ...floortest.Member) (*bytes.Reader, int64) {
+	t.Helper()
+	var buf bytes.Buffer
+	w := zip.NewWriter(&buf)
+	for _, m := range members {
+		f, err := w.CreateHeader(&zip.FileHeader{Name: m.Name, Method: zip.Store})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.Write(m.Data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return bytes.NewReader(buf.Bytes()), int64(buf.Len())
+}
+
+// TestReadArchiveRefusesAMemberAboveTheLimit: a member that states more than 16777216 bytes fails
+// the reading before it is read, by its name; one of exactly that size is read.
+func TestReadArchiveRefusesAMemberAboveTheLimit(t *testing.T) {
+	r, size := storedZip(t, floortest.Member{Name: "MAL-2026-0001.json", Data: []byte(madeUp)},
+		floortest.Member{Name: "big.json", Data: make([]byte, 16777216+1)})
+	recs, err := readArchive(r, size)
+	if err == nil || err.Error() != "big.json: larger than 16777216 bytes" || recs != nil {
+		t.Fatalf("a member of 16777217 bytes: readArchive = %d records, %v", len(recs), err)
+	}
+	r, size = storedZip(t, floortest.Member{Name: "big.json", Data: make([]byte, 16777216)})
+	if recs, err := readArchive(r, size); err != nil || len(recs) != 1 {
+		t.Fatalf("a member of 16777216 bytes: readArchive = %d records, %v", len(recs), err)
+	}
+}
+
+// TestReadArchiveRefusesRecordsAboveTheTotal: members whose stated sizes add up to more than the
+// total fail the reading; at the total they are read. The total, 1073741824 bytes, is lowered for
+// the test, so that it reads no gigabyte.
+func TestReadArchiveRefusesRecordsAboveTheTotal(t *testing.T) {
+	if maxMemberSize != 16777216 || maxRecordsSize != 1073741824 {
+		t.Fatalf("the limits are %d and %d, want 16777216 and 1073741824", maxMemberSize, maxRecordsSize)
+	}
+	defer func(saved uint64) { maxRecordsSize = saved }(maxRecordsSize)
+	maxRecordsSize = 12
+	r, size := storedZip(t, floortest.Member{Name: "a.json", Data: []byte("abcdef")},
+		floortest.Member{Name: "b.json", Data: []byte("abcdef")})
+	if recs, err := readArchive(r, size); err != nil || len(recs) != 2 {
+		t.Fatalf("12 bytes in all: readArchive = %d records, %v", len(recs), err)
+	}
+	r, size = storedZip(t, floortest.Member{Name: "a.json", Data: []byte("abcdef")},
+		floortest.Member{Name: "b.json", Data: []byte("abcdefg")})
+	recs, err := readArchive(r, size)
+	if err == nil || err.Error() != "the archive's records add up to more than 12 bytes" || recs != nil {
+		t.Fatalf("13 bytes in all: readArchive = %d records, %v", len(recs), err)
 	}
 }
 
