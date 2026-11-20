@@ -139,10 +139,14 @@ func test(ctx context.Context, in Input) Result {
 	}
 	all := union(ran...)
 	note.failedTests = all.tests.leaves()
-	note.failedPackages = len(all.packages)
+	// On the target a package whose build failed is a failed package, and one
+	// that failed with no named test in one run and failed to build in the other
+	// counts once (R1, point 7).
+	failedPackages := maps.Clone(all.packages)
 	if onTarget {
-		note.failedPackages += len(all.builds)
+		maps.Copy(failedPackages, all.builds)
 	}
+	note.failedPackages = len(failedPackages)
 	note.noRace = noRace
 	if second == nil {
 		note.plainTested = len(hp.Plain)

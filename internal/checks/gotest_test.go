@@ -886,6 +886,13 @@ func TestTestCountsByPackageAndTestName(t *testing.T) {
 	if r.Outcome != checks.Fail || r.Note != note || r.Groups[0].Count != 1 {
 		t.Fatalf("Test = %+v; want the note %q", r, note)
 	}
+	// One package that fails with no named test in one run and fails to build in the other is one
+	// failed package on the target (R1, point 7).
+	r, seed, _ = runTest(t, "example.com/lo", loFiles, repo.Target, true, tools.Output{Stdout: died, Code: 1}, tools.Output{Stdout: broken, Code: 1})
+	note = fmt.Sprintf("host linux/amd64, seed %d; 1 package failed; 2 packages tested without the race detector and cgo", seed)
+	if r.Outcome != checks.Fail || r.Note != note || r.Groups[0].Count != 1 {
+		t.Fatalf("Test = %+v; want the note %q", r, note)
+	}
 }
 
 // TestTestSecondReproduceFromAnotherFolder (Review Focus 2): the second Reproduce line goes to the
