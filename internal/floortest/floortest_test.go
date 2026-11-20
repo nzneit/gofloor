@@ -5,6 +5,9 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"io/fs"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -12,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestToolchain(t *testing.T) {
@@ -108,5 +112,34 @@ func TestWriteArchive(t *testing.T) {
 	c := z.File[2]
 	if got, err := read(c); err != nil || !bytes.Equal(got, data) || c.CRC32 != 0 || c.Flags&0x8 != 0 {
 		t.Errorf("c.json: %q, %v, CRC-32 %08x, flags %#x", got, err, c.CRC32, c.Flags)
+	}
+}
+
+func TestCacheFolder(t *testing.T) {
+	last := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+	dir := CacheFolder(t, []Member{{Name: "a.json", Data: []byte("{}")}}, last)
+	if _, err := os.Stat(filepath.Join(dir, "osv", "all.zip")); err != nil {
+		t.Error(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "osv", "state.json")); err != nil || string(b) != "{\"last_success\": \"2026-11-20T12:00:00Z\"}\n" {
+		t.Errorf("state.json = %q, %v", b, err)
+	}
+	empty := CacheFolder(t, nil, time.Time{})
+	for _, name := range []string{"all.zip", "state.json"} {
+		if _, err := os.Stat(filepath.Join(empty, "osv", name)); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestRefusingAddress(t *testing.T) {
+	address := RefusingAddress(t)
+	u, err := url.Parse(address)
+	if err != nil || u.Scheme != "https" || u.Hostname() != "127.0.0.1" || u.Path != "/Go/all.zip" {
+		t.Fatalf("RefusingAddress = %q, %v", address, err)
+	}
+	if c, err := net.DialTimeout("tcp", u.Host, 5*time.Second); err == nil {
+		c.Close()
+		t.Errorf("a connection to %s was accepted", u.Host)
 	}
 }

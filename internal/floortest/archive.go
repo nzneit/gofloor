@@ -3,8 +3,11 @@ package floortest
 import (
 	"archive/zip"
 	"hash/crc32"
+	"net"
 	"os"
+	"path/filepath"
 	"testing"
+	"time"
 )
 
 // Member is one member of an archive a test writes: its name, its bytes;
@@ -61,4 +64,43 @@ func WriteArchive(t testing.TB, path string, members []Member) {
 	if err := f.Close(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// CacheFolder is a new temporary folder laid out as gofloor's cache
+// folder: osv/all.zip of members (none for nil) and osv/state.json naming last
+// as the last successful refresh (none for the zero time). Returns the folder
+// the command joins "osv" to.
+func CacheFolder(t testing.TB, members []Member, last time.Time) string {
+	t.Helper()
+	dir := t.TempDir()
+	osv := filepath.Join(dir, "osv")
+	if err := os.MkdirAll(osv, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if members != nil {
+		WriteArchive(t, filepath.Join(osv, "all.zip"), members)
+	}
+	if !last.IsZero() {
+		state := "{\"last_success\": \"" + last.UTC().Format(time.RFC3339) + "\"}\n"
+		if err := os.WriteFile(filepath.Join(osv, "state.json"), []byte(state), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// RefusingAddress is an https address on 127.0.0.1 at a port where a
+// listener was just opened and closed, so that a request there is refused at
+// once (B6, K11).
+func RefusingAddress(t testing.TB) string {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := "https://" + l.Addr().String() + "/Go/all.zip"
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return address
 }
