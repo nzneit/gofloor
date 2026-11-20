@@ -853,8 +853,8 @@ taken out of K14 after the build's reviews.
   Alternative: a toolchain copied into the test's module cache, not tried. Cost: on such a machine
   the rule 12 proof and the row's proofs do not run; CI's jobs (9.4) name their toolchain, which is
   the running Go there. Spec lines 1384 to 1394; 14, point 9.
-- **P12. No text from outside gofloor reaches the output with a character that is not printable**
-  (D7, *mine*). A member's name, a record's identifier, a module path or a version taken from a
+- **P12. Text from outside gofloor reaches the output with what is not printable escaped, but for
+  three texts of plan 1 that are left open (X17)** (D7, *mine*). A member's name, a record's identifier, a module path or a version taken from a
   record, a header's value, an error's text and the `reason` of `floor.json` are printed through
   `checks.Printable`, which writes each rune for which `strconv.IsPrint` is false as Go escapes it
   in a quoted string (`\n`, `\t`, `\x1b`, `\u0085`, and also `\u2028`, `\u2029`, `\u202e`,
@@ -1144,8 +1144,8 @@ X17.
   a run escape the paths they name, too. `Printable` is exported
   from `internal/checks`, in `printable.go`. Why: a review showed that a nested module in a folder
   whose name holds a line break and `Result: PASS` forged that line in the output, and that an
-  escape sequence in the name could hide the true last line in a terminal; P12 promises that no
-  text from outside gofloor reaches the output so. Alternative: escape plan 2's texts only, as
+  escape sequence in the name could hide the true last line in a terminal; P12 means that no text
+  from outside gofloor should reach the output so, and three texts still can (X17). Alternative: escape plan 2's texts only, as
   built before the fix wave. Cost if wrong: a path with such a character prints escaped; with none
   it prints as before, so no expected output changes. Spec lines 323 to 325.
 - **X16. One function builds the archive's `Source`.** Built: `cmd/floor`'s `archiveSource` gives
@@ -1237,7 +1237,8 @@ The sentences the spec would need for the maintainer's yes. The spec file itself
     than gofloor's limits fails the reading."
 20. Section 6.3, lines 652 to 653 (X11), in place of "A `reason` has at least one character that is
     not a space": "A `reason` has at least one character that can be seen: a letter, a number, a
-    punctuation mark or a symbol that does not print blank."
+    punctuation mark or a symbol, other than the ones gofloor knows to print blank." (X11 names
+    those five; the list is not complete.)
 21. Lines 816 to 818 (P21): the sentence ends at "if that refresh fails, the run has the archive's
     gap"; the clause "which the setting covers" is left out of the message.
 22. Section 7, the rule of item 10 (P12, X15): "... the `reason` of `floor.json`, every module
