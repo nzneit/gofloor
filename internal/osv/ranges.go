@@ -1,6 +1,7 @@
 package osv
 
 import (
+	"bytes"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -110,6 +111,60 @@ func decodeList(field json.RawMessage) (list []json.RawMessage, ok bool) {
 	return list, true
 }
 
+// decodeRange reads one element of ranges: its type and its events as raw
+// values. ok is false when the element is null or not an object, when no key
+// or more than one matches type or events (P13), when type is null or not a
+// string, or when events is null or not a list.
+func decodeRange(raw json.RawMessage) (typ string, events []json.RawMessage, ok bool) {
+	var fields *struct{ Type, Events counted }
+	if json.Unmarshal(raw, &fields) != nil || fields == nil || fields.Type.n != 1 || fields.Events.n != 1 {
+		return "", nil, false
+	}
+	// Pointers, since null decodes into a string or a slice with no error.
+	var t *string
+	var list *[]json.RawMessage
+	if json.Unmarshal(fields.Type.raw, &t) != nil || t == nil ||
+		json.Unmarshal(fields.Events.raw, &list) != nil || list == nil {
+		return "", nil, false
+	}
+	return *t, *list, true
+}
+
+// eventPair is one key of an event object with its value.
+type eventPair struct{ kind, value string }
+
+// decodeEvent reads one event object key by key, so that a key given twice
+// gives two pairs, where a map would keep the last. ok is false when raw is
+// null or not an object, or when a value is not a JSON string; {} gives no
+// pair.
+func decodeEvent(raw json.RawMessage) ([]eventPair, bool) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil, false
+	}
+	var pairs []eventPair
+	for dec.More() {
+		k, err := dec.Token()
+		if err != nil {
+			return nil, false
+		}
+		v, err := dec.Token()
+		if err != nil {
+			return nil, false
+		}
+		kind, isKey := k.(string)
+		value, isString := v.(string)
+		if !isKey || !isString {
+			return nil, false
+		}
+		pairs = append(pairs, eventPair{kind, value})
+	}
+	if t, err := dec.Token(); err != nil || t != json.Delim('}') {
+		return nil, false
+	}
+	return pairs, true
+}
+
 // event is one introduced, fixed, last_affected or limit event of a range.
 type event struct {
 	kind string
@@ -123,63 +178,52 @@ type event struct {
 // schema's pseudo-code evaluates it (section 16), and with unknown the text of
 // the first value of the range that gofloor does not know.
 func coverRange(raw json.RawMessage, want version) (coverage, string) {
-	// Pointers, since null decodes into a struct, a string or a map with no
-	// error: a nil one is a value that is absent or null, which this range
-	// cannot be read with.
-	var r *struct {
-		Type   *string
-		Events *[]map[string]*string
-	}
-	if json.Unmarshal(raw, &r) != nil || r == nil || r.Type == nil || r.Events == nil {
+	typ, rawEvents, ok := decodeRange(raw)
+	if !ok {
 		return unknown, rangeText
 	}
-	for _, m := range *r.Events {
-		if m == nil {
+	pairs := make([][]eventPair, len(rawEvents))
+	for i, rawEvent := range rawEvents {
+		if pairs[i], ok = decodeEvent(rawEvent); !ok {
 			return unknown, rangeText
-		}
-		for _, value := range m {
-			if value == nil {
-				return unknown, rangeText
-			}
 		}
 	}
 
-	if t := *r.Type; t != "SEMVER" && t != "ECOSYSTEM" {
-		return unknown, `a range of type "` + t + `"`
+	if typ != "SEMVER" && typ != "ECOSYSTEM" {
+		return unknown, `a range of type "` + typ + `"`
 	}
 	var events, limits []event
 	var hasIntroduced, hasFixed, hasLast bool
-	for _, m := range *r.Events {
-		if len(m) != 1 {
+	for _, p := range pairs {
+		if len(p) != 1 {
 			return unknown, eventText
 		}
-		for kind, value := range m {
-			e := event{kind: kind}
-			switch kind {
-			case "introduced":
-				hasIntroduced = true
-				e.zero = *value == "0"
-			case "fixed":
-				hasFixed = true
-			case "last_affected":
-				hasLast = true
-			case "limit":
-				e.star = strings.Contains(*value, "*")
-			default:
-				return unknown, eventText
+		kind, value := p[0].kind, p[0].value
+		e := event{kind: kind}
+		switch kind {
+		case "introduced":
+			hasIntroduced = true
+			e.zero = value == "0"
+		case "fixed":
+			hasFixed = true
+		case "last_affected":
+			hasLast = true
+		case "limit":
+			e.star = strings.Contains(value, "*")
+		default:
+			return unknown, eventText
+		}
+		if !e.zero && !e.star {
+			v, ok := parseVersion(value)
+			if !ok {
+				return unknown, versionText(value)
 			}
-			if !e.zero && !e.star {
-				v, ok := parseVersion(*value)
-				if !ok {
-					return unknown, versionText(*value)
-				}
-				e.v = v
-			}
-			if kind == "limit" {
-				limits = append(limits, e)
-			} else {
-				events = append(events, e)
-			}
+			e.v = v
+		}
+		if kind == "limit" {
+			limits = append(limits, e)
+		} else {
+			events = append(events, e)
 		}
 	}
 	if !hasIntroduced {
@@ -247,42 +291,34 @@ func describe(ranges, versions json.RawMessage) (every bool, text string) {
 		rangeList = nil
 	}
 	for _, raw := range rangeList {
-		var r struct {
-			Type   string
-			Events []json.RawMessage
-		}
-		if json.Unmarshal(raw, &r) != nil {
+		typ, rawEvents, ok := decodeRange(raw)
+		if !ok {
 			continue
 		}
 		var words []string
 		whole := true // each event is one of the four kinds with a string value
 		var zero, fixedOrLast, limited, star bool
-		for _, rawEvent := range r.Events {
-			var m map[string]*string
-			if json.Unmarshal(rawEvent, &m) != nil || len(m) != 1 {
+		for _, rawEvent := range rawEvents {
+			p, ok := decodeEvent(rawEvent)
+			if !ok || len(p) != 1 {
 				whole = false
 				continue
 			}
-			for kind, value := range m {
-				if value == nil {
-					whole = false
-					continue
-				}
-				words = append(words, kind+" "+*value)
-				switch kind {
-				case "introduced":
-					zero = zero || *value == "0"
-				case "fixed", "last_affected":
-					fixedOrLast = true
-				case "limit":
-					limited = true
-					star = star || strings.Contains(*value, "*")
-				default:
-					whole = false
-				}
+			kind, value := p[0].kind, p[0].value
+			words = append(words, kind+" "+value)
+			switch kind {
+			case "introduced":
+				zero = zero || value == "0"
+			case "fixed", "last_affected":
+				fixedOrLast = true
+			case "limit":
+				limited = true
+				star = star || strings.Contains(value, "*")
+			default:
+				whole = false
 			}
 		}
-		if (r.Type == "SEMVER" || r.Type == "ECOSYSTEM") && whole && zero && !fixedOrLast && (!limited || star) {
+		if (typ == "SEMVER" || typ == "ECOSYSTEM") && whole && zero && !fixedOrLast && (!limited || star) {
 			every = true
 		}
 		if len(words) > 0 {

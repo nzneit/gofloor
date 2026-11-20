@@ -303,3 +303,44 @@ func TestDescribe(t *testing.T) {
 		}
 	}
 }
+
+// TestRepeatedKeysInARange: a key that encoding/json would let the last of two win fails closed. A
+// range with more than one key matching type or events cannot be decoded, and an event with a key
+// given twice is not exactly one event (the controller's ruling, after P13). A covering range beside
+// it still wins, and a lone key in another case is that field.
+func TestRepeatedKeysInARange(t *testing.T) {
+	const ev = "an event that is not exactly one of introduced, fixed, last_affected or limit"
+	tests := []struct {
+		ranges, gomod string
+		want          coverage
+		why           string
+	}{
+		{`[{"type":"SEMVER","events":[{"introduced":"0","introduced":"2.0.0"}]}]`, "v1.0.0", unknown, ev},
+		{`[{"type":"SEMVER","events":[{"introduced":"0"},{"fixed":"99.0.0","fixed":"1.0.0"}]}]`, "v1.5.0", unknown, ev},
+		{`[{"type":"SEMVER","events":[{"introduced":"0"},{"fixed":"1.0.0","fixed":"99.0.0"}]}]`, "v1.5.0", unknown, ev},
+		{`[{"type":"GIT","type":"SEMVER","events":[{"introduced":"0"}]}]`, "v1.0.0", unknown, "a range that cannot be decoded"},
+		{`[{"type":"SEMVER","events":[{"introduced":"0"}],"Events":[]}]`, "v1.0.0", unknown, "a range that cannot be decoded"},
+		{`[{"type":"SEMVER","events":[],"events":[{"introduced":"0"}]}]`, "v1.0.0", unknown, "a range that cannot be decoded"},
+		{`[{"type":"SEMVER","type":"SEMVER","events":[{"introduced":"0"}]},{"type":"SEMVER","events":[{"introduced":"0"}]}]`, "v1.0.0", covered, ""},
+		{`[{"TYPE":"SEMVER","Events":[{"introduced":"0"}]}]`, "v1.0.0", covered, ""},
+	}
+	for _, tt := range tests {
+		if got, why := cover(raw(tt.ranges), nil, tt.gomod); got != tt.want || why != tt.why {
+			t.Errorf("cover(%s, %s) = %d, %q; want %d, %q", tt.ranges, tt.gomod, got, why, tt.want, tt.why)
+		}
+	}
+
+	describes := []struct {
+		ranges string
+		every  bool
+		text   string
+	}{
+		{`[{"type":"SEMVER","events":[{"introduced":"0"},{"fixed":"1.0.0","fixed":"2.0.0"}]}]`, false, "introduced 0"},
+		{`[{"type":"SEMVER","type":"SEMVER","events":[{"introduced":"0"}]}]`, false, ""},
+	}
+	for _, tt := range describes {
+		if every, text := describe(raw(tt.ranges), nil); every != tt.every || text != tt.text {
+			t.Errorf("describe(%s) = %v, %q; want %v, %q", tt.ranges, every, text, tt.every, tt.text)
+		}
+	}
+}
