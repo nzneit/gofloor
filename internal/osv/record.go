@@ -86,8 +86,10 @@ func readRecord(member string, data []byte) (record, bool) {
 	}
 
 	// Step 4. A withdrawal dated in the future counts too, so that no clock
-	// enters the reading (P6).
-	if top.Withdrawn.n == 1 {
+	// enters the reading (P6). Only the exact key withdrawn is gofloor's
+	// field: one that matches it in another case is read as no withdrawn, since
+	// withdrawn is the one field whose presence removes a whole record.
+	if top.Withdrawn.n == 1 && hasExactKey(data, "withdrawn") {
 		var withdrawn *string
 		if json.Unmarshal(top.Withdrawn.raw, &withdrawn) != nil {
 			return unread("has a withdrawn value that is not an RFC 3339 time")
@@ -157,6 +159,18 @@ func readEntry(raw json.RawMessage) (e goEntry, isGo bool, why string) {
 		return goEntry{}, false, "has a Go entry whose module name is not a string"
 	}
 	return goEntry{module: *name, ranges: entry.Ranges.raw, versions: entry.Versions.raw}, true, ""
+}
+
+// hasExactKey reports whether the JSON object in data holds key, as JSON
+// gives it after unescaping. An object that does not decode into a map holds
+// no key.
+func hasExactKey(data []byte, key string) bool {
+	var keys map[string]json.RawMessage
+	if json.Unmarshal(data, &keys) != nil {
+		return false
+	}
+	_, ok := keys[key]
+	return ok
 }
 
 // keyed is one field of a record with its lower-case name.

@@ -57,6 +57,15 @@ func TestReadArchiveChecksAStatedCRCOfZero(t *testing.T) {
 	}
 }
 
+// TestReadArchiveRefusesAnArchiveWithNoMember: a zip with no member is not an archive of
+// records; read as one, it would pass every dependency (the controller's ruling on Task 3).
+func TestReadArchiveRefusesAnArchiveWithNoMember(t *testing.T) {
+	recs, opened, err := readArchiveFile(writeArchive(t))
+	if !opened || err == nil || err.Error() != "the archive holds no record" || recs != nil {
+		t.Fatalf("readArchiveFile = %v, %v, %v", recs, opened, err)
+	}
+}
+
 func TestReadArchiveRefusesWhatIsNotAnArchive(t *testing.T) {
 	good := writeArchive(t, floortest.Member{Name: "MAL-2026-0001.json", Data: []byte(madeUp)})
 	whole, err := os.ReadFile(good)

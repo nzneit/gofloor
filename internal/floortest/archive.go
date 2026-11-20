@@ -45,6 +45,9 @@ func WriteArchive(t testing.TB, path string, members []Member) {
 		}
 		data := m.Data
 		if m.Damaged {
+			if len(m.Data) == 0 {
+				t.Fatalf("member %s is Damaged but has no byte of Data to change", m.Name)
+			}
 			data = append([]byte(nil), m.Data...)
 			data[0] ^= 1
 		}

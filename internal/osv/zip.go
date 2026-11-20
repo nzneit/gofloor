@@ -13,13 +13,17 @@ import (
 // end, and keeps the records readRecord does not ignore. The error, which
 // names the member when there is one, says the zip cannot be read: not a zip,
 // a size or checksum that does not match, a stated CRC-32 that differs from
-// the bytes read (B5).
+// the bytes read (B5), a zip with no member, which would pass every
+// dependency.
 func readArchive(r io.ReaderAt, size int64) ([]record, error) {
 	z, err := zip.NewReader(r, size)
 	// ErrInsecurePath comes with a usable reader, and a member's name is only
 	// printed, never used as a path.
 	if err != nil && !errors.Is(err, zip.ErrInsecurePath) {
 		return nil, err
+	}
+	if len(z.File) == 0 {
+		return nil, errors.New("the archive holds no record")
 	}
 	var recs []record
 	for _, f := range z.File {
