@@ -240,7 +240,10 @@ func PlanHost(m *Module, toolchain string, host Platform, cgo, race bool) HostPl
 	}
 	slices.Sort(plan.Left)
 	slices.Sort(plan.Plain)
-	// Left must be known before the test files are counted.
+	// Left must be known before the test files are counted. On Target the
+	// condition host != Target changes no count: the plain form is the target's
+	// form there, so no test file counted here compiles for Target. It is kept
+	// so that the case reads as LeftFiles's comment does.
 	for _, f := range files {
 		switch {
 		case f.full:
@@ -511,6 +514,11 @@ func (j judge) judge(tag string) (holds, known bool) {
 // error is MatchFile's, for a file Go cannot judge.
 func (j judge) match(p Platform, tags []string, cgo bool, f *goFile) (bool, error) {
 	toolTags := make([]string, 0, len(j.experiments)+1)
+	// The CPU level is the one the test run pins for amd64 and arm64 (tools.Go's
+	// OnHost). For another architecture no level tag is set here, though the Go
+	// command sets one there (such as riscv64.rva20u64, ppc64le.power8, arm.5 or
+	// 386.sse2), so a file behind such a tag is judged not to compile on that
+	// host while go test compiles it. No such host has been tried.
 	switch p.Arch {
 	case "amd64":
 		toolTags = append(toolTags, "amd64.v1")

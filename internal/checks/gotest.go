@@ -62,7 +62,9 @@ func test(ctx context.Context, in Input) Result {
 	note := testNoteParts{host: in.Host, seed: seed, leftFiles: hp.LeftFiles, raceOrCgoFiles: hp.RaceOrCgoFiles}
 	if hp.Packages == 0 && len(hp.Plain) == 0 {
 		// No test runs, so the race gap is not named; the gaps of the test files
-		// that no run reaches are named beside the host gap (R7).
+		// that no run reaches are named beside the host gap (R7). The host gap
+		// always has a package to name here: with Left empty too, the check
+		// returned no packages above.
 		note.notBuilt = len(hp.Left)
 		gap := append([]string{hostGap(in.Host, len(hp.Left))}, testFileGaps(in.Host, hp)...)
 		return Result{Outcome: Gap, Note: testNote(note), Gap: strings.Join(gap, "; ")}
