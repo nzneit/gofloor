@@ -1,0 +1,21 @@
+floor v0.1.0 · profile standard · go1.27.3 · target linux/amd64
+
+tidy              ok      0.1 s
+compromised       unverified  0.4 s   a record in the public OSV archive cannot be read
+build             ok      3.2 s   tag sets: none
+lint              ok      4.8 s
+vulnerabilities   ok      5.9 s
+test              ok     30.1 s   host linux/amd64, seed 5237718940261535804
+
+compromised
+  The record MAL-2026-0000.json in the public OSV archive is not valid JSON.
+    Archive: https://osv-vulnerabilities.storage.googleapis.com/Go/all.zip
+  The problem is in the archive, not in this code. Do not change code to fix it.
+
+Not verified, allowed by floor.json
+  compromised: the record MAL-2026-0000.json in the public OSV archive is not valid JSON
+    Reason: MAL-2026-0000.json in the OSV archive is not valid JSON; reported upstream.
+    Left unchecked: whether that record names a dependency of this module.
+
+Suppressions in this repo: 0
+Result: PASS; unverified: compromised

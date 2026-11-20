@@ -61,7 +61,7 @@ func TestExitCodeAndResult(t *testing.T) {
 	ok, fail, errr := checks.Result{}, checks.Result{Outcome: checks.Fail}, checks.Result{Outcome: checks.Error}
 	gap := checks.Result{Outcome: checks.Gap, Gap: "g"}
 	failGap := checks.Result{Outcome: checks.Fail, Gap: "g"}
-	unv := checks.Result{Outcome: checks.Unverified}
+	unv := checks.Result{Outcome: checks.Unverified, Allowed: []string{"x"}}
 	notRun := checks.Result{Outcome: checks.NotRun, Note: "no packages"}
 	names := []string{"tidy", "compromised", "build", "test"}
 	tests := []struct {
@@ -206,6 +206,20 @@ func TestHeadingsWithSeveralModules(t *testing.T) {
 	}
 	if !(strings.Index(out, "Not verified on this host") < strings.Index(out, "Result:")) {
 		t.Error("headings out of order")
+	}
+	unv := runner.Results{Modules: []runner.ModuleRun{
+		{Module: &repo.Module{Path: "."}, Toolchain: "go1.27.3", Checks: []runner.CheckRun{
+			cr("compromised", checks.Result{}), cr("test", checks.Result{Outcome: checks.Gap, Gap: "g"})}},
+		{Module: &repo.Module{Path: "tools"}, Toolchain: "go1.27.3", Checks: []runner.CheckRun{
+			cr("compromised", checks.Result{Outcome: checks.Unverified, Allowed: []string{"the record x.json in the public OSV archive is not valid JSON", "Reason: r", "Left unchecked: u"}}),
+			cr("test", checks.Result{})}},
+	}}
+	b.Reset()
+	Write(&b, Input{Header: Header{Toolchain: "go1.27.3"}, Run: unv, Ledger: ledger.Embedded()})
+	if want := "\n\nNot verified on this host\n  .: test: g\n\nNot verified, allowed by floor.json\n" +
+		"  tools: compromised: the record x.json in the public OSV archive is not valid JSON\n    Reason: r\n    Left unchecked: u\n\n" +
+		"Result: PASS with gaps (test); unverified: compromised\n"; !strings.HasSuffix(b.String(), want) {
+		t.Errorf("output:\n%s\nwant it to end\n%s", b.String(), want)
 	}
 }
 
@@ -372,5 +386,151 @@ func TestAGapWithNoReasonStopsExitCode(t *testing.T) {
 	v := panicOf(func() { ExitCode(gapWithNoReason(false), true) })
 	if want := "report: check test has the outcome gap and no Gap"; v != want {
 		t.Errorf("ExitCode panicked with %v, want %q", v, want)
+	}
+}
+
+// partOf gives the lines of golden's part that begins with the line heading, up to the next empty
+// line, without the heading.
+func partOf(t *testing.T, golden, heading string) []string {
+	t.Helper()
+	_, rest, ok := strings.Cut(golden, "\n"+heading+"\n")
+	if !ok {
+		t.Fatalf("no part headed %q", heading)
+	}
+	part, _, _ := strings.Cut(rest, "\n\n")
+	return strings.Split(part, "\n")
+}
+
+// textOf gives the Text that prints as golden's section headed check: its lines without their
+// first two spaces.
+func textOf(t *testing.T, golden, check string) []string {
+	t.Helper()
+	var text []string
+	for _, line := range partOf(t, golden, check) {
+		text = append(text, strings.TrimPrefix(line, "  "))
+	}
+	return text
+}
+
+// allowedOf gives the Allowed that prints as golden's entry for check under "Not verified, allowed
+// by floor.json".
+func allowedOf(t *testing.T, golden, check string) []string {
+	t.Helper()
+	lines := partOf(t, golden, "Not verified, allowed by floor.json")
+	allowed := []string{strings.TrimPrefix(lines[0], "  "+check+": ")}
+	for _, line := range lines[1:] {
+		allowed = append(allowed, strings.TrimPrefix(line, "    "))
+	}
+	return allowed
+}
+
+// threeExample builds example 3's run with r as its compromised result.
+func threeExample(r checks.Result) runner.Results {
+	s := time.Second / 10
+	return one([]string{"tidy", "compromised", "build", "lint", "vulnerabilities", "test"}, []checks.Result{
+		{}, r, {Note: "tag sets: none"}, {}, {}, {Note: "host linux/amd64, seed 5237718940261535804"},
+	}, []time.Duration{1 * s, 4 * s, 32 * s, 48 * s, 59 * s, 301 * s})
+}
+
+// TestTheThirdExampleOfTheSpec: section 7's third example, word for word, in CI with exit code 2.
+// The check's own text is held by Task 9 and Task 12; here the report's layout is.
+func TestTheThirdExampleOfTheSpec(t *testing.T) {
+	want := golden(t, "example3.txt")
+	run := threeExample(checks.Result{Outcome: checks.Error, Note: "a record in the public OSV archive cannot be read",
+		Text: textOf(t, want, "compromised"), HeldUp: true})
+	var b strings.Builder
+	code := Write(&b, Input{Header: Header{"v0.1.0", "standard", "go1.27.3"}, Run: run, CI: true, Ledger: ledger.Embedded(), Suppressions: map[string]int{}})
+	if code != 2 || b.String() != want {
+		t.Fatalf("code %d, output:\n%s\nwant:\n%s", code, b.String(), want)
+	}
+}
+
+// TestTheSettingOnRun: the same run with the setting on exits with 0, in CI too (6.4, lines 810
+// to 812).
+func TestTheSettingOnRun(t *testing.T) {
+	want := golden(t, "unverified.txt")
+	run := threeExample(checks.Result{Outcome: checks.Unverified, Note: "a record in the public OSV archive cannot be read",
+		Text: textOf(t, want, "compromised"), Allowed: allowedOf(t, want, "compromised"), HeldUp: true})
+	for _, ci := range []bool{false, true} {
+		var b strings.Builder
+		code := Write(&b, Input{Header: Header{"v0.1.0", "standard", "go1.27.3"}, Run: run, CI: ci, Ledger: ledger.Embedded(), Suppressions: map[string]int{}})
+		if code != 0 || b.String() != want {
+			t.Fatalf("CI %v: code %d, output:\n%s\nwant:\n%s", ci, code, b.String(), want)
+		}
+	}
+}
+
+const pointer = "compromised: held up by the OSV archive or its download, not by this code; see above.\n"
+
+// TestThePointerLine: the line before the Result line when compromised is error, or a gap in CI,
+// for a cause of the archive, and not unverified (7, rule 2; D1); once for the run, and never for
+// a result without HeldUp, whatever the check's name.
+func TestThePointerLine(t *testing.T) {
+	heldError := checks.Result{Outcome: checks.Error, HeldUp: true}
+	heldGap := checks.Result{Outcome: checks.Gap, Gap: "g", HeldUp: true}
+	heldUnverified := checks.Result{Outcome: checks.Unverified, Allowed: []string{"x"}, HeldUp: true}
+	cr := func(r checks.Result) []runner.CheckRun { return []runner.CheckRun{{Name: "compromised", Result: r}} }
+	two := func(a, b checks.Result) runner.Results {
+		return runner.Results{Modules: []runner.ModuleRun{{Module: &repo.Module{Path: "."}, Checks: cr(a)}, {Module: &repo.Module{Path: "tools"}, Checks: cr(b)}}}
+	}
+	tests := []struct {
+		name string
+		run  runner.Results
+		ci   bool
+		end  string
+	}{
+		{"error", one([]string{"compromised"}, []checks.Result{heldError}, []time.Duration{0}), false, "\n" + pointer + "Result: ERROR (compromised)\n"},
+		{"a gap in CI", one([]string{"compromised"}, []checks.Result{heldGap}, []time.Duration{0}), true, "\n" + pointer + "Result: ERROR (compromised)\n"},
+		{"a gap outside CI", one([]string{"compromised"}, []checks.Result{heldGap}, []time.Duration{0}), false, "\n\nResult: PASS with gaps (compromised)\n"},
+		{"unverified in CI", one([]string{"compromised"}, []checks.Result{heldUnverified}, []time.Duration{0}), true, "\n\nResult: PASS; unverified: compromised\n"},
+		{"an error of another cause", one([]string{"compromised"}, []checks.Result{{Outcome: checks.Error}}, []time.Duration{0}), false, "\n\nResult: ERROR (compromised)\n"},
+		{"a gap of another check in CI", one([]string{"test"}, []checks.Result{{Outcome: checks.Gap, Gap: "g"}}, []time.Duration{0}), true, "\n\nResult: ERROR (test)\n"},
+		{"two modules, once", two(heldError, heldError), false, "\n\n" + pointer + "Result: ERROR (compromised)\n"},
+		{"one module fails, one is held up", two(checks.Result{Outcome: checks.Fail}, heldError), false,
+			"\n\n" + pointer + "Result: FAIL (compromised); could not run: compromised\nRerun one check: go tool floor check compromised\n"},
+	}
+	for _, tt := range tests {
+		var b strings.Builder
+		Write(&b, Input{Run: tt.run, CI: tt.ci, Ledger: ledger.Embedded()})
+		const held = "held up by the OSV archive"
+		if !strings.HasSuffix(b.String(), tt.end) || strings.Count(b.String(), held) != strings.Count(tt.end, held) {
+			t.Errorf("%s: output:\n%s\nwant it to end\n%s", tt.name, b.String(), tt.end)
+		}
+	}
+}
+
+// TestTheLineThatTheSettingWasNotNeeded: a part of its own before the end, once for the run, only
+// when every module's result of the check carries it (6.4, lines 866 to 871; K7).
+func TestTheLineThatTheSettingWasNotNeeded(t *testing.T) {
+	ok := checks.Result{Unneeded: "U"}
+	cr := func(r checks.Result) []runner.CheckRun { return []runner.CheckRun{{Name: "compromised", Result: r}} }
+	two := func(a, b checks.Result) runner.Results {
+		return runner.Results{Modules: []runner.ModuleRun{{Module: &repo.Module{Path: "."}, Checks: cr(a)}, {Module: &repo.Module{Path: "tools"}, Checks: cr(b)}}}
+	}
+	tests := []struct {
+		name string
+		run  runner.Results
+		want bool
+	}{
+		{"one module", one([]string{"compromised"}, []checks.Result{ok}, []time.Duration{0}), true},
+		{"two modules", two(ok, ok), true},
+		{"one module without it", two(ok, checks.Result{Outcome: checks.Error}), false},
+	}
+	for _, tt := range tests {
+		var b strings.Builder
+		Write(&b, Input{Run: tt.run, Ledger: ledger.Embedded()})
+		got := b.String()
+		if tt.want && (!strings.HasSuffix(got, "\n\nU\n\nResult: PASS\n") || strings.Count(got, "\nU\n") != 1) || !tt.want && strings.Contains(got, "\nU\n") {
+			t.Errorf("%s: output:\n%s", tt.name, got)
+		}
+	}
+}
+
+func TestAnUnverifiedResultWithNoEntryStopsWrite(t *testing.T) {
+	var b strings.Builder
+	run := one([]string{"compromised"}, []checks.Result{{Outcome: checks.Unverified}}, []time.Duration{0})
+	v := panicOf(func() { Write(&b, Input{Run: run, Ledger: ledger.Embedded()}) })
+	if want := "report: check compromised has the outcome unverified and no entry"; v != want || b.Len() != 0 {
+		t.Errorf("Write panicked with %v and wrote %q, want %q and nothing", v, b.String(), want)
 	}
 }

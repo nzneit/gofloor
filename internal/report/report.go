@@ -40,7 +40,7 @@ type Input struct {
 
 // Write writes the whole output of one run (section 7) and returns its exit
 // code. It panics, before it writes anything, for a result whose outcome is
-// gap and whose Gap is empty, or whose outcome is none of the known ones.
+// gap with no Gap, unverified with no Allowed, or none of the known outcomes.
 func Write(w io.Writer, in Input) int {
 	// judge first, so that a result it refuses stops the run before a line is
 	// written.
@@ -54,7 +54,7 @@ func Write(w io.Writer, in Input) int {
 			}
 		}
 	}
-	parts = append(parts, skipped(in.Skipped), gaps(in.Run, several), end(in, v))
+	parts = append(parts, skipped(in.Skipped), gaps(in.Run, several), allowed(in.Run, several), unneeded(in.Run, v), end(in, v))
 	writeParts(w, parts)
 	return exitCode(v, in.CI)
 }
@@ -272,8 +272,61 @@ func gaps(r runner.Results, several bool) []string {
 	return append([]string{"Not verified on this host"}, lines...)
 }
 
-// end is the last part: the suppressions when they were counted, the Result
-// line from v, and the rerun line when a check failed.
+// allowed is the part that lists every check whose outcome is unverified by its
+// Allowed: the first line after the check's name, with its module's path first
+// when the run has several modules, and each later line with four spaces
+// before it.
+func allowed(r runner.Results, several bool) []string {
+	var lines []string
+	for _, mr := range r.Modules {
+		for _, cr := range mr.Checks {
+			if cr.Result.Outcome != checks.Unverified {
+				continue
+			}
+			where := ""
+			if several {
+				where = mr.Module.Path + ": "
+			}
+			lines = append(lines, "  "+where+cr.Name+": "+cr.Result.Allowed[0])
+			for _, line := range cr.Result.Allowed[1:] {
+				lines = append(lines, indent("    ", line))
+			}
+		}
+	}
+	if len(lines) == 0 {
+		return nil
+	}
+	return append([]string{"Not verified, allowed by floor.json"}, lines...)
+}
+
+// unneeded is the part that gives, once for the run and in check order, the
+// Unneeded of each check whose result in every module carries one, as the
+// first module has it. A module with no result of the check gives no line.
+func unneeded(r runner.Results, v verdict) []string {
+	var lines []string
+	for _, name := range v.order {
+		every := true
+		first := ""
+		for _, mr := range r.Modules {
+			i := slices.IndexFunc(mr.Checks, func(cr runner.CheckRun) bool { return cr.Name == name })
+			if i < 0 || mr.Checks[i].Result.Unneeded == "" {
+				every = false
+				break
+			}
+			if first == "" {
+				first = mr.Checks[i].Result.Unneeded
+			}
+		}
+		if every {
+			lines = append(lines, first)
+		}
+	}
+	return lines
+}
+
+// end is the last part: the suppressions when they were counted, the pointer
+// line of each check held up by the OSV archive, the Result line from v, and
+// the rerun line when a check failed.
 func end(in Input, v verdict) []string {
 	var lines []string
 	if in.Suppressions != nil {
@@ -292,11 +345,31 @@ func end(in Input, v verdict) []string {
 			lines = append(lines, fmt.Sprintf("  %s %d", rule, in.Suppressions[rule]))
 		}
 	}
+	for _, name := range v.order {
+		if heldUp(in.Run, name, in.CI) {
+			lines = append(lines, name+": held up by the OSV archive or its download, not by this code; see above.")
+		}
+	}
 	lines = append(lines, resultLine(v, in.CI))
 	if len(v.failed) > 0 {
 		lines = append(lines, "Rerun one check: go tool floor check "+v.failed[0])
 	}
 	return lines
+}
+
+// heldUp tells whether the check name has, in some module of r, a result with
+// HeldUp whose outcome is error, or gap while the run is in CI (7, rule 2). An
+// unverified result never counts, nor a result without HeldUp.
+func heldUp(r runner.Results, name string, ci bool) bool {
+	for _, mr := range r.Modules {
+		for _, cr := range mr.Checks {
+			res := cr.Result
+			if cr.Name == name && res.HeldUp && (res.Outcome == checks.Error || ci && res.Outcome == checks.Gap) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // verdict is the checks of a run by what the Result line says of them, each
@@ -307,18 +380,22 @@ type verdict struct {
 
 // judge sorts the checks of r into a verdict. Check order is the order in which
 // the modules first name each check. It panics for a result whose outcome is
-// gap and whose Gap is empty, which only a mistake in gofloor makes: such a
-// result would otherwise list nothing as not verified and pass in CI.
+// gap and whose Gap is empty, or unverified and whose Allowed is empty, which
+// only a mistake in gofloor makes: such a result would otherwise list nothing
+// as not verified, or as allowed, and pass in CI.
 func judge(r runner.Results) verdict {
 	var v verdict
 	for _, mr := range r.Modules {
 		for _, cr := range mr.Checks {
+			where := ""
+			if len(r.Modules) > 1 {
+				where = " in module " + mr.Module.Path
+			}
 			if cr.Result.Outcome == checks.Gap && cr.Result.Gap == "" {
-				where := ""
-				if len(r.Modules) > 1 {
-					where = " in module " + mr.Module.Path
-				}
 				panic("report: check " + cr.Name + where + " has the outcome gap and no Gap")
+			}
+			if cr.Result.Outcome == checks.Unverified && len(cr.Result.Allowed) == 0 {
+				panic("report: check " + cr.Name + where + " has the outcome unverified and no entry")
 			}
 			if !slices.Contains(v.order, cr.Name) {
 				v.order = append(v.order, cr.Name)

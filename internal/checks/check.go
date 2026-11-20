@@ -56,16 +56,21 @@ type Group struct {
 	Fix      string
 }
 
-// Result is one check's result on one module. Note follows the duration on
-// the summary line. Gap, when set, is the entry under "Not verified on this
-// host", whatever the outcome. Text is printed under the check after Groups:
-// an error's cause, a tool's output.
+// Result is one check's result on one module. Note follows the summary line's
+// duration; Gap is its entry under "Not verified on this host"; Text prints
+// after Groups. Allowed is an unverified result's entry under "Not verified,
+// allowed by floor.json"; HeldUp: the OSV archive or its download kept it from
+// a verdict; Unneeded: an ok result's line that its floor.json setting was not
+// needed.
 type Result struct {
-	Outcome Outcome
-	Note    string
-	Gap     string
-	Groups  []Group
-	Text    []string
+	Outcome  Outcome
+	Note     string
+	Gap      string
+	Groups   []Group
+	Text     []string
+	Allowed  []string
+	HeldUp   bool
+	Unneeded string
 }
 
 // Shared is what every check of one run shares: the machine's environment, how
