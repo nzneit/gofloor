@@ -54,8 +54,8 @@ func archiveSource(inv invocation) osv.Source {
 }
 
 // run does what the command line asks and returns the exit code, writing only
-// to inv.stdout and, through compromised, the cache folder. Only check exists
-// in plan 1.
+// to inv.stdout and, through compromised, the cache folder. Its one command is
+// check.
 func run(ctx context.Context, inv invocation) int {
 	w, l := inv.stdout, inv.ledger
 	var valid []string

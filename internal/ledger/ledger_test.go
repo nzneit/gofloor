@@ -41,15 +41,19 @@ func TestRowAndWithout(t *testing.T) {
 	if _, ok := l.Row("nope"); ok {
 		t.Fatal("Row(nope) found a row")
 	}
+	rows := len(l.Rows)
 	off := l.Without("build")
 	if _, ok := off.Row("build"); ok || off.HasCheck("build") {
 		t.Fatal("Without(build) kept the build row")
 	}
-	if len(off.Rows) != len(l.Rows)-1 {
-		t.Fatalf("Without(build) left %d rows of %d, want %d", len(off.Rows), len(l.Rows), len(l.Rows)-1)
+	if len(off.Rows) != rows-1 {
+		t.Fatalf("Without(build) left %d rows of %d, want %d", len(off.Rows), rows, rows-1)
 	}
-	if !l.HasCheck("build") || len(l.Rows) != 4 {
-		t.Fatal("Without changed the ledger it was called on")
+	if !l.HasCheck("build") {
+		t.Fatal("Without changed the ledger it was called on: it lost the build row")
+	}
+	if len(l.Rows) != rows {
+		t.Fatalf("Without changed the ledger it was called on: %d rows, had %d", len(l.Rows), rows)
 	}
 }
 

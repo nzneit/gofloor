@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -213,7 +214,9 @@ func TestTheSettingMakesTheCheckUnverified(t *testing.T) {
 
 func TestTheSettingWithAnUnknownRangeType(t *testing.T) {
 	code, out := runFloorIn(t, fresh(t, archiveOf(t, false, "MAL-2026-0003.json")), fixture(t, setting), ledger.Embedded(), floortest.Env(t), "check", "compromised")
-	if o, _ := outcome(t, out, "compromised"); code != 0 || o != "unverified" {
+	if o, note := outcome(t, out, "compromised"); code != 0 || o != "unverified" ||
+		note != "a record in the public OSV archive holds a value this gofloor version does not know" ||
+		!strings.Contains(out, "\n    Left unchecked: whether that record covers a dependency of this module.\n") {
 		t.Fatalf("code %d, output:\n%s", code, out)
 	}
 }
@@ -247,8 +250,7 @@ func TestTheSettingCoversTheArchivesGap(t *testing.T) {
 		code, out := runFloorIn(t, floortest.CacheFolder(t, nil, time.Time{}), fixture(t, setting), ledger.Embedded(), env, "check")
 		if o, _ := outcome(t, out, "compromised"); code != 0 || o != "unverified" ||
 			!strings.Contains(out, "\n\nNot verified, allowed by floor.json\n  compromised: gofloor has no copy of the public OSV archive, and its refresh failed: ") ||
-			strings.Contains(out, "\n  compromised: gofloor has no copy of the public OSV archive, and its refresh failed, so no dependency was checked") ||
-			!strings.HasSuffix(lastLine(out), "unverified: compromised") {
+			strings.Contains(out, "\nNot verified on this host\n") || lastLine(out) != "Result: PASS; unverified: compromised" {
 			t.Errorf("CI %v: code %d, output:\n%s", ci, code, out)
 		}
 	}
@@ -352,14 +354,25 @@ func TestTheArchivesGapIsNamed(t *testing.T) {
 	}
 }
 
+// TestAFailedRefreshKeepsTheArchiveInUse: the archive on disk covers the fixture's dependency, so
+// the failure shows that its records were matched after the refresh failed; its bytes stay as they
+// were (9.3).
 func TestAFailedRefreshKeepsTheArchiveInUse(t *testing.T) {
 	for last, when := range map[time.Time]string{testNow.Add(-25 * time.Hour): "2026-11-19 11:00 UTC", {}: "never, as far as this cache folder records"} {
-		code, out := runFloorIn(t, floortest.CacheFolder(t, archiveOf(t, false), last), fixture(t, ""), ledger.Embedded(), floortest.Env(t), "check", "compromised")
+		cache := floortest.CacheFolder(t, archiveOf(t, true), last)
+		before, err := os.ReadFile(filepath.Join(cache, "osv", "all.zip"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		code, out := runFloorIn(t, cache, fixture(t, ""), ledger.Embedded(), floortest.Env(t), "check", "compromised")
 		o, note := outcome(t, out, "compromised")
-		if code != 0 || o != "ok" || note != "the archive's refresh failed, so the copy on disk was used" ||
+		if code != 1 || o != "FAIL" || note != "1 dependency reported as malicious; the archive's refresh failed, so the copy on disk was used" ||
 			!strings.Contains(out, "\n  The OSV archive could not be refreshed, so the copy in the cache folder was used.\n") ||
 			!strings.Contains(out, "\n    Last successful refresh: "+when+"\n") {
 			t.Errorf("state %v: code %d, output:\n%s", last, code, out)
+		}
+		if after, err := os.ReadFile(filepath.Join(cache, "osv", "all.zip")); err != nil || !bytes.Equal(after, before) {
+			t.Errorf("state %v: the archive on disk changed (%v)", last, err)
 		}
 	}
 }

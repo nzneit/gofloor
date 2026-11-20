@@ -499,8 +499,9 @@ func TestThePointerLine(t *testing.T) {
 	}
 }
 
-// TestTheLineThatTheSettingWasNotNeeded: a part of its own before the end, once for the run, only
-// when every module's result of the check carries it (6.4, lines 866 to 871; K7).
+// TestTheLineThatTheSettingWasNotNeeded: a part of its own before the end, and so before the
+// Suppressions line, once for the run, only when every module's result of the check carries it
+// (6.4, lines 867 to 872; K7).
 func TestTheLineThatTheSettingWasNotNeeded(t *testing.T) {
 	ok := checks.Result{Unneeded: "U"}
 	cr := func(r checks.Result) []runner.CheckRun { return []runner.CheckRun{{Name: "compromised", Result: r}} }
@@ -518,9 +519,9 @@ func TestTheLineThatTheSettingWasNotNeeded(t *testing.T) {
 	}
 	for _, tt := range tests {
 		var b strings.Builder
-		Write(&b, Input{Run: tt.run, Ledger: ledger.Embedded()})
+		Write(&b, Input{Run: tt.run, Ledger: ledger.Embedded(), Suppressions: map[string]int{}})
 		got := b.String()
-		if tt.want && (!strings.HasSuffix(got, "\n\nU\n\nResult: PASS\n") || strings.Count(got, "\nU\n") != 1) || !tt.want && strings.Contains(got, "\nU\n") {
+		if tt.want && (!strings.HasSuffix(got, "\n\nU\n\nSuppressions in this repo: 0\nResult: PASS\n") || strings.Count(got, "\nU\n") != 1) || !tt.want && strings.Contains(got, "\nU\n") {
 			t.Errorf("%s: output:\n%s", tt.name, got)
 		}
 	}
