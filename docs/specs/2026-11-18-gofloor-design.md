@@ -25,8 +25,9 @@ has reviewed it. On 2026-11-19 the core and the checks `tidy`, `build` and `test
 build needed decisions that the text did not hold; the maintainer confirmed all but one of them on
 2026-11-20, and the text states those (end of section 2). The maintainer chose the one left, how
 tests that the race detector or cgo leave out are treated, on 2026-11-20 too, with the parts that
-go with it (end of section 2); none of that is built yet. The other three checks, `fix`, `init`
-and the release are not built, and the repository is not public.
+go with it (end of section 2), and that was built the same day; its tests have run on linux/amd64
+only. The other three checks, `fix`, `init` and the release are not built, and the repository is
+not public.
 
 `gofloor` is a working name for the repository and the module. `floor` is the working name of the
 command. Until version 1 only the maintainer's own projects pin it, so a rename stays cheap.
@@ -230,7 +231,8 @@ The note of section 5, rule 4 no longer names a tag that a test file only negate
 built for packages that the race detector or cgo leave out is withdrawn. Tests that need cgo on a
 macOS host with no C compiler are a named gap (5.1). The maintainer was shown this gap for a macOS
 host only, for tests that need cgo; it is written as one rule for every host, so that the output
-does not depend on the system's name. That widening is still to be confirmed by the maintainer.
+does not depend on the system's name. The maintainer was told of that widening and approved the
+plan that carries it on 2026-11-20.
 
 A limit stated plainly: "loosening needs a written reason" makes a bypass visible, not
 impossible. An agent can always write a reason. Judging the reason stays with review.
@@ -2466,8 +2468,11 @@ Tried on 2026-11-20 on linux/amd64 with go1.27.3:
   failed on each broken test that the first run left out.
 - `go test` accepts `GOAMD64=v1` and `GOARM64=v8.0` together.
 - A test that skips itself is a `skip` event in the stream of `go test -json`.
-- Nothing of this was tried on macOS, on Windows, on an arm64 host or with go1.26, and none of
-  what the maintainer chose on 2026-11-20 for the test run is built (end of section 2).
+- These three trials were not made on macOS, on Windows, on an arm64 host or with go1.26.
+- What the maintainer chose on 2026-11-20 for the test run was then built (end of section 2). Its
+  tests pass on linux/amd64 under go1.27.3 and go1.26.0. Nothing of it has run on macOS, on
+  Windows or on an arm64 host, and the proof of the host gap (9.3) skips on Linux, so the gap for
+  a test file that does not build for the host has been provoked on no host.
 
 ## 17. Alternatives considered
 

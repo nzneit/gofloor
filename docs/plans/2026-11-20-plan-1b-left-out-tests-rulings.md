@@ -118,7 +118,8 @@ first run's settings nor the plain form. Each such file falls in at most one gro
    can be more than zero only where the race gap is named already, so the outcome changes only on
    a macOS host with no C compiler, which is choice 6. The controller made it one rule for every
    host so that the output does not depend on the system's name; the maintainer was shown only
-   the macOS case, was told of the widening on 2026-11-20, and has still to confirm it.
+   the macOS case, was told of the widening on 2026-11-20, and approved the plan that carries it
+   the same day.
 2. **It does not build for this host.** Otherwise, when the host is not the target, the target's
    plain form compiles the file (so `build` compiled it), and its folder is not one of the
    packages the host gap already names (`HostPlan.Left`). This is part of the host gap:
@@ -171,7 +172,8 @@ files, the gap of R3, point 1.
 ## R8. Ruled while the plan was written and reviewed
 
 The drafter's questions Q1 to Q5 and three points the plan's reviewer raised. Each changes what a
-user sees; the controller ruled them on 2026-11-20, and the maintainer has still to confirm them.
+user sees; the controller ruled them on 2026-11-20, and the maintainer approved the plan that
+carries them the same day.
 
 1. **Q1. The gaps of a result that could not run.** The race gap once a command started; the host
    gap and the gaps of R3 once a stream was read. A first run that could not start, was stopped,
@@ -218,3 +220,24 @@ the survey's probe modules and again on 2026-11-20, each on linux/amd64 with go1
 was never run on an arm64 host; the tag `arm64.v8.0` is from `go list` under `GOARCH=arm64`. The
 plan's reviewer built a prototype from the plan in a scratch copy and ran the plan's tests under
 go1.27.3 and go1.26.0 on linux/amd64; that prototype is not the build.
+
+## After the build
+
+The plan was built on 2026-11-20. Its tests pass on linux/amd64 under go1.27.3 and go1.26.0.
+macOS, Windows and arm64 hosts remain not verified, and `TestTheHostGapIsNamed` skips on Linux, so
+the gap of R3, point 2 has been provoked on no host.
+
+In two places the build follows a ruling where the plan's wording differs:
+
+- Task 5 of the plan gives the count of a `FAIL` as "T + P, plus B on the target, over the union
+  of the readings": the failed tests, the failed packages and the failed builds, each set merged
+  on its own. A package that fails with no named test in one run and fails to build in the other
+  is then in two sets. On the target the build counts the union of the failed packages and the
+  failed builds, so that such a package counts once (R1, point 7).
+- With no first run, a shuffle seed that cannot be computed is reported under the second
+  command's name (R8, point 4); the plan did not treat that case.
+
+The file judgement sets a CPU-level tag for amd64 and arm64 only (R2). On a host of another
+architecture the Go command sets one of its own (such as `riscv64.rva20u64`, `ppc64le.power8`,
+`arm.5` or `386.sse2`), so a file behind such a tag is judged not to compile there though
+`go test` compiles it. No such host has been tried.
