@@ -27,17 +27,32 @@ type TagPlan struct {
 	TestTags   []string
 }
 
-// HostPlan is what a test run on a host can reach. Packages counts the package
-// folders with a file that compiles for the host with the run's own settings
-// (cgo on or off, and the build tag race when the race detector runs).
-// Excluded holds, sorted, the slash paths of the other folders with a file
-// that compiles for Target and one that compiles for the host's platform with
-// cgo off and no race tag: the run's settings leave them out. Left holds,
-// sorted, the slash paths of the remaining folders with a file that compiles
-// for Target: they do not build for this host.
+// HostPlan is what the test runs on a host reach, judged from the files before
+// any command: the first run with its own settings, the plain form (this host's
+// platform, cgo off, no tags) for the second, and the test files that no run
+// here compiles (M3; rules 6 and 13). Lists hold the sorted slash paths of
+// package folders.
 type HostPlan struct {
+	// Packages is the number of folders with a file that the first run compiles.
 	Packages int
-	Left     []string
+	// Left is the folders with a file that compiles for Target and none that the
+	// first run or the plain form compiles: the packages of the host gap.
+	Left []string
+	// Plain is the folders the second run tests: those with a test file that the
+	// plain form compiles and a file that it compiles and the first run leaves
+	// out. With Packages 0, every folder with a file the plain form compiles.
+	Plain []string
+	// LeftFiles is the number of test files that do not build for this host: on a
+	// host that is not Target, compiled for Target, compiled neither by the first
+	// run nor by the plain form nor by the full settings, outside Left's folders.
+	LeftFiles int
+	// RaceOrCgoFiles is the number of test files that neither the first run nor
+	// the plain form compiles and the full settings do: this host's platform,
+	// cgo on, and the tag race where the platform has a race detector.
+	RaceOrCgoFiles int
+	// Excluded is the folders with no file that the first run compiles, a file
+	// that compiles for Target and one that compiles for the host's platform
+	// with cgo off and no race tag: the run's settings leave them out.
 	Excluded []string
 }
 
@@ -154,19 +169,38 @@ func DiscoverTags(m *Module, toolchain string) TagPlan {
 	return plan
 }
 
-// PlanHost returns the HostPlan of module m on host, with cgo on or off, with
-// the build tag race when race is true, as go test -race sets it, and with no
-// other tags; release tags and experiments are judged for toolchain. The host
-// is judged at the lowest CPU level, amd64.v1 or arm64.v8.0, which the test
-// run pins (section 8). Reads files only (M3).
+// PlanHost returns the HostPlan of module m on host when the first run has cgo
+// on or off and the build tag race when race is true. Release tags,
+// experiments and the CPU level (amd64.v1, arm64.v8.0) are judged as the Go
+// command sets them under toolchain; a file Go cannot judge counts as compiled
+// (M7). Reads files only.
 func PlanHost(m *Module, toolchain string, host Platform, cgo, race bool) HostPlan {
 	j := newJudge(toolchain)
-	var tags []string
+	var runTags, fullTags []string
 	if race {
-		tags = []string{"race"}
+		runTags = []string{"race"}
 	}
-	type reach struct{ run, plain, target bool }
+	if RaceSupported(host) {
+		fullTags = []string{"race"}
+	}
+	// compiles reports whether f compiles for p with tags and cgo on or off; a
+	// file Go cannot judge counts as compiled (M7).
+	compiles := func(p Platform, tags []string, cgo bool, f *goFile) bool {
+		ok, err := j.match(p, tags, cgo, f)
+		return ok || err != nil
+	}
+	// reach is what one folder holds: some file compiled by the first run, by
+	// the plain form, for Target; some test file compiled by the plain form;
+	// some file compiled by the plain form and not by the first run.
+	type reach struct{ run, plain, target, plainTest, plainOnly bool }
+	// unreached is a test file that neither the first run nor the plain form
+	// compiles, with whether the full settings and Target compile it.
+	type unreached struct {
+		dir          string
+		full, target bool
+	}
 	folders := map[string]*reach{}
+	var files []unreached
 	for _, f := range readGoFiles(m) {
 		dir := path.Dir(f.path)
 		r := folders[dir]
@@ -174,15 +208,21 @@ func PlanHost(m *Module, toolchain string, host Platform, cgo, race bool) HostPl
 			r = &reach{}
 			folders[dir] = r
 		}
-		// A file Go cannot judge is taken to compile (M7).
-		ok, err := j.match(host, tags, cgo, f)
-		r.run = r.run || ok || err != nil
-		ok, err = j.match(host, nil, false, f)
-		r.plain = r.plain || ok || err != nil
-		ok, err = j.match(Target, nil, false, f)
-		r.target = r.target || ok || err != nil
+		run := compiles(host, runTags, cgo, f)
+		plain := compiles(host, nil, false, f)
+		target := compiles(Target, nil, false, f)
+		test := strings.HasSuffix(f.name, "_test.go")
+		r.run = r.run || run
+		r.plain = r.plain || plain
+		r.target = r.target || target
+		r.plainTest = r.plainTest || plain && test
+		r.plainOnly = r.plainOnly || plain && !run
+		if test && !run && !plain {
+			files = append(files, unreached{dir, compiles(host, fullTags, true, f), target})
+		}
 	}
 	var plan HostPlan
+	var plainOnly, plainAll []string
 	for dir, r := range folders {
 		switch {
 		case r.run:
@@ -192,9 +232,29 @@ func PlanHost(m *Module, toolchain string, host Platform, cgo, race bool) HostPl
 		case r.target:
 			plan.Left = append(plan.Left, dir)
 		}
+		if r.plainTest && r.plainOnly {
+			plainOnly = append(plainOnly, dir)
+		}
+		if r.plain {
+			plainAll = append(plainAll, dir)
+		}
+	}
+	plan.Plain = plainOnly
+	if plan.Packages == 0 {
+		plan.Plain = plainAll
 	}
 	slices.Sort(plan.Left)
+	slices.Sort(plan.Plain)
 	slices.Sort(plan.Excluded)
+	// Left must be known before the test files are counted.
+	for _, f := range files {
+		switch {
+		case f.full:
+			plan.RaceOrCgoFiles++
+		case host != Target && f.target && !slices.Contains(plan.Left, f.dir):
+			plan.LeftFiles++
+		}
+	}
 	return plan
 }
 

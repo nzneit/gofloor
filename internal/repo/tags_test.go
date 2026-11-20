@@ -240,6 +240,81 @@ func TestPlanHostExcluded(t *testing.T) {
 	}
 }
 
+// TestPlanHostForTwoRuns covers R1, points 1 and 2, and R3: which folders the second run tests, and
+// which test files no run on the host reaches, for hosts with and without a C compiler and a race
+// detector. windows/arm64 has no race detector; darwin's race detector needs no cgo.
+func TestPlanHostForTwoRuns(t *testing.T) {
+	m := loadModule(t, map[string]string{
+		"plain/p.go":             "package plain\n",
+		"plain/p_test.go":        "package plain\n",
+		"norace/n.go":            "package norace\n",
+		"norace/n_test.go":       "//go:build !race\n\npackage norace\n",
+		"nocgo/c.go":             "package nocgo\n",
+		"nocgo/c_test.go":        "//go:build !cgo\n\npackage nocgo\n",
+		"racefile/r.go":          "package racefile\n",
+		"racefile/r_test.go":     "//go:build race\n\npackage racefile\n",
+		"cgofile/g.go":           "package cgofile\n",
+		"cgofile/g_test.go":      "//go:build cgo\n\npackage cgofile\n",
+		"cgonorace/x.go":         "package cgonorace\n",
+		"cgonorace/x_test.go":    "//go:build cgo && !race\n\npackage cgonorace\n",
+		"pair/on.go":             "//go:build race\n\npackage pair\n",
+		"pair/off.go":            "//go:build !race\n\npackage pair\n",
+		"pair/pair_test.go":      "package pair\n",
+		"whole/w.go":             "//go:build !race\n\npackage whole\n",
+		"whole/w_test.go":        "//go:build !race\n\npackage whole\n",
+		"notest/n.go":            "//go:build !race\n\npackage notest\n",
+		"lxfile/l.go":            "package lxfile\n",
+		"lxfile/l_linux_test.go": "package lxfile\n",
+		"lxpkg/l_linux.go":       "package lxpkg\n",
+		"lxpkg/l_linux_test.go":  "package lxpkg\n",
+	})
+	darwin, windows := Platform{"darwin", "arm64"}, Platform{"windows", "arm64"}
+	tests := []struct {
+		host      Platform
+		cgo, race bool
+		want      HostPlan
+	}{
+		// Linux with a C compiler: whole is left out whole, notest has no test file, cgonorace's
+		// test runs nowhere here: a test file behind cgo && !race runs only on a host with a C
+		// compiler and no race detector.
+		{Target, true, true, HostPlan{Packages: 9, Plain: []string{"nocgo", "norace", "pair", "whole"}}},
+		// Linux without one: the first run is plain, so no second run; the race and cgo test files
+		// are counted.
+		{Target, false, false, HostPlan{Packages: 11, RaceOrCgoFiles: 2}},
+		{darwin, true, true, HostPlan{Packages: 8, Left: []string{"lxpkg"}, Plain: []string{"nocgo", "norace", "pair", "whole"}, LeftFiles: 1}},
+		// macOS without a C compiler: the race detector runs, cgo is off.
+		{darwin, false, true, HostPlan{Packages: 8, Left: []string{"lxpkg"}, Plain: []string{"norace", "pair", "whole"}, LeftFiles: 1, RaceOrCgoFiles: 1}},
+		{windows, true, false, HostPlan{Packages: 10, Left: []string{"lxpkg"}, Plain: []string{"nocgo"}, LeftFiles: 1}},
+		{windows, false, false, HostPlan{Packages: 10, Left: []string{"lxpkg"}, LeftFiles: 1, RaceOrCgoFiles: 2}},
+	}
+	for _, tt := range tests {
+		got := PlanHost(m, "go1.27.3", tt.host, tt.cgo, tt.race)
+		if got.Packages != tt.want.Packages || !slices.Equal(got.Left, tt.want.Left) || !slices.Equal(got.Plain, tt.want.Plain) ||
+			got.LeftFiles != tt.want.LeftFiles || got.RaceOrCgoFiles != tt.want.RaceOrCgoFiles {
+			t.Errorf("PlanHost(%s, cgo %t, race %t) = %+v, want %+v", tt.host, tt.cgo, tt.race, got, tt.want)
+		}
+	}
+	// No first run (R1, point 2): every folder the plain form compiles, with a test file or not.
+	nf := loadModule(t, map[string]string{
+		"a/a.go":      "//go:build !race\n\npackage a\n",
+		"a/a_test.go": "//go:build !race\n\npackage a\n",
+		"b/b.go":      "//go:build !race\n\npackage b\n",
+	})
+	if got := PlanHost(nf, "go1.27.3", Target, true, true); got.Packages != 0 || !slices.Equal(got.Plain, []string{"a", "b"}) || got.Left != nil {
+		t.Errorf("no first run: PlanHost = %+v", got)
+	}
+	// R3: a test file falls in at most one group. b_test.go is compiled by the full settings and by
+	// the target, by no run on this host, and its folder is not in Left (b.go runs): it counts in
+	// RaceOrCgoFiles alone.
+	gr := loadModule(t, map[string]string{
+		"b/b.go":      "package b\n",
+		"b/b_test.go": "//go:build linux || cgo\n\npackage b\n",
+	})
+	if got := PlanHost(gr, "go1.27.3", Platform{"darwin", "arm64"}, false, true); got.Left != nil || got.RaceOrCgoFiles != 1 || got.LeftFiles != 0 {
+		t.Errorf("one group: PlanHost = %+v, want RaceOrCgoFiles 1, LeftFiles 0", got)
+	}
+}
+
 func TestBaselineExperiments(t *testing.T) {
 	go126 := []string{"dwarf5", "greenteagc", "randomizedheapbase64", "regabiargs", "regabiwrappers"}
 	go127 := []string{"dwarf5", "greenteagc", "jsonv2", "randomizedheapbase64", "regabiargs", "regabiwrappers", "sizespecializedmalloc"}
