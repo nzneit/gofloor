@@ -1,13 +1,13 @@
 // Package checks holds the checks of the floor, one value each, run on one
 // module at a time: what each verifies, what keeps it from running, and what it
-// found. Plans 2 and 3 add compromised, lint and vulnerabilities as more
-// values.
+// found. Plan 3 adds lint and vulnerabilities as more values.
 package checks
 
 import (
 	"context"
 	"fmt"
 
+	"github.com/nzneit/gofloor/internal/osv"
 	"github.com/nzneit/gofloor/internal/repo"
 	"github.com/nzneit/gofloor/internal/settings"
 	"github.com/nzneit/gofloor/internal/tools"
@@ -73,16 +73,18 @@ type Result struct {
 	Unneeded string
 }
 
-// Shared is what every check of one run shares: the machine's environment, how
-// programs start, the host, the folder the command was run in, and the policy.
-// Plans 2 and 3 add fields that the command fills; the runner passes them on
-// unread.
+// Shared is what every check of one run shares: the environment, how
+// programs start, the host, the folder the command ran in, the policy, the one
+// loading of the OSV archive (A3), and whether the root module's folder holds a
+// floor.json (D8, K6). The runner passes it on unread.
 type Shared struct {
-	Env    []string
-	Exec   tools.ExecFunc
-	Host   repo.Platform
-	Dir    string
-	Policy settings.Policy
+	Env       []string
+	Exec      tools.ExecFunc
+	Host      repo.Platform
+	Dir       string
+	Policy    settings.Policy
+	OSV       *osv.Loader
+	FloorJSON bool
 }
 
 // Input is what one check gets for one module: the shared values, the module,
