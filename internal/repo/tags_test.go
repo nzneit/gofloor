@@ -150,6 +150,22 @@ func TestUnixIsJudgedNotDiscovered(t *testing.T) {
 	}
 }
 
+// TestTestTagsAreThoseOfTheSmallestSet: a test file's tag is named in rule 4's note only when the
+// smallest tag set of its build line holds it (R5).
+func TestTestTagsAreThoseOfTheSmallestSet(t *testing.T) {
+	for line, want := range map[string][]string{
+		"//go:build !integration":         nil,
+		"//go:build integration":          {"integration"},
+		"//go:build integration && !race": {"integration"},
+		"//go:build integration || e2e":   {"e2e"},
+	} {
+		m := loadModule(t, map[string]string{"a.go": "package p\n", "a_test.go": line + "\n\npackage p\n"})
+		if got := DiscoverTags(m, "go1.27.3").TestTags; !slices.Equal(got, want) {
+			t.Errorf("%s: TestTags = %q, want %q", line, got, want)
+		}
+	}
+}
+
 func TestPlanHostCgoAndAmd64Level(t *testing.T) {
 	m := loadModule(t, map[string]string{
 		"plain/p.go": "package plain\n",

@@ -15,11 +15,12 @@ import (
 	"strings"
 )
 
-// TagPlan is the tag sets DiscoverTags finds for a module. Sets are the tag
-// sets under which at least one file compiles for Target, the empty set first
-// when it is one, then by size and sorted order; no sets means no packages
-// (M6). Uncompiled counts the files no set compiles for Target. TestTags are
-// the discovered tags named by a _test.go file, sorted.
+// TagPlan is the tag sets DiscoverTags finds for a module. Sets: those under
+// which some file compiles for Target, the empty set first when it is one, then
+// by size and sorted order; none means no packages (M6). Uncompiled: the files
+// no set compiles. TestTags: sorted, the tags of the smallest set of some
+// _test.go file's build line, so a tag a test file only negates is not one (5,
+// rule 4).
 type TagPlan struct {
 	Sets       [][]string
 	Uncompiled int
@@ -69,7 +70,7 @@ func DiscoverTags(m *Module, toolchain string) TagPlan {
 	j := newJudge(toolchain)
 
 	// The tags that the considered files name and that are not judged (M5).
-	discovered, testTags := map[string]bool{}, map[string]bool{}
+	discovered := map[string]bool{}
 	for _, f := range files {
 		if excludesTarget(f.name) {
 			continue
@@ -77,9 +78,6 @@ func DiscoverTags(m *Module, toolchain string) TagPlan {
 		tagsOf(f.expr, func(tag string) {
 			if _, known := j.judge(tag); !known {
 				discovered[tag] = true
-				if strings.HasSuffix(f.name, "_test.go") {
-					testTags[tag] = true
-				}
 			}
 		})
 	}
@@ -93,18 +91,27 @@ func DiscoverTags(m *Module, toolchain string) TagPlan {
 			continue
 		}
 		seen[f.expr.String()] = true
-		var named []string
-		tagsOf(f.expr, func(tag string) {
-			if discovered[tag] && !slices.Contains(named, tag) {
-				named = append(named, tag)
-			}
-		})
+		named := discoveredIn(f.expr, discovered)
 		if len(named) == 0 {
 			continue
 		}
-		slices.Sort(named)
 		if set, ok := smallestSet(f.expr, named, j); ok {
 			candidates[strings.Join(set, " ")] = set
+		}
+	}
+
+	// The tags a test file needs: those of the smallest set of its build line,
+	// so a tag it only negates is not one (5, rule 4). A pass of its own, as the
+	// loop above skips a line that a non-test file may have shown first.
+	testTags := map[string]bool{}
+	for _, f := range files {
+		if f.expr == nil || excludesTarget(f.name) || !strings.HasSuffix(f.name, "_test.go") {
+			continue
+		}
+		if set, ok := smallestSet(f.expr, discoveredIn(f.expr, discovered), j); ok {
+			for _, tag := range set {
+				testTags[tag] = true
+			}
 		}
 	}
 
@@ -327,6 +334,18 @@ func tagsOf(x constraint.Expr, add func(tag string)) {
 		tagsOf(x.X, add)
 		tagsOf(x.Y, add)
 	}
+}
+
+// discoveredIn returns, sorted, the discovered tags that x names.
+func discoveredIn(x constraint.Expr, discovered map[string]bool) []string {
+	var named []string
+	tagsOf(x, func(tag string) {
+		if discovered[tag] && !slices.Contains(named, tag) {
+			named = append(named, tag)
+		}
+	})
+	slices.Sort(named)
+	return named
 }
 
 // smallestSet returns the first subset of named, the sorted discovered tags
