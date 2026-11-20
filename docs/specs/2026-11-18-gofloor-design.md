@@ -23,9 +23,10 @@ section 2 records the rulings that amend its points. On 2026-11-19, after furthe
 the text against itself, the maintainer approved the written design (section 2). No other person
 has reviewed it. On 2026-11-19 the core and the checks `tidy`, `build` and `test` were built. The
 build needed decisions that the text did not hold; the maintainer confirmed all but one of them on
-2026-11-20, and the text states those (end of section 2). The one still open is how tests that the
-race detector or cgo leave out are treated. The other three checks, `fix`, `init` and the release
-are not built, and the repository is not public.
+2026-11-20, and the text states those (end of section 2). The maintainer chose the one left, how
+tests that the race detector or cgo leave out are treated, on 2026-11-20 too, with the parts that
+go with it (end of section 2); none of that is built yet. The other three checks, `fix`, `init`
+and the release are not built, and the repository is not public.
 
 `gofloor` is a working name for the repository and the module. `floor` is the working name of the
 command. Until version 1 only the maintainer's own projects pin it, so a rename stays cheap.
@@ -218,6 +219,19 @@ set (section 5, rule 7); what counts as a finding of `build`, `tidy` and `test` 
 10); and exit code 2 for a `go.mod` that cannot be read (section 4.4). The smaller rulings of the
 build are written in where they apply.
 
+Later on 2026-11-20 the maintainer chose how tests that the test run leaves out are treated, by
+taking the recommendation on each of seven questions. A second test run, without the race
+detector and cgo, tests the packages where files differ (section 5, rule 13). Its trigger is any
+file that the first run leaves out, not test files only (the same rule). The test run pins the CPU
+level (section 8). Off the target, a single test file that does not build for the host counts in
+the host gap (section 5, rule 6, and 5.1). The `test` line counts skipped tests (section 7, rule
+9). A test file behind `cgo && !race` is left as it is, with no third run (section 5, rule 13).
+The note of section 5, rule 4 no longer names a tag that a test file only negates. The gap first
+built for packages that the race detector or cgo leave out is withdrawn. Tests that need cgo on a
+macOS host with no C compiler are a named gap (5.1). The maintainer was shown this gap for a macOS
+host only, for tests that need cgo; it is written as one rule for every host, so that the output
+does not depend on the system's name. That widening is still to be confirmed by the maintainer.
+
 A limit stated plainly: "loosening needs a written reason" makes a bypass visible, not
 impossible. An agent can always write a reason. Judging the reason stays with review.
 
@@ -381,7 +395,7 @@ Six checks, in this order.
 | `build` | Every package and every test compiles | `go build` and `go vet` |
 | `lint` | Formatting and the fixed rule set | golangci-lint, with a configuration the tool assembles |
 | `vulnerabilities` | The rules of section 6 | govulncheck, then the profile is applied to its output |
-| `test` | The tests pass with the race detector and in a shuffled order that is the same on every run of the same code | `go test -race -shuffle=<seed>` |
+| `test` | The tests pass with the race detector, and without it and cgo where files differ (rule 13), in a shuffled order that is the same on every run of the same code | `go test -race -shuffle=<seed>`, then, where files differ, again without the race detector and cgo (rule 13) |
 
 Rules across the checks:
 
@@ -405,7 +419,9 @@ Rules across the checks:
    discovered; a file behind either is judged false and counted on the `build` line (section 14,
    point 5).
 4. **Tests behind a discovered tag are compiled and linted and not run.** They need
-   infrastructure the floor does not have. The output says so in one line.
+   infrastructure the floor does not have. The output says so in one line, which names a tag only
+   when a test file needs it: when the smallest tag set (rule 3) for some test file's build line
+   holds the tag. So a test file behind `//go:build !integration` adds no tag to the line.
 5. **Analysis targets linux/amd64, with cgo off.** `build`, `lint` and `vulnerabilities` run
    with the system and the architecture set and with `CGO_ENABLED=0`, whatever the host and
    whatever the environment says. A host cannot analyse cgo code for another system without a C
@@ -416,12 +432,19 @@ Rules across the checks:
 6. **Tests run on the host for the packages that build there.** The packages that build for the
    target and not for the host are a named gap, and so is a package of the module that fails to
    build on a host that is not the target, unless what failed is the build of a package outside
-   the module (rule 10). When no package builds on the host with none of the discovered tags, and
-   none is left out, `test` is `not run`, with the note `no packages`, as for a module with no
+   the module (rule 10). On a host that is not the target, a single test file that `build`
+   compiled for the target with none of the discovered tags, and that no run on the host compiles
+   (rule 13), counts in that gap too, unless no run on the host compiles any file of its package,
+   so that the gap names the package already. A test file that no run on the host compiles, and
+   that the first run would compile if a C compiler worked, needs the race detector or cgo: it is
+   a named gap of its own (section 5.1), and it does not count in the host gap as well. A test
+   file behind `cgo && !race` is such a file only on a host with no race detector. When no package
+   builds on the host with none of the discovered tags, in either run of rule 13, and the host gap
+   names no package, `test` is `not run`, with the note `no packages`, as for a module with no
    packages (rule 7). The `test` line names the host the tests ran on. For the test run the tool
    sets `CGO_ENABLED` itself and does not take it from the environment: to `1` when it finds a
-   working C compiler, and otherwise to `0`. Where the race detector needs cgo and there is no
-   compiler, that is the race gap of section 5.1.
+   working C compiler, and otherwise to `0`. It also pins the CPU level (section 8). Where the race
+   detector needs cgo and there is no compiler, that is the race gap of section 5.1.
 7. **Every module at or below the root module's folder is checked; nothing outside it is**
    (section 4.2 says which module is the root module). For an adopter whose root module is at
    the root of its repository, that is the whole repository (section 2, point 6). The tool finds
@@ -496,6 +519,34 @@ Rules across the checks:
     starting a test binary: `go test -run '^$'`, which selects no test, ran a dependency's code
     in the trial with cgo off. Only a failure stops the tests; a gap, an error or an
     `unverified` of `compromised` does not (section 6.4).
+13. **What the race detector or cgo leaves out is tested without them.** The first run is the
+    test run of rule 6. The plain form is the host's system and architecture with cgo off, no
+    `race` tag and none of the discovered tags. The second run tests a package folder when the
+    plain form compiles a file of it, test or not, that the first run's settings leave out, and
+    also compiles a test file of it. The second run is `go test -json -shuffle=<seed> <packages>`
+    for those packages, with `CGO_ENABLED=0`, no `-race`, the first run's seed and the first run's
+    environment otherwise (section 8). gofloor works the list out from the files, before any
+    command. It is empty when the first run has neither the race detector nor cgo, and for every
+    module with no such file; there is then no second run. When the first run's settings compile
+    no file of the module, there is no first run, and every folder that the plain form compiles is
+    tested once, in the plain form. Each run is judged alone, as rule 10 judges one run. When
+    either run finds a failure, `test` is `FAIL`; each failed test, and each package that failed
+    or failed to build, is counted once over both runs. When the first run could not run, `test`
+    could not run, and the second run does not start. When the second run could not run, `test`
+    is `FAIL` if the first run found a failure, with the second run's output shown beside the
+    findings as for a tag set (rule 10), since code 2 is given only when nothing is known to be
+    wrong with the code (section 4.4); otherwise `test` could not run. The output names the second
+    run `go test -json (without the race detector and cgo)`, and the `test` line gains the note
+    `<n> package tested without the race detector and cgo` (`packages` for more than one), where
+    `<n>` is the number of packages of the second run, or of the one plain run when there is no
+    first run. No setting turns the second run off.
+    On linux/amd64 the plain form is the form that `build` analysed (rule 5), so the second run
+    tests what `build` passed. Were these tests a named gap instead, its remedy would be in
+    neither the host nor the runner, so a repository with a `!race` test could never pass in CI.
+    Two limits remain. A package with no such file of its own, whose behaviour differs through
+    another package (a shared constant behind `race`, a dependency's variant without cgo, the
+    standard library's `net` with and without cgo), is tested once. A test file behind
+    `cgo && !race` runs only on a host with a C compiler and no race detector.
 
 ### 5.1 Named gaps
 
@@ -508,8 +559,13 @@ The list is fixed:
 - The advisory data could not be had: the Go database for `vulnerabilities` when it could not be
   reached, and the archive for `compromised` when gofloor has no archive and a refresh did not
   give it one, whatever the refresh's cause of failure (sections 6.4 and 12).
-- Some packages, or all, do not build for this host and the host is not a target, so their tests
-  did not run.
+- Some packages, or all, or single test files that `build` compiled with none of the discovered
+  tags, do not build for this host and the host is not a target, so their tests did not run
+  (section 5, rule 6).
+- Some test files need the race detector or cgo, which the test run on this host does not have,
+  so their tests did not run (section 5, rule 6). It cannot occur where a C compiler works and
+  the platform has race support, and off macOS it occurs only where the race detector cannot run
+  either.
 
 Outside CI a run with gaps still passes and lists each gap under "Not verified on this host". In CI
 a gap gives exit code 2 (section 4.4). When `floor.json` allows it, the archive's gap is instead
@@ -951,7 +1007,9 @@ the dates of the fixed versions were not read. Its seed is made up, and its `bui
 out the number of files that no tag set compiles, which was not measured. Its `compromised` time
 is that of osv-scanner, which the check no longer runs (section 16). The call site of its second
 advisory was not kept, so that line is missing too. It is drawn as one block, as for a single
-module; with rollproof's two modules the summary would have two (rule 3).
+module; with rollproof's two modules the summary would have two (rule 3). Its `test` line also
+leaves out the skipped tests and the packages tested without the race detector and cgo (section 5,
+rule 13), which were not checked on rollproof.
 
 A second example, made up to show the other outcomes: a run outside CI on a Windows host with no
 C compiler, with one finding that has no published fix. It exits with code 0.
@@ -1106,8 +1164,13 @@ Rules:
    `vulnerabilities` is relaxed only through the settings file. So is `compromised`, and only
    for the two causes of section 6.4 that the setting covers.
 9. **A failed test shows Go's own output for the failing tests**, the shuffle seed, and the
-   command that reproduces the failure. When a test binary dies, the output of each test that
-   was still running is printed under the failed package.
+   command that reproduces the failure, in one block for each run of section 5, rule 13 that
+   found a failure, the first run's block first. The second run's command sets `CGO_ENABLED=0`,
+   has no `-race` and names the packages that failed in that run. A test that fails in both runs
+   prints under both. When a test binary dies, the output of each test that was still running is
+   printed under the failed package. The `test` line counts the tests that skipped themselves and
+   that no run passed or failed, as `1 test skipped` or `<n> tests skipped`; the count changes no
+   outcome.
 10. **Not in 0.1:** colour, flags for more or less output, and GitHub annotations.
 
 ## 8. Inside the tool
@@ -1208,12 +1271,16 @@ Mechanics:
 
 Every Go command gofloor runs gets `GOTOOLCHAIN`, `GOWORK=off`, `GOFLAGS=-buildvcs=false`,
 `GOEXPERIMENT=,` and `GOFIPS140=off` in place of the environment's values; analysis also gets
-`GOOS=linux`, `GOARCH=amd64`, `GOAMD64=v1` and `CGO_ENABLED=0`, and the test run the host's `GOOS`
-and `GOARCH` and its own `CGO_ENABLED`. Every other variable of the environment passes through
-unchanged; of the machine's settings, those that gofloor relies on are the ones for fetching: the
-proxy, the checksum database and the private-module settings. So a workspace file (`go.work`) is
-not used and each module is checked alone, the author's `GOFLAGS` is ignored whole, and code that
-builds only with an experiment set does not pass `build`.
+`GOOS=linux`, `GOARCH=amd64`, `GOAMD64=v1` and `CGO_ENABLED=0`, and the test run, both its runs
+and its C compiler probe, the host's `GOOS` and `GOARCH`, `GOAMD64=v1`, `GOARM64=v8.0` and its own
+`CGO_ENABLED`. Every other variable of the environment passes through unchanged; of the machine's
+settings, those that gofloor relies on are the ones for fetching: the proxy, the checksum database
+and the private-module settings. So a workspace file (`go.work`) is not used and each module is
+checked alone, the author's `GOFLAGS` is ignored whole, and code that builds only with an
+experiment set does not pass `build`. A machine's `GOAMD64` or `GOARM64` is ignored too, so a
+test file behind `amd64.v2` or higher, or `arm64.v8.1` or higher, never runs; on other
+architectures their own level variables, such as `GORISCV64`, pass through, and those hosts are
+expected to work, not verified (section 9.4).
 
 Where gofloor writes: into the repository only through `fix` and `init`, and through the fetch's
 temporary folder when the system's temporary folder lies inside the repository; into Go's own
@@ -1300,10 +1367,15 @@ real typosquat for `compromised`. The named gaps are tested by provoking them: t
 with the network cut off once Go's caches are warm and the tools are built (without a module's
 toolchain none of its checks run), once with no OSV archive, which is the gap, and once with one,
 which proves that a failed refresh keeps the archive on disk in use (section 6.4); the race detector
-with the C compiler disabled, on the Linux and Windows jobs; and the host gap with a fixture that
-builds only for Linux, on the macOS and Windows jobs. On macOS the race detector needs no C
+with the C compiler disabled, on the Linux and Windows jobs; the gap for test files that need the
+race detector or cgo, with the C compiler disabled too, on those jobs and on the macOS job; and
+the host gap with a fixture that builds only for Linux, and with one that holds a Linux-only test
+file beside other code, on the macOS and Windows jobs. On macOS the race detector needs no C
 compiler, so its gap cannot be provoked there. The provoked race gap proves that gofloor decides
-before the tests run: with no C compiler, Go's own exit code reads like a failing test (section 16).
+before the tests run: with no C compiler, Go's own exit code reads like a failing test (section
+16). The second run of section 5, rule 13 is proven by two fixtures that must fail the check: one
+whose failing test sits in a test file behind `!race` beside other code, and one whose failing
+test is in a package that the first run leaves out whole.
 
 ### 9.4 Where the proofs run
 
@@ -1812,7 +1884,9 @@ repository its scheduled scan is on manual trigger (a manual run executes the sc
 - Analysis of cgo code: files that import `"C"` are compiled by the tests where the test run has
   cgo on (section 5, rule 6), apart from a module whose files all import `"C"`, which has no
   packages (section 5, rule 7), and are not vetted, linted or scanned. The maintainer accepted this
-  for 0.1 on 2026-11-18 and expects to return to it afterwards (section 5, rule 5).
+  for 0.1 on 2026-11-18 and expects to return to it afterwards (section 5, rule 5). The variant of
+  such a package without cgo is tested where the second run tests the package (section 5, rule
+  13).
 - GitHub annotations, colour, and a second output format.
 - Release, signing, software bills of materials, container images.
 - Checks of files that are not Go.
@@ -2384,6 +2458,16 @@ in the tools' sources:
   `go.mod` `ignore` directive names.
 - govulncheck downloads the database's index and then asks for each matching advisory by its ID
   over HTTP.
+
+Tried on 2026-11-20 on linux/amd64 with go1.27.3:
+
+- The second run's command of section 5, rule 13, without `-json`
+  (`CGO_ENABLED=0 go test -shuffle=<seed> <package>`), run by hand on five small probe modules,
+  failed on each broken test that the first run left out.
+- `go test` accepts `GOAMD64=v1` and `GOARM64=v8.0` together.
+- A test that skips itself is a `skip` event in the stream of `go test -json`.
+- Nothing of this was tried on macOS, on Windows, on an arm64 host or with go1.26, and none of
+  what the maintainer chose on 2026-11-20 for the test run is built (end of section 2).
 
 ## 17. Alternatives considered
 
