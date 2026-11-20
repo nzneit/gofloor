@@ -31,8 +31,9 @@ plan-2-recheck.md, findings C1 to C9 and trials T-A to T-L). A few facts
 about Go are marked "tried by the reviser of this plan": a scratch program outside the repository
 under go1.26.0 and go1.27.3, whose output no report keeps. The trials of the design are
 `.superpowers/spec-review/verify-round5-versions.md`,
-`verify-round5-http.md` and `verify-round5-concurrency.md`. An executor reads the spec places a
-task names before starting the task.
+`verify-round5-http.md` and `verify-round5-concurrency.md`. The three whole-branch reviews of the
+build and the build's ledger are kept with these working papers, outside the repository. An
+executor reads the spec places a task names before starting the task.
 
 This plan builds on plans 1 and 1b as executed (`docs/plans/2026-11-19-plan-1-core/`,
 `docs/plans/2026-11-20-plan-1b-left-out-tests.md`), at `e62f877`. It is plan 2 of the four of the
@@ -145,6 +146,12 @@ in one unexported helper of `internal/repo/gomod.go`, `opensBlock`, that `ParseG
 `RequireLine` and `ReplaceLine` share, and adds a row for `ignore(` to `TestParseGoMod`.
 `ParseGoMod`'s interface comment and every other result stay as they are.
 
+The fix wave after the build's three whole-branch reviews changed two more rules of plan 1, both
+listed under "Changes made while the plan was executed": a `reason` of `floor.json` must hold a
+character one can see, for every object with a reason, `vulnerabilities` included (X11); and the
+report escapes every module path, skipped folder and finding path it prints, and the runner the
+text of a `go.mod` that cannot be read (X15).
+
 ---
 
 ## File Structure
@@ -154,6 +161,7 @@ in one unexported helper of `internal/repo/gomod.go`, `opensBlock`, that `ParseG
 | `internal/osv/doc.go`, `semver.go`, `semver_test.go` | The package comment; SemVer 2.0.0 without `v`: reading and precedence; `ValidVersion` | 1 |
 | `internal/osv/testdata/semver/semver.go`, `LICENSE` | The oracle: `golang.org/x/mod/semver` v0.43.0, copied with its licence | 1 |
 | `internal/osv/ranges.go`, `ranges_test.go` | One Go entry's `ranges` and `versions` against one version; the text of what it covers | 2 |
+| `internal/osv/counted.go` | `counted`, which counts the keys that `encoding/json` matches to one field (P13, X1) | 2 |
 | `internal/osv/record.go`, `zip.go`, `record_test.go`, `zip_test.go` | Which records count and which cannot be read (C4); reading every member of the zip (B5) | 3 |
 | `internal/floortest/archive.go`, `floortest_test.go` | `Member`, `WriteArchive`: zip archives written by tests | 3 |
 | `internal/osv/archive.go`, `archive_test.go`, `testdata/trialc/*.json` | `Archive`, `Dep`, `Verdict`, `Judge`; trial C end to end | 4 |
@@ -164,6 +172,7 @@ in one unexported helper of `internal/repo/gomod.go`, `opensBlock`, that `ParseG
 | `internal/checks/check.go` | `Result.Allowed`, `Result.HeldUp`, `Result.Unneeded` | 8 |
 | `internal/report/report.go`, `report_test.go`, `testdata/example3.txt`, `testdata/unverified.txt` | The heading "Not verified, allowed by floor.json", the line that the setting was not needed, the pointer line | 8 |
 | `internal/checks/compromised.go`, `compromised_test.go`, `printable_test.go` | The check: requirements, outcomes of C9, the texts; `printable` | 9 |
+| `internal/checks/printable.go` | `Printable`, moved out of `compromised.go` and exported in the fix wave (X15) | fix wave |
 | `internal/checks/check.go` | `Shared.OSV`, `Shared.FloorJSON` | 9 |
 | `internal/repo/gomod.go`, `gomod_test.go` | `RequireLine`, `ReplaceLine`, and `opensBlock`, the block rule they share with `ParseGoMod` | 9 |
 | `internal/floortest/archive.go`, `modproxy.go`, `floortest_test.go` | `Records`, `ModuleProxy`; the `go.sum` test | 10 |
@@ -498,7 +507,7 @@ runner does not change, and `repo.ParseGoMod` shares its block rule with the lin
 Every text this plan adds, once. `<n>` is a number above 1. `<address>` is the archive's address
 as the run was given it; `<cause>` a refresh's cause; `<proxy>` the proxy a request used, as its
 scheme, host and port with no user information (P17). Every text taken from outside gofloor passes
-through `printable` (Task 9; D7). The texts under a check are `Result.Text` lines as the check writes them; the report
+through `checks.Printable` (P12, X15). The texts under a check are `Result.Text` lines as the check writes them; the report
 puts two spaces before each, so a line written with two spaces prints with four.
 
 **Summary notes** (`Result.Note`)
@@ -522,6 +531,9 @@ puts two spaces before each, so a line written with two spaces prints with four.
 **The stop of an `unverified` result with no entry** (`report`'s panic, Task 8; only a mistake in
 gofloor makes one): `report: check <name> has the outcome unverified and no entry`, with
 ` in module <path>` after the name when the run has several modules.
+
+**The stop of a judgement on an Archive whose State was never set** (`osv`'s panic, X6; only a
+mistake in gofloor makes one): `osv: Judge on an Archive whose State was never set`.
 
 **The line that the setting was not needed** (`Result.Unneeded`; lines 866 to 871):
 `compromised.allow_unverified in floor.json was not needed on this run. This repository's owners can remove the whole compromised object; a reason left without a looser value is refused.`
@@ -616,6 +628,12 @@ Removing that file makes the next run download the archive again; if that downlo
 
 The `Cause:` and `Proxy:` lines are left out after "found the same file".
 
+`<error>` on the `Error:` line of an archive that fails the reading is the reading's error:
+`archive/zip`'s, or one of gofloor's own: `<member>: zip: checksum error` for a stated CRC-32 that
+differs from the bytes (P5), `the archive holds no record` (X4), and
+`<member>: larger than 16777216 bytes` and `the archive's records add up to more than 1073741824 bytes`
+(X5).
+
 Block N, a refresh failed while an archive is in use (B10):
 
 ```
@@ -633,11 +651,12 @@ Block T, the state file could not be written (B9), one line; the system's error 
 | Where | Cause |
 | --- | --- |
 | No user cache folder (B7) | `the user's cache folder could not be found: <error>`; `<error>` is Go's, or `<dir> is not an absolute path` (K15) |
+| A cache folder that is not an absolute path (X10) | `gofloor's cache folder "<dir>" is not an absolute path`, `<dir>` as Go's `%q` writes it |
 | The cache folder | `the cache folder <dir> cannot be made: <error>`; `the cache folder <dir> cannot be written: <error>` |
 | An answer refused by the client | `HEAD <address> answered <status>`; `GET <address> answered <status>`; `GET <address> answered with Content-Encoding <value>`; `the body of GET <address> is larger than <limit> bytes`; `no byte of the body came for <idle limit>` |
 | The time limit | `the refresh took longer than <time limit>` |
 | The CRC-32C of a `GET` | `the GET answer's x-goog-hash holds no CRC-32C gofloor can use: <error>`, `<error>` one of `x-goog-hash part "<part>" is not 4 bytes of standard base64` and `x-goog-hash holds two different crc32c values`; `the body's CRC-32C <8 hex digits> differs from the GET answer's <8 hex digits>` |
-| The download | `the downloaded archive fails the reading: <error>`; `the downloaded archive cannot be put in place: <error>` |
+| The download | `the downloaded archive fails the reading: <error>`, `<error>` as on block B's `Error:` line, the texts of X4 and X5 included; `the downloaded archive cannot be put in place: <error>` |
 | Anything else | Go's own error for the request, as it gives it |
 
 Block F, after a failure's findings (6.4, Message, last two sentences):
@@ -702,8 +721,8 @@ dot); `the requirement <path> has the version "<version>", which is not v and Se
 | `FAIL` | findings in the group; then F; then R and S when records hold the module up; then N and T when they apply |
 | `error`, records (no setting) | R, S, M, W, E, D; then N and T when they apply |
 | `unverified`, records | R, S; then N and T when they apply |
-| `gap` (no setting) | G, W (gap), E, D |
-| `unverified`, the gap | G |
+| `gap` (no setting) | G, W (gap), E, D; then T when it applies (X13) |
+| `unverified`, the gap | G; then T when it applies (X13) |
 | `error`, the archive in use | B; then T when it applies |
 | `ok` | N and T when they apply; nothing else |
 
@@ -719,7 +738,8 @@ Tasks 8, 9 and 12 hold them to it.
 ## Decisions that need the maintainer's word
 
 Each is a place where the plan builds what the spec does not say, or says otherwise: what is built,
-why, the alternative, the cost if wrong, and the spec lines. Tasks cite them as P1 to P20.
+why, the alternative, the cost if wrong, and the spec lines. Tasks cite them as P1 to P20; P21 was
+taken out of K14 after the build's reviews.
 
 - **P1. A package `internal/osv`** (A1). Built: the archive, its refresh, reading, records,
   SemVer, ranges and judgement in `internal/osv`; `checks/compromised.go` runs the Go command and
@@ -790,7 +810,9 @@ why, the alternative, the cost if wrong, and the spec lines. Tasks cite them as 
   gives exit code 2 to every adopter until the archive is corrected or the setting is on; and the
   readings that fail open (an absent or `null` `aliases`, an absent, `null` or empty `affected`, an
   entry with no `package`, a withdrawal dated in the future), if one of them is wrong, pass a
-  `MAL-` report over in silence. Spec lines 753 to 758, 772 to 782.
+  `MAL-` report over in silence. Spec lines 753 to 758, 772 to 782. Built with one exception the
+  build ruled: a `withdrawn` counts only under its exact key, so a key that matches the field only
+  in another case does not withdraw a record (X3).
 - **P7. An entry whose `ranges` and `versions` are each `null` or an empty list is an entry with
   neither** (C1, *mine*). The spec makes an entry with neither field an unknown value (lines 768 to
   769); the plan widens "neither" to a field that is `null` or `[]`. Why: fail closed; an empty
@@ -837,7 +859,9 @@ why, the alternative, the cost if wrong, and the spec lines. Tasks cite them as 
   browser's view of a CI log, and U+202E reorders the text after it (plan-2-review-trials.md, trial
   1; no browser tried); plan 1 left the stored `reason` open. Alternative: refuse a `floor.json`
   whose reason holds one. Cost if wrong: an escaped reason or member name reads oddly. Spec lines
-  323 to 325.
+  323 to 325. Widened in the fix wave (X15): the report also escapes every module path, skipped
+  folder and finding path it prints, plan 1's parts of the output included, and the runner the
+  text of a `go.mod` that cannot be read; the helper is `checks.Printable`, in a file of its own.
 - **P13. A key given more than once makes a record one that gofloor cannot read.** Built: the one
   `json.Unmarshal` of Task 3 decodes each field it reads into a type that counts the calls of its
   `UnmarshalJSON`, one per key that `encoding/json` matches to the field (about 20 lines). `id` or
@@ -856,7 +880,10 @@ why, the alternative, the cost if wrong, and the spec lines. Tasks cite them as 
   go1.26.0 and so breaks the constraint on standard-library API. Alternative: the draft's reading,
   the last key winning, which lets a later key hide a `MAL-` identifier or a module. Cost if
   wrong: a record with a repeated key gives exit code 2 to every adopter until the archive is
-  corrected or the setting is on. Spec lines 772 to 778.
+  corrected or the setting is on. Spec lines 772 to 778. Two rulings of the build change this (see
+  "Changes made while the plan was executed"): the keys are counted inside a range and an event
+  too (X1); and the reading of a lone key in another case as its field has one exception,
+  `withdrawn`, which counts only under its exact name (X3).
 - **P14. Which `replace` applies** (C6). As C6 rules, and when both a `replace` with the required
   version and one with no version name the path, only the first applies, as the Go command reads
   them (read in go1.27.3, `cmd/go/internal/modload/modfile.go:332-340`: an exact version first,
@@ -899,6 +926,13 @@ why, the alternative, the cost if wrong, and the spec lines. Tasks cite them as 
   the same words at lines 846 to 851) and so needs the maintainer's word; Tasks 8, 9 and 12 would
   then take the new sentence in their expected texts. Cost of building it as written: a sentence
   that misleads in those runs. Spec lines 846 to 851.
+- **P21. Block B leaves out the spec's clause "which the setting covers".** Built: block B's last
+  sentence ends at "this check reports a gap", as K14 gives it. Why: when the gap does come, its
+  own text gives the way out with every condition, and half a sentence about the setting here
+  would invite an adopter to set it before the gap comes. Alternative: the spec's clause in the
+  message. Cost if wrong: an adopter whose archive breaks learns of the setting only once the gap
+  comes. Spec lines 816 to 818. Taken out of K14 after the build's reviews, since it departs from a
+  sentence the spec fixes for the message.
 
 ## Choices the plan makes
 
@@ -909,8 +943,11 @@ Each changes nothing the spec fixes. Tasks cite them as K1 to K15.
   `withDefaults` gives them for every zero field, and the refresh takes its time limit from it.
 - **K2. The cache folder's names** (B7): `<user cache folder>/gofloor/osv/all.zip` and `state.json`;
   temporary files `all.zip.tmp-*` and `state.json.tmp-*` in the same folder, from `os.CreateTemp`.
-- **K3. The state file's format:** `{"last_success": "<RFC 3339 time in UTC>"}`. Any other content,
-  an unknown key included, counts as absent.
+  The folders `gofloor` and `osv` are made with mode 0700 (X10).
+- **K3. The state file's format:** `{"last_success": "<RFC 3339 time in UTC>"}`. `readState` reads
+  it as `encoding/json` reads it: a key in another case, a time with an offset and a key given
+  twice (the last one winning) are read as that time; an unknown key, and whatever else gives no
+  RFC 3339 time, counts as absent.
 - **K4. The run's clock** decides both whether a refresh is due and which temporary files are older
   than 5 minutes.
 - **K5. The seams** (A4, A5): the invocation's `cacheDir`, `cacheDirErr`, `archive` and `now`; the
@@ -954,7 +991,8 @@ Each changes nothing the spec fixes. Tasks cite them as K1 to K15.
 - **K14. Block B keeps its last sentence as it is.** The spec's clause "which the setting covers"
   (line 818) is read as the spec's own explanation, not a text for the message: when the gap does
   come, its own text gives the way out with every condition, and half a sentence about the setting
-  here would invite an adopter to set it before the gap comes.
+  here would invite an adopter to set it before the gap comes. Since this leaves out a clause of
+  the spec, it needs the maintainer's word as P21.
 - **K15. A user cache folder that is not an absolute path is no cache folder.** `os.UserCacheDir`
   returns a relative folder with no error for a relative `HOME` (plan-2-review-trials.md, trial 5),
   and gofloor would then write inside the folder it runs in, against "Writes". `cmd/floor`'s
@@ -963,6 +1001,148 @@ Each changes nothing the spec fixes. Tasks cite them as K1 to K15.
   not an absolute path`. Go's own error for a relative `XDG_CACHE_HOME` has the same form (`path in
   $XDG_CACHE_HOME is relative`).
 
+## Changes made while the plan was executed
+
+The controller ruled on these while the tasks were built, and in the fix wave after three
+whole-branch reviews of the build. Each is built and tested. Each needs the maintainer's word, as
+P1 to P21 do. The task files are as they were approved; where they differ from this section, this
+section says what the code does. Code and tests cite them as X1 to X17.
+
+- **X1. A key given more than once inside a range or an event** (widens P13). Built: a key given
+  more than once inside a range (`type` or `events`, matched as `encoding/json` matches a field)
+  makes that range `a range that cannot be decoded`; an event is read key by key, so that every
+  key is seen, and an event with a key twice is the event text (`an event that is not exactly one
+  of introduced, fixed, last_affected or limit`); `describe` leaves both out. No new text. The
+  type `counted` that does the counting lives in `internal/osv/counted.go`. Why: with the last key
+  winning, `{"introduced":"0","introduced":"2.0.0"}` reads as introduced 2.0.0 and the dependency
+  passes in silence, the hole that P13 closes one level up. Alternative: the last key wins inside a
+  range, as `encoding/json` lets it. Cost if wrong: a record with a repeated key inside a range
+  gives exit code 2 to the adopters that require the module it names, until the archive is
+  corrected or the setting is on. Spec lines 764 to 766, 778 to 779.
+- **X2. Unknown is the zero value.** Built: `unknown` is the zero value of `coverage`, and whether
+  a value was unknown is a flag of its own in `cover`, apart from its text; a range whose `type` or
+  `events` is absent or `null` is `a range that cannot be decoded`. Why: a coverage that no code
+  sets, and an unknown value with an empty text, then fail closed instead of reading as not
+  covered. Alternative: the text as the flag, and an absent field read as empty. Cost if wrong:
+  none known; no text changes. Spec lines 764 to 769.
+- **X3. `withdrawn` only under its exact key** (an exception to P13's reading of a lone key, and to
+  P6). Built: a record is withdrawn only when its top-level object holds the exact key
+  `withdrawn`; a key that matches the field only in another case is not gofloor's field, and the
+  record counts as if it had none; two matching keys stay `has the key "withdrawn" more than
+  once`. No new text. Why: P13 reads a lone key in another case as its field because that reads
+  more, but `withdrawn` is the one field whose presence removes a record, so the lenient match
+  would let `{"id":"MAL-1","WITHDRAWN":"<time>",...}` hide a report, against P6's failing closed on
+  a value that may or may not mean withdrawn. Alternative: P13's reading for `withdrawn` too. Cost
+  if wrong: a record that OSV withdrew with the key in another case still fails the dependency it
+  covers; none of the 9,981 real members has one. Spec line 757.
+- **X4. An archive with no member fails the reading:** `the archive holds no record`. A zip whose
+  members are all records that do not count still reads, with no records and no error. Why: an
+  emptied archive on the server would otherwise replace a good one at the next refresh and pass
+  every dependency of every adopter in silence; as an error of the reading it fails that refresh
+  and keeps the archive on disk in use. Alternative: read it as an archive with no records. Cost
+  if wrong: nothing real, since the archive holds thousands of records; one new fixed text. Spec
+  lines 731 to 733.
+- **X5. Limits of the reading** (the fix wave). Built: a member whose stated uncompressed size is
+  above 16 MiB fails the reading before it is opened, `<member>: larger than 16777216 bytes`;
+  members whose stated sizes add up to more than 1 GiB fail it, `the archive's records add up to
+  more than 1073741824 bytes`; and each member is read through a limit of its stated size plus one
+  byte, a second guard behind `archive/zip`'s own. Why: a review showed that a 405 kB archive with a
+  400 MiB member made one run use 890 MiB, and one download within the body limit could state
+  hundreds of GiB; the reading runs on every run. When the plan was written the real archive held
+  9,981 members and 28,664,009 uncompressed bytes in all, so one record is a few kilobytes.
+  Alternative: no limit but `archive/zip`'s, or also a limit on the number of members (not built).
+  Cost if wrong: an archive that outgrows a limit fails the reading, so a download fails its
+  refresh and a copy on disk gives exit code 2, until a gofloor release raises the limit. Spec lines
+  731 to 735.
+- **X6. `State` starts at 1.** Built: the four values of `State` start at 1, so that an `Archive`
+  nobody filled in is not `Ready`; `Judge` panics for a State that is none of the four:
+  `osv: Judge on an Archive whose State was never set`. Why: with `Ready` as the zero value, an
+  `Archive` that some path of `Load` forgot to fill would read as an archive with no records, and
+  every dependency would pass; a panic is the loud stop gofloor already uses for a mistake of its
+  own. Alternative: `Ready` as the zero value. Cost if wrong: none known; no test or text depends
+  on the numbers.
+- **X7. `Every` from any entry.** Built: a `Report`'s `Every` is true when any entry of the record
+  for the dependency's path covers every version; `Covers` stays the text of the first entry that
+  covers. Why: otherwise a record whose second entry covers every version gets the advice to move
+  to another version, against spec lines 918 to 927. Alternative: the first covering entry's
+  `Every`. Cost if wrong: the advice reads "Remove the dependency." where a version would in fact
+  be clear of that record. Spec lines 918 to 927.
+- **X8. One text for the time limit.** Built: when the refresh's own time limit ends, its cause is
+  `the refresh took longer than <limit>` in whichever phase it ends: during the `HEAD`, before the
+  `GET`'s headers or in the body. Why: over HTTP/2 Go gives "context deadline exceeded" before the
+  headers, and "Fixed texts" has one text for the time limit. Alternative: Go's error as it comes.
+  Cost if wrong: none; a text only. Spec lines 723 to 724.
+- **X9. `Missing` always comes with `Refresh` set.** Built: every `Missing` is set through one
+  function, `missing`, which fills a nil `Refresh`; where no refresh failed (another process
+  removed the archive between two system calls of this run, or the cache folder is refused,
+  X10), `Refresh` holds that reason, with no proxy. Why: the gap's text is written from `Refresh`,
+  and a nil there would be a crash in a case nobody remembers. Alternative: a second refresh, or a
+  nil `Refresh`. Cost if wrong: in that race the gap's text says that a refresh failed where none
+  was tried, with the true cause on its `Cause:` line. Spec lines 710 to 711.
+- **X10. The cache folder is absolute, and private** (the fix wave). Built: `Load` refuses a cache
+  folder that is not an absolute path, the empty one included, as the gap, with the cause
+  `gofloor's cache folder "<dir>" is not an absolute path`, and reads, writes and requests nothing;
+  `Archive.Path` is empty then and with no cache folder (`DirErr`). The folders `gofloor` and `osv`
+  are made with mode 0700. Why: a relative folder would be read and written inside the folder the
+  run is in, which in an adopter's repository a pull request writes, and the guard belongs in the
+  package that writes, which plan 4 calls a second time; under a permissive umask another local
+  user could put an archive in a folder made with 0777, and this archive is trusted as it is.
+  Alternative: the guard in `cmd/floor` only, as built before the fix wave; mode 0777, as Go's own
+  caches have. Cost if wrong: none known; a mistake of gofloor's own becomes the gap. Section 8,
+  "Where gofloor writes".
+- **X11. A reason must hold a character one can see** (the fix wave). Built: a `reason` beside a
+  looser value satisfies the rule only when it holds at least one letter, number, punctuation mark
+  or symbol (`unicode.IsLetter`, `IsNumber`, `IsPunct`, `IsSymbol`) that is not one of the
+  characters that print blank, U+115F, U+1160, U+3164, U+FFA0 (the Hangul fillers) and U+2800 (the
+  Braille blank); spaces, format characters such as U+200B, U+FEFF and U+2060, and marks alone do
+  not count. The refusal is plan 1's for an empty reason, unchanged. This changes a rule of plan 1
+  for every object with a reason, `vulnerabilities` included. Why: in a diff a reason made only of
+  such characters reads as `"reason": ""`, the form gofloor's own text says is refused, so a
+  reviewer can approve it believing gofloor refuses it. Alternative: plan 1's rule (one character
+  that is not a space), or graphic and not a space, which still accepts the fillers and a lone
+  mark. Cost if wrong: a reason of such characters only, which nobody writes by accident, is
+  refused. Spec 6.3, lines 652 to 653.
+- **X12. No "Another dependency needs it" line for a replacement.** Built: a covered replacement's
+  message has no such line, also when its requirement is indirect. Why: P10 says a replacement's
+  message advises only on its `replace` line, and P9's reason, that `go mod tidy` writes a removed
+  require line back, does not hold for a `replace` line. Alternative: the line there too. Cost if
+  wrong: one line missing from a message that already fails the dependency. Spec lines 920 to 926.
+- **X13. Block T beside the gap's texts.** Built: block T follows block G, and the way out, when
+  the state file could not be written. Why: spec lines 740 to 741 say that a run that cannot write
+  the state file says so; the outcome table forbids only block N there. Alternative: no block T
+  beside the gap. Cost if wrong: one line in a case only a race reaches. Spec lines 740 to 741.
+- **X14. The Go command's leading tabs.** Built: in the lines that `go mod edit -json` printed,
+  each leading tab is written as two spaces before the line is escaped, in one helper for a failed
+  run and for an output gofloor cannot read, as `report` writes a finding's message lines. Why: the
+  tab is the Go command's indentation, not outside text, and an escaped indentation reads as
+  damage. Alternative: `\t`, as P12 alone gives it. Cost if wrong: none; the form of an error text
+  only.
+- **X15. The report and the runner escape what the repository names** (P12 widened, the fix wave).
+  Built: `report` passes through `checks.Printable` every module path, skipped folder and finding
+  path it prints: the summary heading, the section heading, the entries under "Not verified on
+  this host" and under "Not verified, allowed by floor.json", the skipped folders and each finding;
+  the runner passes the text of a `go.mod` that cannot be read through it. `Printable` is exported
+  from `internal/checks`, in `printable.go`. Why: a review showed that a nested module in a folder
+  whose name holds a line break and `Result: PASS` forged that line in the output, and that an
+  escape sequence in the name could hide the true last line in a terminal; P12 promises that no
+  text from outside gofloor reaches the output so. Alternative: escape plan 2's texts only, as
+  built before the fix wave. Cost if wrong: a path with such a character prints escaped; with none
+  it prints as before, so no expected output changes. Spec lines 323 to 325.
+- **X16. One function builds the archive's `Source`.** Built: `cmd/floor`'s `archiveSource` gives
+  the folder `osv` in gofloor's cache folder, or `DirErr` when the user's cache folder could not be
+  found, with the address, the User-Agent and the clock. Why: the one place that builds what the
+  loader gets can be read and tested alone. Alternative: the fields set where `run` builds
+  `Shared`. Cost if wrong: none.
+- **X17. Citations and names** (the fix wave). Built: comments and tests cite the spec, this README
+  (P, K and X items, the blocks and tables of "Fixed texts", "Review Focus"), or, for a fact about
+  Go that a trial found, "tried on go1.26.0 and go1.27.3"; none cites the working papers or a task
+  number. Two tests were renamed, `TestJudgeBeyondTheBrief` to `TestJudgeOrderAndEvery` and
+  `TestRangesBeyondTheTrial` to `TestRangesOutsideTheHandMadeSet`. What plan 1's checks print of
+  the Go command's own output is not escaped: left for plan 3. Why: the working papers stay outside
+  the repository and are removed after the merge, and the controller's C-numbers name other items
+  of plan 1 inside it. Alternative: commit the working papers. Cost if wrong: a fact that only a
+  trial showed is cited with no file to read.
+
 ## Spec wording this plan assumes
 
 The sentences the spec would need for the maintainer's yes. The spec file itself is not edited.
@@ -970,14 +1150,17 @@ The sentences the spec would need for the maintainer's yes. The spec file itself
 1. Section 8, the table's `checks` row (P1): "... `compromised` asks the package `osv`, which
    refreshes, reads and matches the OSV archive (section 6.4)", and a row `osv`: "The OSV archive
    for Go: its refresh, its reading and the matching of a module's dependencies".
-2. Lines 735 to 741 (P4): "Each run reads every record of the archive; nothing is kept between runs
+2. Lines 736 to 739 (P4), the two sentences from "gofloor keeps the archive's SHA-256" to "(section
+   14, point 13).", replaced by: "Each run reads every record of the archive; nothing is kept between runs
    but the time of the last successful refresh, in a state file of gofloor's own in its cache folder
    (section 8). A refresh reads a downloaded archive through the one open temporary file before it
-   renames it into place." Lines 746 to 748 lose "Whether the records ... is for the plan".
+   renames it into place." The three sentences around them (lines 735 to 736, 739 to 740 and 740 to
+   741) stay; the code builds them. Lines 746 to 748 lose "Whether the records ... is for the plan".
 3. Section 14, point 8 (P2): "Accepted on 2026-11-19: at most once a day, counted from the last
    successful refresh, the one time the state file keeps."
-4. Lines 712 to 713 (P3): "A run that cannot open the archive it has is a check that could not run,
-   with no retry."
+4. Lines 712 to 713 (P3): "A run that cannot open the archive it has refreshes it whatever the time,
+   as for one that fails the reading, and could not run when that refresh does not replace it;
+   there is no other retry."
 5. Lines 733 to 735 (P5): "After reading each record to its end gofloor compares its CRC-32 with the
    stated one, so a record that states 0 and has no data descriptor is checked too."
 6. Lines 772 to 782 (P6, P7, P13): "An absent or `null` `id` cannot be decoded; an absent or
@@ -986,9 +1169,12 @@ The sentences the spec would need for the maintainer's yes. The spec file itself
    or empty `affected` names no module; an entry with no `package`, or a `null` one, is ignored,
    and an entry that is not an object, `null` included, is a record gofloor cannot read. An
    `ecosystem`, or a Go entry's `name`, that is `null` is not a string. A key is matched to a
-   field as `encoding/json` matches it, in any ASCII case and through U+017F and U+212A; a field that gofloor reads and that more than one key of the record matches makes the
-   record one gofloor cannot read." And in "Unknown values": "an entry whose `ranges` and
-   `versions` are each absent, `null` or empty".
+   field as `encoding/json` matches it, in any ASCII case and through U+017F and U+212A, except
+   `withdrawn`, which counts only under its exact name; a field that gofloor reads and that more
+   than one key of the record matches makes the record one gofloor cannot read." And in "Unknown
+   values": "an entry whose `ranges` and `versions` are each absent, `null` or empty", and "a key
+   given more than once inside a range or an event makes that range one gofloor cannot decode"
+   (X1, X3).
 7. Section 7, rule 5, the `compromised` item (P8, P9): "... at the line of `go.mod` that requires
    it, or that replaces it ...; for an indirect requirement, one more line names `go mod why -m`."
 8. Lines 918 to 919 (P10): "The versions the report covers are its ranges' events and listed
@@ -1016,6 +1202,16 @@ The sentences the spec would need for the maintainer's yes. The spec file itself
 18. Lines 1068 to 1072 (P20): none, if the maintainer accepts the sentence as it is. With the
     controller's recommendation, lines 1068 to 1069 and their source in 6.4 read: "The tests run
     with or without the setting, since only a failure of this check stops them."
+19. Lines 731 to 735 (X4, X5), after "checks only what Go's `archive/zip` checks while reading":
+    "... and that the archive holds at least one member; a member, or the members together, larger
+    than gofloor's limits fails the reading."
+20. Section 6.3, lines 652 to 653 (X11), in place of "A `reason` has at least one character that is
+    not a space": "A `reason` has at least one character that can be seen: a letter, a number, a
+    punctuation mark or a symbol that does not print blank."
+21. Lines 816 to 818 (P21): the sentence ends at "if that refresh fails, the run has the archive's
+    gap"; the clause "which the setting covers" is left out of the message.
+22. Section 7, the rule of item 10 (P12, X15): "... the `reason` of `floor.json`, and every module
+    path, skipped folder and finding path the output prints, included ...".
 
 ## Deferred to later plans
 
