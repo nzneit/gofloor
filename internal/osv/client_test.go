@@ -223,7 +223,6 @@ func wait(r *http.Request) {
 // with the text named. The cases that wait for a limit have 200 ms; the others have 5 s, so that a
 // slow machine cannot turn their answer into a timeout. The tests run over HTTP/2, and a body cut
 // short is unexpected EOF there too (tried on go1.26.0 and go1.27.3).
-
 func TestTheClientRefuses(t *testing.T) {
 	const short, long = 200 * time.Millisecond, 5 * time.Second
 	tests := []struct {

@@ -27,6 +27,8 @@ func main() {
 	}
 	dir, err := os.Getwd()
 	if err != nil {
+		// The error can name a folder, whose name the repository may set
+		// (P12); no test can make os.Getwd fail.
 		os.Exit(report.WriteError(os.Stdout, report.Header{Version: version}, checks.Printable(err.Error())))
 	}
 	cacheDir, cacheDirErr := cacheFolder(os.UserCacheDir())

@@ -75,6 +75,9 @@ func refresh(ctx context.Context, s Source, c *client, now time.Time) (recs []re
 		return nil, false, nil, failed(fmt.Errorf("the cache folder %s cannot be written: %w", s.Dir, err))
 	}
 	placed := false
+	// The errors of this cleanup are dropped: the refresh's own cause is
+	// already its Failure, and a file left behind is removed by a later
+	// refresh (removeStale).
 	defer func() {
 		if !placed {
 			_ = tmp.Close()

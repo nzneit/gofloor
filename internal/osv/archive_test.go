@@ -34,7 +34,6 @@ func goRecord(id, extra, module, ranges string) string {
 // TestJudgeTrialC: the made-up archive and the 15 go.mod versions of 6.4, lines 909 to 910, give
 // osv-scanner's answers (a sixteenth, example.invalid/other v2.0.0, is refused by go mod edit
 // -json, which checks' TestCompromisedReadsGoModWithTheGoCommand holds).
-
 func TestJudgeTrialC(t *testing.T) {
 	var members []floortest.Member
 	for i := 1; i <= 4; i++ {

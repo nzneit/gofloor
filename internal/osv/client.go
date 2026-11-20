@@ -139,7 +139,6 @@ func (c *client) get(ctx context.Context, address string, w io.Writer) (http.Hea
 	n, err := io.Copy(w, io.LimitReader(body, c.o.maxBody+1))
 	if err != nil {
 		// Over HTTP/2 the read says only "context canceled" (tried on go1.26.0 and go1.27.3).
-
 		if cause := context.Cause(ctx); cause != nil {
 			return nil, cause
 		}
@@ -168,7 +167,9 @@ func (ir *idleReader) Read(p []byte) (int, error) {
 }
 
 // proxyFor is the proxy a request to address goes through, as its scheme,
-// host and port, with no user information (P17); "" when it goes direct.
+// host and port, with no user information (P17); "" when it goes direct, and
+// also when the request cannot be built or the proxy function fails, since
+// such a request reaches no proxy.
 func (c *client) proxyFor(address string) string {
 	req, err := http.NewRequest(http.MethodGet, address, nil)
 	if err != nil {

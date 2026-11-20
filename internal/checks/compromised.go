@@ -345,8 +345,9 @@ func replaceText(rep *replacement) string {
 }
 
 // archiveMissing is the archive's gap (5.1), or unverified with the setting: no
-// archive, and the refresh that a.Refresh describes failed, or the read that
-// found no archive.
+// archive, and a.Refresh says why: the refresh that failed or, when none
+// failed, the user's cache folder that could not be found, a cache folder that
+// Load refused, or the read that found no archive.
 func archiveMissing(a *osv.Archive, setting bool, reason string, floorJSON bool) Result {
 	cause := Printable(a.Refresh.Cause.Error())
 	text := []string{
@@ -493,7 +494,6 @@ func blockS(held []osv.Held) string {
 // blockW is block W, the setting, after its first line first: the whole
 // floor.json when the root module's folder has none, the object to set when it
 // has one (K6), and for the gap the line on whom the setting is meant for.
-
 func blockW(first string, floorJSON, gap bool) []string {
 	lines := []string{first}
 	if floorJSON {

@@ -59,7 +59,8 @@ func cover(ranges, versions json.RawMessage, gomod string) (coverage, string) {
 	}
 
 	// Whether a value was unknown is a flag of its own, so that an unknown
-	// value with an empty text still gives unknown.
+	// value with an empty text still gives unknown. Every text that reaches
+	// note is non-empty today, so no test tells this from the text as the flag.
 	isUnknown, why := false, ""
 	note := func(text string) {
 		if !isUnknown {

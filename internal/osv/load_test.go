@@ -666,7 +666,6 @@ func TestMissingAlwaysHasARefresh(t *testing.T) {
 // TestADanglingLinkIsReplaced: a symbolic link at all.zip to a file that does not exist is an
 // archive that exists and cannot be opened, so even with a fresh state the reading starts the one
 // refresh it may make (14, point 8), whose download is renamed over the link.
-
 func TestADanglingLinkIsReplaced(t *testing.T) {
 	good := zipBytes(t, reportA)
 	o := &origin{body: good, getHash: googHash(good)}

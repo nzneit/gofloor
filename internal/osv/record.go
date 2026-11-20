@@ -165,7 +165,8 @@ func readEntry(raw json.RawMessage) (e goEntry, isGo bool, why string) {
 
 // hasExactKey reports whether the JSON object in data holds key, as JSON
 // gives it after unescaping. An object that does not decode into a map holds
-// no key.
+// no key; readRecord calls it only on data that decoded as an object, so that
+// case is not reached.
 func hasExactKey(data []byte, key string) bool {
 	var keys map[string]json.RawMessage
 	if json.Unmarshal(data, &keys) != nil {

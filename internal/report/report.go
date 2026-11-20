@@ -2,8 +2,10 @@
 // code of 4.4, made from the results of a run. Knows each check only by its
 // name and its result, and writes nothing until it has the whole run. Every
 // module path, skipped folder, skipped folder's reason and finding path it
-// prints goes through checks.Printable, since a folder's name comes from the
-// repository (P12).
+// writes itself goes through checks.Printable, since a folder's name comes from
+// the repository (P12). A Group's Lines and a result's Text print as the check
+// gave them, so escaping what they take from outside gofloor is the check's
+// work.
 package report
 
 import (
@@ -306,7 +308,9 @@ func allowed(r runner.Results, several bool) []string {
 
 // unneeded is the part that gives, once for the run and in check order, the
 // Unneeded of each check whose result in every module carries one, as the
-// first module has it. A module with no result of the check gives no line.
+// first module has it. A module with no result of the check gives no line, so
+// that the setting is never called unneeded for a module that did not report
+// it.
 func unneeded(r runner.Results, v verdict) []string {
 	var lines []string
 	for _, name := range v.order {

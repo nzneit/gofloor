@@ -78,7 +78,6 @@ type Result struct {
 // programs start, the host, the folder the command ran in, the policy, the one
 // loading of the OSV archive (K8), and whether the root module's folder holds a
 // floor.json (K6). The runner passes it on unread.
-
 type Shared struct {
 	Env       []string
 	Exec      tools.ExecFunc

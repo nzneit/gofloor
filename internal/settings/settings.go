@@ -164,10 +164,12 @@ func Parse(data []byte) (Policy, error) {
 }
 
 // visible reports whether reason holds a character one can see: a letter, a
-// number, a punctuation mark or a symbol that is not one of the characters
+// number, a punctuation mark or a symbol that is not one of five characters
 // that print blank (the Hangul fillers and the Braille blank). Spaces, format
 // characters such as a zero-width space, and marks alone do not count, since a
-// reason made only of them reads as "reason": "" in a diff.
+// reason made only of them reads as "reason": "" in a diff. The five are not
+// every character that prints blank: U+1D159, a symbol that usually prints
+// blank, is still accepted alone.
 func visible(reason string) bool {
 	return strings.ContainsFunc(reason, func(r rune) bool {
 		switch r {
