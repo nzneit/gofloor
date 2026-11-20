@@ -5,15 +5,16 @@ import "time"
 // State is what one run's loading gave: Ready (records to judge), Missing (no
 // archive, and the refresh did not give one: the gap), CannotOpen and
 // FailsReading (the archive in the cache folder cannot be opened, or fails the
-// reading: error).
+// reading: error). The zero value is none of the four, so that an Archive
+// nobody filled in is not Ready.
 type State int
 
-// The values of State, from 0.
+// The values of State, from 1; 0 has no name.
 const (
-	Ready        State = iota // records to judge
-	Missing                   // no archive, and the refresh did not give one
-	CannotOpen                // the archive in the cache folder cannot be opened
-	FailsReading              // the archive in the cache folder fails the reading
+	Ready        State = iota + 1 // records to judge
+	Missing                       // no archive, and the refresh did not give one
+	CannotOpen                    // the archive in the cache folder cannot be opened
+	FailsReading                  // the archive in the cache folder fails the reading
 )
 
 // Failure is a refresh that failed in this run: why; the proxy its request
@@ -48,7 +49,8 @@ type Dep struct {
 
 // Report is one record that covers a dependency: its MAL- identifier, its
 // member name, whether it covers every version, and what it covers as the
-// record gives it (P10).
+// record gives it (P10). Every is true when any entry of the record for that
+// path covers every version; Covers is the text of the first entry that covers.
 type Report struct {
 	ID, Member string
 	Every      bool
@@ -81,15 +83,21 @@ type Verdict struct {
 	Held    []Held
 }
 
-// Judge matches deps against the records of a Ready archive; empty for any
-// other state. Module paths compare as exact strings. A record covers a
-// dependency when one of its entries for that path covers its version; it
-// holds the module up when it covers none of those deps that an entry of it
-// leaves unknown.
+// Judge matches deps against the records of a Ready archive; empty for
+// Missing, CannotOpen and FailsReading. It panics for an Archive whose State
+// was never set, which only a mistake in gofloor makes. Module paths compare
+// as exact strings. A record covers a dependency when one of its entries for
+// that path covers its version; it holds the module up when, for one of the
+// deps, an entry of it for that path leaves the version unknown and none
+// covers it.
 func (a *Archive) Judge(deps []Dep) Verdict {
 	var v Verdict
-	if a.State != Ready {
+	switch a.State {
+	case Ready:
+	case Missing, CannotOpen, FailsReading:
 		return v
+	default:
+		panic("osv: Judge on an Archive whose State was never set")
 	}
 	reports := make([][]Report, len(deps))
 	for _, r := range a.records {
@@ -120,7 +128,8 @@ func (a *Archive) Judge(deps []Dep) Verdict {
 }
 
 // judgeDep evaluates the entries of r whose module is d's path, in order. The
-// first that covers d's version gives the report, and an unknown value of
+// first that covers d's version gives the report's text, its Every is true
+// when any entry for that path covers every version, and an unknown value of
 // another entry is then not named (P18). Otherwise isUnknown is true when an
 // entry leaves the version unknown, and detail is the first such entry's text.
 // A coverage that is neither covered nor notCovered counts as unknown, so that
@@ -133,8 +142,8 @@ func judgeDep(r record, d Dep) (report Report, isCovered, isUnknown bool, detail
 		c, text := cover(e.ranges, e.versions, d.Version)
 		switch c {
 		case covered:
-			every, covers := describe(e.ranges, e.versions)
-			return Report{ID: r.id, Member: r.member, Every: every, Covers: covers}, true, false, ""
+			_, covers := describe(e.ranges, e.versions)
+			return Report{ID: r.id, Member: r.member, Every: coversEvery(r, d.Path), Covers: covers}, true, false, ""
 		case notCovered:
 		default:
 			if !isUnknown {
@@ -143,4 +152,17 @@ func judgeDep(r record, d Dep) (report Report, isCovered, isUnknown bool, detail
 		}
 	}
 	return Report{}, false, isUnknown, detail
+}
+
+// coversEvery reports whether describe finds that any entry of r for path
+// covers every version.
+func coversEvery(r record, path string) bool {
+	for _, e := range r.entries {
+		if e.module == path {
+			if every, _ := describe(e.ranges, e.versions); every {
+				return true
+			}
+		}
+	}
+	return false
 }
