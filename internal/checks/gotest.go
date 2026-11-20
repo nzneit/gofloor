@@ -14,9 +14,10 @@ import (
 
 // Test runs the module's tests on the host with the race detector and the seed of
 // 5, rule 11, without discovered tags (rules 4, 6), then, without the race
-// detector and cgo, each package in which that run leaves out a file (rule
-// 13). A failure in either run fails; what the host lacks is a named gap
-// (5.1), whatever the outcome. After: compromised and build.
+// detector and cgo, each package with a test file that compiles without them
+// and a file that compiles without them and that run leaves out (rule 13). A
+// failure in either run fails; what the host lacks is a named gap (5.1),
+// whatever the outcome. After: compromised and build.
 var Test = Check{Name: "test", NeedsPackages: true, NeedsDependencies: true,
 	After: []string{"compromised", "build"}, Run: test}
 
@@ -79,16 +80,16 @@ func test(ctx context.Context, in Input) Result {
 		args = append(args, shuffle, "./...")
 		runs = append(runs, judgeRun(testCommand, cc, noRace == "", in.Go.OnHost(ctx, cc, args...), module, onTarget))
 	}
-	// gaps gives the gaps of the runs started: the race gap, named since a
-	// command started, then the host gap and the gaps of the test files that no
-	// run reaches, each named once a stream was read (Q1).
+	// gaps gives the gaps of runs, the runs started so far: the race gap, named
+	// since a command started, then the host gap and the gaps of the test files
+	// that no run reaches, each named once a stream was read (Q1).
 	// notBuilt is the host gap's number, which the note's part 5 also gives (R8,
 	// point 7). Off the target, test runs only after build has passed for the
 	// target, so a package that fails to build fails because of the host and
 	// counts with the packages that do not build here (M3), once over both runs,
 	// also from a run that could not run after its stream was read; on the
 	// target it is a failure.
-	gaps := func() (gap string, notBuilt int) {
+	gaps := func(runs []testRun) (gap string, notBuilt int) {
 		var named []string
 		if noRace != "" {
 			named = append(named, "the race detector cannot run ("+noRace+"), so the tests ran without it")
@@ -114,7 +115,7 @@ func test(ctx context.Context, in Input) Result {
 	// The first run could not run: the second is not started (R1, point 6).
 	if len(runs) == 1 && runs[0].failed != nil {
 		r := *runs[0].failed
-		r.Gap, _ = gaps()
+		r.Gap, _ = gaps(runs)
 		return r
 	}
 	if len(hp.Plain) != 0 {
@@ -128,7 +129,7 @@ func test(ctx context.Context, in Input) Result {
 		}
 		runs = append(runs, judgeRun(secondCommand, false, false, in.Go.OnHost(ctx, false, args...), module, onTarget))
 	}
-	gap, notBuilt := gaps()
+	gap, notBuilt := gaps(runs)
 
 	// A run that could not run gives the note no counts (N6).
 	var ran []failures
@@ -506,8 +507,9 @@ func readFailures(events []testEvent, withBuilds bool) failures {
 			failedTests.add(e.Package, e.Test)
 		}
 	}
-	// output appends the output events of package p that keep says to keep.
-	output := func(f *failures, p string, keep func(e testEvent) bool) {
+	// output appends to f's lines the output events of package p that keep says
+	// to keep.
+	output := func(p string, keep func(e testEvent) bool) {
 		for _, e := range events {
 			if e.Action == "output" && e.Package == p && keep(e) {
 				f.lines = append(f.lines, outputLines(e.Output)...)
@@ -541,11 +543,11 @@ func readFailures(events []testEvent, withBuilds bool) failures {
 		case len(tests) != 0:
 			f.tests[p] = tests
 			f.group = append(f.group, p)
-			output(&f, p, func(e testEvent) bool { return tests[e.Test] || running(e) })
+			output(p, func(e testEvent) bool { return tests[e.Test] || running(e) })
 		case failed:
 			f.packages[p] = true
 			f.group = append(f.group, p)
-			output(&f, p, func(e testEvent) bool { return e.Test == "" || running(e) })
+			output(p, func(e testEvent) bool { return e.Test == "" || running(e) })
 		}
 	}
 	return f

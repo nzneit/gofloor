@@ -93,9 +93,10 @@ func (g Go) Analyse(ctx context.Context, args ...string) Output {
 }
 
 // OnHost runs go with args for this host: GOOS and GOARCH are the host's,
-// CGO_ENABLED is 1 when cgo is true, else 0, and the CPU level is the lowest,
-// GOAMD64=v1 and GOARM64=v8.0, each in place of whatever Env holds (section 5,
-// rule 6; section 8).
+// CGO_ENABLED is 1 when cgo is true, else 0, and GOAMD64=v1 and GOARM64=v8.0,
+// the lowest levels of amd64 and arm64, each in place of whatever Env holds
+// (section 5, rule 6; section 8). The level variables of other architectures,
+// such as GORISCV64, GOPPC64, GOARM and GO386, pass through as Env holds them.
 func (g Go) OnHost(ctx context.Context, cgo bool, args ...string) Output {
 	return g.run(ctx, g.hostEnv(cgo), args)
 }

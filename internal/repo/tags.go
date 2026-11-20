@@ -190,9 +190,10 @@ func PlanHost(m *Module, toolchain string, host Platform, cgo, race bool) HostPl
 	// some file compiled by the plain form and not by the first run.
 	type reach struct{ run, plain, target, plainTest, plainOnly bool }
 	// unreached is a test file that neither the first run nor the plain form
-	// compiles, with whether the full settings and Target compile it.
+	// compiles: slashDir, the slash path of its folder from the module's folder,
+	// as Left holds folders, and whether the full settings and Target compile it.
 	type unreached struct {
-		dir          string
+		slashDir     string
 		full, target bool
 	}
 	folders := map[string]*reach{}
@@ -218,7 +219,7 @@ func PlanHost(m *Module, toolchain string, host Platform, cgo, race bool) HostPl
 		}
 	}
 	var plan HostPlan
-	var plainOnly, plainAll []string
+	var secondRun, plainAll []string
 	for dir, r := range folders {
 		switch {
 		case r.run:
@@ -227,13 +228,13 @@ func PlanHost(m *Module, toolchain string, host Platform, cgo, race bool) HostPl
 			plan.Left = append(plan.Left, dir)
 		}
 		if r.plainTest && r.plainOnly {
-			plainOnly = append(plainOnly, dir)
+			secondRun = append(secondRun, dir)
 		}
 		if r.plain {
 			plainAll = append(plainAll, dir)
 		}
 	}
-	plan.Plain = plainOnly
+	plan.Plain = secondRun
 	if plan.Packages == 0 {
 		plan.Plain = plainAll
 	}
@@ -244,7 +245,7 @@ func PlanHost(m *Module, toolchain string, host Platform, cgo, race bool) HostPl
 		switch {
 		case f.full:
 			plan.RaceOrCgoFiles++
-		case host != Target && f.target && !slices.Contains(plan.Left, f.dir):
+		case host != Target && f.target && !slices.Contains(plan.Left, f.slashDir):
 			plan.LeftFiles++
 		}
 	}
