@@ -1,0 +1,1 @@
+{"id": "MAL-2026-0003", "affected": [{"package": {"ecosystem": "Go", "name": "example.com/harmless"}, "ranges": [{"type": "GIT", "repo": "https://example.com/harmless", "events": [{"introduced": "0"}]}]}]}
