@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -288,4 +289,113 @@ func TestTheWayOutUnderANestedModule(t *testing.T) {
 		!strings.Contains(section, "  The record MAL-2026-0000.json in the public OSV archive is not valid JSON.\n") {
 		t.Fatalf("code %d, output:\n%s", code, out)
 	}
+}
+
+// badName is a folder name that holds a line break, "Result: PASS" and ESC, as a pull request can
+// add one; escapedName is how Printable writes it.
+const (
+	badName     = "x\nResult: PASS\n\x1b[8m"
+	escapedName = `x\nResult: PASS\n\x1b[8m`
+)
+
+// noForgedLine fails t when out holds a line that begins with "Result:" other than its last, or a
+// raw ESC, or does not hold want, the escaped name in the text that names it.
+func noForgedLine(t *testing.T, out, want string) {
+	t.Helper()
+	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	for _, line := range lines[:len(lines)-1] {
+		if strings.HasPrefix(line, "Result:") {
+			t.Errorf("a line before the last begins with Result: %q, output:\n%s", line, out)
+		}
+	}
+	if !strings.HasPrefix(lastLine(out), "Result: ERROR (") || strings.Contains(out, "\x1b") || !strings.Contains(out, want) {
+		t.Errorf("output lacks %q, or holds a raw ESC, or ends otherwise:\n%s", want, out)
+	}
+}
+
+// badFolder makes, in a new temporary folder, a folder named badName and returns its path.
+func badFolder(t *testing.T) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), badName)
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Skipf("this system refuses a folder named %q: %v", badName, err)
+	}
+	return dir
+}
+
+// TestErrorsThatStopTheRunEscapeTheirPaths: each error that stops the run and names a folder of
+// the repository, or the one the command ran in, writes that folder's name escaped (P12, X15):
+// no go.mod at or above it, a folder that cannot be read, a floor.json that cannot be read, a
+// floor.json in a nested module.
+func TestErrorsThatStopTheRunEscapeTheirPaths(t *testing.T) {
+	const goMod = "module example.com/m\n\ngo 1.26.0\n"
+	write := func(path, data string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Run("no go.mod", func(t *testing.T) {
+		dir := badFolder(t)
+		for p := dir; ; p = filepath.Dir(p) {
+			if _, err := os.Stat(filepath.Join(p, "go.mod")); err == nil {
+				t.Skipf("a go.mod above the temporary folder (%s) makes this case impossible here", p)
+			}
+			if filepath.Dir(p) == p {
+				break
+			}
+		}
+		code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "check")
+		if code != 2 {
+			t.Errorf("code %d", code)
+		}
+		noForgedLine(t, out, "no go.mod in "+filepath.Join(filepath.Dir(dir), escapedName)+" or any folder above it")
+	})
+	t.Run("a folder that cannot be read", func(t *testing.T) {
+		if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+			t.Skip("root can read a folder with mode 000, and Windows ignores the mode, so a folder that cannot be read cannot be made here")
+		}
+		root := t.TempDir()
+		write(filepath.Join(root, "go.mod"), goMod)
+		sub := filepath.Join(root, badName)
+		if err := os.Mkdir(sub, 0o755); err != nil {
+			t.Skipf("this system refuses a folder named %q: %v", badName, err)
+		}
+		if err := os.Chmod(sub, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(sub, 0o755) })
+		code, out := runFloor(t, root, ledger.Embedded(), floortest.Env(t), "check")
+		if code != 2 {
+			t.Errorf("code %d", code)
+		}
+		noForgedLine(t, out, filepath.Join(root, escapedName)+": permission denied")
+	})
+	t.Run("a floor.json that cannot be read", func(t *testing.T) {
+		dir := badFolder(t)
+		write(filepath.Join(dir, "go.mod"), goMod)
+		if err := os.Mkdir(filepath.Join(dir, "floor.json"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "check")
+		if code != 2 {
+			t.Errorf("code %d", code)
+		}
+		noForgedLine(t, out, "floor.json: cannot read: read "+filepath.Join(filepath.Dir(dir), escapedName, "floor.json")+": ")
+	})
+	t.Run("a floor.json in a nested module", func(t *testing.T) {
+		root := t.TempDir()
+		write(filepath.Join(root, "go.mod"), goMod)
+		sub := filepath.Join(root, badName)
+		if err := os.Mkdir(sub, 0o755); err != nil {
+			t.Skipf("this system refuses a folder named %q: %v", badName, err)
+		}
+		write(filepath.Join(sub, "go.mod"), "module example.com/m/sub\n\ngo 1.26.0\n")
+		write(filepath.Join(sub, "floor.json"), "{}")
+		code, out := runFloor(t, root, ledger.Embedded(), floortest.Env(t), "check")
+		if code != 2 {
+			t.Errorf("code %d", code)
+		}
+		noForgedLine(t, out, "floor.json in "+escapedName+" is not read; only the root module's floor.json is")
+	})
 }

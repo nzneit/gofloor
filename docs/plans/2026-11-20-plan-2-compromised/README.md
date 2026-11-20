@@ -1121,7 +1121,8 @@ section says what the code does. Code and tests cite them as X1 to X17.
   Built: `report` passes through `checks.Printable` every module path, skipped folder and finding
   path it prints: the summary heading, the section heading, the entries under "Not verified on
   this host" and under "Not verified, allowed by floor.json", the skipped folders and each finding;
-  the runner passes the text of a `go.mod` that cannot be read through it. `Printable` is exported
+  the runner passes the text of a `go.mod` that cannot be read through it; and the errors that stop
+  a run escape the paths they name, too. `Printable` is exported
   from `internal/checks`, in `printable.go`. Why: a review showed that a nested module in a folder
   whose name holds a line break and `Result: PASS` forged that line in the output, and that an
   escape sequence in the name could hide the true last line in a terminal; P12 promises that no

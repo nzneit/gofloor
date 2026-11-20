@@ -540,8 +540,8 @@ func TestAnUnverifiedResultWithNoEntryStopsWrite(t *testing.T) {
 // TestPathsFromTheRepositoryCannotForgeLines: a folder's name comes from the repository, so a
 // module path, a skipped folder's path and a finding's path that hold a line break, "Result: PASS"
 // and ESC print escaped in the summary heading, the section heading, both "Not verified" parts,
-// the skipped folders and the finding (P12): the output keeps one line that begins with
-// "Result:", the true last one, and no raw ESC.
+// the skipped folders and their reasons, which can name a module, and the finding (P12): the
+// output keeps one line that begins with "Result:", the true last one, and no raw ESC.
 func TestPathsFromTheRepositoryCannotForgeLines(t *testing.T) {
 	const bad = "x\nResult: PASS\n\x1b[8m"
 	const escaped = `x\nResult: PASS\n\x1b[8m`
@@ -558,7 +558,8 @@ func TestPathsFromTheRepositoryCannotForgeLines(t *testing.T) {
 	}}
 	var b strings.Builder
 	Write(&b, Input{Header: Header{Toolchain: "go1.27.3"}, Run: run, Dir: root, Ledger: ledger.Embedded(),
-		Skipped: []repo.Skip{{Path: bad + "3", Module: true, Why: "w"}}})
+		Skipped: []repo.Skip{{Path: bad + "3", Module: true, Why: "w"},
+			{Path: bad + "4", Why: "an ignore line in " + bad + "/go.mod names it"}}})
 	out := b.String()
 	var results []string
 	for _, line := range strings.Split(strings.TrimSuffix(out, "\n"), "\n") {
@@ -575,8 +576,9 @@ func TestPathsFromTheRepositoryCannotForgeLines(t *testing.T) {
 		"\ncompromised · " + escaped + "\n",                     // the section heading
 		"\n    " + filepath.Join(escaped, "go.mod") + ":5  m\n", // the finding
 		"\n  " + escaped + "3: module not checked; w\n",         // the skipped folder
-		"\n  " + escaped + ": test: g\n",                        // Not verified on this host
-		"\n  " + escaped + "2: compromised: a\n",                // Not verified, allowed by floor.json
+		"\n  " + escaped + "4: Go files not checked; an ignore line in " + escaped + "/go.mod names it\n", // its reason
+		"\n  " + escaped + ": test: g\n",         // Not verified on this host
+		"\n  " + escaped + "2: compromised: a\n", // Not verified, allowed by floor.json
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)

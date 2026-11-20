@@ -85,7 +85,9 @@ func run(ctx context.Context, inv invocation) int {
 	header := report.Header{Version: inv.version}
 	r, err := repo.Load(inv.dir)
 	if err != nil {
-		return report.WriteError(w, header, err.Error())
+		// The error names a folder of the repository, or the one the command
+		// ran in; repo cannot import checks, so it is escaped here (P12).
+		return report.WriteError(w, header, checks.Printable(err.Error()))
 	}
 	root := r.Modules[0]
 	// A root module that is refused, or whose go.mod cannot be read, has no
@@ -95,12 +97,14 @@ func run(ctx context.Context, inv invocation) int {
 	}
 	policy, err := settings.Load(root.Dir)
 	if err != nil {
-		return report.WriteError(w, header, err.Error())
+		// A floor.json that cannot be read gives the system's error, which
+		// names the root module's folder; settings cannot import checks.
+		return report.WriteError(w, header, checks.Printable(err.Error()))
 	}
 	header.Profile = policy.Profile
 	for _, m := range r.Modules[1:] {
 		if m.HasFloorJSON {
-			return report.WriteError(w, header, "floor.json in "+m.Path+" is not read; only the root module's floor.json is")
+			return report.WriteError(w, header, "floor.json in "+checks.Printable(m.Path)+" is not read; only the root module's floor.json is")
 		}
 	}
 

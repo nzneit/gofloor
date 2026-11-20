@@ -1,8 +1,9 @@
 // Package report gives the one plain-text output of section 7 and the exit
 // code of 4.4, made from the results of a run. Knows each check only by its
 // name and its result, and writes nothing until it has the whole run. Every
-// module path, skipped folder and finding path it prints goes through
-// checks.Printable, since a folder's name comes from the repository (P12).
+// module path, skipped folder, skipped folder's reason and finding path it
+// prints goes through checks.Printable, since a folder's name comes from the
+// repository (P12).
 package report
 
 import (
@@ -249,7 +250,7 @@ func skipped(skips []repo.Skip) []string {
 		if s.Module {
 			what = "module"
 		}
-		lines = append(lines, fmt.Sprintf("  %s: %s not checked; %s", checks.Printable(s.Path), what, s.Why))
+		lines = append(lines, fmt.Sprintf("  %s: %s not checked; %s", checks.Printable(s.Path), what, checks.Printable(s.Why)))
 	}
 	return lines
 }

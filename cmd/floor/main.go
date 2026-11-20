@@ -11,6 +11,7 @@ import (
 	"runtime/debug"
 	"time"
 
+	"github.com/nzneit/gofloor/internal/checks"
 	"github.com/nzneit/gofloor/internal/ledger"
 	"github.com/nzneit/gofloor/internal/report"
 )
@@ -26,7 +27,7 @@ func main() {
 	}
 	dir, err := os.Getwd()
 	if err != nil {
-		os.Exit(report.WriteError(os.Stdout, report.Header{Version: version}, err.Error()))
+		os.Exit(report.WriteError(os.Stdout, report.Header{Version: version}, checks.Printable(err.Error())))
 	}
 	cacheDir, cacheDirErr := cacheFolder(os.UserCacheDir())
 	os.Exit(run(context.Background(), invocation{
