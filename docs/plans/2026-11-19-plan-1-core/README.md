@@ -859,9 +859,11 @@ else.
 The maintainer confirmed E1 to E19 and E21 to E23 on 2026-11-20, on the controller's
 recommendation. The spec states those that change what it says: E2, E3, E5, E10, E12 to E16, E18,
 E19 and E21 to E23. The others are matters of the code and its tests, and the spec is silent at
-their level. E20 is not confirmed and the spec does not hold it: it waits for the maintainer's
-choice of how tests that the race detector or cgo leave out are treated. The two groups at the
-end of this section, and the one added on 2026-11-20, are still for the maintainer to decide.
+their level. E20 is withdrawn: later on 2026-11-20 the maintainer chose a second test run in its
+place (spec section 5, rule 13, and the end of section 2), which plan 1b builds
+(`docs/plans/2026-11-20-plan-1b-left-out-tests.md`). Until plan 1b is built, the code has E20's
+gap and not what the spec says. The groups at the end of this section are still for the
+maintainer to decide, apart from the points marked as settled.
 
 **Texts and rules that changed**
 
@@ -957,6 +959,11 @@ answer its findings (F-numbers are that review's own).
 
 **Found by the final review and not changed, for the maintainer to decide**
 
+The first three points are settled by the maintainer's choice of 2026-11-20 and are built by plan
+1b: a second test run, no gap for what the race detector or cgo leaves out, and the CPU level
+pinned for amd64 and arm64 (the level variables of other architectures still pass through). The
+sixth point goes with E20's gap.
+
 - A test file that says `//go:build !race` beside other code is left out by `go test -race`, and
   nothing names it: a failing test in it reads `ok` where the race detector runs. The same holds
   for a `!cgo` test file where the run has cgo on. E20 covers only a package that is left out
@@ -995,8 +1002,10 @@ answer its findings (F-numbers are that review's own).
 **Found on 2026-11-20 and not changed, for the maintainer to decide**
 
 These came from a survey of the tests a run leaves out and from the reader of the amended spec.
-The survey's designs for tests that the race detector or cgo leave out are not listed here; they
-wait for the maintainer's choice, with E20.
+What the maintainer chose on 2026-11-20 for those tests is in the spec (end of section 2) and in
+plan 1b, and is not listed here. The second point below is settled by that choice (plan 1b
+corrects the note), and the last one changes with it: until plan 1b is built, the code has E20's
+gap and lacks the two gaps for test files that the spec's 5.1 now lists.
 
 - Off the target, a package of the module that fails to build in the test run counts in the host
   gap (M3, E13), on the ground that `build` passed for the target. `build` never compiled a file
