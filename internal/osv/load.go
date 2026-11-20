@@ -38,7 +38,8 @@ func NewLoader(s Source) *Loader {
 // Load refreshes the archive when due and reads it, refreshing once more when the
 // reading fails and no refresh was made (B8); the first call does the work and
 // every later call returns the same Archive. Never fails: the Archive's State,
-// Err, Refresh and StateErr say what happened.
+// Err, Refresh and StateErr say what happened, and Missing always comes with
+// Refresh set.
 func (l *Loader) Load(ctx context.Context) *Archive {
 	l.once.Do(func() { l.archive = l.load(ctx) })
 	return l.archive
@@ -54,11 +55,11 @@ func (l *Loader) load(ctx context.Context) *Archive {
 	path := filepath.Join(s.Dir, "all.zip")
 	a := &Archive{Address: s.Address, Path: path}
 	if s.DirErr != nil {
-		a.State = Missing
-		a.Refresh = &Failure{Cause: fmt.Errorf("the user's cache folder could not be found: %w", s.DirErr)}
+		missing(a, fmt.Errorf("the user's cache folder could not be found: %w", s.DirErr), time.Time{})
 		return a
 	}
 	last, known := readState(filepath.Join(s.Dir, "state.json"))
+	success := lastSuccess(last, known, now)
 	exists := func() bool {
 		_, err := os.Lstat(path)
 		return err == nil
@@ -70,9 +71,7 @@ func (l *Loader) load(ctx context.Context) *Archive {
 		refreshed = true
 		recs, replaced, stateErr, fail := refresh(ctx, s, l.c, now)
 		if fail != nil {
-			if known && !last.After(now) {
-				fail.LastSuccess = last
-			}
+			fail.LastSuccess = success
 			a.Refresh = fail
 			return false
 		}
@@ -91,7 +90,7 @@ func (l *Loader) load(ctx context.Context) *Archive {
 		case err == nil:
 			a.State, a.records = Ready, recs
 		case !exists():
-			a.State = Missing
+			missing(a, err, success)
 		case !refreshed:
 			if refreshOnce() {
 				return a
@@ -103,5 +102,28 @@ func (l *Loader) load(ctx context.Context) *Archive {
 			a.State, a.Err = FailsReading, err
 		}
 		return a
+	}
+}
+
+// lastSuccess is the LastSuccess of a failed refresh: last when the state file
+// records it and it is not later than the run's clock, zero otherwise (6.4,
+// lines 739 to 740).
+func lastSuccess(last time.Time, known bool, now time.Time) time.Time {
+	if known && !last.After(now) {
+		return last
+	}
+	return time.Time{}
+}
+
+// missing sets a's State to Missing, the gap, and keeps Load's promise that
+// Missing comes with Refresh set: when no refresh failed in this run, Refresh
+// becomes a Failure caused by cause, with no proxy and with success as its
+// LastSuccess. In the read loop that case is an archive that another process
+// removed between this run's Lstat and its read; no test of Load reaches it
+// without a race, so its test calls missing directly.
+func missing(a *Archive, cause error, success time.Time) {
+	a.State = Missing
+	if a.Refresh == nil {
+		a.Refresh = &Failure{Cause: cause, LastSuccess: success}
 	}
 }

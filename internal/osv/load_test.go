@@ -8,6 +8,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"hash/crc32"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -572,6 +573,49 @@ func TestATimeLimitThatEndsDuringTheHead(t *testing.T) {
 	}
 	if !a.Refresh.LastSuccess.Equal(stale) {
 		t.Errorf("LastSuccess %v, want %v", a.Refresh.LastSuccess, stale)
+	}
+	noTemporaryFiles(t, s)
+}
+
+// TestMissingAlwaysHasARefresh: missing gives an Archive with no failed refresh one caused by the
+// read's error, with no proxy, and keeps a failed refresh as it is. Load reaches the first case
+// only when another process removes the archive between its Lstat and its read, so missing is
+// called directly.
+func TestMissingAlwaysHasARefresh(t *testing.T) {
+	readErr := &fs.PathError{Op: "open", Path: "all.zip", Err: fs.ErrNotExist}
+	a := &Archive{}
+	missing(a, readErr, clock)
+	if a.State != Missing || a.Refresh == nil || !errors.Is(a.Refresh.Cause, fs.ErrNotExist) || a.Refresh.Proxy != "" ||
+		!a.Refresh.LastSuccess.Equal(clock) {
+		t.Fatalf("with no refresh: Archive %+v, refresh %+v", a, a.Refresh)
+	}
+	failed := &Failure{Cause: errors.New("GET answered 500"), Proxy: "http://127.0.0.1:1"}
+	a = &Archive{Refresh: failed}
+	missing(a, readErr, clock)
+	if a.State != Missing || a.Refresh != failed || a.Refresh.Cause.Error() != "GET answered 500" || a.Refresh.Proxy != "http://127.0.0.1:1" ||
+		!a.Refresh.LastSuccess.IsZero() {
+		t.Fatalf("with a failed refresh: Archive %+v, refresh %+v", a, a.Refresh)
+	}
+}
+
+// TestADanglingLinkIsReplaced: a symbolic link at all.zip to a file that does not exist is an
+// archive that exists and cannot be opened, so even with a fresh state the reading starts the one
+// refresh of B8, whose download is renamed over the link.
+func TestADanglingLinkIsReplaced(t *testing.T) {
+	good := zipBytes(t, reportA)
+	o := &origin{body: good, getHash: googHash(good)}
+	s := serve(t, o)
+	put(t, s, nil, clock.Add(-time.Hour))
+	path := filepath.Join(s.Dir, "all.zip")
+	if err := os.Symlink(filepath.Join(s.Dir, "absent.zip"), path); err != nil {
+		t.Skipf("this system refuses a symbolic link here, so a dangling link cannot be made: %v", err)
+	}
+	a := NewLoader(s).Load(context.Background())
+	if heads, gets := o.counts(); a.State != Ready || len(a.records) != 1 || a.Refresh != nil || heads != 0 || gets != 1 {
+		t.Fatalf("Load = %+v, refresh %+v, %d HEAD, %d GET", a, a.Refresh, heads, gets)
+	}
+	if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() {
+		t.Errorf("all.zip after the refresh: %v, %v; want a regular file", info, err)
 	}
 	noTemporaryFiles(t, s)
 }
