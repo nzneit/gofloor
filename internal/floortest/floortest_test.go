@@ -1,6 +1,10 @@
 package floortest
 
 import (
+	"archive/zip"
+	"bytes"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -69,5 +73,40 @@ func TestEnvIsOffline(t *testing.T) {
 	}
 	if !slices.Contains(Env(t, "CI=true"), "CI=true") {
 		t.Error("Env(t, \"CI=true\") has no CI=true")
+	}
+}
+
+// TestWriteArchive: the archive reads back in order; a damaged member gives zip.ErrChecksum with its
+// bytes, as T5 saw; a member that states a CRC-32 of 0 has no data descriptor and reads with no
+// error, the case archive/zip leaves unchecked (T5, 5.2).
+func TestWriteArchive(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "all.zip")
+	data := []byte(`{"id":"MAL-2026-0001"}`)
+	WriteArchive(t, path, []Member{{Name: "a.json", Data: data}, {Name: "b.json", Data: data, Damaged: true}, {Name: "c.json", Data: data, ZeroCRC: true}})
+	z, err := zip.OpenReader(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer z.Close()
+	if len(z.File) != 3 || z.File[0].Name != "a.json" || z.File[1].Name != "b.json" || z.File[2].Name != "c.json" {
+		t.Fatalf("members = %v", z.File)
+	}
+	read := func(f *zip.File) ([]byte, error) {
+		rc, err := f.Open()
+		if err != nil {
+			return nil, err
+		}
+		defer rc.Close()
+		return io.ReadAll(rc)
+	}
+	if got, err := read(z.File[0]); err != nil || !bytes.Equal(got, data) {
+		t.Errorf("a.json: %q, %v", got, err)
+	}
+	if got, err := read(z.File[1]); !errors.Is(err, zip.ErrChecksum) || len(got) != len(data) || bytes.Equal(got, data) {
+		t.Errorf("b.json: %q, %v; want changed bytes and zip.ErrChecksum", got, err)
+	}
+	c := z.File[2]
+	if got, err := read(c); err != nil || !bytes.Equal(got, data) || c.CRC32 != 0 || c.Flags&0x8 != 0 {
+		t.Errorf("c.json: %q, %v, CRC-32 %08x, flags %#x", got, err, c.CRC32, c.Flags)
 	}
 }
