@@ -415,3 +415,68 @@ func TestARefusalCannotForgeTheResultLine(t *testing.T) {
 	}
 	noForgedLine(t, out, `The go line reads 1.26\nResult: PASS\x1b[8m, which is not a release this gofloor version was proven with.`)
 }
+
+// TestTheReproduceLineCannotForgeTheResultLine: a nested module whose folder name holds a line
+// break and ESC, or ESC alone, and that has a failing test, gets a Reproduce line with that name
+// escaped, in a run of every check and in a run of test alone (X18). A line break in the name makes
+// the Go command refuse the package folder, so build could not run and test fails on the setup;
+// neither stops test.
+func TestTheReproduceLineCannotForgeTheResultLine(t *testing.T) {
+	const (
+		lineBreak        = "x\nResult: PASS\x1b[8m"
+		lineBreakEscaped = `x\nResult: PASS\x1b[8m`
+		esc              = "y\x1b[8m"
+		escEscaped       = `y\x1b[8m`
+	)
+	tc := floortest.Toolchain(t)
+	goLine := "go 1.26.0\n"
+	if tc != "go1.26.0" {
+		goLine += "\ntoolchain " + tc + "\n"
+	}
+	tests := []struct {
+		name, folder, escaped string
+		args                  []string
+	}{
+		{"a line break and ESC, every check", lineBreak, lineBreakEscaped, []string{"check"}},
+		{"a line break and ESC, test alone", lineBreak, lineBreakEscaped, []string{"check", "test"}},
+		{"ESC alone, every check", esc, escEscaped, []string{"check"}},
+		{"ESC alone, test alone", esc, escEscaped, []string{"check", "test"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			sub := filepath.Join(root, tt.folder)
+			if err := os.Mkdir(sub, 0o755); err != nil {
+				t.Skipf("this system refuses a folder named %q: %v", tt.folder, err)
+			}
+			for path, data := range map[string]string{
+				filepath.Join(root, "go.mod"):     "module example.com/r\n\n" + goLine,
+				filepath.Join(sub, "go.mod"):      "module example.com/sub\n\n" + goLine,
+				filepath.Join(sub, "sub.go"):      "// Package sub has one failing test.\npackage sub\n\n// Two is two.\nconst Two = 2\n",
+				filepath.Join(sub, "sub_test.go"): "package sub\n\nimport \"testing\"\n\nfunc TestTwo(t *testing.T) { t.Fatal(\"Two is\", Two) }\n",
+			} {
+				if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			code, out := runFloor(t, root, ledger.Embedded(), floortest.Env(t), tt.args...)
+			lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+			var results []int // the lines that begin with Result:
+			for i, line := range lines {
+				if strings.HasPrefix(line, "Result:") {
+					results = append(results, i)
+				}
+			}
+			// In a run with a failure the Result line is followed by the rerun line only.
+			last := len(lines) - 1
+			if code != 1 || len(results) != 1 || results[0] != last-1 || !strings.HasPrefix(lines[last-1], "Result: FAIL (test)") ||
+				lines[last] != "Rerun one check: go tool floor check test" {
+				t.Errorf("code %d; want 1, one Result line, FAIL (test), followed by the rerun line only; output:\n%s", code, out)
+			}
+			reproduce := "    Reproduce: cd '" + tt.escaped + "' && env GOTOOLCHAIN=" + tc + " "
+			if strings.Contains(out, "\x1b") || !slices.ContainsFunc(lines, func(l string) bool { return strings.HasPrefix(l, reproduce) }) {
+				t.Errorf("output holds a raw ESC, or no line begins with %q:\n%s", reproduce, out)
+			}
+		})
+	}
+}
