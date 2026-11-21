@@ -21,22 +21,22 @@ under the toolchain each module names, and one HTTPS file.
 **Spec:** `docs/specs/2026-11-18-gofloor-design.md` at `e62f877`, approved by the maintainer.
 Section numbers are that document's; "line N", in this README and in the comments of the code, is
 its line N at that commit. The spec was changed after the build, at the maintainer's word, in
-`7970aea` (lines 1068 to 1072, P20) and `270df82` (the other items of "Spec wording this plan
-assumes"), and its line numbers moved with the second. The binding rulings for
-this plan are the controller's brief, `.superpowers/plan-review/plan-2-brief.md` (kept outside the
-repository; cited here as A1 to D8), and its trials `.superpowers/plan-review/plan-2-trials.md`
-(T1 to T5). The plan's review tried eight more of its beliefs in
-`.superpowers/plan-review/plan-2-review-trials.md` (cited as plan-2-review-trials.md, trials 1 to
-8), and the controller's rulings on the three reviews are
-`.superpowers/plan-review/rulings-plan-2.md` (cited by finding, such as S11 or Q2). One more
-reader rechecked the revised plan in `.superpowers/plan-review/plan-2-recheck.md` (cited as
-plan-2-recheck.md, findings C1 to C9 and trials T-A to T-L). A few facts
-about Go are marked "tried by the reviser of this plan": a scratch program outside the repository
-under go1.26.0 and go1.27.3, whose output no report keeps. The trials of the design are
-`.superpowers/spec-review/verify-round5-versions.md`,
-`verify-round5-http.md` and `verify-round5-concurrency.md`. The three whole-branch reviews of the
-build and the build's ledger are kept with these working papers, outside the repository. An
-executor reads the spec places a task names before starting the task.
+`7970aea` (lines 1068 to 1072, P20), `270df82` (the other items of "Spec wording this plan
+assumes", the corrections they need, and the record of the confirmation) and `8208d5c` (corrections
+of these), and its line numbers moved with the last two. The binding rulings for this plan are the
+controller's brief, `.superpowers/plan-review/plan-2-brief.md` (kept outside the repository; cited
+here as A1 to D8), and its trials `.superpowers/plan-review/plan-2-trials.md` (T1 to T5). The plan's
+review tried eight more of its beliefs in `.superpowers/plan-review/plan-2-review-trials.md` (cited
+as plan-2-review-trials.md, trials 1 to 8), and the controller's rulings on the three reviews are
+`.superpowers/plan-review/rulings-plan-2.md` (cited by finding, such as S11 or Q2). One more reader
+rechecked the revised plan in `.superpowers/plan-review/plan-2-recheck.md` (cited as
+plan-2-recheck.md, findings C1 to C9 and trials T-A to T-L). A few facts about Go are marked "tried
+by the reviser of this plan": a scratch program outside the repository under go1.26.0 and go1.27.3,
+whose output no report keeps. The trials of the design are
+`.superpowers/spec-review/verify-round5-versions.md`, `verify-round5-http.md` and
+`verify-round5-concurrency.md`. The three whole-branch reviews of the build and the build's ledger
+are kept with these working papers, outside the repository. An executor reads the spec places a task
+names before starting the task.
 
 This plan builds on plans 1 and 1b as executed (`docs/plans/2026-11-19-plan-1-core/`,
 `docs/plans/2026-11-20-plan-1b-left-out-tests.md`), at `e62f877`. It is plan 2 of the four of the
@@ -748,9 +748,9 @@ Tasks 8, 9 and 12 hold them to it.
 
 ## Decisions that need the maintainer's word
 
-Each is a place where the plan builds what the spec does not say, or says otherwise: what is built,
-why, the alternative, the cost if wrong, and the spec lines. Tasks cite them as P1 to P20; P21 was
-taken out of K14 after the build's reviews.
+Each is a place where the plan builds what the spec at `e62f877` does not say, or says otherwise:
+what is built, why, the alternative, the cost if wrong, and the spec lines. Tasks cite them as P1 to
+P20; P21 was taken out of K14 after the build's reviews.
 
 **Confirmed by the maintainer on 2026-11-20: P1 to P21, as built.** First the maintainer took the
 controller's recommendation on P2, P4, P6, P7, P13, P15 and P21 ("I accept all five", for five
@@ -773,8 +773,8 @@ These costs were named before that first confirmation:
 The 24 others were confirmed the same day on the controller's recommendation ("Yes to the rest"),
 after a list of them by name with one line each: P1, P3, P5, P8 to P12, P14 and P16 to P19 here,
 and X6 to X10 and X12 to X17 under "Changes made while the plan was executed". The spec states P1
-to P21 since `270df82`, but for P20, whose sentence it holds since `7970aea`; the wording is under
-"Spec wording this plan assumes".
+to P21 since `270df82`, made exact in `8208d5c`, but for P20, whose sentence it holds since
+`7970aea`; the wording is under "Spec wording this plan assumes".
 
 - **P1. A package `internal/osv`** (A1). Built: the archive, its refresh, reading, records,
   SemVer, ranges and judgement in `internal/osv`; `checks/compromised.go` runs the Go command and
@@ -1072,11 +1072,12 @@ alone is still accepted. X5's own cost, that every refresh fails once the archiv
 until a release raises it, was named in the list of the controller's rulings given with the build.
 X6 to X10 and X12 to X17 were confirmed the same day on the controller's recommendation, among the
 24 others listed by name with one line each (see "Decisions that need the maintainer's word"). The
-spec states those that change what it says since `270df82`; X2, X6, X7, X8, X13, X14, X16 and X17
-change no spec text, since they are matters of the code, its texts and its tests, at a level the
-spec does not reach. X18's first two texts are the maintainer's own word. Of its last two, the
-shuffle seed's error and the fetch's own error, the maintainer was told on 2026-11-20 that they were
-fixed by the controller's ruling, and did not object.
+spec states those that change what it says since `270df82`, made exact in `8208d5c`, X14 among them
+since `8208d5c` (section 7, rule 11); X2, X6, X7, X8, X13, X16 and X17 change no spec text, since
+they are matters of the code, its texts and its tests, at a level the spec does not reach. X18's
+first two texts are the maintainer's own word. Of its last two, the shuffle seed's error and the
+fetch's own error, the maintainer was told on 2026-11-20 that they were fixed by the controller's
+ruling, and did not object.
 
 - **X1. A key given more than once inside a range or an event** (widens P13). Built: a key given
   more than once inside a range (`type` or `events`, matched as `encoding/json` matches a field)
@@ -1293,21 +1294,30 @@ fixed by the controller's ruling, and did not object.
 ## Spec wording this plan assumes
 
 The sentences the spec needed for the maintainer's yes. On 2026-11-20 the maintainer confirmed
-every decision behind them, and the items were written into the spec that day in `270df82`, item 18
-in `7970aea` before it; the items stay here as the record of what was asked. Where the spec says
-something else than an item's words because the code differs, the item says so.
+every decision behind them but the last two texts of X18 in item 22, of which the maintainer was
+told and did not object. The items were written into the spec on 2026-11-21 in `270df82` and made
+exact the same day in `8208d5c`, item 18 on 2026-11-20 in `7970aea`; the items stay here as the
+record of what was asked. Where the spec says something else than an item's words because the code
+differs, the item says so.
 
 1. Section 8, the table's `checks` row (P1): "... `compromised` asks the package `osv`, which
    refreshes, reads and matches the OSV archive (section 6.4)", and a row `osv`: "The OSV archive
-   for Go: its refresh, its reading and the matching of a module's dependencies".
+   for Go: its refresh, its reading and the matching of a module's dependencies". The spec says
+   "asks the part `osv`", since its table names parts.
 2. Lines 736 to 739 (P4), the two sentences from "gofloor keeps the archive's SHA-256" to "(section
    14, point 13).", replaced by: "Each run reads every record of the archive; nothing is kept between runs
    but the time of the last successful refresh, in a state file of gofloor's own in its cache folder
    (section 8). A refresh reads a downloaded archive through the one open temporary file before it
    renames it into place." The three sentences around them (lines 735 to 736, 739 to 740 and 740 to
    741) stay; the code builds them. Lines 746 to 748 lose "Whether the records ... is for the plan".
+   The spec changed one of the three: "and the next run reads the archive again" became "and a later
+   run may refresh again before a day has passed", as the code's own text says, since every run
+   reads the archive. It also dropped the SHA-256 time beside the 158 ms, which section 16 keeps.
 3. Section 14, point 8 (P2): "Accepted on 2026-11-19: at most once a day, counted from the last
-   successful refresh, the one time the state file keeps."
+   successful refresh, the one time the state file keeps." The spec keeps what was accepted on
+   2026-11-19, at most once a day from a time that the state file keeps, and gives the count from
+   the last successful refresh as confirmed by the maintainer on 2026-11-20, the day P2 was
+   confirmed.
 4. Lines 712 to 713 (P3): "A run that cannot open the archive it has refreshes it whatever the time,
    as for one that fails the reading. When that refresh does not replace it, the run reads it once
    more and uses it when that reading succeeds, and could not run when it does not; there is no
@@ -1326,14 +1336,25 @@ something else than an item's words because the code differs, the item says so.
    than one key of the record matches makes the record one gofloor cannot read." And in "Unknown
    values": "an entry whose `ranges` and `versions` are each absent, `null` or empty", and "a key
    given more than once inside a range or an event makes that range one gofloor cannot decode"
-   (X1, X3). The spec says otherwise in two places, since the code differs: a key given more than
-   once inside an event makes it an event that does not hold exactly one of the four, as X1 says,
-   not a range that cannot be decoded; and, for `withdrawn`, only the exact key withdraws a record,
-   while two keys that `encoding/json` matches to it still make the record one gofloor cannot read.
+   (X1, X3). The spec says otherwise where the code differs. Inside a range only a `type` or
+   `events` key given more than once makes the range one gofloor cannot decode; the item's words
+   were as wide as the spec's first wording. A key given more than once inside an event makes it an
+   event that does not hold exactly one of the four, as X1 says, not a range that cannot be decoded.
+   For `withdrawn`, a key that matches it only in another case is not read as `withdrawn`, and the
+   record counts as if it had none, while two keys that `encoding/json` matches to it still make the
+   record one gofloor cannot read. In a record that counts, a key given more than once for the
+   `package`, `ranges` or `versions` of any entry, or the `ecosystem` or `name` of any package,
+   whatever its ecosystem, makes the record one gofloor cannot read too, also in an entry that is
+   otherwise ignored (P13); the spec says so, and names that exception where it calls entries for
+   other ecosystems ignored. It also says "withdraws the record" in place of "counts", and "or with
+   a `null` one".
 7. Section 7, rule 5, the `compromised` item (P8, P9): "... at the line of `go.mod` that requires
    it, or that replaces it ...; for an indirect requirement, one more line names `go mod why -m`."
    The spec says "when the covered version is an indirect requirement's", since the code gives no
-   such line for a covered replacement (X12).
+   such line for a covered replacement (X12). It also says, as the code does, that the finding has
+   the file alone when the line is not found (P8), that both lines are given when a `replace`
+   applies to a covered required version, and that an unknown value for a dependency that the same
+   record covers is not named (P18).
 8. Lines 918 to 919 (P10): "The versions the report covers are its ranges' events and listed
    versions as the record gives them, or 'every version' for a range from `0` with no bound. A
    replacement's message advises only on its `replace` line."
@@ -1352,7 +1373,9 @@ something else than an item's words because the code differs, the item says so.
     after its `v` is a `go.mod` that `compromised` could not read." The spec says that such a
     version makes the output of `go mod edit -json` one that `compromised` cannot read, and that the
     check could not run, as the code's text says; in the spec "a `go.mod` that cannot be read" is
-    another error (4.4).
+    another error (4.4). It adds that the Go command itself refuses such a version in `go.mod`, or
+    writes it in full (`v1.2` as `v1.2.0`), and that when it refuses one the check could not run
+    too: `go mod edit -json` then exits with other than 0 (`couldNotRun`).
 14. Line 729 (P17): "... which proxy the request used, as its scheme, host and port, ...".
 15. Line 730 (Task 5's `TestTheClientTakesItsProxyFromTheEnvironment`; plan-2-review-trials.md,
     trial 8), in place of "Go ignores a proxy value that it cannot parse, with no error": "Go
@@ -1369,13 +1392,15 @@ something else than an item's words because the code differs, the item says so.
     the tests carry.
 19. Lines 731 to 735 (X4, X5), after "checks only what Go's `archive/zip` checks while reading":
     "... and that the archive holds at least one member; a member, or the members together, larger
-    than gofloor's limits fails the reading."
+    than gofloor's limits fails the reading." The spec says "checks what Go's `archive/zip` checks",
+    without "only", since the same bullet lists gofloor's own checks beside it.
 20. Section 6.3, lines 652 to 653 (X11), in place of "A `reason` has at least one character that is
     not a space": "A `reason` has at least one character that can be seen: a letter, a number, a
     punctuation mark or a symbol, other than the ones gofloor knows to print blank." (X11 names
     those five; the list is not complete.)
 21. Lines 816 to 818 (P21): the sentence ends at "if that refresh fails, the run has the archive's
-    gap"; the clause "which the setting covers" is left out of the message.
+    gap"; the clause "which the setting covers" is left out of the message. The spec adds "That
+    message does not name the setting.", which the code's text bears out.
 22. Section 7, the rule of item 10 (P12, X15): "... the `reason` of `floor.json`, every module
     path, skipped folder and finding path that the report writes itself, a skipped folder's reason,
     the text of a `go.mod` that cannot be read, the errors that stop a run, the `Reproduce:` line,
@@ -1383,10 +1408,14 @@ something else than an item's words because the code differs, the item says so.
     The rule does not yet cover the Go command's own output in plan 1's checks, which this wording
     leaves out for plan 3; no other text it does not cover that a repository can reach is known.
     The spec holds items 10 and 22 as section 7, rule 11, after rule 10, so that no rule is
-    renumbered. Since the code escapes no other text, the rule there also names what it does not
+    renumbered. Since the code does not escape them, the rule there also names what it does not
     cover: the Go command's own output in `tidy`, `build` and `test`, and the two texts that only
-    the machine's environment is known to reach (X18); and it says that a quote and a backslash are
-    printed as they are (P12).
+    the machine's environment is known to reach (X18). As the code does, it names Go's
+    `strconv.IsPrint` as the rule of what is printable, says that a quote and a backslash are
+    printed as they are (P12), gives the two forms that differ (each leading tab of an indented line
+    that `go mod edit -json` printed, or of the fetch's own error, printed as two spaces, X14; the
+    unknown word of section 4.2, quoted as Go quotes a string), and gives the cost of escaping the
+    `Reproduce:` line (X18).
 
 ## Deferred to later plans
 
