@@ -636,7 +636,8 @@ func TestCompromisedWayOutWithAFloorJSON(t *testing.T) {
 }
 
 // TestCompromisedReadsGoMod: what go mod edit -json gives, under both toolchains' shapes (tried on
-// go1.26.0 and go1.27.3), and what keeps the check from running (6.4, The requirements; P16).
+// go1.26.0 and go1.27.3), and what keeps the check from running
+// (6.4, The requirements and The matching; P16).
 func TestCompromisedReadsGoMod(t *testing.T) {
 	goMod, _ := oneRequire("v1.0.0")
 	nulls := `{"Module":{"Path":"example.com/m"},"Go":"1.26.0","Require":[{"Path":"example.com/harmless","Version":"v1.0.0"}],"Exclude":null,"Replace":null,"Retract":null,"Tool":null,"Ignore":null}`
