@@ -20,16 +20,16 @@ under the toolchain each module names, and one HTTPS file.
 
 **Spec:** `docs/specs/2026-11-18-gofloor-design.md` at `e62f877`, approved by the maintainer.
 Section numbers are that document's; "line N", in this README, is its line N at that commit. The
-comments of the code cite the spec by section and by rule, mechanic, point or bullet since
-`9c059b4`. The spec was changed after the build, at the maintainer's word, in `7970aea` (lines 1068
-to 1072, P20), `270df82` (the other items of "Spec wording this plan assumes", the corrections they
-need, and the record of the confirmation), `8208d5c` (corrections of these) and `b430eac` (the
-confirmation of X18's last two texts), and its line numbers moved with `270df82` and `8208d5c`. The
-binding rulings for this plan are the controller's brief, `.superpowers/plan-review/plan-2-brief.md`
-(kept outside the repository; cited here as A1 to D8), and its trials
-`.superpowers/plan-review/plan-2-trials.md` (T1 to T5). The plan's review tried eight more of its
-beliefs in `.superpowers/plan-review/plan-2-review-trials.md` (cited as plan-2-review-trials.md,
-trials 1 to 8), and the controller's rulings on the three reviews are
+comments of the code cite the spec by section, rule, mechanic, point, bullet or example, and by no
+line, since `9c059b4`. The spec was changed after the build, at the maintainer's word, in `7970aea`
+(lines 1068 to 1072, P20), `270df82` (the other items of "Spec wording this plan assumes", the
+corrections they need, and the record of the confirmation), `8208d5c` (corrections of these) and
+`b430eac` (the confirmation of X18's last two texts), and its line numbers moved with `270df82` and
+`8208d5c`. The binding rulings for this plan are the controller's brief,
+`.superpowers/plan-review/plan-2-brief.md` (kept outside the repository; cited here as A1 to D8),
+and its trials `.superpowers/plan-review/plan-2-trials.md` (T1 to T5). The plan's review tried eight
+more of its beliefs in `.superpowers/plan-review/plan-2-review-trials.md` (cited as
+plan-2-review-trials.md, trials 1 to 8), and the controller's rulings on the three reviews are
 `.superpowers/plan-review/rulings-plan-2.md` (cited by finding, such as S11 or Q2). One more reader
 rechecked the revised plan in `.superpowers/plan-review/plan-2-recheck.md` (cited as
 plan-2-recheck.md, findings C1 to C9 and trials T-A to T-L). A few facts about Go are marked "tried
@@ -889,8 +889,8 @@ to P21 since `270df82`, made exact in `8208d5c`, but for P20, whose sentence it 
   the rule 12 proof and the row's proofs do not run; CI's jobs (9.4) name their toolchain, which is
   the running Go there. Spec lines 1384 to 1394; 14, point 9.
 - **P12. Text from outside gofloor reaches the output with what is not printable escaped, but for
-  the Go command's own output in plan 1's checks, left for a change of its own before plan 3 (X18);
-  no other exception that a repository can reach is known**
+  the Go command's own output in plan 1's checks, left for plan 3; no other exception that a
+  repository can reach is known**
   (D7, *mine*). A member's name, a record's identifier, a module path or a version taken from a
   record, a header's value, an error's text and the `reason` of `floor.json` are printed through
   `checks.Printable`, which writes each rune for which `strconv.IsPrint` is false as Go escapes it
@@ -909,9 +909,9 @@ to P21 since `270df82`, made exact in `8208d5c`, but for P20, whose sentence it 
   errors that stop a run are escaped; the helper is `checks.Printable`, in a file of its own.
   Widened again (X18): the `Reproduce:` line of `test` and a toolchain's refusal are escaped at
   the maintainer's word, and the shuffle seed's error and the fetch's own error after a review.
-  The Go command's own output in plan 1's checks is not escaped yet; it is left for a change of its
-  own before plan 3 (X18). No other text from outside gofloor that a repository can reach is known
-  to reach the output unescaped.
+  The Go command's own output in plan 1's checks is not escaped yet; since 2026-11-21 it is left for
+  a change of its own before plan 3 (X18). No other text from outside gofloor that a repository can
+  reach is known to reach the output unescaped.
 - **P13. A key given more than once makes a record one that gofloor cannot read.** Built: the one
   `json.Unmarshal` of Task 3 decodes each field it reads into a type that counts the calls of its
   `UnmarshalJSON`, one per key that `encoding/json` matches to the field (about 20 lines). `id` or
