@@ -256,8 +256,8 @@ escaped (section 7, rule 11); what a `reason` must hold (section 6.3); a cache f
 absolute and private (section 8); which `replace` applies (section 14, point 20); and when a proof
 that resolves the fixture's dependency skips (section 9.3). At the maintainer's choice the way out's
 sentence on the tests was changed (section 7, the third example), because the old one, that the
-tests ran anyway, was not true in a run that did not run the tests. The maintainer was told that the
-shuffle seed's error and the fetch's own error are escaped too, and did not object. The smaller
+tests ran anyway, was not true in a run that did not run the tests. On 2026-11-21 the maintainer
+confirmed that the shuffle seed's error and the fetch's own error are escaped too. The smaller
 rulings of the build are written in where they apply.
 
 A limit stated plainly: "loosening needs a written reason" makes a bypass visible, not
