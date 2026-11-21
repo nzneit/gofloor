@@ -26,8 +26,11 @@ build needed decisions that the text did not hold; the maintainer confirmed all 
 2026-11-20, and the text states those (end of section 2). The maintainer chose the one left, how
 tests that the race detector or cgo leave out are treated, on 2026-11-20 too, with the parts that
 go with it (end of section 2), and that was built the same day; its tests have run on linux/amd64
-only. The other three checks, `fix`, `init` and the release are not built, and the repository is
-not public.
+only. On 2026-11-20 the check `compromised` was built too. Its build needed decisions that the text
+did not hold; the maintainer confirmed them that day, and the text states them (end of section 2).
+Its tests have run on linux/amd64, under go1.27.3 and go1.26.0, and not on macOS or Windows; no
+test and no run has reached the real archive or its server. The checks `lint` and
+`vulnerabilities`, `fix`, `init` and the release are not built, and the repository is not public.
 
 `gofloor` is a working name for the repository and the module. `floor` is the working name of the
 command. Until version 1 only the maintainer's own projects pin it, so a rename stays cheap.
@@ -233,6 +236,28 @@ macOS host with no C compiler are a named gap (5.1). The maintainer was shown th
 host only, for tests that need cgo; it is written as one rule for every host, so that the output
 does not depend on the system's name. The maintainer was told of that widening and approved the
 plan that carries it on 2026-11-20.
+
+Later on 2026-11-20, after the check `compromised` was built, the maintainer confirmed the
+decisions that its build had needed and the text did not hold: a part of its own, `osv`, for the
+OSV archive (section 8); the daily refresh counted from the last successful one, and nothing kept
+between runs but that time (section 6.4, and section 14, points 8 and 13); a refresh, and no other
+retry, for an archive that cannot be opened (section 6.4); the reading's own check of a stated
+CRC-32 of 0, of an archive with no member and of its limits (section 6.4); the readings of a
+record that the text did not fix, of a key given more than once, of an entry whose `ranges` and
+`versions` are empty, and of an unknown value in the same record as an entry that covers the
+dependency (section 6.4, Failing closed); a version in `go.mod` that is not SemVer 2.0.0 (section
+6.4, The matching); the text of what a report covers, and the advice for a replacement (section
+6.4, Message); an archive that fails the reading while the server holds the same file, the
+message for an archive that cannot be opened or fails the reading, which does not name the
+setting, and the way out under the check of each module (section 6.4); the proxy printed as its
+scheme, host and port (section 6.4, The requests); the line of `go.mod` that a finding points at,
+and one more line for an indirect requirement (section 7, rule 5); text from outside gofloor printed
+escaped (section 7, rule 11); what a `reason` must hold (section 6.3); a cache folder that is
+absolute and private (section 8); which `replace` applies (section 14, point 20); and when a proof
+that resolves the fixture's dependency skips (section 9.3). At the maintainer's choice the way out's
+sentence on the tests was changed (section 7, the third example), because the old one, that the
+tests ran anyway, was not true in a run that did not run the tests. The smaller rulings of the build
+are written in where they apply.
 
 A limit stated plainly: "loosening needs a written reason" makes a bypass visible, not
 impossible. An agent can always write a reason. Judging the reason stays with review.
@@ -649,8 +674,9 @@ for everything. It is added when a real case appears.
   applies. `grace_days` is a whole number from 0; `counts` is `called`, `imported` or
   `required`. The schedule is not a setting (section 6.1).
 - A value looser than its profile needs a `reason` in the same object. Without one the tool
-  exits with code 2. A tighter value needs none. A `reason` has at least one character that is
-  not a space. A `reason` beside no looser value is exit code 2.
+  exits with code 2. A tighter value needs none. A `reason` has at least one character that can
+  be seen: a letter, a number, a punctuation mark or a symbol, other than the ones gofloor knows
+  to print blank. A `reason` beside no looser value is exit code 2.
 - `compromised.allow_unverified` is `true` or `false`, and `false` in both profiles. It is not a
   dial of section 6.1; it exists for the day the public archive breaks. `true` makes `compromised`
   `unverified`, on every run, in CI and outside it, for two causes of section 6.4: gofloor has no
@@ -689,8 +715,8 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
   skipped, with no message, a record that was valid JSON but held a field, a range type or a
   time format that its schema binding did not know, so a `MAL-` report in such a record passed.
   The earlier trials had already needed several workarounds around it (section 16).
-- **The archive.** gofloor keeps the archive in its cache folder. A refresh (at most once a
-  day, section 14, point 8) asks whether the archive changed, as osv-scanner did:
+- **The archive.** gofloor keeps the archive in its cache folder. A refresh (at most once a day
+  after a successful one, section 14, point 8) asks whether the archive changed, as osv-scanner did:
   one `HEAD` request, whose answer carries the archive's CRC-32C in the `x-goog-hash` header,
   compared with the CRC-32C of the local file (section 16). It downloads the archive whole
   (about 13 MB) when it changed, when there is none, or when the answer carries no CRC-32C
@@ -709,8 +735,11 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
   and of the state file that are older than the refresh's time limit (below), so that a
   refresh that was killed does not leave its file for long. With no archive the check is the
   named gap of section 5.1, never `ok`; `floor.json` can make it `unverified` (When the archive
-  breaks, below). A run that cannot open the archive it has is a check that could not run; whether
-  it first retries for a short time is for the plan.
+  breaks, below). A run that cannot open the archive it has refreshes it whatever the time, as for
+  one that fails the reading. When that refresh does not replace it, the run reads it once more
+  and uses it when that reading succeeds; when it does not, the check could not run, or, if
+  another process removed the archive by then, the run has the archive's gap. There is no other
+  retry.
 - **The requests.** gofloor makes them with Go's standard library and sets what Go's default client
   lacks (section 16). Two client libraries, Resty and Req, were weighed and turned down: each still
   left most of these settings to gofloor, each changed the body's bytes by default in some case,
@@ -727,29 +756,32 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
   256 MiB; the archive is about 13 MB). The `User-Agent`, also on the `CONNECT` request, is
   `gofloor/<version>`, with the version from the tool's build information, which names nothing
   of the adopter (section 16). When a refresh fails, the run says which proxy the request used,
-  or that it used none: Go ignores a proxy value that it cannot parse, with no error (section 16).
-- **The reading.** Before gofloor first uses an archive, it reads every record in it and checks
-  only what Go's `archive/zip` checks while reading: that the file is a zip archive, and each
-  record's size (read in the source) and checksum. `archive/zip` does not check a record that
-  states a CRC-32 of 0 and has no data descriptor (section 16); whether gofloor refuses such a
-  record is for the plan. gofloor checks that a record is valid JSON when it matches, not here
-  (Failing closed, below). gofloor keeps the archive's SHA-256 in a state file of its own in its
-  cache folder (section 8) and compares it before each run; when the hash differs, it reads every
-  record again. gofloor computes the hash and reads the records through one open file, and keeps
-  beside the hash only what that reading produced (section 14, point 13). A state file that gofloor
-  cannot read counts as absent, and so does a refresh time later than the present time. A run that
-  cannot write the state file says so; its result stands, and the next run reads the archive again.
-  An archive on disk that fails this reading starts a refresh whatever the time (section 14,
-  point 8); while it stays in use, the check could not run (section 4.4). A downloaded archive that
-  fails it is a failed refresh (above). On one linux/amd64 machine, with the file in memory, a
-  reading that also ran `json.Valid` on each record took 158 ms for 9,962 records, and the hash 6 ms
-  (section 16). Whether the records that count, and the records that gofloor cannot read (Failing
-  closed, below), are kept beside the hash, so that a run reads the archive only when it changed, is
-  for the plan; either way every run reports each record that gofloor cannot read. A member whose
-  name does not end in `.json` is read like any other record, so one that is not valid JSON is a
-  record that gofloor cannot read (Failing closed, below); osv-scanner skipped such members unread
-  (section 16). On 2026-11-18 every one of the 9,962 members ended in `.json` (counted by script in
-  the 17:28 copy).
+  as its scheme, host and port, or that it used none: Go ignores some proxy values that it cannot
+  parse and reads others as a proxy of another name (section 16); in both cases the run names the
+  proxy the request used, or none.
+- **The reading.** Before gofloor uses an archive, it reads every record in it and checks only
+  what Go's `archive/zip` checks while reading (that the file is a zip archive, and each record's
+  size, read in the source, and checksum), and that the archive holds at least one member; a
+  member, or the members together, larger than gofloor's limits fails the reading. `archive/zip`
+  does not check a record that states a CRC-32 of 0 and has no data descriptor (section 16); after
+  reading each record to its end gofloor compares its CRC-32 with the stated one, so a record that
+  states 0 and has no data descriptor is checked too. gofloor checks that a record is valid JSON
+  when it matches, not here (Failing closed, below). Each run reads every record of the archive;
+  nothing is kept between runs but the time of the last successful refresh, in a state file of
+  gofloor's own in its cache folder (section 8). A refresh reads a downloaded archive through the
+  one open temporary file before it renames it into place. A state file that gofloor cannot read
+  counts as absent, and so does a refresh time later than the present time. A run that cannot
+  write the state file says so; its result stands, and the next run reads the archive again. An
+  archive on disk that fails this reading starts a refresh whatever the time (section 14, point 8);
+  while it stays in use, the check could not run (section 4.4). When a refresh finds the server's
+  file equal to an archive that fails the reading, the check could not run and says so.
+  A downloaded archive that fails it is a failed refresh (above). On one linux/amd64 machine, with
+  the file in memory, a reading that also ran `json.Valid` on each record took 158 ms for 9,962
+  records, and the archive's SHA-256 6 ms (section 16). Every run reports each record that gofloor
+  cannot read. A member whose name does not end in `.json` is read like any other record, so one
+  that is not valid JSON is a record that gofloor cannot read (Failing closed, below); osv-scanner
+  skipped such members unread (section 16). On 2026-11-18 every one of the 9,962 members ended in
+  `.json` (counted by script in the 17:28 copy).
 - **Which records count.** A record counts when its `id` or an entry of its `aliases` begins
   with `MAL-`. A `MAL-` identifier that appears only under `related` does not count: `related`
   names a different record. `GO-2025-3451` names `MAL-2025-49377` there, a record that the
@@ -765,30 +797,41 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
     `introduced`, `fixed`, `last_affected` or `limit`, or one that does not hold exactly one of
     them; a version it cannot parse; a range with no `introduced` event, with both `fixed` and
     `last_affected`, or with events of two kinds at one version, whose outcome the pseudo-code
-    leaves to the order of its sort; or an entry with neither `ranges` nor `versions`, which by the
-    pseudo-code covers no version (section 16). Such a value in an entry for another module cannot
-    change the outcome for this module, so it is ignored; so are entries for other ecosystems and
-    fields that gofloor does not use.
+    leaves to the order of its sort; or an entry whose `ranges` and `versions` are each absent,
+    `null` or empty, which by the pseudo-code covers no version (section 16). Such a value in an
+    entry for another module cannot change the outcome for this module, so it is ignored; so are
+    entries for other ecosystems and fields that gofloor does not use. A key given more than once
+    inside a range makes that range one gofloor cannot decode (below), and one given more than
+    once inside an event makes it an event that does not hold exactly one of the four.
   - *Records gofloor cannot read.* gofloor uses these fields: a record's `id`, `aliases` and
     `withdrawn`; each entry's ecosystem; and, in each entry for the Go ecosystem, its module,
     `ranges` and `versions`. A record that counts, in which gofloor cannot tell which modules its
     Go entries name (for example an `affected` that is not a list, or an entry's ecosystem or
     module that is not a string), concerns every module: gofloor cannot tell which modules it
     covers. A record whose `id` or `aliases` cannot be decoded, or that is not valid JSON,
-    concerns every module: gofloor cannot tell whether it counts. A Go entry whose module gofloor
-    can read, but whose `ranges` or `versions` it cannot decode, is treated as an entry with an
-    unknown value (the bullet above): it makes the check one that could not run only when its
-    module is one the checked module requires (or a replacement, as section 14, point 20 says),
-    and it is ignored otherwise.
+    concerns every module: gofloor cannot tell whether it counts. An absent or `null` `id` cannot
+    be decoded; an absent or `null` `aliases` is none. A `withdrawn` that is neither absent,
+    `null` nor an RFC 3339 time is a record gofloor cannot read; a withdrawal dated later than the
+    present counts. An absent, `null` or empty `affected` names no module; an entry with no
+    `package`, or a `null` one, is ignored, and an entry that is not an object, `null` included,
+    is a record gofloor cannot read. An `ecosystem`, or a Go entry's `name`, that is `null` is not
+    a string. A key is matched to a field as `encoding/json` matches it, in any ASCII case and
+    through U+017F and U+212A, except that only the exact key `withdrawn` withdraws a record; a
+    field that gofloor reads and that more than one key of the record matches in that way makes the
+    record one gofloor cannot read. A Go entry whose module gofloor can read, but whose `ranges` or
+    `versions` it cannot decode, is treated as an entry with an unknown value (the bullet above): it
+    makes the check one that could not run only when its module is one the checked module requires
+    (or a replacement, as section 14, point 20 says), and it is ignored otherwise.
   - *A failure wins.* A dependency fails when a range of its entry whose values gofloor all
     knows, or the entry's `versions` list, covers the version that `go.mod` requires, or for a
     `replace` the replacement's version. An unknown value or a record that gofloor cannot read,
     in that record or in another, does not take that failure away: the check reads `FAIL`, the
     module's tests are not run (section 5, rule 12), and the output also names each record that
-    could not be read or that holds a value gofloor does not know. Only when no dependency fails
-    does an unknown value or such a record make the check one that could not run (exit code 2),
-    or `unverified` when `floor.json` allows it (When the archive breaks, below). Then, as with
-    any error of `compromised`, the tests still run (section 5, rule 12).
+    could not be read or that holds a value gofloor does not know; an unknown value for the
+    dependency in the same record as an entry that covers it is not named. Only when no dependency
+    fails does an unknown value or such a record make the check one that could not run
+    (exit code 2), or `unverified` when `floor.json` allows it (When the archive breaks, below).
+    Then, as with any error of `compromised`, the tests still run (section 5, rule 12).
   - *Why at matching.* A new archive that passes the reading always replaces the old one, so a
     bad record in it shows on every run, as exit code 2 when no dependency fails, instead of
     leaving an old archive in use while runs pass: close to the loss for which osv-scanner was
@@ -815,7 +858,7 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
   third causes concern the local copy, so the setting does not cover them: with or without it,
   each is a check that could not run (exit code 2). Their message names the file and the error,
   and says that removing the file makes the next run download the archive again; if that refresh
-  fails, the run has the archive's gap, which the setting covers. Nothing else is covered either:
+  fails, the run has the archive's gap. Nothing else is covered either:
   a module whose `go` line is below 1.17 or missing, a module whose `go` line or toolchain is of
   a Go release this version was not proven with (section 14, point 11), and invalid settings stay
   exit code 2.
@@ -823,7 +866,7 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
   tool for that case is an exception for one record, with a reason, which is added when a real
   case appears, like the exception for one advisory (sections 6.2 and 15).
 - **The way out, in the message.** Without the setting, the output for each of the two causes
-  that the setting covers says, under the check, in plain words:
+  that the setting covers says, under the check of each module, in plain words:
   - what the cause is, and that the code must not be changed to fix it. For a record, it names
     each record that gofloor could not read or that holds a value it does not know, by its member
     name, with the archive's address. For a record it could not read, it says that the cause lies
@@ -888,7 +931,9 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
   is listed in `versions` (section 16). gofloor reads each version as SemVer 2.0.0 without a
   `v`: the version in `go.mod` without its `v`, and each version of a Go entry as it stands,
   in `SEMVER` and `ECOSYSTEM` ranges alike. A version of a Go entry that begins with `v`, or
-  that is not SemVer 2.0.0, is a version gofloor cannot parse (Failing closed). On 2026-11-18
+  that is not SemVer 2.0.0, is a version gofloor cannot parse (Failing closed). A requirement or
+  a replacement whose version is not `v` followed by SemVer 2.0.0 makes the output of
+  `go mod edit -json` one that `compromised` cannot read, and the check could not run. On 2026-11-18
   no version of a Go entry began with `v`, and every value of a `SEMVER` range was SemVer; each
   of the 59 `ECOSYSTEM` ranges, all in `GHSA-` records, held one that was not (section 16).
   Versions are ordered by SemVer precedence, which ignores build metadata, so
@@ -917,17 +962,19 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
   stops the module's tests, which would run the dependency's code (section 5, rule 12).
 - **Message.** A report names the versions it covers. The message gives the module, the version
   in `go.mod`, and the versions the report covers, which gofloor takes from the record itself.
-  When the covered version is a replacement's, the message gives the `replace` line in place of
-  the require line, and says to change or remove that `replace` line. When the covered version is
-  the required one and a `replace` applies to the module, the message gives both lines. When the
-  report covers every version, the message says to remove the dependency; all 20 `MAL-` reports for
-  Go did so on 2026-11-18 (section 16). When it covers only some versions, the message says to move
-  to a version the report does not cover, or to remove the dependency. That case is meant for an
-  attack on some versions of a real module; no `MAL-` report for Go was of that kind that day. The
-  message does not call any version safe, because gofloor knows only what is reported. In both cases
-  it says not to run the tests or the program before that. It also says that if this code already
-  ran on a machine, the secrets that machine could reach may be exposed, and that whoever handles
-  security for the repository should be told. It gives no procedure for that.
+  The versions the report covers are its ranges' events and listed versions as the record gives
+  them, or "every version" for a range from `0` with no bound. A replacement's message advises
+  only on its `replace` line. When the covered version is a replacement's, the message gives the
+  `replace` line in place of the require line, and says to change or remove that `replace` line.
+  When the covered version is the required one and a `replace` applies to the module, the message
+  gives both lines. When the report covers every version, the message says to remove the dependency;
+  all 20 `MAL-` reports for Go did so on 2026-11-18 (section 16). When it covers only some versions,
+  the message says to move to a version the report does not cover, or to remove the dependency. That
+  case is meant for an attack on some versions of a real module; no `MAL-` report for Go was of that
+  kind that day. The message does not call any version safe, because gofloor knows only what is
+  reported. In both cases it says not to run the tests or the program before that. It also says that
+  if this code already ran on a machine, the secrets that machine could reach may be exposed, and
+  that whoever handles security for the repository should be told. It gives no procedure for that.
 - **Fixture.** A small module that uses a harmless dependency kept in gofloor's test data. The fixed
   local archive of section 9.3 holds a made-up `MAL-` report for that dependency, so the fixture
   fails `compromised` alone: its `test` is `not run` for that reason and its other checks pass. The
@@ -1142,11 +1189,13 @@ Rules:
    no message and cannot ship. For the five checks that are not lint rules the row supplies the
    reason, and the location and the fix come from the tool:
    - `tidy` prints its diff and `Fix: go tool floor fix`;
-   - `compromised` prints, for each dependency, the `MAL-` identifier (the record's `id`, or the
-     entry of its `aliases` that begins with `MAL-`), the `go.mod` require line, or the `replace`
-     line when the covered version is a replacement's, and the versions the report covers, and
-     says what to do before the tests or the program are run, and whom to tell if the code
-     already ran (section 6.4); two records that count and name one `MAL-` identifier are
+   - `compromised` prints, for each dependency, at the line of `go.mod` that requires it, or that
+     replaces it when the covered version is a replacement's, the `MAL-` identifier (the record's
+     `id`, or the entry of its `aliases` that begins with `MAL-`), the `go.mod` require line, or
+     the `replace` line when the covered version is a replacement's, and the versions the report
+     covers, and says what to do before the tests or the program are run, and whom to tell if the
+     code already ran (section 6.4); when the covered version is an indirect requirement's, one
+     more line names `go mod why -m`; two records that count and name one `MAL-` identifier are
      printed once, with the versions that each of them covers; it also names each record that
      could not be read or that holds a value it does not know, whatever the outcome; when the
      archive keeps it from a verdict, it prints the text that section 6.4 gives for that case,
@@ -1174,6 +1223,19 @@ Rules:
    that no run passed or failed, as `1 test skipped` or `<n> tests skipped`; the count changes no
    outcome.
 10. **Not in 0.1:** colour, flags for more or less output, and GitHub annotations.
+11. **Text from outside gofloor is escaped.** Text that comes from outside gofloor, the `reason`
+    of `floor.json`, every module path, skipped folder and finding path that the report writes
+    itself, a skipped folder's reason, the text of a `go.mod` that cannot be read, the errors that
+    stop a run, the `Reproduce:` line, a toolchain's refusal, the shuffle seed's error and the
+    fetch's own error included, is printed with each character that is not printable, and each
+    byte that is not valid UTF-8, escaped as Go quotes it; a quote and a backslash are printed as
+    they are. The rule does not yet cover the Go command's own output in `tidy`, `build` and
+    `test`. Two more texts are not escaped, which only the machine's environment is known to
+    reach: the cause printed when a module's toolchain could not be had, which holds what
+    `go version` printed or the system's error, and the first line for a command of `tidy`,
+    `build` or `test` that could not start or was stopped, which holds the system's error. No
+    other text that a repository can reach is known to reach the output unescaped; the escaping
+    is done place by place, so that none does is not shown.
 
 ## 8. Inside the tool
 
@@ -1182,7 +1244,8 @@ Rules:
 | `settings` | Read `floor.json` and resolve the profile and overrides into one policy value |
 | `repo` | Find the modules, the build tags and the targets, and what this host can run |
 | `tools` | Build each pinned tool when it is first needed and run it; tell "ran and found things" from "could not run" |
-| `checks` | One unit for each check; each takes the repository and the policy, returns its outcome and findings, decides whether it is a gap, and, for `tidy` and `lint`, applies the tool's own fixes for `fix`; `compromised` refreshes, reads and matches the OSV archive itself (section 6.4) |
+| `checks` | One unit for each check; each takes the repository and the policy, returns its outcome and findings, decides whether it is a gap, and, for `tidy` and `lint`, applies the tool's own fixes for `fix`; `compromised` asks the package `osv`, which refreshes, reads and matches the OSV archive (section 6.4) |
+| `osv` | The OSV archive for Go: its refresh, its reading and the matching of a module's dependencies |
 | `ledger` | The embedded rule table: tool versions, and each rule's defect class, reason and fix |
 | `report` | Produce the text of section 7 and the exit code |
 | `scaffold` | `init`: write the starting files once |
@@ -1289,7 +1352,9 @@ temporary folder when the system's temporary folder lies inside the repository; 
 caches; into the user's cache folder (built tools, the OSV archive with the temporary file of a
 refresh and its state file, and the assembled lint configuration); and into a temporary folder
 for each module's fetch, in the system's temporary folder, removed after it. None needs
-administrator rights.
+administrator rights. The folders that gofloor makes for the OSV archive have mode 0700. A cache
+folder that is not an absolute path is not used, so that nothing is written inside the folder the
+run is in; `compromised` then has the archive's gap (section 6.4).
 
 The size is estimated at about 1,500 lines with tests besides. The estimate predates gofloor's
 own reading of the OSV archive (section 6.4).
@@ -1360,14 +1425,18 @@ dates for the fixed versions; a fixed clock; and a small local archive that hold
 `MAL-` report for the harmless dependency of the `compromised` fixture, with the copies of it
 that prove the reading and which records count (section 6.4). The test harness gives gofloor a
 cache folder of its own, which holds the fixed archive and a state file that sets the time of
-the last refresh, so that a refresh happens only where a proof needs one. A run whose archive fails
-the reading refreshes whatever that time (section 14, point 8), so the proof with a damaged record
-runs, for example, with the network cut off, as the proofs of the advisory data's gap do: the
-refresh fails, the damaged archive stays in use, and the check exits with 2 (section 6.4). How the
-folder is named is for the plan. One job also runs both checks against the live sources, with the
-real typosquat for `compromised`. The named gaps are tested by provoking them: the advisory data
-with the network cut off once Go's caches are warm and the tools are built (without a module's
-toolchain none of its checks run), once with no OSV archive, which is the gap, and once with one,
+the last successful refresh, so that a refresh happens only where a proof needs one. A run whose
+archive fails the reading refreshes whatever that time (section 14, point 8), so the proof with a
+damaged record runs, for example, with the network cut off, as the proofs of the advisory data's gap
+do: the refresh fails, the damaged archive stays in use, and the check exits with 2 (section 6.4).
+How the folder is named is for the plan. A proof that resolves the `compromised` fixture's
+dependency skips, and says why, where the toolchain under test cannot be reached from a module cache
+of the test's own, which holds no toolchain: where it is neither the Go that runs the tests nor in
+the machine's module cache, or where the system refuses the symbolic link that puts it on the
+`PATH`. One job also runs both checks against the live sources, with the real typosquat for
+`compromised`. The named gaps are tested by provoking them: the advisory data with the network cut
+off once Go's caches are warm and the tools are built (without a module's toolchain none of its
+checks run), once with no OSV archive, which is the gap, and once with one,
 which proves that a failed refresh keeps the archive on disk in use (section 6.4); the race detector
 with the C compiler disabled, on the Linux and Windows jobs; the gap for test files that need the
 race detector or cgo, with the C compiler disabled too, on those jobs and on the macOS job; and
@@ -1753,15 +1822,17 @@ repository its scheduled scan is on manual trigger (a manual run executes the sc
 7. **Lint paths.** That golangci-lint's `run.relative-path-mode` makes findings print relative to
    the directory the command runs in (section 8, mechanic 3). The plan tries it.
 8. **How often the OSV archive is refreshed.** Accepted on 2026-11-19: at most once a day, from a
-   time that gofloor keeps in the state file of section 6.4, beside the archive's SHA-256. The plan
-   says whether that time is of the last attempt or of the last success. A run with no archive, or
-   with one that fails the reading, refreshes whatever that time. The age of the archive file does
-   not serve: gofloor rewrites the file only when the archive has changed, which on 2026-11-18
-   happened within an hour (section 16), so the file's age does not show when gofloor last asked. A
-   run whose refresh fails uses the archive it has (section 6.4) and says when a refresh last
-   succeeded, a time the state file keeps whatever the plan chooses for the daily limit. It also
-   says why the refresh failed. The maintainer chose to check that records are valid JSON when
-   gofloor matches and not in the reading, so that a bad record shows on every run (section 6.4),
+   time that gofloor keeps in the state file of section 6.4. Confirmed by the maintainer on
+   2026-11-20: at most once a day, counted from the last successful refresh, the one time the state
+   file keeps. So after a failed refresh the next run refreshes again: with no network and an
+   archive on disk, every run makes one request that fails, and says so. A run with no archive, or
+   with one that cannot be opened or fails the reading, refreshes whatever that time. The age of the
+   archive file does not serve: gofloor rewrites the file only when the archive has changed, which
+   on 2026-11-18 happened within an hour (section 16), so the file's age does not show when gofloor
+   last asked. A run whose refresh fails uses the archive it has (section 6.4) and says when a
+   refresh last succeeded, the time the state file keeps. It also says why the refresh failed. The
+   maintainer chose to check that records are valid JSON when gofloor matches and not in the
+   reading, so that a bad record shows on every run (section 6.4),
    and no bound on how old the archive may grow while refreshes keep failing their checksum, as for
    refreshes that fail for any other cause (section 12): both tentatively on 2026-11-18, and as
    final on 2026-11-19. A bound would add a threshold and a new cause of exit code 2 for a failure
@@ -1808,7 +1879,8 @@ repository its scheduled scan is on manual trigger (a manual run executes the sc
     differed from the archive, and the next run read every record again. With the state written
     first, a kill between the two writes left the time of a refresh whose archive never arrived, and
     the next run did not refresh. A run that hashed one archive and read another stored a wrong
-    pair, which a later run trusted. Section 6.4 follows from these results. Two limits are
+    pair, which a later run trusted. Section 6.4 follows from these results; keeping no hash, only
+    the time of the last successful refresh, it lets no run trust a wrong pair. Two limits are
     accepted, so that the refresh needs no lock. Each of several runs that refresh at once downloads
     the archive, and the last rename wins: when the archive changed during their downloads, the one
     that was current when the earlier download began can stay in use until the next refresh. A run
@@ -1860,7 +1932,9 @@ repository its scheduled scan is on manual trigger (a manual run executes the sc
     records that count, so that either can fail (section 6.4). A replacement by a local folder
     names no module version (by `go help mod edit`; not tried), so then only the required version
     is matched. A `replace` whose left side names a version is matched only when that version is
-    the one required (by `go help mod edit`; not tried).
+    the one required (by `go help mod edit`; not tried). Confirmed by the maintainer on
+    2026-11-20: when a `replace` with the required version and one with no version both name the
+    module, only the one with the version applies, as for the Go command.
 21. **A test file that only the host compiles.** Off the target, a package of the module that
     fails to build in the test run counts in the host gap (section 5, rules 6 and 10), on the
     ground that `build` passed for the target. `build` never compiled a file that exists only for
@@ -2473,6 +2547,13 @@ Tried on 2026-11-20 on linux/amd64 with go1.27.3:
   tests pass on linux/amd64 under go1.27.3 and go1.26.0. Nothing of it has run on macOS, on
   Windows or on an arm64 host, and the proof of the host gap (9.3) skips on Linux, so the gap for
   a test file that does not build for the host has been provoked on no host.
+- The check `compromised` was then built, with the decisions that the maintainer confirmed on
+  2026-11-20 (end of section 2). Its tests pass on linux/amd64 under go1.27.3 and go1.26.0; they
+  read only archives that they write themselves, from a cache folder of their own or a local
+  server of their own. Nothing of it has run on macOS, on Windows or on an arm64 host, and no test
+  and no run has reached the real archive or its server. Its tests also showed, under both
+  toolchains, that Go reads some proxy values that it cannot parse as a proxy of another name:
+  `HTTPS_PROXY=http://[::1` as a proxy whose host is `http`.
 
 ## 17. Alternatives considered
 
