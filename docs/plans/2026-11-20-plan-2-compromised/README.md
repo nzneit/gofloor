@@ -19,9 +19,10 @@ for the result's new fields and still knows no check by name.
 under the toolchain each module names, and one HTTPS file.
 
 **Spec:** `docs/specs/2026-11-18-gofloor-design.md` at `e62f877`, approved by the maintainer.
-Section numbers are that document's; "line N" is its line N at that commit. Lines 1068 to 1072 of
-the spec were changed on this branch at the maintainer's word (P20); every other line is as at
-`e62f877`, and no line number moved. The binding rulings for
+Section numbers are that document's; "line N", in this README and in the comments of the code, is
+its line N at that commit. The spec was changed after the build, at the maintainer's word, in
+`7970aea` (lines 1068 to 1072, P20) and `270df82` (the other items of "Spec wording this plan
+assumes"), and its line numbers moved with the second. The binding rulings for
 this plan are the controller's brief, `.superpowers/plan-review/plan-2-brief.md` (kept outside the
 repository; cited here as A1 to D8), and its trials `.superpowers/plan-review/plan-2-trials.md`
 (T1 to T5). The plan's review tried eight more of its beliefs in
@@ -751,11 +752,11 @@ Each is a place where the plan builds what the spec does not say, or says otherw
 why, the alternative, the cost if wrong, and the spec lines. Tasks cite them as P1 to P20; P21 was
 taken out of K14 after the build's reviews.
 
-**Confirmed by the maintainer on 2026-11-20: P2, P4, P6, P7, P13, P15 and P21, as built.** The
-maintainer took the controller's recommendation on each ("I accept all five", for five groups of
-decisions put to them that day; the other members of those groups are X1 to X5 and X11, under
-"Changes made while the plan was executed"). P20 was decided the same day (see the item). These
-costs were named before the confirmation:
+**Confirmed by the maintainer on 2026-11-20: P1 to P21, as built.** First the maintainer took the
+controller's recommendation on P2, P4, P6, P7, P13, P15 and P21 ("I accept all five", for five
+groups of decisions put to them that day; the other members of those groups are X1 to X5 and X11,
+under "Changes made while the plan was executed"). P20 was decided the same day (see the item).
+These costs were named before that first confirmation:
 
 - By P6, P7 and P13, one malformed record in the archive gives exit code 2 to every adopter until
   the archive is corrected or the adopter turns the setting on; an unreadable range inside a
@@ -769,9 +770,11 @@ costs were named before the confirmation:
 - By P21, an adopter learns of the setting only when the gap comes. By P15, the output is long on
   the day the archive breaks in a repository of many modules.
 
-The spec does not state them yet: their wording under "Spec wording this plan assumes" is written
-into the spec in one pass, once the other items are decided. P1, P3, P5, P8 to P12, P14 and P16 to
-P19 still wait for the maintainer's word.
+The 24 others were confirmed the same day on the controller's recommendation ("Yes to the rest"),
+after a list of them by name with one line each: P1, P3, P5, P8 to P12, P14 and P16 to P19 here,
+and X6 to X10 and X12 to X17 under "Changes made while the plan was executed". The spec states P1
+to P21 since `270df82`, but for P20, whose sentence it holds since `7970aea`; the wording is under
+"Spec wording this plan assumes".
 
 - **P1. A package `internal/osv`** (A1). Built: the archive, its refresh, reading, records,
   SemVer, ranges and judgement in `internal/osv`; `checks/compromised.go` runs the Go command and
@@ -966,14 +969,13 @@ P19 still wait for the maintainer's word.
   failed, the tests did not run, and the sentence is not true there. Alternatives: a second text
   for such runs; or one sentence that is true in every run, in place of the spec's, such as `The
   tests run with or without the setting, since only a failure of this check stops them.` The
-  controller recommends the second, which changes the spec's fixed copy (lines 1068 to 1069 and
-  the same words at lines 846 to 851) and so needs the maintainer's word; Tasks 8, 9 and 12 would
-  then take the new sentence in their expected texts. Cost of building it as written: a sentence
-  that misleads in those runs. Spec lines 846 to 851. The maintainer decided it on 2026-11-20: the
-  second alternative, the sentence above, in place of "The tests ran anyway"; the spec's lines 1068
-  to 1072 were changed in `7970aea`, and the code (`blockED`) and the tests carry it. Lines 846 to
-  851 stay, since they already say that the tests run with or without the setting, and the task
-  files stay as approved.
+  controller recommended the second, which changes the spec's fixed copy (lines 1068 to 1069 and
+  the same words at lines 846 to 851) and so needed the maintainer's word. Cost of building it as
+  written: a sentence that misleads in those runs. Spec lines 846 to 851. The maintainer decided it
+  on 2026-11-20: the second alternative, the sentence above, in place of "The tests ran anyway"; the
+  spec's lines 1068 to 1072 were changed in `7970aea`, and the code (`blockED`) and the tests carry
+  it. Lines 846 to 851 stay, since they already say that the tests run with or without the setting,
+  and the task files stay as approved.
 - **P21. Block B leaves out the spec's clause "which the setting covers".** Built: block B's last
   sentence ends at "this check reports a gap", as K14 gives it. Why: when the gap does come, its
   own text gives the way out with every condition, and half a sentence about the setting here
@@ -1040,7 +1042,7 @@ Each changes nothing the spec fixes. Tasks cite them as K1 to K15.
   (line 818) is read as the spec's own explanation, not a text for the message: when the gap does
   come, its own text gives the way out with every condition, and half a sentence about the setting
   here would invite an adopter to set it before the gap comes. Since this leaves out a clause of
-  the spec, it needs the maintainer's word as P21.
+  the spec, it needed the maintainer's word as P21, which it has since 2026-11-20.
 - **K15. A user cache folder that is not an absolute path is no cache folder.** `os.UserCacheDir`
   returns a relative folder with no error for a relative `HOME` (plan-2-review-trials.md, trial 5),
   and gofloor would then write inside the folder it runs in, against "Writes". `cmd/floor`'s
@@ -1056,19 +1058,25 @@ whole-branch reviews of the build; X18 is the maintainer's own word, of 2026-11-
 two texts, and the controller's ruling on a review of that change for its other two. Each is
 built, and each is tested but for two parts that no test can fail: X5's limited reader, a second
 guard that `archive/zip` makes unreachable, since it returns `zip.ErrFormat` first; and X2's flag,
-since every text that reaches it is non-empty. Each of X1 to X17, and the last two texts of X18,
-needs the maintainer's word, as P1 to P21 do; the next paragraph says which have it. The task
-files are as they were approved; where they differ from this section, this section says what the
-code does. Code and tests cite them as X1 to X18.
+since every text that reaches it is non-empty. Each of X1 to X17 needed the maintainer's word, as
+P1 to P21 did, and has it since 2026-11-20 (next paragraph). The task files are as they were
+approved; where they differ from this section, this section says what the code does. Code and tests
+cite them as X1 to X18.
 
-**Confirmed by the maintainer on 2026-11-20: X1 to X5 and X11, as built**, with P2, P4, P6, P7,
-P13, P15 and P21 (see "Decisions that need the maintainer's word"). The costs named before the
-confirmation: for X1 to X5, those of P6, P7 and P13, one malformed record or archive giving exit
-code 2 until it is corrected or the setting is on; for X11, that it changes plan 1's rule for
-every `reason` of `floor.json`, `vulnerabilities` included, and that U+1D159 alone is still
-accepted. X5's own cost, that every refresh fails once the archive outgrows a limit, until a
-release raises it, was named in the list of the controller's rulings given with the build. X6 to
-X10 and X12 to X17, and the last two texts of X18, still wait for the maintainer's word.
+**Confirmed by the maintainer on 2026-11-20: X1 to X17, as built.** First X1 to X5 and X11, with
+P2, P4, P6, P7, P13, P15 and P21 (see "Decisions that need the maintainer's word"). The costs named
+before that first confirmation: for X1 to X5, those of P6, P7 and P13, one malformed record or
+archive giving exit code 2 until it is corrected or the setting is on; for X11, that it changes
+plan 1's rule for every `reason` of `floor.json`, `vulnerabilities` included, and that U+1D159
+alone is still accepted. X5's own cost, that every refresh fails once the archive outgrows a limit,
+until a release raises it, was named in the list of the controller's rulings given with the build.
+X6 to X10 and X12 to X17 were confirmed the same day on the controller's recommendation, among the
+24 others listed by name with one line each (see "Decisions that need the maintainer's word"). The
+spec states those that change what it says since `270df82`; X2, X6, X7, X8, X13, X14, X16 and X17
+change no spec text, since they are matters of the code, its texts and its tests, at a level the
+spec does not reach. X18's first two texts are the maintainer's own word. Of its last two, the
+shuffle seed's error and the fetch's own error, the maintainer was told on 2026-11-20 that they were
+fixed by the controller's ruling, and did not object.
 
 - **X1. A key given more than once inside a range or an event** (widens P13). Built: a key given
   more than once inside a range (`type` or `events`, matched as `encoding/json` matches a field)
@@ -1284,10 +1292,10 @@ X10 and X12 to X17, and the last two texts of X18, still wait for the maintainer
 
 ## Spec wording this plan assumes
 
-The sentences the spec would need for the maintainer's yes. The spec file itself is not edited,
-but for lines 1068 to 1072 (item 18). On 2026-11-20 the maintainer confirmed the decisions behind
-items 2, 3, 6, 12, 19, 20 and 21 (P2, P4, P6, P7, P13, P15, P21, X1 to X5 and X11); these
-sentences are written into the spec in one pass, once the other items are decided.
+The sentences the spec needed for the maintainer's yes. On 2026-11-20 the maintainer confirmed
+every decision behind them, and the items were written into the spec that day in `270df82`, item 18
+in `7970aea` before it; the items stay here as the record of what was asked. Where the spec says
+something else than an item's words because the code differs, the item says so.
 
 1. Section 8, the table's `checks` row (P1): "... `compromised` asks the package `osv`, which
    refreshes, reads and matches the OSV archive (section 6.4)", and a row `osv`: "The OSV archive
@@ -1318,29 +1326,41 @@ sentences are written into the spec in one pass, once the other items are decide
    than one key of the record matches makes the record one gofloor cannot read." And in "Unknown
    values": "an entry whose `ranges` and `versions` are each absent, `null` or empty", and "a key
    given more than once inside a range or an event makes that range one gofloor cannot decode"
-   (X1, X3).
+   (X1, X3). The spec says otherwise in two places, since the code differs: a key given more than
+   once inside an event makes it an event that does not hold exactly one of the four, as X1 says,
+   not a range that cannot be decoded; and, for `withdrawn`, only the exact key withdraws a record,
+   while two keys that `encoding/json` matches to it still make the record one gofloor cannot read.
 7. Section 7, rule 5, the `compromised` item (P8, P9): "... at the line of `go.mod` that requires
    it, or that replaces it ...; for an indirect requirement, one more line names `go mod why -m`."
+   The spec says "when the covered version is an indirect requirement's", since the code gives no
+   such line for a covered replacement (X12).
 8. Lines 918 to 919 (P10): "The versions the report covers are its ranges' events and listed
    versions as the record gives them, or 'every version' for a range from `0` with no bound. A
    replacement's message advises only on its `replace` line."
 9. Section 9.3 (P11): "A proof that resolves the `compromised` fixture's dependency skips where the
-   toolchain under test cannot be reached from a module cache of the test's own."
+   toolchain under test cannot be reached from a module cache of the test's own." The spec also
+   names the two cases in which the code skips: a toolchain that is neither the Go that runs the
+   tests nor in the machine's module cache, and a system that refuses the symbolic link.
 10. Section 7, a rule after rule 8 (P12): "Text that comes from outside gofloor, the `reason` of
     `floor.json` included, is printed with each character that is not printable, and each byte
     that is not valid UTF-8, escaped as Go quotes it."
 11. Section 14, point 20 (P14): "When a `replace` with the required version and one with no version
-    both name the module, only the first applies, as for the Go command."
+    both name the module, only the first applies, as for the Go command." The spec says "only the
+    one with the version applies", since the code prefers it in whichever order the lines come.
 12. Line 825 (P15): "... says, under the check of each module ...".
 13. Lines 887 to 891 (P16): "A requirement or a replacement whose version is not SemVer 2.0.0
-    after its `v` is a `go.mod` that `compromised` could not read."
+    after its `v` is a `go.mod` that `compromised` could not read." The spec says that such a
+    version makes the output of `go mod edit -json` one that `compromised` cannot read, and that the
+    check could not run, as the code's text says; in the spec "a `go.mod` that cannot be read" is
+    another error (4.4).
 14. Line 729 (P17): "... which proxy the request used, as its scheme, host and port, ...".
 15. Line 730 (Task 5's `TestTheClientTakesItsProxyFromTheEnvironment`; plan-2-review-trials.md,
     trial 8), in place of "Go ignores a proxy value that it cannot parse, with no error": "Go
     ignores some proxy values that it cannot parse and reads others as a proxy of another name; in
     both cases the run names the proxy the request used, or none."
 16. Lines 783 to 788 (P18): "... an unknown value in the same record as an entry that covers the
-    dependency is not named."
+    dependency is not named." The spec says "an unknown value for the dependency", since the code
+    still names an unknown value of that record for another dependency.
 17. Lines 742 to 743 (P19): "When a refresh finds the server's file equal to an archive that fails
     the reading, the check could not run and says so."
 18. Lines 1068 to 1072 (P20): none, since the maintainer chose the second alternative on
@@ -1362,6 +1382,11 @@ sentences are written into the spec in one pass, once the other items are decide
     a toolchain's refusal, the shuffle seed's error and the fetch's own error included ..." (X18).
     The rule does not yet cover the Go command's own output in plan 1's checks, which this wording
     leaves out for plan 3; no other text it does not cover that a repository can reach is known.
+    The spec holds items 10 and 22 as section 7, rule 11, after rule 10, so that no rule is
+    renumbered. Since the code escapes no other text, the rule there also names what it does not
+    cover: the Go command's own output in `tidy`, `build` and `test`, and the two texts that only
+    the machine's environment is known to reach (X18); and it says that a quote and a backslash are
+    printed as they are (P12).
 
 ## Deferred to later plans
 
