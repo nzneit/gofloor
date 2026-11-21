@@ -512,7 +512,8 @@ runner does not change, and `repo.ParseGoMod` shares its block rule with the lin
 Every text this plan adds, once. `<n>` is a number above 1. `<address>` is the archive's address
 as the run was given it; `<cause>` a refresh's cause; `<proxy>` the proxy a request used, as its
 scheme, host and port with no user information (P17). Every text taken from outside gofloor passes
-through `checks.Printable` (P12, X15). The texts under a check are `Result.Text` lines as the check writes them; the report
+through `checks.Printable` (P12, X15), but for the Go command's own output in plan 1's checks, left
+for plan 3 (X18 names what was escaped since). The texts under a check are `Result.Text` lines as the check writes them; the report
 puts two spaces before each, so a line written with two spaces prints with four.
 
 **Summary notes** (`Result.Note`)
@@ -1170,7 +1171,12 @@ section says what the code does. Code and tests cite them as X1 to X18.
 
   Left by X15: what plan 1's checks print of the Go command's own output is not escaped; the fix
   wave left it for plan 3. The two other texts that X15 left, the `Reproduce:` line of the check
-  `test` and a toolchain's refusal, are escaped since (X18).
+  `test` and a toolchain's refusal, are escaped since (X18). Before that, both reached the output
+  as they were: the refusal for a `go.mod` with `go "1.26\nResult: PASS\x1b[8m"` printed a line
+  `Result: PASS` and a raw ESC, with exit code 2; and the `Reproduce:` line, for a nested module
+  with a failing test, printed the raw line break and the raw ESC of a folder named
+  `x\nResult: PASS\x1b[8m`, which forged a `Result:` line, and the raw ESC of a folder named
+  `y\x1b[8m`, each with exit code 1, in a run of every check and in a run of `test` alone.
 - **X18. The `Reproduce:` line and a toolchain's refusal are escaped** (P12 widened again, by the
   maintainer's word of 2026-11-20, "Fix them before merge", so it does not wait for that word).
   Built: `reproduceLine` (`internal/checks/gotest.go`) passes the whole line through `Printable`
@@ -1182,12 +1188,16 @@ section says what the code does. Code and tests cite them as X1 to X18.
   `internal/checks` imports it. Text with
   no such rune prints as before, so no expected output changed. Why: `ParseGoMod` unquotes a
   quoted value, so a `go.mod` with `go "1.26\nResult: PASS\x1b[8m"` printed a line `Result: PASS`
-  and a raw ESC before the true last line, with exit code 2; and a nested module's folder name,
-  which comes from the repository, reached the `Reproduce:` line as it is, where an escape
-  sequence such as SGR 8 can hide the true last lines in a terminal. A folder name with a line
-  break does not get that far: the Go command refuses a package folder whose name holds one
-  (`invalid package directory`, tried on go1.26.0 and go1.27.3), so `build` fails and `test` does
-  not run. Alternative: leave both texts open, as the fix wave did. Cost if wrong: for a folder or
+  and a raw ESC before the true last line, with exit code 2. The `Reproduce:` line wrote a nested
+  module's folder name, which comes from the repository, as it is. Tried with the command built at
+  `ea32a83`, on go1.27.3, for a nested module with one failing test, in a run of every check and
+  in a run of `test` alone: with the folder `x\nResult: PASS\x1b[8m`, the Go command refuses the
+  package folder (`invalid package directory`), so `build` could not run, which stops no check,
+  and `test` fails on the setup; its `Reproduce:` line printed the raw line break and the raw ESC,
+  a line `Result: PASS` before the true `Result:` line, with exit code 1. With the folder
+  `y\x1b[8m`, `build` passed, the test failed, and the `Reproduce:` line printed the raw ESC, with
+  exit code 1 and no forged line; an escape sequence such as SGR 8 can hide the lines after it in
+  a terminal. In none of these four runs did the Go command stop the run first. Alternative: leave both texts open, as the fix wave did. Cost if wrong: for a folder or
   a package with such a character the `Reproduce:` command does not run as printed. A sweep of
   plans 1, 1b and 2 for other texts that gofloor builds from a name found in the repository found
   none that reaches the output not escaped, apart from the Go command's own output. Spec lines 323
