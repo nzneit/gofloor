@@ -19,15 +19,17 @@ for the result's new fields and still knows no check by name.
 under the toolchain each module names, and one HTTPS file.
 
 **Spec:** `docs/specs/2026-11-18-gofloor-design.md` at `e62f877`, approved by the maintainer.
-Section numbers are that document's; "line N", in this README and in the comments of the code, is
-its line N at that commit. The spec was changed after the build, at the maintainer's word, in
-`7970aea` (lines 1068 to 1072, P20), `270df82` (the other items of "Spec wording this plan
-assumes", the corrections they need, and the record of the confirmation) and `8208d5c` (corrections
-of these), and its line numbers moved with the last two. The binding rulings for this plan are the
-controller's brief, `.superpowers/plan-review/plan-2-brief.md` (kept outside the repository; cited
-here as A1 to D8), and its trials `.superpowers/plan-review/plan-2-trials.md` (T1 to T5). The plan's
-review tried eight more of its beliefs in `.superpowers/plan-review/plan-2-review-trials.md` (cited
-as plan-2-review-trials.md, trials 1 to 8), and the controller's rulings on the three reviews are
+Section numbers are that document's; "line N", in this README, is its line N at that commit. The
+comments of the code cite the spec by section and by rule, mechanic, point or bullet since
+`9c059b4`. The spec was changed after the build, at the maintainer's word, in `7970aea` (lines 1068
+to 1072, P20), `270df82` (the other items of "Spec wording this plan assumes", the corrections they
+need, and the record of the confirmation), `8208d5c` (corrections of these) and `b430eac` (the
+confirmation of X18's last two texts), and its line numbers moved with `270df82` and `8208d5c`. The
+binding rulings for this plan are the controller's brief, `.superpowers/plan-review/plan-2-brief.md`
+(kept outside the repository; cited here as A1 to D8), and its trials
+`.superpowers/plan-review/plan-2-trials.md` (T1 to T5). The plan's review tried eight more of its
+beliefs in `.superpowers/plan-review/plan-2-review-trials.md` (cited as plan-2-review-trials.md,
+trials 1 to 8), and the controller's rulings on the three reviews are
 `.superpowers/plan-review/rulings-plan-2.md` (cited by finding, such as S11 or Q2). One more reader
 rechecked the revised plan in `.superpowers/plan-review/plan-2-recheck.md` (cited as
 plan-2-recheck.md, findings C1 to C9 and trials T-A to T-L). A few facts about Go are marked "tried
@@ -157,9 +159,9 @@ a skipped folder's reason, the text of a `go.mod` that cannot be read and the er
 run (X15). After the build, at the maintainer's word, two more texts of plan 1 are escaped: the
 `Reproduce:` line of `test` and a toolchain's refusal; and two that a review then found, the
 shuffle seed's error in `test` and the fetch's own error (X18). The escaping is done place by
-place. The Go command's own output in plan 1's checks is not escaped yet and is left for plan 3;
-no other text from outside gofloor that a repository can reach is known to reach the output
-unescaped.
+place. The Go command's own output in plan 1's checks is not escaped yet and is left for a change of
+its own before plan 3 (X18); no other text from outside gofloor that a repository can reach is known
+to reach the output unescaped.
 
 ---
 
@@ -517,9 +519,10 @@ Every text this plan adds, once. `<n>` is a number above 1. `<address>` is the a
 as the run was given it; `<cause>` a refresh's cause; `<proxy>` the proxy a request used, as its
 scheme, host and port with no user information (P17). Every text taken from outside gofloor passes
 through `checks.Printable` (P12, X15), but for the Go command's own output in plan 1's checks, left
-for plan 3; no other exception that a repository can reach is known (X18 names what was escaped
-since). The texts under a check are `Result.Text` lines as the check writes them; the report
-puts two spaces before each, so a line written with two spaces prints with four.
+for a change of its own before plan 3 (X18); no other exception that a repository can reach is known
+(X18 names what was escaped since). The texts under a check are `Result.Text` lines as the check
+writes them; the report puts two spaces before each, so a line written with two spaces prints with
+four.
 
 **Summary notes** (`Result.Note`)
 
@@ -886,8 +889,8 @@ to P21 since `270df82`, made exact in `8208d5c`, but for P20, whose sentence it 
   the rule 12 proof and the row's proofs do not run; CI's jobs (9.4) name their toolchain, which is
   the running Go there. Spec lines 1384 to 1394; 14, point 9.
 - **P12. Text from outside gofloor reaches the output with what is not printable escaped, but for
-  the Go command's own output in plan 1's checks, left for plan 3; no other exception that a
-  repository can reach is known**
+  the Go command's own output in plan 1's checks, left for a change of its own before plan 3 (X18);
+  no other exception that a repository can reach is known**
   (D7, *mine*). A member's name, a record's identifier, a module path or a version taken from a
   record, a header's value, an error's text and the `reason` of `floor.json` are printed through
   `checks.Printable`, which writes each rune for which `strconv.IsPrint` is false as Go escapes it
@@ -906,9 +909,9 @@ to P21 since `270df82`, made exact in `8208d5c`, but for P20, whose sentence it 
   errors that stop a run are escaped; the helper is `checks.Printable`, in a file of its own.
   Widened again (X18): the `Reproduce:` line of `test` and a toolchain's refusal are escaped at
   the maintainer's word, and the shuffle seed's error and the fetch's own error after a review.
-  The Go command's own output in plan 1's checks is not escaped yet; it is left for plan 3. No
-  other text from outside gofloor that a repository can reach is known to reach the output
-  unescaped.
+  The Go command's own output in plan 1's checks is not escaped yet; it is left for a change of its
+  own before plan 3 (X18). No other text from outside gofloor that a repository can reach is known
+  to reach the output unescaped.
 - **P13. A key given more than once makes a record one that gofloor cannot read.** Built: the one
   `json.Unmarshal` of Task 3 decodes each field it reads into a type that counts the calls of its
   `UnmarshalJSON`, one per key that `encoding/json` matches to the field (about 20 lines). `id` or
@@ -1055,13 +1058,13 @@ Each changes nothing the spec fixes. Tasks cite them as K1 to K15.
 
 The controller ruled on X1 to X17 while the tasks were built, and in the fix wave after three
 whole-branch reviews of the build; X18 is the maintainer's own word, of 2026-11-20, for its first
-two texts, and the controller's ruling on a review of that change for its other two. Each is
-built, and each is tested but for two parts that no test can fail: X5's limited reader, a second
-guard that `archive/zip` makes unreachable, since it returns `zip.ErrFormat` first; and X2's flag,
-since every text that reaches it is non-empty. Each of X1 to X17 needed the maintainer's word, as
-P1 to P21 did, and has it since 2026-11-20 (next paragraph). The task files are as they were
-approved; where they differ from this section, this section says what the code does. Code and tests
-cite them as X1 to X18.
+two texts, and the controller's ruling on a review of that change for its other two, which the
+maintainer confirmed on 2026-11-21. Each is built, and each is tested but for two parts that no test
+can fail: X5's limited reader, a second guard that `archive/zip` makes unreachable, since it returns
+`zip.ErrFormat` first; and X2's flag, since every text that reaches it is non-empty. Each of X1 to
+X17 needed the maintainer's word, as P1 to P21 did, and has it since 2026-11-20 (next paragraph).
+The task files are as they were approved; where they differ from this section, this section says
+what the code does. Code and tests cite them as X1 to X18.
 
 **Confirmed by the maintainer on 2026-11-20: X1 to X17, as built.** First X1 to X5 and X11, with
 P2, P4, P6, P7, P13, P15 and P21 (see "Decisions that need the maintainer's word"). The costs named
@@ -1077,7 +1080,8 @@ since `8208d5c` (section 7, rule 11); X2, X6, X7, X8, X13, X16 and X17 change no
 they are matters of the code, its texts and its tests, at a level the spec does not reach. X18's
 first two texts are the maintainer's own word. Of its last two, the shuffle seed's error and the
 fetch's own error, the maintainer was told on 2026-11-20 that they were fixed by the controller's
-ruling, and did not object.
+ruling, and did not object; the maintainer confirmed them on 2026-11-21, and the spec says so since
+`b430eac` (end of section 2).
 
 - **X1. A key given more than once inside a range or an event** (widens P13). Built: a key given
   more than once inside a range (`type` or `events`, matched as `encoding/json` matches a field)
@@ -1204,10 +1208,10 @@ ruling, and did not object.
   whose name holds a line break and `Result: PASS` forged that line in the output, and that an
   escape sequence in the name could hide the true last line in a terminal; P12 means that no text
   from outside gofloor should reach the output so; the Go command's own output in plan 1's checks
-  still can, left for plan 3, and no other text is known to (X18 escapes four more texts).
-  Alternative: escape plan 2's texts only, as
-  built before the fix wave. Cost if wrong: a path with such a character prints escaped; with none
-  it prints as before, so no expected output changes. Spec lines 323 to 325.
+  still can, left for a change of its own before plan 3 (X18), and no other text is known to (X18
+  escapes four more texts). Alternative: escape plan 2's texts only, as built before the fix wave.
+  Cost if wrong: a path with such a character prints escaped; with none it prints as before, so no
+  expected output changes. Spec lines 323 to 325.
 - **X16. One function builds the archive's `Source`.** Built: `cmd/floor`'s `archiveSource` gives
   the folder `osv` in gofloor's cache folder, or `DirErr` when the user's cache folder could not be
   found, with the address, the User-Agent and the clock. Why: the one place that builds what the
@@ -1236,7 +1240,8 @@ ruling, and did not object.
 - **X18. The `Reproduce:` line, a toolchain's refusal, the shuffle seed's error and the fetch's own
   error are escaped** (P12 widened again: the first two by the maintainer's word of 2026-11-20,
   "Fix them before merge", so they do not wait for that word; the other two by the controller's
-  ruling on a review of that change).
+  ruling on a review of that change, told to the maintainer on 2026-11-20 and confirmed by the
+  maintainer on 2026-11-21).
   Built: `reproduceLine` (`internal/checks/gotest.go`) passes the whole line through `Printable`
   in one call at its return, so that neither the folder, nor a package argument, nor the toolchain
   can carry a rune that is not printable; the runner (`internal/runner/runner.go`) passes each
@@ -1291,14 +1296,23 @@ ruling, and did not object.
   not shown. Spec lines 323 to 325,
   1133 to 1135, 1167 to 1169, 1204 to 1206.
 
+  **Decided on 2026-11-21, not built: one escape in `report`.** The maintainer took the controller's
+  recommendation: `report` escapes every line it writes, in one place (`writeParts` in
+  `internal/report/report.go`); a tab is kept as it is; the rule is the plain one of
+  `strconv.IsPrint`. Its cost was named: ordinary spaces and joiners of other languages, such as a
+  no-break space, U+3000 and U+200D, print escaped; a kinder rule was named as the alternative and
+  not chosen. It is built as a small pull request of its own after this plan's pull request is
+  merged and before plan 3. The escapes in the single places stay.
+
 ## Spec wording this plan assumes
 
 The sentences the spec needed for the maintainer's yes. On 2026-11-20 the maintainer confirmed
 every decision behind them but the last two texts of X18 in item 22, of which the maintainer was
-told and did not object. The items were written into the spec on 2026-11-21 in `270df82` and made
-exact the same day in `8208d5c`, item 18 on 2026-11-20 in `7970aea`; the items stay here as the
-record of what was asked. Where the spec says something else than an item's words because the code
-differs, the item says so.
+told and did not object; the maintainer confirmed those two on 2026-11-21, and the spec says so
+since `b430eac`. The items were written into the spec on 2026-11-21 in `270df82` and made exact the
+same day in `8208d5c`, item 18 on 2026-11-20 in `7970aea`; the items stay here as the record of what
+was asked. Where the spec says something else than an item's words because the code differs, the
+item says so.
 
 1. Section 8, the table's `checks` row (P1): "... `compromised` asks the package `osv`, which
    refreshes, reads and matches the OSV archive (section 6.4)", and a row `osv`: "The OSV archive
