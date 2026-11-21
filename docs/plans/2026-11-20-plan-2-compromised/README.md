@@ -157,7 +157,8 @@ run (X15). After the build, at the maintainer's word, two more texts of plan 1 a
 `Reproduce:` line of `test` and a toolchain's refusal; and two that a review then found, the
 shuffle seed's error in `test` and the fetch's own error (X18). The escaping is done place by
 place. The Go command's own output in plan 1's checks is not escaped yet and is left for plan 3;
-no other text from outside gofloor is known to reach the output unescaped.
+no other text from outside gofloor that a repository can reach is known to reach the output
+unescaped.
 
 ---
 
@@ -515,7 +516,8 @@ Every text this plan adds, once. `<n>` is a number above 1. `<address>` is the a
 as the run was given it; `<cause>` a refresh's cause; `<proxy>` the proxy a request used, as its
 scheme, host and port with no user information (P17). Every text taken from outside gofloor passes
 through `checks.Printable` (P12, X15), but for the Go command's own output in plan 1's checks, left
-for plan 3; no other exception is known (X18 names what was escaped since). The texts under a check are `Result.Text` lines as the check writes them; the report
+for plan 3; no other exception that a repository can reach is known (X18 names what was escaped
+since). The texts under a check are `Result.Text` lines as the check writes them; the report
 puts two spaces before each, so a line written with two spaces prints with four.
 
 **Summary notes** (`Result.Note`)
@@ -859,7 +861,8 @@ taken out of K14 after the build's reviews.
   the rule 12 proof and the row's proofs do not run; CI's jobs (9.4) name their toolchain, which is
   the running Go there. Spec lines 1384 to 1394; 14, point 9.
 - **P12. Text from outside gofloor reaches the output with what is not printable escaped, but for
-  the Go command's own output in plan 1's checks, left for plan 3; no other exception is known**
+  the Go command's own output in plan 1's checks, left for plan 3; no other exception that a
+  repository can reach is known**
   (D7, *mine*). A member's name, a record's identifier, a module path or a version taken from a
   record, a header's value, an error's text and the `reason` of `floor.json` are printed through
   `checks.Printable`, which writes each rune for which `strconv.IsPrint` is false as Go escapes it
@@ -879,7 +882,8 @@ taken out of K14 after the build's reviews.
   Widened again (X18): the `Reproduce:` line of `test` and a toolchain's refusal are escaped at
   the maintainer's word, and the shuffle seed's error and the fetch's own error after a review.
   The Go command's own output in plan 1's checks is not escaped yet; it is left for plan 3. No
-  other text from outside gofloor is known to reach the output unescaped.
+  other text from outside gofloor that a repository can reach is known to reach the output
+  unescaped.
 - **P13. A key given more than once makes a record one that gofloor cannot read.** Built: the one
   `json.Unmarshal` of Task 3 decodes each field it reads into a type that counts the calls of its
   `UnmarshalJSON`, one per key that `encoding/json` matches to the field (about 20 lines). `id` or
@@ -1233,8 +1237,17 @@ section says what the code does. Code and tests cite them as X1 to X18.
     `Result:`.
 
   A second sweep, for errors from the system whose text can name a path, found no further place
-  that a repository can reach and that prints such an error unescaped. The escaping is done place
-  by place, so no other place is known; that none exists is not shown. Spec lines 323 to 325,
+  that a repository can reach and that prints such an error unescaped. Two texts from outside
+  gofloor are known to reach the output unescaped, neither of them the Go command's own output in
+  plan 1's checks, and no file of a repository is known to reach either: the probe's stop when a
+  toolchain could not be had (`internal/runner/runner.go`), which holds what `go version` printed
+  and `os/exec`'s error, and the first line of a command that could not start or was stopped
+  (`couldNotRun` in
+  `internal/checks/check.go`, for `tidy`, `build` and `test`), which holds `os/exec`'s error. The
+  environment can reach the first: with a `PATH` that begins with a folder whose name holds ESC
+  and that holds a `go` that cannot be executed, the probe's stop printed a raw ESC, with exit
+  code 2. The escaping is done place by place, so no other place is known; that none exists is
+  not shown. Spec lines 323 to 325,
   1133 to 1135, 1167 to 1169, 1204 to 1206.
 
 ## Spec wording this plan assumes
@@ -1314,7 +1327,7 @@ but for lines 1068 to 1072 (item 18).
     the text of a `go.mod` that cannot be read, the errors that stop a run, the `Reproduce:` line,
     a toolchain's refusal, the shuffle seed's error and the fetch's own error included ..." (X18).
     The rule does not yet cover the Go command's own output in plan 1's checks, which this wording
-    leaves out for plan 3; no other text it does not cover is known.
+    leaves out for plan 3; no other text it does not cover that a repository can reach is known.
 
 ## Deferred to later plans
 
