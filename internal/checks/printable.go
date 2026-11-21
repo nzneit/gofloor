@@ -33,8 +33,10 @@ func Printable(s string) string {
 // as the output may print it: in each indented line every leading tab after
 // the two spaces is written as two spaces, as report writes a finding's
 // message lines, and every line then goes through Printable. The indented
-// lines are what a command printed, as for go mod edit (X14), or an error
-// that names a path, as for the fetch (X18).
+// lines are what a command printed, as for go mod edit (X14) and the fetch,
+// or an error that names a path, as for the fetch (X18); a line that a line
+// break in such a path starts is not indented, and goes through Printable all
+// the same.
 func GoCommandText(text []string) []string {
 	out := make([]string, len(text))
 	for i, line := range text {
