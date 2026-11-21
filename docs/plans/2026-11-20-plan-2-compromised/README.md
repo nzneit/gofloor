@@ -751,6 +751,28 @@ Each is a place where the plan builds what the spec does not say, or says otherw
 why, the alternative, the cost if wrong, and the spec lines. Tasks cite them as P1 to P20; P21 was
 taken out of K14 after the build's reviews.
 
+**Confirmed by the maintainer on 2026-11-20: P2, P4, P6, P7, P13, P15 and P21, as built.** The
+maintainer took the controller's recommendation on each ("I accept all five", for five groups of
+decisions put to them that day; the other members of those groups are X1 to X5 and X11, under
+"Changes made while the plan was executed"). P20 was decided the same day (see the item). These
+costs were named before the confirmation:
+
+- By P6, P7 and P13, one malformed record in the archive gives exit code 2 to every adopter until
+  the archive is corrected or the adopter turns the setting on; an unreadable range inside a
+  readable record does so only for the adopters that require that module. Four readings of P6 fail
+  open: an absent `aliases`, an empty `affected`, an entry with no `package`, and a withdrawal
+  dated in the future; if one of them is wrong, a report is passed over in silence.
+- By P4, each run costs about 0.2 to 0.25 s more, and the spec's sentence on a kept SHA-256 is
+  dropped.
+- By P2, a machine with no network and an archive on disk makes one failed request, and prints
+  its note, on every run; where packets are dropped that request lasts up to 30 s.
+- By P21, an adopter learns of the setting only when the gap comes. By P15, the output is long on
+  the day the archive breaks in a repository of many modules.
+
+The spec does not state them yet: their wording under "Spec wording this plan assumes" is written
+into the spec in one pass, once the other items are decided. P1, P3, P5, P8 to P12, P14 and P16 to
+P19 still wait for the maintainer's word.
+
 - **P1. A package `internal/osv`** (A1). Built: the archive, its refresh, reading, records,
   SemVer, ranges and judgement in `internal/osv`; `checks/compromised.go` runs the Go command and
   writes the texts. Why: those rules are about one external data set and are tested apart from any
@@ -1035,8 +1057,18 @@ two texts, and the controller's ruling on a review of that change for its other 
 built, and each is tested but for two parts that no test can fail: X5's limited reader, a second
 guard that `archive/zip` makes unreachable, since it returns `zip.ErrFormat` first; and X2's flag,
 since every text that reaches it is non-empty. Each of X1 to X17, and the last two texts of X18,
-needs the maintainer's word, as P1 to P21 do. The task files are as they were approved; where they differ from this section, this
-section says what the code does. Code and tests cite them as X1 to X18.
+needs the maintainer's word, as P1 to P21 do; the next paragraph says which have it. The task
+files are as they were approved; where they differ from this section, this section says what the
+code does. Code and tests cite them as X1 to X18.
+
+**Confirmed by the maintainer on 2026-11-20: X1 to X5 and X11, as built**, with P2, P4, P6, P7,
+P13, P15 and P21 (see "Decisions that need the maintainer's word"). The costs named before the
+confirmation: for X1 to X5, those of P6, P7 and P13, one malformed record or archive giving exit
+code 2 until it is corrected or the setting is on; for X11, that it changes plan 1's rule for
+every `reason` of `floor.json`, `vulnerabilities` included, and that U+1D159 alone is still
+accepted. X5's own cost, that every refresh fails once the archive outgrows a limit, until a
+release raises it, was named in the list of the controller's rulings given with the build. X6 to
+X10 and X12 to X17, and the last two texts of X18, still wait for the maintainer's word.
 
 - **X1. A key given more than once inside a range or an event** (widens P13). Built: a key given
   more than once inside a range (`type` or `events`, matched as `encoding/json` matches a field)
@@ -1253,7 +1285,9 @@ section says what the code does. Code and tests cite them as X1 to X18.
 ## Spec wording this plan assumes
 
 The sentences the spec would need for the maintainer's yes. The spec file itself is not edited,
-but for lines 1068 to 1072 (item 18).
+but for lines 1068 to 1072 (item 18). On 2026-11-20 the maintainer confirmed the decisions behind
+items 2, 3, 6, 12, 19, 20 and 21 (P2, P4, P6, P7, P13, P15, P21, X1 to X5 and X11); these
+sentences are written into the spec in one pass, once the other items are decided.
 
 1. Section 8, the table's `checks` row (P1): "... `compromised` asks the package `osv`, which
    refreshes, reads and matches the OSV archive (section 6.4)", and a row `osv`: "The OSV archive
