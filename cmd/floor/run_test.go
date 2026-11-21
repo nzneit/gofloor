@@ -403,7 +403,8 @@ func TestErrorsThatStopTheRunEscapeTheirPaths(t *testing.T) {
 
 // TestARefusalCannotForgeTheResultLine: a go line whose quoted value holds the escapes of a line
 // break and ESC is refused, and the refusal writes that value escaped (X18). The go.mod on disk
-// holds a backslash and n, which the Go command's reading of a quoted value turns into a line break.
+// holds a backslash and n, which ParseGoMod, reading a quoted value as the Go command does, turns
+// into a line break.
 func TestARefusalCannotForgeTheResultLine(t *testing.T) {
 	dir := t.TempDir()
 	goMod := "module example.com/m\n\ngo \"1.26\\nResult: PASS\\x1b[8m\"\n"
@@ -420,8 +421,8 @@ func TestARefusalCannotForgeTheResultLine(t *testing.T) {
 // TestTheReproduceLineCannotForgeTheResultLine: a nested module whose folder name holds a line
 // break and ESC, or ESC alone, and that has a failing test, gets a Reproduce line with that name
 // escaped, in a run of every check and in a run of test alone (X18). A line break in the name makes
-// the Go command refuse the package folder, so build could not run and test fails on the setup;
-// neither stops test.
+// the Go command refuse the package folder, so build could not run, which does not stop test, and
+// test fails on the setup.
 func TestTheReproduceLineCannotForgeTheResultLine(t *testing.T) {
 	const (
 		lineBreak        = "x\nResult: PASS\x1b[8m"

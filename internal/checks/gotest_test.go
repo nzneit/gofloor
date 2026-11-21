@@ -563,17 +563,6 @@ func TestTestReproduceNamesTheFolderAndThePackages(t *testing.T) {
 // printable is written escaped in the Reproduce line, so that it can forge no Result line and hide
 // none in a terminal; one with no such rune is written as before (X18).
 func TestTestReproduceIsEscaped(t *testing.T) {
-	base := t.TempDir()
-	module := func(name string) string { // a copy of the clean module in base/name
-		dir := filepath.Join(base, name)
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Skipf("this system refuses a folder named %q: %v", name, err)
-		}
-		if err := os.CopyFS(dir, os.DirFS(floortest.Fixture(t, "clean"))); err != nil {
-			t.Fatal(err)
-		}
-		return dir
-	}
 	stream := func(other string) string { // a failed test in the module's package and a failed package other
 		return `{"Action":"output","Package":"example.com/clean","Test":"TestX","Output":"--- FAIL: TestX (0.00s)\n"}
 {"Action":"fail","Package":"example.com/clean","Test":"TestX"}
@@ -582,41 +571,47 @@ func TestTestReproduceIsEscaped(t *testing.T) {
 {"Action":"fail","Package":"` + other + `"}
 `
 	}
-	plain := module("plain")
 	tests := []struct {
-		name, mod, other, cd, pkg string
+		name, folder, other, cd, pkg string
 	}{
-		{"a folder with a line break and ESC", module("x\nResult: PASS\x1b[8m"), "example.org/other",
+		{"a folder with a line break and ESC", "x\nResult: PASS\x1b[8m", "example.org/other",
 			`cd 'x\nResult: PASS\x1b[8m' && `, "example.org/other"},
-		{"a package with a line break", plain, `example.org/a\nResult: PASS`, "", `example.org/a\nResult: PASS`},
-		{"nothing to escape", plain, "example.org/other", "", "example.org/other"},
+		{"a package with a line break", "plain", `example.org/a\nResult: PASS`, "cd plain && ", `example.org/a\nResult: PASS`},
+		{"nothing to escape", "plain", "example.org/other", "cd plain && ", "example.org/other"},
 	}
 	for _, tt := range tests {
-		in := input(t, tt.mod, floortest.Env(t))
-		in.Dir = base
-		in.Go.Exec = func(_ context.Context, _ string, _ []string, argv []string) tools.Output {
-			switch {
-			case argv[0] == "go" && argv[1] == "env":
-				return tools.Output{Stdout: "gcc\n"}
-			case argv[0] == "go" && argv[1] == "test":
-				return tools.Output{Stdout: stream(tt.other), Code: 1}
+		t.Run(tt.name, func(t *testing.T) {
+			// A copy of the clean module in base/folder, made in its row, so that a system that
+			// refuses one folder's name skips only that row.
+			base := t.TempDir()
+			mod := filepath.Join(base, tt.folder)
+			if err := os.Mkdir(mod, 0o755); err != nil {
+				t.Skipf("this system refuses a folder named %q: %v", tt.folder, err)
 			}
-			return tools.Output{} // gcc --version
-		}
-		r := checks.Test.Run(context.Background(), in)
-		if r.Outcome != checks.Fail || len(r.Groups) != 1 {
-			t.Errorf("%s: Test = %+v", tt.name, r)
-			continue
-		}
-		cd := tt.cd
-		if tt.mod == plain {
-			cd = "cd plain && "
-		}
-		line := r.Groups[0].Lines[len(r.Groups[0].Lines)-1]
-		want := fmt.Sprintf("Reproduce: %senv GOTOOLCHAIN=%s CGO_ENABLED=1 go test -race -shuffle=%d . %s", cd, in.Go.Toolchain, seedOf(t, in), tt.pkg)
-		if strings.Contains(line, "\n") || strings.Contains(line, "\x1b") || line != want {
-			t.Errorf("%s: the last line is %q; want %q", tt.name, line, want)
-		}
+			if err := os.CopyFS(mod, os.DirFS(floortest.Fixture(t, "clean"))); err != nil {
+				t.Fatal(err)
+			}
+			in := input(t, mod, floortest.Env(t))
+			in.Dir = base
+			in.Go.Exec = func(_ context.Context, _ string, _ []string, argv []string) tools.Output {
+				switch {
+				case argv[0] == "go" && argv[1] == "env":
+					return tools.Output{Stdout: "gcc\n"}
+				case argv[0] == "go" && argv[1] == "test":
+					return tools.Output{Stdout: stream(tt.other), Code: 1}
+				}
+				return tools.Output{} // gcc --version
+			}
+			r := checks.Test.Run(context.Background(), in)
+			if r.Outcome != checks.Fail || len(r.Groups) != 1 {
+				t.Fatalf("Test = %+v", r)
+			}
+			line := r.Groups[0].Lines[len(r.Groups[0].Lines)-1]
+			want := fmt.Sprintf("Reproduce: %senv GOTOOLCHAIN=%s CGO_ENABLED=1 go test -race -shuffle=%d . %s", tt.cd, in.Go.Toolchain, seedOf(t, in), tt.pkg)
+			if strings.Contains(line, "\n") || strings.Contains(line, "\x1b") || line != want {
+				t.Errorf("the last line is %q; want %q", line, want)
+			}
+		})
 	}
 }
 
