@@ -318,7 +318,11 @@ func testNote(p testNoteParts) string {
 // reproduceLine is the command that reproduces a failed run of in's module
 // from the folder gofloor was run in (C13): "Reproduce: [cd <folder> && ]env
 // GOTOOLCHAIN=<toolchain> CGO_ENABLED=<0|1> go test [-race ]-shuffle=<seed>
-// <pkgs>", with CGO_ENABLED=1 when cgo is true.
+// <pkgs>", with CGO_ENABLED=1 when cgo is true. The whole line goes through
+// Printable, since a folder's name comes from the repository and could
+// otherwise forge a Result line or hide one in a terminal (X18); for a folder
+// or a package with a rune that is not printable, the command does not run as
+// printed.
 func reproduceLine(in Input, cgo, race bool, seed int64, pkgs []string) string {
 	cd := ""
 	if rel := relative(in.Dir, in.Module.Dir); rel != "." {
@@ -332,8 +336,8 @@ func reproduceLine(in Input, cgo, race bool, seed int64, pkgs []string) string {
 	if race {
 		raceFlag = "-race "
 	}
-	return fmt.Sprintf("Reproduce: %senv GOTOOLCHAIN=%s CGO_ENABLED=%d go test %s-shuffle=%d %s",
-		cd, in.Go.Toolchain, enabled, raceFlag, seed, strings.Join(pkgs, " "))
+	return Printable(fmt.Sprintf("Reproduce: %senv GOTOOLCHAIN=%s CGO_ENABLED=%d go test %s-shuffle=%d %s",
+		cd, in.Go.Toolchain, enabled, raceFlag, seed, strings.Join(pkgs, " ")))
 }
 
 // shellWord writes the folder dir for a command that bash and fish read alike:
