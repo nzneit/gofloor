@@ -514,11 +514,11 @@ func blockW(first string, floorJSON, gap bool) []string {
 // it is.
 func blockED() []string {
 	return []string{
-		"A dependency that a readable report covers still fails. The tests ran anyway, since",
-		"only a failure of this check stops them. While the setting is on, a malicious module",
-		"named in a record that cannot be read, or any malicious module while gofloor has no",
-		"copy of the archive, goes unnoticed apart from a line in every run's output, and a",
-		"CI run with it passes.",
+		"A dependency that a readable report covers still fails. The tests run with or",
+		"without the setting, since only a failure of this check stops them. While the",
+		"setting is on, a malicious module named in a record that cannot be read, or any",
+		"malicious module while gofloor has no copy of the archive, goes unnoticed apart from",
+		"a line in every run's output, and a CI run with it passes.",
 		"This is a decision for this repository's owners: an author reports this output and",
 		"does not edit floor.json.",
 	}
