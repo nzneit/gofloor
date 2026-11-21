@@ -18,17 +18,17 @@ type record struct {
 
 // goEntry is one entry of a record for the Go ecosystem: the module it names
 // and its two fields as the record gives them, nil when absent; decoded only
-// when a module of the run requires that module (6.4, lines 778 to 782).
+// when a module of the run requires that module (6.4, Failing closed).
 type goEntry struct {
 	module           string
 	ranges, versions json.RawMessage
 }
 
-// readRecord reads one member as 6.4 (lines 753 to 782), P6 and P13 say, in
-// that order: valid JSON, id and aliases, whether it counts, withdrawn, then
-// affected and its Go entries. False means the member is a record that does
-// not count, or a withdrawn one, and is ignored whole; a member that is not
-// valid JSON is a record with a problem, never ignored.
+// readRecord reads one member as 6.4 (Which records count and Failing closed),
+// P6 and P13 say, in that order: valid JSON, id and aliases, whether it counts,
+// withdrawn, then affected and its Go entries. False means the member is a
+// record that does not count, or a withdrawn one, and is ignored whole; a
+// member that is not valid JSON is a record with a problem, never ignored.
 func readRecord(member string, data []byte) (record, bool) {
 	unread := func(why string) (record, bool) { return record{member: member, problem: why}, true }
 

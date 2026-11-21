@@ -11,7 +11,7 @@ import (
 
 // readState is the time of the last successful refresh that the state file at
 // path records (K3). known is false when the file is absent or cannot be read,
-// which counts as no state file (6.4, line 739).
+// which counts as no state file (6.4, The reading).
 func readState(path string) (last time.Time, known bool) {
 	f, err := os.Open(path)
 	if err != nil {

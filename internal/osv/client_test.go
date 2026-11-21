@@ -34,7 +34,7 @@ func tlsServer(t *testing.T, h http.HandlerFunc, limit time.Duration) (string, *
 		headerTimeout: limit, idleTimeout: limit, maxBody: 64, roots: roots})
 }
 
-// TestTheDefaultLimits: the zero options give the limits the spec proposes (6.4, lines 723 to 727;
+// TestTheDefaultLimits: the zero options give the limits the spec proposes (6.4, The requests;
 // K1) and the environment's proxy; a field that is set is kept.
 func TestTheDefaultLimits(t *testing.T) {
 	o := clientOptions{}.withDefaults()
@@ -55,7 +55,7 @@ const proxyChild = "GOFLOOR_TEST_PROXY_CHILD"
 var proxyVariables = []string{"HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy", "REQUEST_METHOD"}
 
 // TestTheClientTakesItsProxyFromTheEnvironment: the zero options read HTTPS_PROXY, https_proxy and
-// NO_PROXY (6.4, lines 717 to 719). Go reads them once per process, so each case runs this test
+// NO_PROXY (6.4, The requests). Go reads them once per process, so each case runs this test
 // binary again as a child, with this process's environment less every proxy variable, plus the
 // case's; the child prints proxyFor and makes no request. What Go does with the values that it
 // cannot parse was tried on go1.26.0 and go1.27.3; the upper case winning is read in go1.27.3,
@@ -219,7 +219,7 @@ func wait(r *http.Request) {
 	}
 }
 
-// TestTheClientRefuses: each answer that 6.4 refuses (lines 702 to 705 and 719 to 724) is an error,
+// TestTheClientRefuses: each answer that 6.4 refuses (The archive and The requests) is an error,
 // with the text named. The cases that wait for a limit have 200 ms; the others have 5 s, so that a
 // slow machine cannot turn their answer into a timeout. The tests run over HTTP/2, and a body cut
 // short is unexpected EOF there too (tried on go1.26.0 and go1.27.3).

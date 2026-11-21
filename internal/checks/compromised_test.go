@@ -327,7 +327,7 @@ func TestCompromisedMatchesAReplacement(t *testing.T) {
 }
 
 // TestCompromisedIndirectDependencyByAnAlias is Review Focus 4: a GO- record that names a MAL-
-// identifier under aliases, for a requirement marked // indirect (6.4, lines 753 to 754; P9).
+// identifier under aliases, for a requirement marked // indirect (6.4, Which records count; P9).
 func TestCompromisedIndirectDependencyByAnAlias(t *testing.T) {
 	goMod := "module example.com/m\n\ngo 1.26.0\n\nrequire example.com/harmless v1.0.0 // indirect\n"
 	edit := `{"Module":{"Path":"example.com/m"},"Go":"1.26.0","Require":[{"Path":"example.com/harmless","Version":"v1.0.0","Indirect":true}]}`
@@ -344,7 +344,7 @@ func TestCompromisedIndirectDependencyByAnAlias(t *testing.T) {
 }
 
 // TestCompromisedPlaceholderReplacedByAFolder is Review Focus 5: introduced 0 covers the
-// placeholder, and the message gives both lines (6.4, lines 921 to 922).
+// placeholder, and the message gives both lines (6.4, Message).
 func TestCompromisedPlaceholderReplacedByAFolder(t *testing.T) {
 	const zero = "v0.0.0-00010101000000-000000000000"
 	goMod := "module example.com/m\n\ngo 1.26.0\n\nrequire example.com/harmless " + zero + "\n\nreplace example.com/harmless => ./harmless\n"
@@ -449,8 +449,8 @@ func TestCompromisedHeldUpBySeveralRecords(t *testing.T) {
 }
 
 // TestCompromisedFailureWinsOverHeld: a covered dependency fails whatever else is unreadable; the
-// record is still named; no entry, no pointer, and the setting changes nothing (6.4, lines 783 to
-// 791 and 865 to 867).
+// record is still named; no entry, no pointer, and the setting changes nothing
+// (6.4, Failing closed and The way out).
 func TestCompromisedFailureWinsOverHeld(t *testing.T) {
 	goMod, edit := oneRequire("v1.0.0")
 	r, _, address := runCompromised(t, run{goMod: goMod, edit: edit, members: []floortest.Member{madeUp, notJSON}, last: now, setting: "r"})
@@ -462,7 +462,7 @@ func TestCompromisedFailureWinsOverHeld(t *testing.T) {
 }
 
 // TestCompromisedGap: no archive and a refused refresh is the named gap (5.1), with the way out;
-// with the setting it is unverified with the cause alone (6.4, lines 855 to 864).
+// with the setting it is unverified with the cause alone (6.4, The way out).
 func TestCompromisedGap(t *testing.T) {
 	goMod, edit := oneRequire("v1.0.0")
 	r, _, address := runCompromised(t, run{goMod: goMod, edit: edit})
@@ -490,8 +490,8 @@ func TestCompromisedGap(t *testing.T) {
 	}
 }
 
-// TestCompromisedArchiveThatFailsTheReading: error, with or without the setting (6.4, lines 815 to
-// 818); the refresh that the failed reading starts is refused.
+// TestCompromisedArchiveThatFailsTheReading: error, with or without the setting
+// (6.4, When the archive breaks); the refresh that the failed reading starts is refused.
 func TestCompromisedArchiveThatFailsTheReading(t *testing.T) {
 	goMod, edit := oneRequire("v1.1.0")
 	damaged := []floortest.Member{{Name: "MAL-2026-0001.json", Data: madeUp.Data, Damaged: true}}
@@ -508,8 +508,8 @@ func TestCompromisedArchiveThatFailsTheReading(t *testing.T) {
 }
 
 // TestCompromisedArchiveThatCannotBeOpened: error, with or without the setting, which does not
-// cover it (6.4, lines 815 to 818); block B names the file and the error, and the refresh that the
-// failed reading starts is refused.
+// cover it (6.4, When the archive breaks); block B names the file and the error, and the
+// refresh that the failed reading starts is refused.
 func TestCompromisedArchiveThatCannotBeOpened(t *testing.T) {
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 		t.Skip("a file with mode 000 can be opened by root, and Windows ignores the mode, so a file that cannot be opened cannot be made here")
@@ -559,7 +559,7 @@ func TestCompromisedFindsTheSameBrokenFile(t *testing.T) {
 }
 
 // TestCompromisedStateFileThatCannotBeWritten: a refresh that succeeds and cannot record its time
-// adds block T, and the result stands (6.4, lines 740 to 741). A folder stands at state.json.
+// adds block T, and the result stands (6.4, The reading). A folder stands at state.json.
 func TestCompromisedStateFileThatCannotBeWritten(t *testing.T) {
 	goMod, edit := oneRequire("v1.1.0")
 	cache := floortest.CacheFolder(t, nil, time.Time{})
@@ -582,7 +582,7 @@ func TestCompromisedStateFileThatCannotBeWritten(t *testing.T) {
 }
 
 // TestCompromisedUsesTheArchiveWhenItsRefreshFails: block N, with a state file, without one, and with
-// one whose time is later than the run's clock, which counts as absent (6.4, lines 739 to 740).
+// one whose time is later than the run's clock, which counts as absent (6.4, The reading).
 func TestCompromisedUsesTheArchiveWhenItsRefreshFails(t *testing.T) {
 	goMod, edit := oneRequire("v1.1.0")
 	for last, when := range map[time.Time]string{now.Add(-25 * time.Hour): "2026-11-19 11:00 UTC", {}: "never, as far as this cache folder records",
@@ -613,7 +613,7 @@ func TestCompromisedSettingNotNeeded(t *testing.T) {
 	}
 }
 
-// TestCompromisedWayOutWithAFloorJSON: the object to set, not a whole file (6.4, lines 840 to 843;
+// TestCompromisedWayOutWithAFloorJSON: the object to set, not a whole file (6.4, The way out;
 // K6), for a record and for the archive's gap.
 func TestCompromisedWayOutWithAFloorJSON(t *testing.T) {
 	goMod, edit := oneRequire("v1.1.0")
@@ -636,7 +636,7 @@ func TestCompromisedWayOutWithAFloorJSON(t *testing.T) {
 }
 
 // TestCompromisedReadsGoMod: what go mod edit -json gives, under both toolchains' shapes (tried on
-// go1.26.0 and go1.27.3), and what keeps the check from running (6.4, lines 882 to 884; P16).
+// go1.26.0 and go1.27.3), and what keeps the check from running (6.4, The requirements; P16).
 func TestCompromisedReadsGoMod(t *testing.T) {
 	goMod, _ := oneRequire("v1.0.0")
 	nulls := `{"Module":{"Path":"example.com/m"},"Go":"1.26.0","Require":[{"Path":"example.com/harmless","Version":"v1.0.0"}],"Exclude":null,"Replace":null,"Retract":null,"Tool":null,"Ignore":null}`

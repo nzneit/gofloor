@@ -257,7 +257,7 @@ func TestTheSourceOfTheArchive(t *testing.T) {
 }
 
 // TestTheArchiveAddressIsTheSpecs: osvAddress is the address of section 7's third example (6.4,
-// line 684). The test reads it from the expected output, so that no test source names it.
+// Data). The test reads it from the expected output, so that no test source names it.
 func TestTheArchiveAddressIsTheSpecs(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join(floortest.ModuleRoot(t), "internal", "report", "testdata", "example3.txt"))
 	if err != nil {
@@ -276,7 +276,7 @@ func TestTheArchiveAddressIsTheSpecs(t *testing.T) {
 
 // TestTheWayOutUnderANestedModule is Review Focus 2: under the block of the nested module tools, the
 // way out names the root module's folder and, since the root has a floor.json without the setting,
-// the object to set (6.4, lines 840 to 845; K6). Its one bad record is written here.
+// the object to set (6.4, The way out; K6). Its one bad record is written here.
 func TestTheWayOutUnderANestedModule(t *testing.T) {
 	dir := floortest.Fixture(t, "nested")
 	if err := os.WriteFile(filepath.Join(dir, "floor.json"), []byte(`{"profile": "standard"}`), 0o644); err != nil {

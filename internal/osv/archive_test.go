@@ -31,7 +31,7 @@ func goRecord(id, extra, module, ranges string) string {
 	return `{"id":"` + id + `",` + extra + `"affected":[{"package":{"ecosystem":"Go","name":"` + module + `"},"ranges":` + ranges + `}]}`
 }
 
-// TestJudgeTrialC: the made-up archive and the 15 go.mod versions of 6.4, lines 909 to 910, give
+// TestJudgeTrialC: the made-up archive and the 15 go.mod versions of 6.4, The matching, give
 // osv-scanner's answers (a sixteenth, example.invalid/other v2.0.0, is refused by go mod edit
 // -json, which checks' TestCompromisedReadsGoModWithTheGoCommand holds).
 func TestJudgeTrialC(t *testing.T) {

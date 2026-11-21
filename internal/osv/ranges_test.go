@@ -155,7 +155,7 @@ func TestHandMadeRanges(t *testing.T) {
 		{"fixed \"0\" is not special", fixedZero, "", "v1.0.0", U},
 		{"no introduced event", noIntro, "", "v0.5.0", U},
 		{"no events", noEvents, "", "v0.5.0", U},
-		{"neither ranges nor versions", "", "", "v1.0.0", U}, // 6.4, lines 768 to 769; the prototype said not covered
+		{"neither ranges nor versions", "", "", "v1.0.0", U}, // 6.4, Failing closed; the prototype said not covered
 		{"event with two kinds", twoKeys, "", "v0.5.0", U},
 		{"fixed and last_affected in one range", fixedAndLast, "", "v1.5.0", U},
 		{"tie introduced/fixed, record order", tieFixed, "", "v1.0.0", U},
@@ -238,7 +238,7 @@ func TestUnknownValuesAreNamed(t *testing.T) {
 
 // TestRangesOutsideTheHandMadeSet: cases outside the 107 of TestHandMadeRanges. A range or a listed version that cannot
 // be decoded is an unknown value of its own, and a range or a version beside it still covers (6.4,
-// lines 783 to 788). A limit event takes no part in the tie rule (section 16, lines 1979 to 1982).
+// Failing closed). A limit event takes no part in the tie rule (section 16).
 func TestRangesOutsideTheHandMadeSet(t *testing.T) {
 	covering := sem(`{"introduced":"0"}`)
 	missing := sem(`{"introduced":"1.1.0"}`, `{"fixed":"1.2.0"}`)
@@ -263,7 +263,7 @@ func TestRangesOutsideTheHandMadeSet(t *testing.T) {
 }
 
 // TestTheZeroOfOSVIsNotTheOraclesV0: introduced "0" sorts before every version; read as the
-// oracle reads "v0", it would miss every v0.0.0 pseudo-version (6.4, lines 903 to 905).
+// oracle reads "v0", it would miss every v0.0.0 pseudo-version (6.4, The matching).
 func TestTheZeroOfOSVIsNotTheOraclesV0(t *testing.T) {
 	for _, v := range []string{zeroPseudo, formOne, "v0.0.0-alpha"} {
 		if semver.Compare(v, "v0") >= 0 {

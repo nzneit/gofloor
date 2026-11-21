@@ -117,7 +117,7 @@ func (l *Loader) load(ctx context.Context) *Archive {
 
 // lastSuccess is the LastSuccess of a failed refresh: last when the state file
 // records it and it is not later than the run's clock, zero otherwise (6.4,
-// lines 739 to 740).
+// The reading).
 func lastSuccess(last time.Time, known bool, now time.Time) time.Time {
 	if known && !last.After(now) {
 		return last

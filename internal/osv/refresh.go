@@ -14,7 +14,7 @@ import (
 // castagnoli is the table of the CRC-32C that x-goog-hash gives.
 var castagnoli = crc32.MakeTable(crc32.Castagnoli)
 
-// refresh is one refresh, in these steps (6.4, lines 692 to 710): make the
+// refresh is one refresh, in these steps (6.4, The archive): make the
 // cache folder; remove the temporary files of both kinds older than the time
 // limit; with an archive on disk, send HEAD, and when the answer's CRC-32C
 // equals the archive's, write the state file and stop; otherwise GET into a
@@ -64,7 +64,7 @@ func refresh(ctx context.Context, s Source, c *client, now time.Time) (recs []re
 			return nil, false, nil, failed(requestErr(err))
 		}
 		// An x-goog-hash that cannot be used makes a HEAD answer one with no
-		// CRC-32C, and the GET follows: the spec's rule (6.4, lines 721 to 722).
+		// CRC-32C, and the GET follows: the spec's rule (6.4, The requests).
 		if remote, found, err := crc32cOf(h); err == nil && found && remote == local {
 			return nil, false, writeState(s.Dir, now), nil
 		}

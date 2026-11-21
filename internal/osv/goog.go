@@ -10,7 +10,7 @@ import (
 )
 
 // crc32cOf is the CRC-32C that an answer's x-goog-hash fields give, from every
-// part named exactly crc32c (6.4, lines 720 to 723). found false and err nil:
+// part named exactly crc32c (6.4, The requests). found false and err nil:
 // none is given; err set: one cannot be used, or two disagree.
 func crc32cOf(h http.Header) (sum uint32, found bool, err error) {
 	for _, field := range h.Values("x-goog-hash") {

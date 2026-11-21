@@ -200,7 +200,7 @@ func TestLoadSendsOneHeadWhenTheArchiveIsUnchanged(t *testing.T) {
 }
 
 // TestLoadDownloadsAChangedArchive covers a HEAD whose CRC-32C differs, a HEAD with none, and a HEAD
-// with one gofloor cannot use, which counts as none (6.4, lines 721 to 722).
+// with one gofloor cannot use, which counts as none (6.4, The requests).
 func TestLoadDownloadsAChangedArchive(t *testing.T) {
 	old, changed := zipBytes(t, reportA), zipBytes(t, reportA, reportB)
 	for _, headHash := range []string{googHash(changed), "", "crc32c=AAAA"} {
@@ -306,7 +306,7 @@ func TestAFailedRefreshKeepsTheArchive(t *testing.T) {
 }
 
 // TestLoadRefreshesOnceWhenTheArchiveFailsTheReading: a fresh state does not stop the refresh of an
-// archive that fails the reading (6.4, lines 742 to 743; 14, point 8); a refresh that fails then
+// archive that fails the reading (6.4, The reading; 14, point 8); a refresh that fails then
 // leaves FailsReading.
 func TestLoadRefreshesOnceWhenTheArchiveFailsTheReading(t *testing.T) {
 	good := zipBytes(t, reportA)
@@ -327,7 +327,7 @@ func TestLoadRefreshesOnceWhenTheArchiveFailsTheReading(t *testing.T) {
 }
 
 // TestLoadRefreshesAtMostOnce: a due refresh that fails, then an archive that fails the reading,
-// makes no second refresh (14, point 8, line 1769: at most one refresh in a run).
+// makes no second refresh (14, point 8: at most one refresh in a run).
 func TestLoadRefreshesAtMostOnce(t *testing.T) {
 	good := zipBytes(t, reportA)
 	damaged := zipBytes(t, floortest.Member{Name: "MAL-2026-0001.json", Data: []byte(madeUp), Damaged: true})
@@ -341,7 +341,7 @@ func TestLoadRefreshesAtMostOnce(t *testing.T) {
 }
 
 // TestARenameThatFailsKeepsTheState: the state file is written only once the archive is in place
-// (6.4, lines 700 to 702); here a folder that holds a file stands at all.zip, so the rename fails.
+// (6.4, The archive); here a folder that holds a file stands at all.zip, so the rename fails.
 func TestARenameThatFailsKeepsTheState(t *testing.T) {
 	good := zipBytes(t, reportA)
 	o := &origin{body: good, getHash: googHash(good)}
@@ -364,8 +364,8 @@ func TestARenameThatFailsKeepsTheState(t *testing.T) {
 	noTemporaryFiles(t, s)
 }
 
-// TestAGetWithNoCRC32CIsAccepted: a GET answer that gives no CRC-32C is read and kept (6.4, lines
-// 697 to 699).
+// TestAGetWithNoCRC32CIsAccepted: a GET answer that gives no CRC-32C is read and kept
+// (6.4, The archive).
 func TestAGetWithNoCRC32CIsAccepted(t *testing.T) {
 	good := zipBytes(t, reportA)
 	o := &origin{body: good}
@@ -408,7 +408,7 @@ func TestLoadCannotOpenTheArchive(t *testing.T) {
 
 // TestStaleTemporaryFilesAreRemoved: at its start a refresh removes the temporary files of both
 // kinds older than its time limit by the run's clock (K4), and keeps a younger one, which may be
-// another run's live download (6.4, lines 708 to 710).
+// another run's live download (6.4, The archive).
 func TestStaleTemporaryFilesAreRemoved(t *testing.T) {
 	good := zipBytes(t, reportA)
 	o := &origin{body: good, headHash: googHash(good)}
@@ -434,8 +434,8 @@ func TestStaleTemporaryFilesAreRemoved(t *testing.T) {
 	}
 }
 
-// TestAStateFileThatCannotBeWritten: the refresh's result stands, and StateErr says why (6.4, lines
-// 740 to 741).
+// TestAStateFileThatCannotBeWritten: the refresh's result stands, and StateErr says why
+// (6.4, The reading).
 func TestAStateFileThatCannotBeWritten(t *testing.T) {
 	good := zipBytes(t, reportA)
 	o := &origin{body: good, getHash: googHash(good)}

@@ -354,9 +354,9 @@ func archiveMissing(a *osv.Archive, setting bool, reason string, floorJSON bool)
 }
 
 // archiveBroken is the error of an archive in the cache folder that cannot be
-// opened or fails the reading, block B, setting or not (6.4, lines 815 to
-// 818). A nil a.Refresh means this run's refresh found the same file on the
-// server (P19).
+// opened or fails the reading, block B, setting or not
+// (6.4, When the archive breaks). A nil a.Refresh means this run's refresh
+// found the same file on the server (P19).
 func archiveBroken(a *osv.Archive) Result {
 	what := "cannot be opened"
 	if a.State == osv.FailsReading {
@@ -415,8 +415,8 @@ func blockN(a *osv.Archive) []string {
 	}
 }
 
-// blockT is block T, when the refresh could not record its time (6.4, lines
-// 740 to 741); nil otherwise.
+// blockT is block T, when the refresh could not record its time
+// (6.4, The reading); nil otherwise.
 func blockT(a *osv.Archive) []string {
 	if a.StateErr == nil {
 		return nil

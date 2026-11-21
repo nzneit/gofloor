@@ -24,7 +24,7 @@ func writeArchive(t *testing.T, members ...floortest.Member) string {
 const madeUp = `{"id":"MAL-2026-0001","affected":` + harmlessEntry + `}`
 
 // TestReadArchiveReadsEveryMember: a member whose name does not end in .json is read like any other
-// record (6.4, lines 749 to 750); a record that does not count is dropped.
+// record (6.4, The reading); a record that does not count is dropped.
 func TestReadArchiveReadsEveryMember(t *testing.T) {
 	path := writeArchive(t,
 		floortest.Member{Name: "MAL-2026-0001.json", Data: []byte(madeUp)},

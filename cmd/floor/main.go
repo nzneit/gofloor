@@ -16,7 +16,7 @@ import (
 	"github.com/nzneit/gofloor/internal/report"
 )
 
-// The public OSV archive for Go (6.4, line 684), which main gives every run.
+// The public OSV archive for Go (6.4, Data), which main gives every run.
 // No test gives a run this address.
 const osvAddress = "https://osv-vulnerabilities.storage.googleapis.com/Go/all.zip"
 
@@ -47,8 +47,8 @@ func main() {
 }
 
 // userAgent is the User-Agent of the archive's requests: gofloor/<version>, and
-// gofloor/devel when the build names no version ("" or "(devel)") (6.4, line
-// 727).
+// gofloor/devel when the build names no version ("" or "(devel)")
+// (6.4, The requests).
 func userAgent(version string) string {
 	if version == "" || version == "(devel)" {
 		return "gofloor/devel"

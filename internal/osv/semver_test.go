@@ -67,7 +67,7 @@ var invalid = []string{"", "0", "1", "1.2", "0.46", "136", "4.0", "v1.0.0", "V1.
 	"4.072", "9.6.0b1"}
 
 // TestParseVersionAgreesWithTheOracle: parseVersion accepts exactly what the oracle accepts once
-// "v" is added, less the oracle's shorthands (6.4, line 891).
+// "v" is added, less the oracle's shorthands (6.4, The matching).
 func TestParseVersionAgreesWithTheOracle(t *testing.T) {
 	for _, s := range corpus() {
 		_, got := parseVersion(s)
@@ -86,8 +86,7 @@ func TestParseVersionRefuses(t *testing.T) {
 }
 
 // TestCompareVersionsAgreesWithTheOracle: every ordered pair of the corpus's valid versions is
-// ordered as the oracle orders it, which is the Go command's order (section 16, lines 1990 to
-// 1994).
+// ordered as the oracle orders it, which is the Go command's order (section 16).
 func TestCompareVersionsAgreesWithTheOracle(t *testing.T) {
 	var valid []string
 	var parsed []version
@@ -126,8 +125,8 @@ func TestSemverOrgChainRises(t *testing.T) {
 	}
 }
 
-// TestPseudoOrdering holds the module reference's claims on pseudo-versions (section 16, lines
-// 1984 to 1989), under the comparator and the oracle alike.
+// TestPseudoOrdering holds the module reference's claims on pseudo-versions (section 16),
+// under the comparator and the oracle alike.
 func TestPseudoOrdering(t *testing.T) {
 	const seg = "20191109021931-daa7c04131f5"
 	const later = "20200101000000-000000000000"

@@ -446,8 +446,8 @@ func TestTheThirdExampleOfTheSpec(t *testing.T) {
 	}
 }
 
-// TestTheSettingOnRun: the same run with the setting on exits with 0, in CI too (6.4, lines 810
-// to 812).
+// TestTheSettingOnRun: the same run with the setting on exits with 0, in CI too
+// (6.4, When the archive breaks).
 func TestTheSettingOnRun(t *testing.T) {
 	want := golden(t, "unverified.txt")
 	run := threeExample(checks.Result{Outcome: checks.Unverified, Note: "a record in the public OSV archive cannot be read",
@@ -502,7 +502,7 @@ func TestThePointerLine(t *testing.T) {
 
 // TestTheLineThatTheSettingWasNotNeeded: a part of its own before the end, and so before the
 // Suppressions line, once for the run, only when every module's result of the check carries it
-// (6.4, lines 867 to 872; K7).
+// (6.4, The way out; K7).
 func TestTheLineThatTheSettingWasNotNeeded(t *testing.T) {
 	ok := checks.Result{Unneeded: "U"}
 	cr := func(r checks.Result) []runner.CheckRun { return []runner.CheckRun{{Name: "compromised", Result: r}} }
