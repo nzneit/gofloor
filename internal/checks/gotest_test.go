@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -439,6 +440,30 @@ func TestTestWithoutASeed(t *testing.T) {
 	want := []string{"the shuffle seed could not be computed: " + err.Error()}
 	if started || r.Outcome != checks.Error || r.Note != second+" could not run" || !slices.Equal(r.Text, want) {
 		t.Errorf("with no first run: started %v, Test = %+v", started, r)
+	}
+}
+
+// TestTestSeedErrorIsEscaped: the seed's error names a Go file of the repository, which can hold a
+// line break and ESC; the text writes it escaped, so that it can forge no Result line and hide
+// none in a terminal (X18). The file is only named, never made.
+func TestTestSeedErrorIsEscaped(t *testing.T) {
+	dir := floortest.WriteModule(t, map[string]string{"go.mod": goMod(t, "example.com/noseed"), "l.go": "package l\n"})
+	in := input(t, dir, floortest.Env(t))
+	in.Host = repo.Target
+	in.Module.GoFiles = append(in.Module.GoFiles, "_x\nResult: PASS\x1b[8m.go")
+	_, err := repo.Seed(in.Module)
+	var pe *fs.PathError
+	if !errors.As(err, &pe) {
+		t.Fatalf("repo.Seed gave %v; want the error of a file that does not exist", err)
+	}
+	in.Go.Exec = func(context.Context, string, []string, []string) tools.Output { return tools.Output{Stdout: "gcc\n"} }
+	r := checks.Test.Run(context.Background(), in)
+	want := "the shuffle seed could not be computed: " + pe.Op + " " + filepath.Join(dir, `_x\nResult: PASS\x1b[8m.go`) + ": " + pe.Err.Error()
+	if r.Outcome != checks.Error || len(r.Text) != 1 {
+		t.Fatalf("Test = %+v", r)
+	}
+	if text := r.Text[0]; strings.Contains(text, "\n") || strings.Contains(text, "\x1b") || text != want {
+		t.Errorf("Text[0] = %q; want %q", text, want)
 	}
 }
 

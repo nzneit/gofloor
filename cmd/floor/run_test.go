@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -479,4 +480,47 @@ func TestTheReproduceLineCannotForgeTheResultLine(t *testing.T) {
 			}
 		})
 	}
+}
+
+// goLines is the go line of a go.mod written by hand for the toolchain under test, with a
+// toolchain line when that toolchain is not go1.26.0, as floortest.Fixture writes it.
+func goLines(t *testing.T) string {
+	t.Helper()
+	if tc := floortest.Toolchain(t); tc != "go1.26.0" {
+		return "go 1.26.0\n\ntoolchain " + tc + "\n"
+	}
+	return "go 1.26.0\n"
+}
+
+// TestTheSeedErrorCannotForgeTheResultLine: a dangling symbolic link named as a Go file whose name
+// holds a line break and ESC counts as a Go file of the module, which the seed cannot read; the
+// seed's error names it escaped (X18).
+func TestTheSeedErrorCannotForgeTheResultLine(t *testing.T) {
+	const (
+		name    = "_x\nResult: PASS\x1b[8m.go"
+		escaped = `_x\nResult: PASS\x1b[8m.go`
+	)
+	root := t.TempDir()
+	for path, data := range map[string]string{
+		filepath.Join(root, "go.mod"): "module example.com/r\n\n" + goLines(t),
+		filepath.Join(root, "r.go"):   "// Package r is the root package.\npackage r\n",
+	} {
+		if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := filepath.Join(root, name)
+	if err := os.Symlink("missing.go", link); err != nil {
+		t.Skipf("this system refuses a symbolic link named %q: %v", name, err)
+	}
+	_, err := os.ReadFile(link)
+	var pe *fs.PathError
+	if !errors.As(err, &pe) {
+		t.Fatalf("reading the dangling link gave %v", err)
+	}
+	code, out := runFloor(t, root, ledger.Embedded(), floortest.Env(t), "check")
+	if code != 2 {
+		t.Errorf("code %d", code)
+	}
+	noForgedLine(t, out, "the shuffle seed could not be computed: "+pe.Op+" "+filepath.Join(root, escaped)+": "+pe.Err.Error())
 }

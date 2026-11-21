@@ -56,8 +56,9 @@ func test(ctx context.Context, in Input) Result {
 		if hp.Packages == 0 && len(hp.Plain) != 0 {
 			name = secondCommand
 		}
+		// The error names a file of the repository (X18).
 		return Result{Outcome: Error, Note: name + " could not run",
-			Text: []string{"the shuffle seed could not be computed: " + err.Error()}}
+			Text: []string{"the shuffle seed could not be computed: " + Printable(err.Error())}}
 	}
 	note := testNoteParts{host: in.Host, seed: seed, leftFiles: hp.LeftFiles, raceOrCgoFiles: hp.RaceOrCgoFiles}
 	if hp.Packages == 0 && len(hp.Plain) == 0 {
