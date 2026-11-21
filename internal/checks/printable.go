@@ -28,3 +28,21 @@ func Printable(s string) string {
 	}
 	return b.String()
 }
+
+// GoCommandText is text made of a first line and lines indented by two spaces,
+// as the output may print it: in each indented line every leading tab after
+// the two spaces is written as two spaces, as report writes a finding's
+// message lines, and every line then goes through Printable. The indented
+// lines are what a command printed, as for go mod edit (X14), or an error
+// that names a path, as for the fetch (X18).
+func GoCommandText(text []string) []string {
+	out := make([]string, len(text))
+	for i, line := range text {
+		if printed, ok := strings.CutPrefix(line, "  "); ok {
+			rest := strings.TrimLeft(printed, "\t")
+			line = "  " + strings.Repeat("  ", len(printed)-len(rest)) + rest
+		}
+		out[i] = Printable(line)
+	}
+	return out
+}

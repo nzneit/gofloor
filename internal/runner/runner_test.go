@@ -3,6 +3,7 @@ package runner_test
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -331,6 +332,40 @@ func TestARefusalIsEscaped(t *testing.T) {
 		if text := c.Result.Text[0]; strings.Contains(text, "\n") || strings.Contains(text, "\x1b") || text != tt.want {
 			t.Errorf("%q: Text[0] = %q; want %q", tt.goMod, text, tt.want)
 		}
+	}
+}
+
+// TestAFetchErrorIsEscaped: when the fetch cannot read go.sum, its error names the module's
+// folder, which can hold ESC; the Text escapes it, so that it can hide no line in a terminal (X18).
+// The Go command never runs.
+func TestAFetchErrorIsEscaped(t *testing.T) {
+	parent := t.TempDir()
+	dir := filepath.Join(parent, "y\x1b[8m")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Skipf("this system refuses a folder named %q: %v", "y\x1b[8m", err)
+	}
+	gm := repo.GoMod{Module: "example.com/m", Go: "1.27.3"}
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.com/m\n\ngo 1.27.3\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "go.sum"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, err := os.ReadFile(filepath.Join(dir, "go.sum"))
+	var pe *fs.PathError
+	if !errors.As(err, &pe) {
+		t.Fatalf("reading the folder go.sum gave %v", err)
+	}
+	cs, _ := floor(nil)
+	r := run(t, cs, &repo.Module{Path: "y\x1b[8m", Dir: dir, GoMod: gm, HasGoSum: true})
+	want := []string{"the dependencies of this module could not be fetched",
+		"  " + pe.Op + " " + filepath.Join(parent, `y\x1b[8m`, "go.sum") + ": " + pe.Err.Error()}
+	c := r.Modules[0].Checks[0]
+	if c.Result.Outcome != checks.Error || c.Result.Note != "dependencies could not be fetched" {
+		t.Fatalf("%+v", c.Result)
+	}
+	if text := strings.Join(c.Result.Text, "\n"); strings.Contains(text, "\x1b") || !slices.Equal(c.Result.Text, want) {
+		t.Errorf("Text = %q; want %q", c.Result.Text, want)
 	}
 }
 

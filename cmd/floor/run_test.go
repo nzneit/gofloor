@@ -524,3 +524,40 @@ func TestTheSeedErrorCannotForgeTheResultLine(t *testing.T) {
 	}
 	noForgedLine(t, out, "the shuffle seed could not be computed: "+pe.Op+" "+filepath.Join(root, escaped)+": "+pe.Err.Error())
 }
+
+// TestTheFetchErrorCannotHideALine: a nested module whose folder name holds ESC and whose go.sum
+// is a folder cannot be fetched; the fetch's error names that folder escaped (X18).
+func TestTheFetchErrorCannotHideALine(t *testing.T) {
+	const (
+		name    = "y\x1b[8m"
+		escaped = `y\x1b[8m`
+	)
+	root := t.TempDir()
+	sub := filepath.Join(root, name)
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Skipf("this system refuses a folder named %q: %v", name, err)
+	}
+	for path, data := range map[string]string{
+		filepath.Join(root, "go.mod"): "module example.com/r\n\n" + goLines(t),
+		filepath.Join(root, "r.go"):   "// Package r is the root package.\npackage r\n",
+		filepath.Join(sub, "go.mod"):  "module example.com/sub\n\n" + goLines(t),
+		filepath.Join(sub, "sub.go"):  "// Package sub is the nested package.\npackage sub\n",
+	} {
+		if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(sub, "go.sum"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, err := os.ReadFile(filepath.Join(sub, "go.sum"))
+	var pe *fs.PathError
+	if !errors.As(err, &pe) {
+		t.Fatalf("reading the folder go.sum gave %v", err)
+	}
+	code, out := runFloor(t, root, ledger.Embedded(), floortest.Env(t), "check")
+	if code != 2 {
+		t.Errorf("code %d", code)
+	}
+	noForgedLine(t, out, "\n    "+pe.Op+" "+filepath.Join(root, escaped, "go.sum")+": "+pe.Err.Error()+"\n")
+}

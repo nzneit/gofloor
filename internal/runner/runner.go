@@ -151,7 +151,8 @@ func runModule(ctx context.Context, in Input, now func() time.Time, p *prepared)
 		case c.NeedsDependencies && p.fetchErr != nil:
 			cr.Result = checks.Result{Outcome: checks.Error, Note: "dependencies could not be fetched"}
 			if !fetchCauseGiven {
-				cr.Result.Text, fetchCauseGiven = lines(p.fetchErr), true
+				// The error can name the module's folder as the system gives it (X18).
+				cr.Result.Text, fetchCauseGiven = checks.GoCommandText(lines(p.fetchErr)), true
 			}
 		case c.NeedsPackages && len(tags.Sets) == 0:
 			cr.Result = checks.Result{Outcome: checks.NotRun, Note: checks.NoPackages}

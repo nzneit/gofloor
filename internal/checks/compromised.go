@@ -80,7 +80,7 @@ func compromised(ctx context.Context, in Input) Result {
 	out := in.Go.Plain(ctx, "mod", "edit", "-json")
 	if out.Code != 0 {
 		r := couldNotRun("go mod edit -json", out)
-		r.Text = goCommandText(r.Text)
+		r.Text = GoCommandText(r.Text)
 		return r
 	}
 	mod, r, ok := readGoMod(out)
@@ -192,23 +192,7 @@ func readGoMod(out tools.Output) (mod goModJSON, r Result, ok bool) {
 // before it.
 func cannotRead(cause string, out tools.Output) Result {
 	text := append([]string{cannotReadGo + ": " + cause}, indented(out.Printed())...)
-	return Result{Outcome: Error, Note: cannotReadGo, Text: goCommandText(text)}
-}
-
-// goCommandText is text, whose lines indented by two spaces are lines the Go
-// command printed, as the output may print it: in such a line each leading tab
-// after the two spaces is written as two spaces, as report writes a finding's
-// message lines, and every line then goes through Printable.
-func goCommandText(text []string) []string {
-	out := make([]string, len(text))
-	for i, line := range text {
-		if printed, ok := strings.CutPrefix(line, "  "); ok {
-			rest := strings.TrimLeft(printed, "\t")
-			line = "  " + strings.Repeat("  ", len(printed)-len(rest)) + rest
-		}
-		out[i] = Printable(line)
-	}
-	return out
+	return Result{Outcome: Error, Note: cannotReadGo, Text: GoCommandText(text)}
 }
 
 // goNumbers returns the first two numbers of the go value v, which must begin
