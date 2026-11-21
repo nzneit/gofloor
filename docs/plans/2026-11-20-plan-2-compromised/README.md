@@ -154,8 +154,10 @@ character one can see, for every object with a reason, `vulnerabilities` include
 gofloor escapes every module path, skipped folder and finding path that the report writes itself,
 a skipped folder's reason, the text of a `go.mod` that cannot be read and the errors that stop a
 run (X15). After the build, at the maintainer's word, two more texts of plan 1 are escaped: the
-`Reproduce:` line of `test` and a toolchain's refusal (X18). One text is not escaped yet and is
-left for plan 3: the Go command's own output in plan 1's checks.
+`Reproduce:` line of `test` and a toolchain's refusal; and two that a review then found, the
+shuffle seed's error in `test` and the fetch's own error (X18). The escaping is done place by
+place. The Go command's own output in plan 1's checks is not escaped yet and is left for plan 3;
+no other text from outside gofloor is known to reach the output unescaped.
 
 ---
 
@@ -513,7 +515,7 @@ Every text this plan adds, once. `<n>` is a number above 1. `<address>` is the a
 as the run was given it; `<cause>` a refresh's cause; `<proxy>` the proxy a request used, as its
 scheme, host and port with no user information (P17). Every text taken from outside gofloor passes
 through `checks.Printable` (P12, X15), but for the Go command's own output in plan 1's checks, left
-for plan 3 (X18 names what was escaped since). The texts under a check are `Result.Text` lines as the check writes them; the report
+for plan 3; no other exception is known (X18 names what was escaped since). The texts under a check are `Result.Text` lines as the check writes them; the report
 puts two spaces before each, so a line written with two spaces prints with four.
 
 **Summary notes** (`Result.Note`)
@@ -857,7 +859,8 @@ taken out of K14 after the build's reviews.
   the rule 12 proof and the row's proofs do not run; CI's jobs (9.4) name their toolchain, which is
   the running Go there. Spec lines 1384 to 1394; 14, point 9.
 - **P12. Text from outside gofloor reaches the output with what is not printable escaped, but for
-  the Go command's own output in plan 1's checks, left for plan 3** (D7, *mine*). A member's name, a record's identifier, a module path or a version taken from a
+  the Go command's own output in plan 1's checks, left for plan 3; no other exception is known**
+  (D7, *mine*). A member's name, a record's identifier, a module path or a version taken from a
   record, a header's value, an error's text and the `reason` of `floor.json` are printed through
   `checks.Printable`, which writes each rune for which `strconv.IsPrint` is false as Go escapes it
   in a quoted string (`\n`, `\t`, `\x1b`, `\u0085`, and also `\u2028`, `\u2029`, `\u202e`,
@@ -873,9 +876,10 @@ taken out of K14 after the build's reviews.
   folder and finding path that it writes itself, plan 1's parts of the output included, and a
   skipped folder's reason; the runner escapes the text of a `go.mod` that cannot be read; and the
   errors that stop a run are escaped; the helper is `checks.Printable`, in a file of its own.
-  Widened again at the maintainer's word (X18): the `Reproduce:` line of `test` and a toolchain's
-  refusal are escaped. The Go command's own output in plan 1's checks is not escaped yet; it is
-  left for plan 3.
+  Widened again (X18): the `Reproduce:` line of `test` and a toolchain's refusal are escaped at
+  the maintainer's word, and the shuffle seed's error and the fetch's own error after a review.
+  The Go command's own output in plan 1's checks is not escaped yet; it is left for plan 3. No
+  other text from outside gofloor is known to reach the output unescaped.
 - **P13. A key given more than once makes a record one that gofloor cannot read.** Built: the one
   `json.Unmarshal` of Task 3 decodes each field it reads into a type that counts the calls of its
   `UnmarshalJSON`, one per key that `encoding/json` matches to the field (about 20 lines). `id` or
@@ -941,7 +945,9 @@ taken out of K14 after the build's reviews.
   then take the new sentence in their expected texts. Cost of building it as written: a sentence
   that misleads in those runs. Spec lines 846 to 851. The maintainer decided it on 2026-11-20: the
   second alternative, the sentence above, in place of "The tests ran anyway"; the spec's lines 1068
-  to 1072 were changed in `7970aea`, and the code (`blockED`) and the tests carry it.
+  to 1072 were changed in `7970aea`, and the code (`blockED`) and the tests carry it. Lines 846 to
+  851 stay, since they already say that the tests run with or without the setting, and the task
+  files stay as approved.
 - **P21. Block B leaves out the spec's clause "which the setting covers".** Built: block B's last
   sentence ends at "this check reports a gap", as K14 gives it. Why: when the gap does come, its
   own text gives the way out with every condition, and half a sentence about the setting here
@@ -1020,11 +1026,12 @@ Each changes nothing the spec fixes. Tasks cite them as K1 to K15.
 ## Changes made while the plan was executed
 
 The controller ruled on X1 to X17 while the tasks were built, and in the fix wave after three
-whole-branch reviews of the build; X18 is the maintainer's own word, of 2026-11-20. Each is built,
-and each is tested but for two parts that no test can fail: X5's limited reader, a second guard
-that `archive/zip` makes unreachable, since it returns `zip.ErrFormat` first; and X2's flag, since
-every text that reaches it is non-empty. Each of X1 to X17 needs the maintainer's word, as P1 to
-P21 do. The task files are as they were approved; where they differ from this section, this
+whole-branch reviews of the build; X18 is the maintainer's own word, of 2026-11-20, for its first
+two texts, and the controller's ruling on a review of that change for its other two. Each is
+built, and each is tested but for two parts that no test can fail: X5's limited reader, a second
+guard that `archive/zip` makes unreachable, since it returns `zip.ErrFormat` first; and X2's flag,
+since every text that reaches it is non-empty. Each of X1 to X17, and the last two texts of X18,
+needs the maintainer's word, as P1 to P21 do. The task files are as they were approved; where they differ from this section, this
 section says what the code does. Code and tests cite them as X1 to X18.
 
 - **X1. A key given more than once inside a range or an event** (widens P13). Built: a key given
@@ -1142,7 +1149,7 @@ section says what the code does. Code and tests cite them as X1 to X18.
   damage. Alternative: `\t`, as P12 alone gives it. Cost if wrong: none; the form of an error text
   only.
 - **X15. Escaping widened to the report, the runner's `go.mod` error and the errors that stop a
-  run** (P12 widened, the fix wave; two more texts escaped since, X18).
+  run** (P12 widened, the fix wave; four more texts escaped since, X18).
   Built: `report` passes through `checks.Printable` every module path, skipped folder and finding
   path it writes itself: the summary heading, the section heading, the entries under "Not verified
   on this host" and under "Not verified, allowed by floor.json", the skipped folders and each
@@ -1152,7 +1159,8 @@ section says what the code does. Code and tests cite them as X1 to X18.
   whose name holds a line break and `Result: PASS` forged that line in the output, and that an
   escape sequence in the name could hide the true last line in a terminal; P12 means that no text
   from outside gofloor should reach the output so; the Go command's own output in plan 1's checks
-  still can, left for plan 3 (X18 escapes two more texts). Alternative: escape plan 2's texts only, as
+  still can, left for plan 3, and no other text is known to (X18 escapes four more texts).
+  Alternative: escape plan 2's texts only, as
   built before the fix wave. Cost if wrong: a path with such a character prints escaped; with none
   it prints as before, so no expected output changes. Spec lines 323 to 325.
 - **X16. One function builds the archive's `Source`.** Built: `cmd/floor`'s `archiveSource` gives
@@ -1170,15 +1178,20 @@ section says what the code does. Code and tests cite them as X1 to X18.
   only a trial showed is cited with no file to read.
 
   Left by X15: what plan 1's checks print of the Go command's own output is not escaped; the fix
-  wave left it for plan 3. The two other texts that X15 left, the `Reproduce:` line of the check
-  `test` and a toolchain's refusal, are escaped since (X18). Before that, both reached the output
-  as they were: the refusal for a `go.mod` with `go "1.26\nResult: PASS\x1b[8m"` printed a line
-  `Result: PASS` and a raw ESC, with exit code 2; and the `Reproduce:` line, for a nested module
-  with a failing test, printed the raw line break and the raw ESC of a folder named
-  `x\nResult: PASS\x1b[8m`, which forged a `Result:` line, and the raw ESC of a folder named
-  `y\x1b[8m`, each with exit code 1, in a run of every check and in a run of `test` alone.
-- **X18. The `Reproduce:` line and a toolchain's refusal are escaped** (P12 widened again, by the
-  maintainer's word of 2026-11-20, "Fix them before merge", so it does not wait for that word).
+  wave left it for plan 3. What that costs, as a review of the built command saw it: a package
+  folder whose name holds ESC puts a raw ESC into the output through the Go command's own
+  messages in `tidy` and in `test`, and U+2028 reached the output in a build finding's message.
+  The two other texts that X15 left, the `Reproduce:` line of the check `test` and a toolchain's
+  refusal, are escaped since (X18). Before that, both reached the output as they were: the
+  refusal for a `go.mod` with `go "1.26\nResult: PASS\x1b[8m"` printed a line `Result: PASS` and a
+  raw ESC, with exit code 2; and the `Reproduce:` line, for a nested module with a failing test,
+  printed the raw line break and the raw ESC of a folder named `x\nResult: PASS\x1b[8m`, which
+  forged a `Result:` line, and the raw ESC of a folder named `y\x1b[8m`, each with exit code 1, in
+  a run of every check and in a run of `test` alone, on go1.27.3 (X18).
+- **X18. The `Reproduce:` line, a toolchain's refusal, the shuffle seed's error and the fetch's own
+  error are escaped** (P12 widened again: the first two by the maintainer's word of 2026-11-20,
+  "Fix them before merge", so they do not wait for that word; the other two by the controller's
+  ruling on a review of that change).
   Built: `reproduceLine` (`internal/checks/gotest.go`) passes the whole line through `Printable`
   in one call at its return, so that neither the folder, nor a package argument, nor the toolchain
   can carry a rune that is not printable; the runner (`internal/runner/runner.go`) passes each
@@ -1198,10 +1211,31 @@ section says what the code does. Code and tests cite them as X1 to X18.
   `y\x1b[8m`, `build` passed, the test failed, and the `Reproduce:` line printed the raw ESC, with
   exit code 1 and no forged line; an escape sequence such as SGR 8 can hide the lines after it in
   a terminal. In none of these four runs did the Go command stop the run first. Alternative: leave both texts open, as the fix wave did. Cost if wrong: for a folder or
-  a package with such a character the `Reproduce:` command does not run as printed. A sweep of
-  plans 1, 1b and 2 for other texts that gofloor builds from a name found in the repository found
-  none that reaches the output not escaped, apart from the Go command's own output. Spec lines 323
-  to 325, 1133 to 1135, 1167 to 1169, 1204 to 1206.
+  a package with such a character the `Reproduce:` command does not run as printed.
+
+  A sweep of plans 1, 1b and 2 by reading, for names and values found in the repository, found no
+  other place. A review that attacked the built command then found two, both fixed here:
+  - The shuffle seed's error in `test` (`internal/checks/gotest.go`) now goes through
+    `Printable`. It names a file that the seed cannot read, with its folder. A repository reached
+    it with a symbolic link named as a Go file that leads nowhere, such as
+    `_x\nResult: PASS\x1b[8m.go`: such a link counts as a Go file, the Go command skips a name
+    that begins with `_`, and the seed cannot read it. Its error forged a `Result:` line and put a
+    raw ESC in the output, with exit code 2.
+  - The fetch's own error (`Fetch` in `internal/tools/gocmd.go`, printed by the runner) names the
+    module's folder when `go.mod` or `go.sum` cannot be read; the Go command never runs. A repository reached it with a module whose `go.sum` is a folder or a link to itself:
+    with the module in a folder `y\x1b[8m`, a raw ESC reached the output, with exit code 2. The
+    runner now passes the error's lines through `checks.GoCommandText`, moved from
+    `compromised.go` to `printable.go` and exported, which writes each leading tab of an indented
+    line as two spaces (X14) and then escapes every line; so the Go command's own lines in a
+    failed fetch are escaped too. `Fetch` keeps the paths as the system gives them, since
+    `internal/checks` imports `internal/tools`. A line break in that folder's name still splits
+    the error's line in two; the second part prints indented, so it begins no line with
+    `Result:`.
+
+  A second sweep, for errors from the system whose text can name a path, found no further place
+  that a repository can reach and that prints such an error unescaped. The escaping is done place
+  by place, so no other place is known; that none exists is not shown. Spec lines 323 to 325,
+  1133 to 1135, 1167 to 1169, 1204 to 1206.
 
 ## Spec wording this plan assumes
 
@@ -1277,9 +1311,10 @@ but for lines 1068 to 1072 (item 18).
     gap"; the clause "which the setting covers" is left out of the message.
 22. Section 7, the rule of item 10 (P12, X15): "... the `reason` of `floor.json`, every module
     path, skipped folder and finding path that the report writes itself, a skipped folder's reason,
-    the text of a `go.mod` that cannot be read, the errors that stop a run, the `Reproduce:` line
-    and a toolchain's refusal included ..." (X18). The rule does not yet cover the Go command's
-    own output in plan 1's checks, which this wording leaves out for plan 3.
+    the text of a `go.mod` that cannot be read, the errors that stop a run, the `Reproduce:` line,
+    a toolchain's refusal, the shuffle seed's error and the fetch's own error included ..." (X18).
+    The rule does not yet cover the Go command's own output in plan 1's checks, which this wording
+    leaves out for plan 3; no other text it does not cover is known.
 
 ## Deferred to later plans
 
