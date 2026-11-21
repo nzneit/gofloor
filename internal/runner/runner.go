@@ -93,7 +93,13 @@ func Run(ctx context.Context, in Input) Results {
 		}
 		choice := repo.ChooseToolchain(m.GoMod, in.Supported)
 		if len(choice.Refusals) > 0 {
-			p.stop(choice.Note, choice.Refusals)
+			// A refusal holds the go or toolchain line's value as the file gives
+			// it (X18).
+			cause := make([]string, len(choice.Refusals))
+			for i, r := range choice.Refusals {
+				cause[i] = checks.Printable(r)
+			}
+			p.stop(choice.Note, cause)
 			continue
 		}
 		p.goCmd.Toolchain = choice.Toolchain

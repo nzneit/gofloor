@@ -399,3 +399,19 @@ func TestErrorsThatStopTheRunEscapeTheirPaths(t *testing.T) {
 		noForgedLine(t, out, "floor.json in "+escapedName+" is not read; only the root module's floor.json is")
 	})
 }
+
+// TestARefusalCannotForgeTheResultLine: a go line whose quoted value holds the escapes of a line
+// break and ESC is refused, and the refusal writes that value escaped (X18). The go.mod on disk
+// holds a backslash and n, which the Go command's reading of a quoted value turns into a line break.
+func TestARefusalCannotForgeTheResultLine(t *testing.T) {
+	dir := t.TempDir()
+	goMod := "module example.com/m\n\ngo \"1.26\\nResult: PASS\\x1b[8m\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(goMod), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "check")
+	if code != 2 {
+		t.Errorf("code %d", code)
+	}
+	noForgedLine(t, out, `The go line reads 1.26\nResult: PASS\x1b[8m, which is not a release this gofloor version was proven with.`)
+}

@@ -301,6 +301,39 @@ func TestAGoModErrorIsEscaped(t *testing.T) {
 	}
 }
 
+// TestARefusalIsEscaped: a refusal holds the go or toolchain line's value as the go.mod gives it,
+// which a quoted value or a raw ESC can make a line break or an escape sequence; the Text escapes
+// it, so that it can forge no Result line and hide none in a terminal (X18).
+func TestARefusalIsEscaped(t *testing.T) {
+	const tail = ", which is not a release this gofloor version was proven with. Supported releases: 1.26, 1.27."
+	tests := []struct{ goMod, want string }{
+		{"module example.com/m\n\ngo \"1.26\\nResult: PASS\\x1b[8m\"\n",
+			`The go line reads 1.26\nResult: PASS\x1b[8m` + tail},
+		{"module example.com/m\n\ngo 1.26.0\n\ntoolchain \"go1.27.3\\nResult: PASS\\x1b[8m\"\n",
+			`The toolchain line reads go1.27.3\nResult: PASS\x1b[8m, which is not a toolchain this gofloor version was proven with. Supported releases: 1.26, 1.27.`},
+		{"module example.com/m\n\ngo 1.26\x1b[8m\n",
+			`The go line reads 1.26\x1b[8m` + tail},
+	}
+	for _, tt := range tests {
+		gm, err := repo.ParseGoMod([]byte(tt.goMod))
+		if err != nil || !strings.Contains(gm.Go+gm.Toolchain, "\x1b") {
+			t.Fatalf("ParseGoMod(%q) = %+v, %v; want a value that holds the raw ESC", tt.goMod, gm, err)
+		}
+		cs, _ := floor(nil)
+		m := module(t, ".", "", "main.go")
+		m.GoMod = gm
+		r := run(t, cs, m)
+		c := r.Modules[0].Checks[0]
+		if c.Result.Outcome != checks.Error || c.Result.Note != "Go release not supported" || len(c.Result.Text) != 1 {
+			t.Errorf("%q: %+v", tt.goMod, c.Result)
+			continue
+		}
+		if text := c.Result.Text[0]; strings.Contains(text, "\n") || strings.Contains(text, "\x1b") || text != tt.want {
+			t.Errorf("%q: Text[0] = %q; want %q", tt.goMod, text, tt.want)
+		}
+	}
+}
+
 func TestProbesComeBeforeTheFirstCheck(t *testing.T) {
 	var log []string
 	c := checks.Check{Name: "tidy", NeedsDependencies: true, Run: func(_ context.Context, in checks.Input) checks.Result {
