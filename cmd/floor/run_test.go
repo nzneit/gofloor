@@ -523,7 +523,7 @@ func TestTheSeedErrorCannotForgeTheResultLine(t *testing.T) {
 	if code != 2 {
 		t.Errorf("code %d", code)
 	}
-	noForgedLine(t, out, "the shuffle seed could not be computed: "+pe.Op+" "+filepath.Join(root, escaped)+": "+pe.Err.Error())
+	noForgedLine(t, out, "\n  the shuffle seed could not be computed: "+pe.Op+" "+filepath.Join(root, escaped)+": "+pe.Err.Error()+"\n")
 }
 
 // TestTheFetchErrorCannotHideALine: a nested module whose folder name holds ESC and whose go.sum

@@ -369,6 +369,38 @@ func TestAFetchErrorIsEscaped(t *testing.T) {
 	}
 }
 
+// TestAFetchsGoCommandLinesAreEscaped: in a failed go mod download, each leading tab of a line the
+// Go command printed is written as two spaces after the two of the indentation (X14), and ESC is
+// written as its escape (X18).
+func TestAFetchsGoCommandLinesAreEscaped(t *testing.T) {
+	var log []string
+	probe := goCmd(&log, "")
+	exec := func(ctx context.Context, dir string, env, argv []string) tools.Output {
+		if argv[1] == "mod" {
+			return tools.Output{Code: 1, Stderr: "go: example.com/x@v1.0.0: parsing go.mod:\n" +
+				"\tmodule declares its path as: example.com/y\n" +
+				"\t        but was required as: example.com/x\n" +
+				"go: inner \x1b[8m ESC\n"}
+		}
+		return probe(ctx, dir, env, argv)
+	}
+	cs, _ := floor(nil)
+	r := runner.Run(context.Background(), runner.Input{
+		Repo: &repo.Repo{Modules: []*repo.Module{module(t, ".", "1.27.3", "main.go")}}, Checks: cs,
+		Shared: checks.Shared{Exec: exec}, Supported: []string{"1.26", "1.27"},
+	})
+	want := []string{
+		"the dependencies of this module could not be fetched",
+		"  go: example.com/x@v1.0.0: parsing go.mod:",
+		"    module declares its path as: example.com/y",
+		"            but was required as: example.com/x",
+		`  go: inner \x1b[8m ESC`,
+	}
+	if text := r.Modules[0].Checks[0].Result.Text; !slices.Equal(text, want) {
+		t.Errorf("Text = %q; want %q", text, want)
+	}
+}
+
 func TestProbesComeBeforeTheFirstCheck(t *testing.T) {
 	var log []string
 	c := checks.Check{Name: "tidy", NeedsDependencies: true, Run: func(_ context.Context, in checks.Input) checks.Result {
