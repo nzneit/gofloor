@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nzneit/gofloor/internal/checks"
 	"github.com/nzneit/gofloor/internal/floortest"
 	"github.com/nzneit/gofloor/internal/ledger"
 )
@@ -607,4 +608,31 @@ func TestTheFetchErrorCannotHideALine(t *testing.T) {
 		t.Errorf("code %d", code)
 	}
 	noForgedLine(t, out, "\n    "+pe.Op+" "+filepath.Join(root, escaped, "go.sum")+": "+pe.Err.Error()+"\n")
+}
+
+// TestTheCountOnEveryRun: the count is printed whatever checks are named (7, rule 7; G22).
+func TestTheCountOnEveryRun(t *testing.T) {
+	dir := floortest.Fixture(t, "clean")
+	if err := os.WriteFile(filepath.Join(dir, "count.go"), []byte("package main\n\n// count is counted.\nvar count = 1 //nolint:unused // the count's own test\n\nvar _ = count\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "check", "tidy")
+	if code != 0 || !strings.HasSuffix(out, "\nSuppressions in this repo: 1\n  unused 1\nResult: PASS\n") {
+		t.Fatalf("code %d, output:\n%s", code, out)
+	}
+}
+
+// TestACountThatCannotReadAFileStopsTheRun: a file the scan cannot read stops the run before the
+// checks, with exit code 2 and the file escaped (G22).
+func TestACountThatCannotReadAFileStopsTheRun(t *testing.T) {
+	root := floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/r\n\n" + goLines(t), "r.go": "package r\n"})
+	link := filepath.Join(root, "a.go")
+	if err := os.Symlink("missing.go", link); err != nil {
+		t.Skipf("this system refuses a symbolic link: %v", err)
+	}
+	_, err := os.ReadFile(link)
+	code, out := runFloor(t, root, ledger.Embedded(), floortest.Env(t), "check")
+	if want := "\n\nResult: ERROR (suppressions could not be counted: " + checks.Printable(err.Error()) + ")\n"; code != 2 || !strings.HasSuffix(out, want) {
+		t.Fatalf("code %d, output:\n%s\nwant it to end %q", code, out, want)
+	}
 }

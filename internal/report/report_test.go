@@ -220,7 +220,7 @@ func TestHeadingsWithSeveralModules(t *testing.T) {
 	Write(&b, Input{Header: Header{Toolchain: "go1.27.3"}, Run: unv, Ledger: ledger.Embedded()})
 	if want := "\n\nNot verified on this host\n  .: test: g\n\nNot verified, allowed by floor.json\n" +
 		"  tools: compromised: the record x.json in the public OSV archive is not valid JSON\n    Reason: r\n    Left unchecked: u\n\n" +
-		"Result: PASS with gaps (test); unverified: compromised\n"; !strings.HasSuffix(b.String(), want) {
+		"Suppressions in this repo: 0\nResult: PASS with gaps (test); unverified: compromised\n"; !strings.HasSuffix(b.String(), want) {
 		t.Errorf("output:\n%s\nwant it to end\n%s", b.String(), want)
 	}
 }
@@ -234,8 +234,8 @@ func TestSuppressionsLine(t *testing.T) {
 	}
 	b.Reset()
 	Write(&b, Input{Run: run, Ledger: ledger.Embedded()})
-	if strings.Contains(b.String(), "Suppressions") {
-		t.Error("a run that counted nothing printed a suppressions line")
+	if !strings.HasSuffix(b.String(), "\nSuppressions in this repo: 0\nResult: PASS\n") {
+		t.Errorf("output:\n%s", b.String())
 	}
 }
 
@@ -264,7 +264,7 @@ func failedOutput(check, section string) string {
 	return "floor v0.0.0-test · target linux/amd64\n\n" +
 		fmt.Sprintf("%-18sFAIL    0.0 s\n\n", check) +
 		section +
-		"\nResult: FAIL (" + check + ")\nRerun one check: go tool floor check " + check + "\n"
+		"\nSuppressions in this repo: 0\nResult: FAIL (" + check + ")\nRerun one check: go tool floor check " + check + "\n"
 }
 
 // writeFailed writes the output of a run of one module, ".", whose one check,
@@ -350,6 +350,21 @@ func TestASuppressionRuleCountedZeroIsNotListed(t *testing.T) {
 		"Suppressions in this repo: 3\n  gosec 3\nResult: PASS\n"
 	if b.String() != want {
 		t.Errorf("output:\n%s\nwant:\n%s", b.String(), want)
+	}
+}
+
+// TestATabInTheNameOfACountIsEscaped: a count's name is the repository's own text, so a tab in it
+// prints as backslash-t and the count's line holds no tab, beside a name that needs no escape. The
+// names are sorted as they are read, before the escape: the tab sorts before the space (7, rule 11).
+func TestATabInTheNameOfACountIsEscaped(t *testing.T) {
+	run := one([]string{"tidy"}, []checks.Result{{}}, []time.Duration{0})
+	var b strings.Builder
+	Write(&b, Input{Header: Header{Version: "v0.0.0-test"}, Run: run, Ledger: ledger.Embedded(),
+		Suppressions: map[string]int{"errcheck reason": 2, "errcheck\treason": 1}})
+	want := "floor v0.0.0-test · target linux/amd64\n\ntidy              ok      0.0 s\n\n" +
+		"Suppressions in this repo: 3\n  errcheck" + `\t` + "reason 1\n  errcheck reason 2\nResult: PASS\n"
+	if b.String() != want {
+		t.Errorf("output:\n%q\nwant:\n%q", b.String(), want)
 	}
 }
 
@@ -498,13 +513,13 @@ func TestThePointerLine(t *testing.T) {
 	}{
 		{"error", one([]string{"compromised"}, []checks.Result{heldError}, []time.Duration{0}), false, "\n" + pointer + "Result: ERROR (compromised)\n"},
 		{"a gap in CI", one([]string{"compromised"}, []checks.Result{heldGap}, []time.Duration{0}), true, "\n" + pointer + "Result: ERROR (compromised)\n"},
-		{"a gap outside CI", one([]string{"compromised"}, []checks.Result{heldGap}, []time.Duration{0}), false, "\n\nResult: PASS with gaps (compromised)\n"},
-		{"unverified in CI", one([]string{"compromised"}, []checks.Result{heldUnverified}, []time.Duration{0}), true, "\n\nResult: PASS; unverified: compromised\n"},
-		{"an error of another cause", one([]string{"compromised"}, []checks.Result{{Outcome: checks.Error}}, []time.Duration{0}), false, "\n\nResult: ERROR (compromised)\n"},
-		{"a gap of another check in CI", one([]string{"test"}, []checks.Result{{Outcome: checks.Gap, Gap: "g"}}, []time.Duration{0}), true, "\n\nResult: ERROR (test)\n"},
-		{"two modules, once", two(heldError, heldError), false, "\n\n" + pointer + "Result: ERROR (compromised)\n"},
+		{"a gap outside CI", one([]string{"compromised"}, []checks.Result{heldGap}, []time.Duration{0}), false, "\n\nSuppressions in this repo: 0\nResult: PASS with gaps (compromised)\n"},
+		{"unverified in CI", one([]string{"compromised"}, []checks.Result{heldUnverified}, []time.Duration{0}), true, "\n\nSuppressions in this repo: 0\nResult: PASS; unverified: compromised\n"},
+		{"an error of another cause", one([]string{"compromised"}, []checks.Result{{Outcome: checks.Error}}, []time.Duration{0}), false, "\n\nSuppressions in this repo: 0\nResult: ERROR (compromised)\n"},
+		{"a gap of another check in CI", one([]string{"test"}, []checks.Result{{Outcome: checks.Gap, Gap: "g"}}, []time.Duration{0}), true, "\n\nSuppressions in this repo: 0\nResult: ERROR (test)\n"},
+		{"two modules, once", two(heldError, heldError), false, "\n\nSuppressions in this repo: 0\n" + pointer + "Result: ERROR (compromised)\n"},
 		{"one module fails, one is held up", two(checks.Result{Outcome: checks.Fail}, heldError), false,
-			"\n\n" + pointer + "Result: FAIL (compromised); could not run: compromised\nRerun one check: go tool floor check compromised\n"},
+			"\n\nSuppressions in this repo: 0\n" + pointer + "Result: FAIL (compromised); could not run: compromised\nRerun one check: go tool floor check compromised\n"},
 	}
 	for _, tt := range tests {
 		var b strings.Builder

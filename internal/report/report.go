@@ -30,8 +30,9 @@ type Header struct {
 
 // Input is one report: the results, the skipped folders, whether the run is in
 // CI, the folder the command ran in (findings print relative to it), the
-// ledger for each rule's text, and suppressions per rule, nil when not
-// counted.
+// ledger for each rule's text, and Suppressions, the count of suppressions for
+// each name over the whole run (7, rule 7); nil is a count of none, and the
+// line "Suppressions in this repo: 0" is printed for it too.
 type Input struct {
 	Header       Header
 	Run          runner.Results
@@ -348,26 +349,26 @@ func unneeded(r runner.Results, v verdict) []string {
 	return lines
 }
 
-// end is the last part: the suppressions when they were counted, the pointer
-// line of each check held up by the OSV archive, the Result line from v, and
-// the rerun line when a check failed.
+// end is the last part: the count of suppressions, the pointer line of each
+// check held up by the OSV archive, the Result line from v, and the rerun line
+// when a check failed.
 func end(in Input, v verdict) []string {
-	var lines []string
-	if in.Suppressions != nil {
-		total := 0
-		var rules []string
-		for rule, n := range in.Suppressions {
-			// Rule 7 of section 7 lists each rule with one or more.
-			if n > 0 {
-				total += n
-				rules = append(rules, rule)
-			}
+	total := 0
+	var rules []string
+	for rule, n := range in.Suppressions {
+		// Rule 7 of section 7 lists each rule with one or more.
+		if n > 0 {
+			total += n
+			rules = append(rules, rule)
 		}
-		slices.Sort(rules)
-		lines = append(lines, fmt.Sprintf("Suppressions in this repo: %d", total))
-		for _, rule := range rules {
-			lines = append(lines, fmt.Sprintf("  %s %d", rule, in.Suppressions[rule]))
-		}
+	}
+	slices.Sort(rules)
+	lines := []string{fmt.Sprintf("Suppressions in this repo: %d", total)}
+	for _, rule := range rules {
+		// A name is the repository's own text, which can hold a tab or a
+		// control character, so it is escaped here, a tab too; the names
+		// stay in the order they sort in as read (7, rule 11).
+		lines = append(lines, fmt.Sprintf("  %s %d", checks.Printable(rule), in.Suppressions[rule]))
 	}
 	for _, name := range v.order {
 		if heldUp(in.Run, name, in.CI) {

@@ -15,6 +15,7 @@ import (
 	"github.com/nzneit/gofloor/internal/report"
 	"github.com/nzneit/gofloor/internal/runner"
 	"github.com/nzneit/gofloor/internal/settings"
+	"github.com/nzneit/gofloor/internal/suppress"
 	"github.com/nzneit/gofloor/internal/tools"
 )
 
@@ -107,6 +108,19 @@ func run(ctx context.Context, inv invocation) int {
 			return report.WriteError(w, header, "floor.json in "+checks.Printable(m.Path)+" is not read; only the root module's floor.json is")
 		}
 	}
+	// Every module is scanned whatever checks are named, so that the count
+	// is on every run; a count that left a file out would be wrong, so an
+	// error stops the run before the checks (7, rule 7; W16).
+	counts := map[string]int{}
+	for _, m := range r.Modules {
+		res, err := suppress.Scan(m, l)
+		if err != nil {
+			return report.WriteError(w, header, "suppressions could not be counted: "+checks.Printable(err.Error()))
+		}
+		for name, n := range res.Counts {
+			counts[name] += n
+		}
+	}
 
 	results := runner.Run(ctx, runner.Input{
 		Repo:   r,
@@ -122,7 +136,7 @@ func run(ctx context.Context, inv invocation) int {
 		CI:           inCI(inv.env),
 		Dir:          inv.dir,
 		Ledger:       l,
-		Suppressions: nil, // not counted until plan 3 (M9)
+		Suppressions: counts,
 	})
 }
 

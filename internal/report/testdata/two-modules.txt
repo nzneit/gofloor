@@ -19,5 +19,6 @@ Skipped folders
   _old: Go files not checked; the folder's name begins with an underscore
   testdata/inner: module not checked; it is inside testdata, which is not searched
 
+Suppressions in this repo: 0
 Result: FAIL (build)
 Rerun one check: go tool floor check build

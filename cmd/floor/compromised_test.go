@@ -232,7 +232,7 @@ func TestTheSettingDoesNotTouchAFailure(t *testing.T) {
 
 func TestTheSettingWasNotNeeded(t *testing.T) {
 	code, out := runFloorIn(t, fresh(t, archiveOf(t, false, "MAL-2026-0009.json")), fixture(t, setting), ledger.Embedded(), floortest.Env(t), "check", "compromised")
-	want := "\n\ncompromised.allow_unverified in floor.json was not needed on this run. This repository's owners can remove the whole compromised object; a reason left without a looser value is refused.\n\nResult: PASS\n"
+	want := "\n\ncompromised.allow_unverified in floor.json was not needed on this run. This repository's owners can remove the whole compromised object; a reason left without a looser value is refused.\n\nSuppressions in this repo: 0\nResult: PASS\n"
 	if code != 0 || !strings.HasSuffix(out, want) {
 		t.Fatalf("code %d, output:\n%s", code, out)
 	}
