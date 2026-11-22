@@ -3,6 +3,8 @@ package tools_test
 import (
 	"context"
 	"debug/buildinfo"
+	"encoding/json"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -136,5 +138,38 @@ func TestFetchHintNamesEachPin(t *testing.T) {
 		if pin := tool.Package + "@" + tool.Version; !strings.Contains(floortest.FetchHint, pin) {
 			t.Errorf("FetchHint does not name %s:\n%s", pin, floortest.FetchHint)
 		}
+	}
+}
+
+// TestGolangciLintNamesFilesThroughTheModulesLink: in a module reached through a symbolic link,
+// with this process's PWD naming another folder, golangci-lint's absolute file names lie under the
+// link's path, the form in which gofloor names the module's folder.
+func TestGolangciLintNamesFilesThroughTheModulesLink(t *testing.T) {
+	p := tools.Pinned{Dir: builtTools(t)}
+	golangci, _ := ledger.Embedded().Tool("golangci-lint")
+	g := moduleGo(t, floortest.Env(t, "PWD="+t.TempDir()))
+	writeFile(t, filepath.Join(g.Dir, "main.go"), "package main\n\nimport \"os\"\n\nfunc main() {\n\tos.Remove(\"x\")\n}\n")
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(g.Dir, link); err != nil {
+		t.Skipf("a symbolic link cannot be made here (%v), so a module reached through one cannot be tried", err)
+	}
+	g.Dir = link
+	config := filepath.Join(t.TempDir(), "config.json")
+	writeFile(t, config, `{"version":"2","run":{"allow-parallel-runners":true},"linters":{"default":"none","enable":["errcheck"]},"output":{"formats":{"json":{"path":"stdout"}},"show-stats":false,"path-mode":"abs"}}`)
+	out, err := p.Run(context.Background(), g, golangci, "run", "--config", config, "./...")
+	if err != nil || out.Code != 1 {
+		t.Fatalf("golangci-lint run: %+v, %v", out, err)
+	}
+	var doc struct {
+		Issues []struct {
+			FromLinter string
+			Pos        struct{ Filename string }
+		}
+	}
+	if err := json.Unmarshal([]byte(out.Stdout), &doc); err != nil || len(doc.Issues) != 1 || doc.Issues[0].FromLinter != "errcheck" {
+		t.Fatalf("document %q: %+v, %v", out.Stdout, doc, err)
+	}
+	if got, want := doc.Issues[0].Pos.Filename, filepath.Join(link, "main.go"); got != want {
+		t.Errorf("Pos.Filename %q, want %q, under the link", got, want)
 	}
 }

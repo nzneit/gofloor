@@ -116,7 +116,7 @@ func lint(ctx context.Context, in Input) Result {
 		if err != nil {
 			return Result{Outcome: Error, Note: note(lintNotHad), Text: GoCommandText(strings.Split(err.Error(), "\n"))}
 		}
-		issues, text := readLintRun(command, out, rules)
+		issues, text := readLintRun(command, out, rules, in.Module.Dir)
 		if text != nil {
 			failed = append(failed, GoCommandText(text))
 			continue
@@ -128,7 +128,8 @@ func lint(ctx context.Context, in Input) Result {
 				add(is.FromLinter, f)
 				continue
 			}
-			key := unusedReport{file: slashFromModule(in.Module.Dir, f.File), line: f.Line, col: f.Col, rule: is.ExpectedNoLintLinter}
+			file, _ := moduleSlashPath(in.Module.Dir, f.File) // readLintRun refused a file outside the module
+			key := unusedReport{file: file, line: f.Line, col: f.Col, rule: is.ExpectedNoLintLinter}
 			if reported[key] == nil {
 				reported[key] = map[int]bool{}
 				first[key] = f
@@ -193,13 +194,15 @@ func lint(ctx context.Context, in Input) Result {
 	return Result{Outcome: OK, Note: generated}
 }
 
-// readLintRun reads one run of golangci-lint, written as command in the text.
-// It gives the issues when the run exited 0 with a document that lists none,
-// or 1 with a document that lists some, and every issue is of a rule in rules.
-// Otherwise the run could not run (5, rule 10), and the issues are nil and the
-// text says why: how it ended and what it printed, or each issue whose linter
-// is not a rule, such as a type error golangci-lint reports as typecheck.
-func readLintRun(command string, out tools.Output, rules map[string]bool) ([]golangciIssue, []string) {
+// readLintRun reads one run of golangci-lint in the module's folder dir,
+// written as command in the text. It gives the issues when the run exited 0
+// with a document that lists none, or 1 with a document that lists some, every
+// issue is of a rule in rules, and every report that a suppression matches
+// nothing names a file inside dir. Otherwise the run could not run (5, rule
+// 10), and the issues are nil and the text says why: how it ended and what it
+// printed, each issue whose linter is not a rule, such as a type error
+// golangci-lint reports as typecheck, or each file outside the module.
+func readLintRun(command string, out tools.Output, rules map[string]bool, dir string) ([]golangciIssue, []string) {
 	if out.Code != 0 && out.Code != 1 {
 		return nil, couldNotRun(command, out).Text
 	}
@@ -218,6 +221,20 @@ func readLintRun(command string, out tools.Output, rules map[string]bool) ([]gol
 	}
 	if others != nil {
 		return nil, append([]string{command + " reported what is not a finding of a rule of this floor:"}, others...)
+	}
+	// Such a report could not be matched with the tag sets that compile its
+	// file, and taking every set for it would let it pass in silence.
+	var outside []string
+	for _, is := range issues {
+		if is.FromLinter != "nolintlint" || !is.ExpectNoLint {
+			continue
+		}
+		if _, ok := moduleSlashPath(dir, abs(dir, is.Pos.Filename)); !ok {
+			outside = append(outside, "  "+is.Pos.Filename)
+		}
+	}
+	if outside != nil {
+		return nil, append([]string{command + " reported a file outside the module:"}, outside...)
 	}
 	return issues, nil
 }
@@ -244,14 +261,15 @@ func readLintDocument(stdout string) (issues []golangciIssue, ok bool) {
 	return issues, true
 }
 
-// slashFromModule returns the slash path of file from the module's folder dir,
-// the form of repo.Module.BuildFiles; file itself when it has none.
-func slashFromModule(dir, file string) string {
+// moduleSlashPath returns the slash path of file from the module's folder dir,
+// the form of repo.Module.BuildFiles. ok is false when file has no path inside
+// dir: it lies on another volume, is dir's parent or lies outside dir.
+func moduleSlashPath(dir, file string) (path string, ok bool) {
 	rel, err := filepath.Rel(dir, file)
-	if err != nil {
-		return file
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", false
 	}
-	return filepath.ToSlash(rel)
+	return filepath.ToSlash(rel), true
 }
 
 // oneFormTail ends the message of each suppression that breaks the one form (J7).

@@ -62,7 +62,12 @@ func (p Pinned) Run(ctx context.Context, g Go, t ledger.Tool, args ...string) (O
 	// of the module's toolchain (8, mechanic 2).
 	// The target's variables are Analyse's (5, rule 5); each removed variable
 	// would change what a tool reads or reports (W5).
-	own := []string{"GOOS=linux", "GOARCH=amd64", "GOAMD64=v1", "CGO_ENABLED=0", "PATH=" + search, "GOROOT=" + root, "GOPACKAGESDRIVER=off"}
+	// The tool takes its working folder from os.Getwd, which returns PWD only
+	// when PWD names that folder, and else the path with symbolic links
+	// resolved; os/exec sets PWD only for a nil environment. So PWD names g's
+	// folder, and the file names the tool gives keep that folder's form, as
+	// the Go command's own packages loader does for go list.
+	own := []string{"GOOS=linux", "GOARCH=amd64", "GOAMD64=v1", "CGO_ENABLED=0", "PATH=" + search, "GOROOT=" + root, "GOPACKAGESDRIVER=off", "PWD=" + g.Dir}
 	unset := []string{"GOVERSION"}
 	if t.Name == "golangci-lint" {
 		own = append(own, "GOLANGCI_LINT_CACHE="+filepath.Join(p.Folder(g, t), "cache"))

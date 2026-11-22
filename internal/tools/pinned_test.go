@@ -445,6 +445,25 @@ func TestTheToolsGOROOTIsTheModulesToolchain(t *testing.T) {
 	}
 }
 
+// TestTheToolsPWDIsTheModulesFolder: a PWD in the environment that names another folder is replaced
+// by the folder the tool runs in, so that the tool's working folder keeps that folder's form when a
+// symbolic link is in its path.
+func TestTheToolsPWDIsTheModulesFolder(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "goroot")
+	p := Pinned{Dir: t.TempDir()}
+	for _, tool := range []ledger.Tool{golangci, vuln} {
+		var calls []call
+		g := Go{Dir: "/m", Toolchain: "go1.27.3", Env: []string{"PATH=/bin", "PWD=/elsewhere"}, Exec: goroot(&calls, root, Output{})}
+		placeTool(t, p, g, tool)
+		if _, err := p.Run(context.Background(), g, tool, "-version"); err != nil {
+			t.Fatal(err)
+		}
+		if got, n := lookup(calls[len(calls)-1].env, "PWD"); got != "/m" || n != 1 {
+			t.Errorf("%s: PWD = %q in %d entries, want %q in 1", tool.Name, got, n, "/m")
+		}
+	}
+}
+
 // TestRunWhenGoEnvGOROOTGivesNotOneLine: go env GOROOT exits 0 but prints something other than one
 // line on standard output; the tool does not run.
 func TestRunWhenGoEnvGOROOTGivesNotOneLine(t *testing.T) {
