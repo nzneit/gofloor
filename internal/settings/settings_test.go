@@ -151,3 +151,16 @@ func TestAReasonNeedsACharacterOneCanSee(t *testing.T) {
 		}
 	}
 }
+
+// TestVisible: each blank of TestAReasonNeedsACharacterOneCanSee alone holds no character one can
+// see, and with x beside it the reason holds one.
+func TestVisible(t *testing.T) {
+	for _, blank := range []string{"\u200b", "\u3164", "\u034f", "\u00a0", "\u115f", "\u1160", "\uffa0", "\u2800", "\ufeff", "\u2060"} {
+		if Visible(blank) {
+			t.Errorf("Visible(%+q) = true, want false", blank)
+		}
+		if !Visible(blank + "x") {
+			t.Errorf("Visible(%+q) = false, want true", blank+"x")
+		}
+	}
+}

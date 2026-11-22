@@ -28,6 +28,20 @@ type Module struct {
 	HasGoSum, HasFloorJSON bool
 }
 
+// BuildFiles returns the slash paths of GoFiles whose base name begins with
+// neither _ nor ., in GoFiles' order: the files the Go command may build, which
+// gofloor reads for the tag sets, for the suppressions and for fix, whatever
+// their constraints.
+func (m *Module) BuildFiles() []string {
+	var files []string
+	for _, p := range m.GoFiles {
+		if name := path.Base(p); !strings.HasPrefix(name, "_") && !strings.HasPrefix(name, ".") {
+			files = append(files, p)
+		}
+	}
+	return files
+}
+
 // Skip is a folder gofloor does not search, as the output lists it: Path from
 // the root module's folder, whether it holds a go.mod (Module), and why it is
 // not searched (Why), as a clause that follows "not checked; ".

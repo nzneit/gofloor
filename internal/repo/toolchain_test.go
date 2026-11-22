@@ -61,3 +61,28 @@ func TestChooseToolchain(t *testing.T) {
 		}
 	}
 }
+
+func TestToolchainOfAndLaterToolchain(t *testing.T) {
+	for v, want := range map[string]string{"1.26": "go1.26.0", "1.26.0": "go1.26.0", "1.27.3": "go1.27.3", "1.27.10": "go1.27.10"} {
+		if got, ok := ToolchainOf(v); !ok || got != want {
+			t.Errorf("ToolchainOf(%q) = %q, %v; want %q", v, got, ok, want)
+		}
+	}
+	for _, v := range []string{"", "go1.27.3", "1", "1.27.3.1", "1.027.3", "1.27rc1"} {
+		if got, ok := ToolchainOf(v); ok {
+			t.Errorf("ToolchainOf(%q) = %q, want false", v, got)
+		}
+	}
+	tests := []struct{ a, b, want string }{
+		{"go1.26.0", "go1.27.3", "go1.27.3"}, {"go1.27.3", "go1.26.0", "go1.27.3"},
+		{"go1.27.10", "go1.27.9", "go1.27.10"}, {"go1.26.0", "go1.26.0", "go1.26.0"},
+	}
+	for _, tt := range tests {
+		if got, ok := LaterToolchain(tt.a, tt.b); !ok || got != tt.want {
+			t.Errorf("LaterToolchain(%q, %q) = %q, %v; want %q", tt.a, tt.b, got, ok, tt.want)
+		}
+	}
+	if _, ok := LaterToolchain("go1.27.3", "default"); ok {
+		t.Error("LaterToolchain accepted default")
+	}
+}

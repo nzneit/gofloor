@@ -191,3 +191,10 @@ func TestLoadStopsOnAnUnreadableSearchedFolder(t *testing.T) {
 		t.Fatalf("Load = %+v, nil; want the error of the folder pkg, which cannot be read", r)
 	}
 }
+
+func TestBuildFiles(t *testing.T) {
+	m := &Module{GoFiles: []string{"_x.go", ".h.go", "a.go", "sub/_y.go", "sub/b_test.go", "sub/.z.go"}}
+	if got, want := m.BuildFiles(), []string{"a.go", "sub/b_test.go"}; !slices.Equal(got, want) {
+		t.Fatalf("BuildFiles = %q, want %q", got, want)
+	}
+}

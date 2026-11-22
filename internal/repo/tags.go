@@ -20,11 +20,14 @@ import (
 // by size and sorted order; none means no packages (M6). Uncompiled: the files
 // no set compiles. TestTags: sorted, the tags of the smallest set of some
 // _test.go file's build line, so a tag a test file only negates is not one (5,
-// rule 4).
+// rule 4). Compiles: for each of BuildFiles that some set compiles for Target,
+// the indexes in Sets of the sets that compile it, in order; a file Go cannot
+// judge compiles under the empty set alone (M7). Nil with no Sets.
 type TagPlan struct {
 	Sets       [][]string
 	Uncompiled int
 	TestTags   []string
+	Compiles   map[string][]int
 }
 
 // HostPlan is what the test runs on a host reach, judged from the files before
@@ -126,19 +129,24 @@ func DiscoverTags(m *Module, toolchain string) TagPlan {
 		}
 	}
 
-	// The sets under which a file compiles. A file Go cannot judge compiles
-	// under the empty set (M7).
+	// The sets under which a file compiles: by a candidate's key, whether each
+	// file compiles under it. A file Go cannot judge compiles under the empty
+	// set alone (M7).
 	compiled := make([]bool, len(files))
 	kept := map[string]bool{}
+	compiledBy := map[string][]bool{}
+	for key := range candidates {
+		compiledBy[key] = make([]bool, len(files))
+	}
 	for i, f := range files {
 		if _, err := j.match(Target, nil, false, f); err != nil {
-			compiled[i], kept[""] = true, true
+			compiled[i], kept[""], compiledBy[""][i] = true, true, true
 		}
 	}
 	for key, set := range candidates {
 		for i, f := range files {
 			if ok, err := j.match(Target, set, false, f); ok && err == nil {
-				compiled[i], kept[key] = true, true
+				compiled[i], kept[key], compiledBy[key][i] = true, true, true
 			}
 		}
 	}
@@ -153,6 +161,17 @@ func DiscoverTags(m *Module, toolchain string) TagPlan {
 		}
 		return slices.Compare(a, b)
 	})
+	for k, set := range plan.Sets {
+		for i, c := range compiledBy[strings.Join(set, " ")] {
+			if !c {
+				continue
+			}
+			if plan.Compiles == nil {
+				plan.Compiles = map[string][]int{}
+			}
+			plan.Compiles[files[i].path] = append(plan.Compiles[files[i].path], k)
+		}
+	}
 	for _, c := range compiled {
 		if !c {
 			plan.Uncompiled++
@@ -266,15 +285,11 @@ type goFile struct {
 	cgo     bool            // whether it imports "C"
 }
 
-// readGoFiles reads the files of m.GoFiles whose name does not begin with _ or
-// ., which Go never builds.
+// readGoFiles reads the files of m.BuildFiles, in its order.
 func readGoFiles(m *Module) []*goFile {
 	var files []*goFile
-	for _, p := range m.GoFiles {
+	for _, p := range m.BuildFiles() {
 		name := path.Base(p)
-		if strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".") {
-			continue
-		}
 		f := &goFile{path: p, dir: filepath.Join(m.Dir, filepath.FromSlash(path.Dir(p))), name: name}
 		f.content, f.readErr = os.ReadFile(filepath.Join(f.dir, name))
 		if f.readErr == nil {

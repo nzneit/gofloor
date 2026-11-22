@@ -149,7 +149,7 @@ func Parse(data []byte) (Policy, error) {
 			return Policy{}, refuse("%s.reason must be a string", o.name)
 		}
 		switch {
-		case len(looser) > 0 && !visible(reason):
+		case len(looser) > 0 && !Visible(reason):
 			return Policy{}, refuse("%s.reason is required, because %s", o.name, strings.Join(looser, " and "))
 		case len(looser) == 0 && hasReason:
 			return Policy{}, refuse("%s.reason is set, but no value in %s is looser than the %s profile", o.name, o.name, base.Profile)
@@ -163,14 +163,14 @@ func Parse(data []byte) (Policy, error) {
 	return p, nil
 }
 
-// visible reports whether reason holds a character one can see: a letter, a
+// Visible reports whether reason holds a character one can see: a letter, a
 // number, a punctuation mark or a symbol that is not one of five characters
 // that print blank (the Hangul fillers and the Braille blank). Spaces, format
 // characters such as a zero-width space, and marks alone do not count, since a
 // reason made only of them reads as "reason": "" in a diff. The five are not
 // every character that prints blank: U+1D159, a symbol that usually prints
 // blank, is still accepted alone.
-func visible(reason string) bool {
+func Visible(reason string) bool {
 	return strings.ContainsFunc(reason, func(r rune) bool {
 		switch r {
 		case '\u115f', '\u1160', '\u3164', '\uffa0', '\u2800':

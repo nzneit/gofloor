@@ -81,6 +81,31 @@ func ChooseToolchain(gm GoMod, supported []string) Choice {
 	return Choice{Toolchain: chosen.String()}
 }
 
+// ToolchainOf returns the toolchain a Go version of the form 1.N or 1.N.P
+// names, as gofloor reads a go line (8, mechanic 2): "1.26" is "go1.26.0",
+// "1.27.3" is "go1.27.3"; false for any other form.
+func ToolchainOf(v string) (string, bool) {
+	ver, ok := parseGoLine(v)
+	if !ok {
+		return "", false
+	}
+	return ver.String(), true
+}
+
+// LaterToolchain returns the later of two toolchains of the form go1.N.P, a
+// when they are equal; false when either has another form.
+func LaterToolchain(a, b string) (string, bool) {
+	va, okA := parseToolchainLine(a)
+	vb, okB := parseToolchainLine(b)
+	switch {
+	case !okA || !okB:
+		return "", false
+	case va.older(vb):
+		return b, true
+	}
+	return a, true
+}
+
 // version is a Go 1 toolchain version go1.<minor>.<patch>.
 type version struct{ minor, patch int }
 
