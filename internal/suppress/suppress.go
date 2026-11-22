@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/nzneit/gofloor/internal/ledger"
 	"github.com/nzneit/gofloor/internal/repo"
@@ -34,11 +35,10 @@ type Result struct {
 // GeneratedLine, the line's), and the name the fault concerns: the name that is
 // not a rule (NotARule) or the rule a comment silences (Silencer); else empty.
 type Finding struct {
-	File      string
-	Line, Col int
-	Fault     Fault
-	Text      string
-	Name      string
+	File       string
+	Line, Col  int
+	Fault      Fault
+	Text, Name string
 }
 
 // Fault is which rule a Finding breaks, in the order a suppression is judged:
@@ -64,9 +64,16 @@ const (
 )
 
 // Scan reads each of m's BuildFiles and judges its comments against l's lint
-// rows. The error names a file that could not be read; nothing else stops it,
-// and a file that does not parse is still read for its comments.
+// rows. It also fills Findings, when l has a row nolintlint: each suppression
+// not in the one form, by its first fault, and each comment or line that
+// silences a rule outside //nolint (G18, G21). The error names a file that
+// could not be read or a silencer that is not a regular expression; nothing
+// else stops it, and a file that does not parse is still read for its comments.
 func Scan(m *repo.Module, l *ledger.Ledger) (Result, error) {
+	j, err := newJudge(l)
+	if err != nil {
+		return Result{}, err
+	}
 	res := Result{Counts: map[string]int{}}
 	fset := token.NewFileSet()
 	for _, p := range m.BuildFiles() {
@@ -75,21 +82,15 @@ func Scan(m *repo.Module, l *ledger.Ledger) (Result, error) {
 		if err != nil {
 			return Result{}, err
 		}
+		// The package clause alone decides, so that a file is generated
+		// whatever follows its clause.
 		if f, err := parser.ParseFile(fset, name, content, parser.PackageClauseOnly|parser.ParseComments); err == nil && ast.IsGenerated(f) {
 			res.Generated = append(res.Generated, p)
 			continue
 		}
-		var s scanner.Scanner
-		s.Init(fset.AddFile(name, -1, len(content)), content, nil, scanner.ScanComments)
-		for {
-			_, tok, lit := s.Scan()
-			if tok == token.EOF {
-				break
-			}
-			if tok != token.COMMENT {
-				continue
-			}
-			d, ok := parseDirective(lit)
+		comments := scanComments(fset, name, content)
+		for _, c := range comments {
+			d, ok := parseDirective(c.text)
 			if !ok {
 				continue
 			}
@@ -103,6 +104,43 @@ func Scan(m *repo.Module, l *ledger.Ledger) (Result, error) {
 				}
 			}
 		}
+		if j != nil {
+			res.Findings = append(res.Findings, j.file(fset, name, content, comments)...)
+		}
 	}
 	return res, nil
+}
+
+// comment is one comment of a file as go/scanner gives it: where it begins,
+// its text with its // or /*, and whether code stands before it on the line
+// where it begins.
+type comment struct {
+	pos       token.Pos
+	text      string
+	afterCode bool
+}
+
+// scanComments gives the comments of content, a file named name, in their
+// order. Code is every token but a comment and a semicolon the scanner inserts;
+// a raw string that spans lines stands on the line where it ends. A character
+// the scanner refuses is a token too, and stops nothing.
+func scanComments(fset *token.FileSet, name string, content []byte) []comment {
+	file := fset.AddFile(name, -1, len(content))
+	var s scanner.Scanner
+	s.Init(file, content, nil, scanner.ScanComments)
+	var comments []comment
+	codeLine := 0 // the line where the last token of code ends
+	for {
+		pos, tok, lit := s.Scan()
+		switch {
+		case tok == token.EOF:
+			return comments
+		case tok == token.COMMENT:
+			comments = append(comments, comment{pos, lit, file.PositionFor(pos, false).Line == codeLine})
+		case tok == token.SEMICOLON && lit == "\n":
+			// inserted by the scanner: no code
+		default:
+			codeLine = file.PositionFor(pos, false).Line + strings.Count(lit, "\n")
+		}
+	}
 }
