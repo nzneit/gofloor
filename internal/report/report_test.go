@@ -626,12 +626,12 @@ func onlyPrintable(t *testing.T, out string) {
 }
 
 // TestEveryLineIsEscapedAsItIsWritten: every text field of a check's result, the header's fields,
-// which the command fills, and a module's toolchain, holding CR, ESC, DEL, U+2028 and an invalid
-// byte, print escaped, whatever the check did with them; a line break inside one line of Text is
-// written as backslash-n and keeps it one line (7, rule 11). Left out: a module's path, a finding's
-// file and a skipped folder, which report writes through checks.Printable and
-// TestPathsFromTheRepositoryCannotForgeLines covers; a check's name, which is gofloor's own; and a
-// suppression's rule, which no test gives such text.
+// which the command fills, a module's toolchain and a suppression's rule, holding CR, ESC, DEL,
+// U+2028 and an invalid byte, print escaped, whatever the check did with them; a line break inside
+// one line of Text is written as backslash-n and keeps it one line (7, rule 11). Left out: a
+// module's path, a finding's file and a skipped folder, which report writes through
+// checks.Printable and TestPathsFromTheRepositoryCannotForgeLines covers; and a check's name, which
+// is gofloor's own.
 func TestEveryLineIsEscapedAsItIsWritten(t *testing.T) {
 	root := t.TempDir()
 	cr := func(name string, r checks.Result) runner.CheckRun { return runner.CheckRun{Name: name, Result: r} }
@@ -649,7 +649,8 @@ func TestEveryLineIsEscapedAsItIsWritten(t *testing.T) {
 			cr("test", checks.Result{Outcome: checks.Unverified, Allowed: []string{bad, "Reason: " + bad}})}},
 	}}
 	var b strings.Builder
-	Write(&b, Input{Header: Header{bad, bad, bad}, Run: run, Dir: root, Ledger: ledger.Embedded()})
+	Write(&b, Input{Header: Header{bad, bad, bad}, Run: run, Dir: root, Ledger: ledger.Embedded(),
+		Suppressions: map[string]int{bad: 1}})
 	out := b.String()
 	onlyPrintable(t, out)
 	results := 0
@@ -677,6 +678,7 @@ func TestEveryLineIsEscapedAsItIsWritten(t *testing.T) {
 		"\n  tools: test: " + escaped + "\n",                                 // the Allowed's first line
 		"\n    Reason: " + escaped + "\n",                                    // its second
 		"\n" + escaped + "\n",                                                // the Unneeded
+		"\nSuppressions in this repo: 1\n  " + escaped + " 1\n",              // a suppression's rule
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%q", want, out)
