@@ -1,8 +1,8 @@
 // Package ledger holds the rules this gofloor version ships with: for each
 // rule, its check, the tool that finds it, the defect class, the reason and the
-// fix that the report prints, and the fixture its proofs use; and the Go
-// releases this version was proven with. A ledger is a value, never shared
-// state.
+// fix that the report prints, its tool's settings, and the fixture its proofs
+// use; the tools it pins; and the Go releases this version was proven with. A
+// ledger is a value, never shared state.
 package ledger
 
 import (
@@ -15,30 +15,45 @@ import (
 //go:embed ledger.json
 var embedded []byte
 
-// Ledger is a set of rules and the Go releases they were proven with.
+// Ledger is a set of rules, the pinned tools that find them, and the Go
+// releases they were proven with.
 //
-// SupportedGoReleases are minor lines such as "1.26", oldest first. Rows are in
+// SupportedGoReleases are minor lines such as "1.26", oldest first; Rows are in
 // the order of the checks of section 5.
 type Ledger struct {
 	SupportedGoReleases []string `json:"supported_go_releases"`
+	Tools               []Tool   `json:"tools"`
 	Rows                []Row    `json:"rows"`
 }
 
-// Row is one rule. Tool is "go" for the Go command; Version and Toolchain stay
-// empty for it (9.2). Fix is empty when the fix comes from the tool's output.
-// Fixture is a slash path from gofloor's module root; Expect is text its proof
-// 1 output must contain.
+// Tool is one tool that gofloor builds with the Go command: the name rows give
+// it, its module, the package go install builds, the version, and the toolchain
+// the go line of its module file names, such as "go1.26.0" (9.2; G1).
+type Tool struct {
+	Name      string `json:"name"`
+	Module    string `json:"module"`
+	Package   string `json:"package"`
+	Version   string `json:"version"`
+	Toolchain string `json:"toolchain"`
+}
+
+// Row is one rule. Tool is "go", "gofloor" or the Name of a Tool. Formatter: a
+// lint rule that formats. Settings: its golangci-lint settings, as JSON.
+// Silencers: regular expressions for comments other than //nolint that silence
+// it (G21). Fixture is a slash path from gofloor's root; Expect, text its proof
+// 1 shows.
 type Row struct {
-	Rule        string   `json:"rule"`
-	Check       string   `json:"check"`
-	Tool        string   `json:"tool"`
-	Version     string   `json:"version,omitempty"`
-	Toolchain   string   `json:"toolchain,omitempty"`
-	DefectClass string   `json:"defect_class"`
-	Reason      string   `json:"reason"`
-	Fix         string   `json:"fix"`
-	Fixture     string   `json:"fixture"`
-	Expect      []string `json:"expect"`
+	Rule        string          `json:"rule"`
+	Check       string          `json:"check"`
+	Tool        string          `json:"tool"`
+	DefectClass string          `json:"defect_class"`
+	Reason      string          `json:"reason"`
+	Fix         string          `json:"fix"`
+	Formatter   bool            `json:"formatter,omitempty"`
+	Settings    json.RawMessage `json:"settings,omitempty"`
+	Silencers   []string        `json:"silencers,omitempty"`
+	Fixture     string          `json:"fixture"`
+	Expect      []string        `json:"expect"`
 }
 
 // Embedded returns the rules this version ships with. Each call gives a new
@@ -64,6 +79,17 @@ func Parse(data []byte) (*Ledger, error) {
 	return &l, nil
 }
 
+// Tool returns the tool named name; false when this ledger pins none of that
+// name.
+func (l *Ledger) Tool(name string) (Tool, bool) {
+	for _, t := range l.Tools {
+		if t.Name == name {
+			return t, true
+		}
+	}
+	return Tool{}, false
+}
+
 // Row returns the row named rule; false when this ledger has none.
 func (l *Ledger) Row(rule string) (Row, bool) {
 	for _, r := range l.Rows {
@@ -75,13 +101,19 @@ func (l *Ledger) Row(rule string) (Row, bool) {
 }
 
 // Without returns a copy with the row named rule removed: "switched off" of
-// 9.3. l is unchanged.
+// 9.3. The copy shares nothing with l, so l is unchanged whatever the caller
+// does to it.
 func (l *Ledger) Without(rule string) *Ledger {
-	out := &Ledger{SupportedGoReleases: slices.Clone(l.SupportedGoReleases)}
+	out := &Ledger{
+		SupportedGoReleases: slices.Clone(l.SupportedGoReleases),
+		Tools:               slices.Clone(l.Tools),
+	}
 	for _, r := range l.Rows {
 		if r.Rule == rule {
 			continue
 		}
+		r.Settings = slices.Clone(r.Settings)
+		r.Silencers = slices.Clone(r.Silencers)
 		r.Expect = slices.Clone(r.Expect)
 		out.Rows = append(out.Rows, r)
 	}
