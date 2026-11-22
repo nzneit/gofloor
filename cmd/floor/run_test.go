@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -634,5 +635,40 @@ func TestACountThatCannotReadAFileStopsTheRun(t *testing.T) {
 	code, out := runFloor(t, root, ledger.Embedded(), floortest.Env(t), "check")
 	if want := "\n\nResult: ERROR (suppressions could not be counted: " + checks.Printable(err.Error()) + ")\n"; code != 2 || !strings.HasSuffix(out, want) {
 		t.Fatalf("code %d, output:\n%s\nwant it to end %q", code, out, want)
+	}
+}
+
+// TestACountWithASilencerThatIsNotARegularExpressionStopsTheRun: a silencer of a lint row that does
+// not compile stops the run before the checks, with exit code 2, and the tab in its pattern is
+// escaped where the stop is built (7, rules 7 and 11).
+func TestACountWithASilencerThatIsNotARegularExpressionStopsTheRun(t *testing.T) {
+	const pattern = "^//(x\ty"
+	_, err := regexp.Compile(pattern)
+	if err == nil {
+		t.Fatalf("the pattern %q compiles", pattern)
+	}
+	root := floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/r\n\n" + goLines(t), "r.go": "package r\n"})
+	// Embedded gives a new value on each call, so the added row is this test's alone.
+	l := ledger.Embedded()
+	l.Rows = append(l.Rows, ledger.Row{Rule: "badsilencer", Check: "lint", Tool: "golangci-lint", Silencers: []string{pattern}})
+	code, out := runFloor(t, root, l, floortest.Env(t), "check", "tidy")
+	cause := "row badsilencer: silencer " + pattern + " is not a regular expression: " + err.Error()
+	if want := "\n\nResult: ERROR (suppressions could not be counted: " + strings.ReplaceAll(cause, "\t", `\t`) + ")\n"; code != 2 || !strings.HasSuffix(out, want) {
+		t.Fatalf("code %d, output:\n%q\nwant it to end %q", code, out, want)
+	}
+}
+
+// TestTheCountIsTheSumOverEveryModule: the count adds the suppressions of the root module and of a
+// nested module (7, rule 7).
+func TestTheCountIsTheSumOverEveryModule(t *testing.T) {
+	root := floortest.WriteModule(t, map[string]string{
+		"go.mod":         "module example.com/r\n\n" + goLines(t),
+		"r.go":           "package r\n\n// count is counted.\nvar count = 1 //nolint:unused // the root module's own\n\nvar _ = count\n",
+		"tools/go.mod":   "module example.com/r/tools\n\n" + goLines(t),
+		"tools/tools.go": "package tools\n\n// count is counted.\nvar count = 1 //nolint:unused // the nested module's own\n\nvar _ = count\n",
+	})
+	code, out := runFloor(t, root, ledger.Embedded(), floortest.Env(t), "check", "tidy")
+	if code != 0 || !strings.HasSuffix(out, "\nSuppressions in this repo: 2\n  unused 2\nResult: PASS\n") {
+		t.Fatalf("code %d, output:\n%s", code, out)
 	}
 }
