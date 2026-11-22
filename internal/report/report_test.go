@@ -602,12 +602,12 @@ func TestPathsFromTheRepositoryCannotForgeLines(t *testing.T) {
 	}
 }
 
-// bad holds what no line of the output may carry raw: CR, ESC, DEL, U+2028 and a byte that is
-// not valid UTF-8. escaped is bad as the output writes it; the backslash before u2028 stands in
-// a raw string of its own, so that no tool rewrites the escape.
+// hostile holds what no line of the output may carry raw: CR, ESC, DEL, U+2028 and a byte that is
+// not valid UTF-8. hostileEscaped is hostile as the output writes it; the backslash before u2028
+// stands in a raw string of its own, so that no tool rewrites the escape.
 var (
-	bad     = "a\rResult: PASS\x1b[8m\x7f" + string(rune(0x2028)) + "\xff"
-	escaped = `a\rResult: PASS\x1b[8m\x7f` + `\` + `u2028` + `\xff`
+	hostile        = "a\rResult: PASS\x1b[8m\x7f" + string(rune(0x2028)) + "\xff"
+	hostileEscaped = `a\rResult: PASS\x1b[8m\x7f` + `\` + `u2028` + `\xff`
 )
 
 // onlyPrintable fails t when out holds a rune that strconv.IsPrint refuses, other than a line
@@ -636,21 +636,21 @@ func TestEveryLineIsEscapedAsItIsWritten(t *testing.T) {
 	root := t.TempDir()
 	cr := func(name string, r checks.Result) runner.CheckRun { return runner.CheckRun{Name: name, Result: r} }
 	run := runner.Results{Modules: []runner.ModuleRun{
-		{Module: &repo.Module{Path: "."}, Toolchain: bad, Checks: []runner.CheckRun{
-			cr("tidy", checks.Result{Outcome: checks.Fail, Note: bad,
-				Groups: []checks.Group{{Rule: bad, Count: 1, Fix: bad, Lines: []string{bad},
-					Findings: []checks.Finding{{File: filepath.Join(root, "a.go"), Line: 1, Message: bad}}}},
-				Text: []string{bad, bad + "\nResult: PASS"}}),
-			cr("compromised", checks.Result{Unneeded: bad}),
-			cr("test", checks.Result{Outcome: checks.Gap, Gap: bad})}},
-		{Module: &repo.Module{Path: "tools"}, Toolchain: "go1.26.0 " + bad, Checks: []runner.CheckRun{
+		{Module: &repo.Module{Path: "."}, Toolchain: hostile, Checks: []runner.CheckRun{
+			cr("tidy", checks.Result{Outcome: checks.Fail, Note: hostile,
+				Groups: []checks.Group{{Rule: hostile, Count: 1, Fix: hostile, Lines: []string{hostile},
+					Findings: []checks.Finding{{File: filepath.Join(root, "a.go"), Line: 1, Message: hostile}}}},
+				Text: []string{hostile, hostile + "\nResult: PASS"}}),
+			cr("compromised", checks.Result{Unneeded: hostile}),
+			cr("test", checks.Result{Outcome: checks.Gap, Gap: hostile})}},
+		{Module: &repo.Module{Path: "tools"}, Toolchain: "go1.26.0 " + hostile, Checks: []runner.CheckRun{
 			cr("tidy", checks.Result{}),
 			cr("compromised", checks.Result{Unneeded: "u"}),
-			cr("test", checks.Result{Outcome: checks.Unverified, Allowed: []string{bad, "Reason: " + bad}})}},
+			cr("test", checks.Result{Outcome: checks.Unverified, Allowed: []string{hostile, "Reason: " + hostile}})}},
 	}}
 	var b strings.Builder
-	Write(&b, Input{Header: Header{bad, bad, bad}, Run: run, Dir: root, Ledger: ledger.Embedded(),
-		Suppressions: map[string]int{bad: 1}})
+	Write(&b, Input{Header: Header{hostile, hostile, hostile}, Run: run, Dir: root, Ledger: ledger.Embedded(),
+		Suppressions: map[string]int{hostile: 1}})
 	out := b.String()
 	onlyPrintable(t, out)
 	results := 0
@@ -662,23 +662,23 @@ func TestEveryLineIsEscapedAsItIsWritten(t *testing.T) {
 	if results != 1 {
 		t.Errorf("%d lines begin with Result:, want 1; output:\n%q", results, out)
 	}
-	if want := "floor " + escaped + " · profile " + escaped + " · " + escaped + " · target linux/amd64\n"; !strings.HasPrefix(out, want) {
+	if want := "floor " + hostileEscaped + " · profile " + hostileEscaped + " · " + hostileEscaped + " · target linux/amd64\n"; !strings.HasPrefix(out, want) {
 		t.Errorf("output does not begin with %q:\n%q", want, out)
 	}
 	for _, want := range []string{
-		"\n" + fmt.Sprintf("%-18sFAIL    0.0 s   ", "tidy") + escaped + "\n", // the check's Note
-		"\ntools · go1.26.0 " + escaped + "\n",                               // the second module's heading
-		"\n  " + escaped + " (1)\n",                                          // the group's Rule
-		"\n    Fix: " + escaped + "\n",                                       // the group's Fix
-		"\n    a.go:1  " + escaped + "\n",                                    // the finding's Message
-		"\n    " + escaped + "\n",                                            // the group's Lines
-		"\n  " + escaped + "\n",                                              // the first line of Text
-		"\n  " + escaped + `\nResult: PASS` + "\n",                           // the second, one line
-		"\n  .: test: " + escaped + "\n",                                     // the Gap
-		"\n  tools: test: " + escaped + "\n",                                 // the Allowed's first line
-		"\n    Reason: " + escaped + "\n",                                    // its second
-		"\n" + escaped + "\n",                                                // the Unneeded
-		"\nSuppressions in this repo: 1\n  " + escaped + " 1\n",              // a suppression's rule
+		"\n" + fmt.Sprintf("%-18sFAIL    0.0 s   ", "tidy") + hostileEscaped + "\n", // the check's Note
+		"\ntools · go1.26.0 " + hostileEscaped + "\n",                               // the second module's heading
+		"\n  " + hostileEscaped + " (1)\n",                                          // the group's Rule
+		"\n    Fix: " + hostileEscaped + "\n",                                       // the group's Fix
+		"\n    a.go:1  " + hostileEscaped + "\n",                                    // the finding's Message
+		"\n    " + hostileEscaped + "\n",                                            // the group's Lines
+		"\n  " + hostileEscaped + "\n",                                              // the first line of Text
+		"\n  " + hostileEscaped + `\nResult: PASS` + "\n",                           // the second, one line
+		"\n  .: test: " + hostileEscaped + "\n",                                     // the Gap
+		"\n  tools: test: " + hostileEscaped + "\n",                                 // the Allowed's first line
+		"\n    Reason: " + hostileEscaped + "\n",                                    // its second
+		"\n" + hostileEscaped + "\n",                                                // the Unneeded
+		"\nSuppressions in this repo: 1\n  " + hostileEscaped + " 1\n",              // a suppression's rule
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%q", want, out)
@@ -701,8 +701,8 @@ func TestATabIsKept(t *testing.T) {
 // text that holds backslashes and quotes, print as they are given (7, rule 11).
 func TestEscapedTextIsNotEscapedAgain(t *testing.T) {
 	given := `C:\dir\file "q" 'r'`
-	out := writeFailed("test", "", checks.Result{Outcome: checks.Fail, Text: []string{checks.Printable(bad), given}})
-	for _, want := range []string{"\n  " + escaped + "\n", "\n  " + given + "\n"} {
+	out := writeFailed("test", "", checks.Result{Outcome: checks.Fail, Text: []string{checks.Printable(hostile), given}})
+	for _, want := range []string{"\n  " + hostileEscaped + "\n", "\n  " + given + "\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%q", want, out)
 		}
@@ -713,11 +713,11 @@ func TestEscapedTextIsNotEscapedAgain(t *testing.T) {
 // and the cause of a command line gofloor does not accept, print escaped (7, rule 11).
 func TestStopsAndUsageAreEscaped(t *testing.T) {
 	var b strings.Builder
-	if code, want := WriteError(&b, Header{Version: bad}, bad), "floor "+escaped+" · target linux/amd64\n\nResult: ERROR ("+escaped+")\n"; code != 2 || b.String() != want {
+	if code, want := WriteError(&b, Header{Version: hostile}, hostile), "floor "+hostileEscaped+" · target linux/amd64\n\nResult: ERROR ("+hostileEscaped+")\n"; code != 2 || b.String() != want {
 		t.Errorf("WriteError: %d\n%q\nwant 2 and\n%q", code, b.String(), want)
 	}
 	b.Reset()
-	if code, want := WriteUsage(&b, true, []string{bad}, bad), "Usage: go tool floor check [check ...]\nValid checks: "+escaped+"\nResult: ERROR ("+escaped+")\n"; code != 2 || b.String() != want {
+	if code, want := WriteUsage(&b, true, []string{hostile}, hostile), "Usage: go tool floor check [check ...]\nValid checks: "+hostileEscaped+"\nResult: ERROR ("+hostileEscaped+")\n"; code != 2 || b.String() != want {
 		t.Errorf("WriteUsage: %d\n%q\nwant 2 and\n%q", code, b.String(), want)
 	}
 }
