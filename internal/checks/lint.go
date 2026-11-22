@@ -1,0 +1,293 @@
+package checks
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/nzneit/gofloor/internal/suppress"
+	"github.com/nzneit/gofloor/internal/tools"
+)
+
+// Lint is the check that the module passes the lint rows, once for each tag
+// set (5; G11): golangci-lint's findings, the suppressions that break the one
+// form or match nothing, and the count of generated files that are not linted.
+// Writes only gofloor's cache folder.
+var Lint = Check{Name: "lint", NeedsPackages: true, NeedsDependencies: true, After: []string{"build"}, Run: lint}
+
+// The notes of lint that are not counts ("Fixed texts", "lint").
+const (
+	lintNotHad = "golangci-lint could not be had"
+	lintNotRun = "golangci-lint could not run"
+)
+
+// golangciIssue is the part of an issue in golangci-lint's JSON document that
+// lint reads; the issue's other fields are ignored.
+type golangciIssue struct {
+	FromLinter string
+	Text       string
+	Pos        struct {
+		Filename     string
+		Line, Column int
+	}
+	ExpectNoLint         bool
+	ExpectedNoLintLinter string
+}
+
+// unusedReport is a report of nolintlint that a suppression matches nothing:
+// the file's slash path from the module's folder, the place, and the rule the
+// suppression names.
+type unusedReport struct {
+	file      string
+	line, col int
+	rule      string
+}
+
+// lint writes the configuration of in.Ledger's lint rows, scans the module's
+// suppressions and runs golangci-lint once for each tag set of in.Tags. Each
+// step that cannot be done ends the check with error. A finding of any run, or
+// of the scan, is FAIL, with the runs that could not run shown beside the
+// groups (5, rule 10); else a run that could not run is error; else ok.
+func lint(ctx context.Context, in Input) Result {
+	tool, ok := in.Ledger.Tool("golangci-lint")
+	if !ok {
+		return Result{Outcome: Error, Note: lintNotHad, Text: []string{"this ledger pins no golangci-lint"}}
+	}
+	// Without a cache folder nothing is written (W6).
+	if in.Tools.Err != nil {
+		return Result{Outcome: Error, Note: lintNotHad,
+			Text: []string{Printable("golangci-lint could not be had: gofloor has no cache folder: " + in.Tools.Err.Error())}}
+	}
+	config, err := writeLintConfig(in.CacheDir, LintConfig(in.Ledger))
+	if err != nil {
+		return Result{Outcome: Error, Note: lintNotRun, Text: []string{Printable("the lint configuration could not be written: " + err.Error())}}
+	}
+	scan, err := suppress.Scan(in.Module, in.Ledger)
+	if err != nil {
+		return Result{Outcome: Error, Note: "the suppressions could not be read", Text: []string{Printable(err.Error())}}
+	}
+	generated := ""
+	if k := len(scan.Generated); k != 0 {
+		generated = fmt.Sprintf("%d generated %s not linted", k, plural(k, "file", "files"))
+	}
+	note := func(first string) string {
+		if generated == "" {
+			return first
+		}
+		return first + "; " + generated
+	}
+
+	rules := map[string]bool{}
+	for _, r := range in.Ledger.Rows {
+		if r.Check == "lint" {
+			rules[r.Rule] = true
+		}
+	}
+	found := map[string][]Finding{} // by rule
+	seen := map[string]map[Finding]bool{}
+	add := func(rule string, f Finding) {
+		if seen[rule] == nil {
+			seen[rule] = map[Finding]bool{}
+		}
+		// A finding that several tag sets show is kept once (5, rule 3).
+		if !seen[rule][f] {
+			seen[rule][f] = true
+			found[rule] = append(found[rule], f)
+		}
+	}
+	read := make([]bool, len(in.Tags.Sets)) // the sets whose run was read
+	reported := map[unusedReport]map[int]bool{}
+	first := map[unusedReport]Finding{}
+	var failed [][]string // the text of each run that could not run
+	for i, set := range in.Tags.Sets {
+		command := "golangci-lint run"
+		args := []string{"run", "--config", config}
+		if len(set) != 0 {
+			tags := strings.Join(set, ",")
+			command += " --build-tags " + tags
+			args = append(args, "--build-tags", tags)
+		}
+		out, err := in.Tools.Run(ctx, in.Go, tool, append(args, "./...")...)
+		if err != nil {
+			return Result{Outcome: Error, Note: note(lintNotHad), Text: GoCommandText(strings.Split(err.Error(), "\n"))}
+		}
+		issues, text := readLintRun(command, out, rules)
+		if text != nil {
+			failed = append(failed, GoCommandText(text))
+			continue
+		}
+		read[i] = true
+		for _, is := range issues {
+			f := Finding{File: abs(in.Module.Dir, is.Pos.Filename), Line: is.Pos.Line, Col: is.Pos.Column, Message: is.Text}
+			if is.FromLinter != "nolintlint" || !is.ExpectNoLint {
+				add(is.FromLinter, f)
+				continue
+			}
+			key := unusedReport{file: slashFromModule(in.Module.Dir, f.File), line: f.Line, col: f.Col, rule: is.ExpectedNoLintLinter}
+			if reported[key] == nil {
+				reported[key] = map[int]bool{}
+				first[key] = f
+			}
+			reported[key][i] = true
+		}
+	}
+	// A suppression matches nothing only when every set that compiles its file
+	// ran and reported it; a file absent from Compiles takes every set (W13,
+	// J10).
+	for key, by := range reported {
+		sets, ok := in.Tags.Compiles[key.file]
+		if !ok {
+			sets = make([]int, len(in.Tags.Sets))
+			for i := range sets {
+				sets[i] = i
+			}
+		}
+		if !slices.ContainsFunc(sets, func(i int) bool { return !read[i] || !by[i] }) {
+			add("nolintlint", first[key])
+		}
+	}
+	for _, f := range scan.Findings {
+		add("nolintlint", Finding{File: f.File, Line: f.Line, Col: f.Col, Message: suppressionMessage(f)})
+	}
+
+	var groups []Group
+	count, fixable := 0, 0
+	for _, r := range in.Ledger.Rows {
+		fs := found[r.Rule]
+		if r.Check != "lint" || len(fs) == 0 {
+			continue
+		}
+		delete(found, r.Rule)
+		slices.SortFunc(fs, func(a, b Finding) int {
+			return cmp.Or(cmp.Compare(a.File, b.File), cmp.Compare(a.Line, b.Line), cmp.Compare(a.Col, b.Col),
+				cmp.Compare(a.Message, b.Message))
+		})
+		groups = append(groups, Group{Rule: r.Rule, Count: len(fs), Findings: fs})
+		count += len(fs)
+		if r.Formatter {
+			fixable += len(fs)
+		}
+	}
+	var text []string
+	if len(failed) != 0 {
+		last := "The tool is in " + Printable(in.Tools.Folder(in.Go, tool)) + "; removing that folder makes the next run build it again."
+		for _, lines := range failed {
+			text = append(append(text, lines...), last)
+		}
+	}
+	switch {
+	case count != 0:
+		n := fmt.Sprintf("%d %s", count, plural(count, "finding", "findings"))
+		if fixable != 0 {
+			n += fmt.Sprintf(", %d fixable with: go tool floor fix", fixable)
+		}
+		return Result{Outcome: Fail, Note: note(n), Groups: groups, Text: text}
+	case text != nil:
+		return Result{Outcome: Error, Note: note(lintNotRun), Text: text}
+	}
+	return Result{Outcome: OK, Note: generated}
+}
+
+// readLintRun reads one run of golangci-lint, written as command in the text.
+// It gives the issues when the run exited 0 with a document that lists none,
+// or 1 with a document that lists some, and every issue is of a rule in rules.
+// Otherwise the run could not run (5, rule 10), and the issues are nil and the
+// text says why: how it ended and what it printed, or each issue whose linter
+// is not a rule, such as a type error golangci-lint reports as typecheck.
+func readLintRun(command string, out tools.Output, rules map[string]bool) ([]golangciIssue, []string) {
+	if out.Code != 0 && out.Code != 1 {
+		return nil, couldNotRun(command, out).Text
+	}
+	issues, ok := readLintDocument(out.Stdout)
+	if !ok || (out.Code == 0) != (len(issues) == 0) {
+		return nil, append([]string{command + " printed what gofloor cannot read:"}, indented(out.Printed())...)
+	}
+	var others []string
+	for _, is := range issues {
+		if rules[is.FromLinter] {
+			continue
+		}
+		lines := strings.Split(is.Text, "\n")
+		others = append(others, "  "+is.FromLinter+": "+lines[0])
+		others = append(others, indented(indented(lines[1:]))...)
+	}
+	if others != nil {
+		return nil, append([]string{command + " reported what is not a finding of a rule of this floor:"}, others...)
+	}
+	return issues, nil
+}
+
+// readLintDocument reads golangci-lint's standard output: exactly one JSON
+// object, with nothing but white space after it, whose Issues is a list. ok is
+// false for anything else.
+func readLintDocument(stdout string) (issues []golangciIssue, ok bool) {
+	dec := json.NewDecoder(strings.NewReader(stdout))
+	var doc map[string]json.RawMessage
+	if err := dec.Decode(&doc); err != nil || doc == nil {
+		return nil, false
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, false
+	}
+	list := doc["Issues"]
+	if len(list) == 0 || list[0] != '[' {
+		return nil, false
+	}
+	if err := json.Unmarshal(list, &issues); err != nil {
+		return nil, false
+	}
+	return issues, true
+}
+
+// slashFromModule returns the slash path of file from the module's folder dir,
+// the form of repo.Module.BuildFiles; file itself when it has none.
+func slashFromModule(dir, file string) string {
+	rel, err := filepath.Rel(dir, file)
+	if err != nil {
+		return file
+	}
+	return filepath.ToSlash(rel)
+}
+
+// oneFormTail ends the message of each suppression that breaks the one form (J7).
+const oneFormTail = "; the one form is //nolint:<rule> // <reason>, at the end of the line it is for"
+
+// suppressionMessage returns the message of a suppression finding, as "Fixed
+// texts" gives it for each Fault, with the comment's text and the name escaped
+// where they are built. It panics for a Fault that is none of these, which
+// only a mistake in gofloor makes.
+func suppressionMessage(f suppress.Finding) string {
+	c, name := Printable(f.Text), Printable(f.Name)
+	switch f.Fault {
+	case suppress.Slashes:
+		return "suppression `" + c + "` has more than two slashes" + oneFormTail
+	case suppress.Space:
+		return "suppression `" + c + "` has a space after //" + oneFormTail
+	case suppress.Every:
+		return "suppression `" + c + "` suppresses every rule" + oneFormTail
+	case suppress.Names:
+		return "suppression `" + c + "` does not name its rules in lower case, joined by commas alone" + oneFormTail
+	case suppress.NamesNolintlint:
+		return "suppression `" + c + "` names nolintlint, which would hide every report about it" + oneFormTail
+	case suppress.NotARule:
+		return "suppression `" + c + "` names " + name + ", which is not a lint rule of this floor" + oneFormTail
+	case suppress.NoReason:
+		return "suppression `" + c + "` gives no reason" + oneFormTail
+	case suppress.OwnLine:
+		return "suppression `" + c + "` stands on a line of its own, so it covers the whole statement or declaration below it" + oneFormTail
+	case suppress.NextLine:
+		return fmt.Sprintf("suppression `%s` also covers line %d, where code or a comment starts in the column where this line's comment begins; leave an empty line after this line", c, f.Line+1)
+	case suppress.Silencer:
+		return "comment `" + c + "` silences " + name + " outside //nolint; delete it, or suppress with //nolint:" + name + " // <reason> at the end of the line it is for"
+	case suppress.LineDirective:
+		return "comment `" + c + "` moves or hides the findings after it; delete it"
+	case suppress.GeneratedLine:
+		return "line `" + c + "` makes staticcheck and unused skip this file; a generated file has it in a comment before the package clause, and no other file has it"
+	}
+	panic(fmt.Sprintf("checks: suppress.Fault %d has no message", f.Fault))
+}

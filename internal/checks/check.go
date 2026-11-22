@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/nzneit/gofloor/internal/ledger"
 	"github.com/nzneit/gofloor/internal/osv"
 	"github.com/nzneit/gofloor/internal/repo"
 	"github.com/nzneit/gofloor/internal/settings"
@@ -76,8 +77,10 @@ type Result struct {
 
 // Shared is what every check of one run shares: the environment, how
 // programs start, the host, the folder the command ran in, the policy, the one
-// loading of the OSV archive (K8), and whether the root module's folder holds a
-// floor.json (K6). The runner passes it on unread.
+// loading of the OSV archive (K8), whether the root module's folder holds a
+// floor.json (K6), the ledger in use (the lint rules and the tools), the
+// pinned tools, and gofloor's cache folder, empty when there is none (Tools.Err
+// says why). The runner passes it on unread.
 type Shared struct {
 	Env       []string
 	Exec      tools.ExecFunc
@@ -86,6 +89,9 @@ type Shared struct {
 	Policy    settings.Policy
 	OSV       *osv.Loader
 	FloorJSON bool
+	Ledger    *ledger.Ledger
+	Tools     tools.Pinned
+	CacheDir  string
 }
 
 // Input is what one check gets for one module: the shared values, the module,
