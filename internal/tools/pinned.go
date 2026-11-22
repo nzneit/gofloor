@@ -30,8 +30,9 @@ type Pinned struct {
 
 // Run runs tool t with args in g's folder, building it first when it is not
 // there. The tool reads g's module as analysis does, under the module's
-// toolchain. A nil error means the tool ran, and Output holds what it gave
-// whatever its exit code; the error says why the tool could not be had.
+// toolchain. A nil error means the tool was run, and Output holds what it gave
+// whatever its exit code, with Code -1 and Err when its file could not start
+// or a signal stopped it; the error says why the tool could not be had.
 func (p Pinned) Run(ctx context.Context, g Go, t ledger.Tool, args ...string) (Output, error) {
 	if p.Err != nil {
 		return Output{}, fmt.Errorf("%s could not be had: gofloor has no cache folder: %w", t.Name, p.Err)
@@ -51,13 +52,17 @@ func (p Pinned) Run(ctx context.Context, g Go, t ledger.Tool, args ...string) (O
 	}
 	// go/packages asks the Go version with GO111MODULE=off, which ignores
 	// GOTOOLCHAIN, so the module's own go comes first on PATH (W5).
-	path := filepath.Join(root, "bin")
+	search := filepath.Join(root, "bin")
 	if host := lastPath(g.Env); host != "" {
-		path += string(os.PathListSeparator) + host
+		search += string(os.PathListSeparator) + host
 	}
+	// A go binary takes GOROOT from the environment when it is set there, and
+	// the Go command sets it for its child when it switches toolchains; so the
+	// go first on PATH is given its own folder, and reads the standard library
+	// of the module's toolchain (8, mechanic 2).
 	// The target's variables are Analyse's (5, rule 5); each removed variable
 	// would change what a tool reads or reports (W5).
-	own := []string{"GOOS=linux", "GOARCH=amd64", "GOAMD64=v1", "CGO_ENABLED=0", "PATH=" + path, "GOPACKAGESDRIVER=off"}
+	own := []string{"GOOS=linux", "GOARCH=amd64", "GOAMD64=v1", "CGO_ENABLED=0", "PATH=" + search, "GOROOT=" + root, "GOPACKAGESDRIVER=off"}
 	unset := []string{"GOVERSION"}
 	if t.Name == "golangci-lint" {
 		own = append(own, "GOLANGCI_LINT_CACHE="+filepath.Join(p.Folder(g, t), "cache"))
@@ -188,13 +193,13 @@ func goRoot(ctx context.Context, g Go) (string, error) {
 // too, and Run treats it as none, since an empty entry in a list of folders
 // names the working folder.
 func lastPath(env []string) string {
-	path := ""
+	value := ""
 	for _, e := range env {
 		if setsName([]string{"PATH"}, name(e)) {
-			_, path, _ = strings.Cut(e, "=")
+			_, value, _ = strings.Cut(e, "=")
 		}
 	}
-	return path
+	return value
 }
 
 // removeOldBuilds removes each folder in folder whose name begins "build-"

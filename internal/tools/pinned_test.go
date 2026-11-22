@@ -277,9 +277,10 @@ func TestTheToolsEnvironment(t *testing.T) {
 // 5; G5).
 func TestTheToolsPATHBeginsWithTheModulesToolchain(t *testing.T) {
 	var calls []call
+	root := filepath.Join(t.TempDir(), "toolchain@v0.0.1-go1.26.0.linux-amd64")
 	g := Go{Dir: "/m", Toolchain: "go1.26.0", Env: []string{"PATH=/host/go/bin"}, Exec: fake(&calls, func(argv []string) Output {
 		if argv[0] == "go" {
-			return Output{Stdout: "/cache/golang.org/toolchain@v0.0.1-go1.26.0.linux-amd64\n"}
+			return Output{Stdout: root + "\n"}
 		}
 		return Output{}
 	})}
@@ -292,7 +293,7 @@ func TestTheToolsPATHBeginsWithTheModulesToolchain(t *testing.T) {
 		t.Errorf("go env GOROOT ran under %q in %s", tc, calls[0].dir)
 	}
 	path, _ := lookup(calls[1].env, "PATH")
-	if want := filepath.Join("/cache/golang.org/toolchain@v0.0.1-go1.26.0.linux-amd64", "bin") + string(os.PathListSeparator) + "/host/go/bin"; path != want {
+	if want := filepath.Join(root, "bin") + string(os.PathListSeparator) + "/host/go/bin"; path != want {
 		t.Errorf("PATH = %q, want %q", path, want)
 	}
 }
@@ -421,6 +422,44 @@ func TestTheToolsPATHWithNoPATH(t *testing.T) {
 		}
 		if path, n := lookup(calls[len(calls)-1].env, "PATH"); path != filepath.Join(root, "bin") || n != 1 {
 			t.Errorf("env %q: PATH = %q in %d entries, want %q in 1", env, path, n, filepath.Join(root, "bin"))
+		}
+	}
+}
+
+// TestTheToolsGOROOTIsTheModulesToolchain: a GOROOT in the environment, as the Go command sets for
+// its child when it switches toolchains, is replaced by the folder of the module's toolchain, so
+// that the go first on PATH reads that toolchain's standard library (8, mechanic 2).
+func TestTheToolsGOROOTIsTheModulesToolchain(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "goroot")
+	p := Pinned{Dir: t.TempDir()}
+	for _, tool := range []ledger.Tool{golangci, vuln} {
+		var calls []call
+		g := Go{Dir: "/m", Toolchain: "go1.27.3", Env: []string{"PATH=/bin", "GOROOT=/elsewhere"}, Exec: goroot(&calls, root, Output{})}
+		placeTool(t, p, g, tool)
+		if _, err := p.Run(context.Background(), g, tool, "-version"); err != nil {
+			t.Fatal(err)
+		}
+		if got, n := lookup(calls[len(calls)-1].env, "GOROOT"); got != root || n != 1 {
+			t.Errorf("%s: GOROOT = %q in %d entries, want %q in 1", tool.Name, got, n, root)
+		}
+	}
+}
+
+// TestRunWhenGoEnvGOROOTGivesNotOneLine: go env GOROOT exits 0 but prints something other than one
+// line on standard output; the tool does not run.
+func TestRunWhenGoEnvGOROOTGivesNotOneLine(t *testing.T) {
+	for _, reply := range []Output{
+		{Stderr: "go: x\n"},
+		{Stdout: "/a\n/b\n"},
+		{},
+	} {
+		var calls []call
+		g := Go{Dir: "/m", Toolchain: "go1.27.3", Exec: fake(&calls, func([]string) Output { return reply })}
+		p := Pinned{Dir: t.TempDir()}
+		placeTool(t, p, g, vuln)
+		_, err := p.Run(context.Background(), g, vuln, "-version")
+		if err == nil || !strings.HasPrefix(err.Error(), "govulncheck could not be run: the toolchain go1.27.3 gave no folder of its own") || len(calls) != 1 {
+			t.Errorf("reply %+v: err %v, calls %v", reply, err, calls)
 		}
 	}
 }
