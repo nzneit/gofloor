@@ -17,9 +17,11 @@ func TestEmbeddedParses(t *testing.T) {
 	}
 	want := []string{
 		"tidy", "compromised", "build",
-		"errcheck", "gofumpt", "noctx", "forcetypeassert", "errorlint", "musttag", "exhaustive",
-		"errchkjson", "nilerr", "bodyclose", "makezero", "recvcheck", "copyloopvar", "durationcheck",
-		"gocheckcompilerdirectives", "nilnesserr", "nolintlint", "reassign",
+		"errcheck", "gofumpt", "modernize", "noctx", "thelper", "forcetypeassert", "predeclared",
+		"unparam", "staticcheck", "errorlint", "musttag", "exhaustive", "dupword", "errchkjson",
+		"gocritic", "ineffassign", "nilerr", "bodyclose", "makezero", "unused", "wastedassign",
+		"recvcheck", "copyloopvar", "durationcheck", "gocheckcompilerdirectives", "goimports",
+		"misspell", "nilnesserr", "nolintlint", "reassign", "unconvert", "usetesting",
 		"test",
 	}
 	if !slices.Equal(rules, want) {

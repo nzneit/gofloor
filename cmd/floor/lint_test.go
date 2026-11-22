@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -86,5 +87,29 @@ func TestTheFetchHintNamesThePins(t *testing.T) {
 		if !strings.Contains(floortest.FetchHint, "go run "+tool.Package+"@"+tool.Version+" ") {
 			t.Errorf("FetchHint does not name %s@%s", tool.Package, tool.Version)
 		}
+	}
+}
+
+// TestOneSuppressionForTwoRulesOnOneLine is Review Focus 4: one suppression names both formatters
+// that report one line; the run passes and counts it under each name (H3, section 1, f30 and f31).
+func TestOneSuppressionForTwoRulesOnOneLine(t *testing.T) {
+	spaced := "package main\n\nvar   spaced = 1%s\n\nvar _ = spaced\n"
+	dir := floortest.Fixture(t, "clean")
+	write := func(suppression string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, "spaced.go"), []byte(fmt.Sprintf(spaced, suppression)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("")
+	code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "check", "lint")
+	if code != 1 || !strings.Contains(out, "\n  gofumpt (1): ") || !strings.Contains(out, "\n  goimports (1): ") ||
+		strings.Count(out, "\n    spaced.go:3:1  File is not properly formatted\n") != 2 {
+		t.Fatalf("without the suppression: code %d, output:\n%s", code, out)
+	}
+	write(" //nolint:gofumpt,goimports // the spaces are this test's subject")
+	code, out = runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "check", "lint")
+	if code != 0 || !strings.HasSuffix(out, "\nSuppressions in this repo: 2\n  gofumpt 1\n  goimports 1\nResult: PASS\n") {
+		t.Fatalf("with the suppression: code %d, output:\n%s", code, out)
 	}
 }

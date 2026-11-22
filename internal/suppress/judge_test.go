@@ -28,14 +28,20 @@ func floor(rules ...string) *ledger.Ledger {
 	return l
 }
 
-// TestTheEmbeddedSilencers: the patterns the judge's tests use are those of the embedded rows.
+// TestTheEmbeddedSilencers: the patterns the judge's tests use are those of the embedded rows, and
+// every embedded row that has silencers is among the rows the tests use.
 func TestTheEmbeddedSilencers(t *testing.T) {
 	l := ledger.Embedded()
-	test := floor("exhaustive", "nilerr", "bodyclose", "makezero")
+	test := floor("exhaustive", "nilerr", "bodyclose", "makezero", "unused")
 	for _, r := range test.Rows {
 		row, ok := l.Row(r.Rule)
 		if !ok || !slices.Equal(row.Silencers, r.Silencers) {
 			t.Errorf("row %s: embedded %q, the tests' %q", r.Rule, row.Silencers, r.Silencers)
+		}
+	}
+	for _, row := range l.Rows {
+		if _, ok := test.Row(row.Rule); len(row.Silencers) > 0 && !ok {
+			t.Errorf("row %s: embedded %q, and the tests' list leaves the row out", row.Rule, row.Silencers)
 		}
 	}
 }

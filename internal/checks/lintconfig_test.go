@@ -128,3 +128,15 @@ func TestTheLintConfigurationLeavesOutWhatNoRowGives(t *testing.T) {
 		t.Errorf("linters.enable is %v, want %v:\n%s", linters["enable"], want, got)
 	}
 }
+
+// TestTheEmbeddedLedgersConfiguration: the configuration of the ledger this version ships with is
+// the reference that the trials ran (G12).
+func TestTheEmbeddedLedgersConfiguration(t *testing.T) {
+	want, err := os.ReadFile(filepath.Join("testdata", "lint-config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := LintConfig(ledger.Embedded()); !reflect.DeepEqual(decoded(t, got), decoded(t, want)) {
+		t.Fatalf("LintConfig(Embedded()) =\n%s\nwant\n%s", got, want)
+	}
+}

@@ -1,0 +1,81 @@
+{
+  "version": "2",
+  "run": {
+    "relative-path-mode": "wd",
+    "tests": true,
+    "allow-parallel-runners": true
+  },
+  "output": {
+    "formats": {
+      "json": {
+        "path": "stdout"
+      }
+    },
+    "show-stats": false,
+    "path-mode": "abs"
+  },
+  "linters": {
+    "default": "none",
+    "enable": [
+      "errcheck",
+      "modernize",
+      "noctx",
+      "thelper",
+      "forcetypeassert",
+      "predeclared",
+      "unparam",
+      "staticcheck",
+      "errorlint",
+      "musttag",
+      "exhaustive",
+      "dupword",
+      "errchkjson",
+      "gocritic",
+      "ineffassign",
+      "nilerr",
+      "bodyclose",
+      "makezero",
+      "unused",
+      "wastedassign",
+      "recvcheck",
+      "copyloopvar",
+      "durationcheck",
+      "gocheckcompilerdirectives",
+      "misspell",
+      "nilnesserr",
+      "nolintlint",
+      "reassign",
+      "unconvert",
+      "usetesting"
+    ],
+    "settings": {
+      "errcheck": {
+        "exclude-functions": [
+          "fmt.Fprint(os.Stdout)",
+          "fmt.Fprintf(os.Stdout)",
+          "fmt.Fprintln(os.Stdout)"
+        ]
+      },
+      "exhaustive": {
+        "default-signifies-exhaustive": true
+      }
+    },
+    "exclusions": {
+      "generated": "strict"
+    }
+  },
+  "formatters": {
+    "enable": [
+      "gofumpt",
+      "goimports"
+    ],
+    "exclusions": {
+      "generated": "strict"
+    }
+  },
+  "issues": {
+    "max-issues-per-linter": 0,
+    "max-same-issues": 0,
+    "uniq-by-line": false
+  }
+}
