@@ -8,6 +8,7 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,28 +20,77 @@ import (
 // replace it.
 var rename = os.Rename
 
+// Pinned is the pinned tools of one run. Dir is the tools' folder in gofloor's
+// cache folder, an absolute path; with Err set, Dir is empty and Err says why
+// there is none (G6). Run and Build refuse a Dir that is not absolute.
+type Pinned struct {
+	Dir string
+	Err error
+}
+
+// Run runs tool t with args in g's folder, building it first when it is not
+// there. The tool reads g's module as analysis does, under the module's
+// toolchain. A nil error means the tool ran, and Output holds what it gave
+// whatever its exit code; the error says why the tool could not be had.
+func (p Pinned) Run(ctx context.Context, g Go, t ledger.Tool, args ...string) (Output, error) {
+	if p.Err != nil {
+		return Output{}, fmt.Errorf("%s could not be had: gofloor has no cache folder: %w", t.Name, p.Err)
+	}
+	// Checked before Build, so that a zero Pinned gets this refusal whatever
+	// the toolchains (J34).
+	if err := refuseRelative(p.Dir, t); err != nil {
+		return Output{}, err
+	}
+	file, err := Build(ctx, g, p.Dir, t)
+	if err != nil {
+		return Output{}, err
+	}
+	root, err := goRoot(ctx, g)
+	if err != nil {
+		return Output{}, fmt.Errorf("%s could not be run: %w", t.Name, err)
+	}
+	// go/packages asks the Go version with GO111MODULE=off, which ignores
+	// GOTOOLCHAIN, so the module's own go comes first on PATH (W5).
+	path := filepath.Join(root, "bin")
+	if host := lastPath(g.Env); host != "" {
+		path += string(os.PathListSeparator) + host
+	}
+	// The target's variables are Analyse's (5, rule 5); each removed variable
+	// would change what a tool reads or reports (W5).
+	own := []string{"GOOS=linux", "GOARCH=amd64", "GOAMD64=v1", "CGO_ENABLED=0", "PATH=" + path, "GOPACKAGESDRIVER=off"}
+	unset := []string{"GOVERSION"}
+	if t.Name == "golangci-lint" {
+		own = append(own, "GOLANGCI_LINT_CACHE="+filepath.Join(p.Folder(g, t), "cache"))
+		unset = append(unset, "GOLANGCI_DIFF_PROCESSOR_PATCH", "GOLANGCI_LINT_CACHEPROG")
+	}
+	env := slices.DeleteFunc(g.env(own...), func(e string) bool { return setsName(unset, name(e)) })
+	return g.exec()(ctx, g.Dir, env, append([]string{file}, args...)), nil
+}
+
+// Folder returns the folder that holds t as built for g's module; removing it
+// makes the next run build t again (G7). Empty when the toolchains do not
+// compare.
+func (p Pinned) Folder(g Go, t ledger.Tool) string {
+	_, folder, _ := place(p.Dir, g, t)
+	return folder
+}
+
 // Build returns the path of tool t's file built for the module of g, in the
 // tools' folder dir; a file already there is used, and a build never leaves a
 // partial file at that path. The error says why the tool could not be had,
 // with the Go command's output.
 func Build(ctx context.Context, g Go, dir string, t ledger.Tool) (string, error) {
-	// The build toolchain is the newer of the module's and the tool's own
-	// (8, mechanic 2).
-	toolchain, ok := repo.LaterToolchain(g.Toolchain, t.Toolchain)
+	toolchain, folder, ok := place(dir, g, t)
 	if !ok {
 		return "", errors.New(t.Name + " " + t.Version + " could not be built: no build toolchain for " + g.Toolchain + " and " + t.Toolchain)
 	}
-	// A relative folder would put the tool in the working folder (J34).
-	if !filepath.IsAbs(dir) {
-		return "", fmt.Errorf("%s could not be had: the tools' folder %q is not an absolute path", t.Name, dir)
+	if err := refuseRelative(dir, t); err != nil {
+		return "", err
 	}
 	suffix := ""
 	if runtime.GOOS == "windows" {
 		suffix = ".exe"
 	}
-	// The host is in the folder's name, since a cache folder can be shared
-	// between machines (W3).
-	folder := filepath.Join(dir, t.Name+"@"+t.Version, toolchain+"-"+runtime.GOOS+"-"+runtime.GOARCH)
 	final := filepath.Join(folder, t.Name+suffix)
 	if fi, err := os.Stat(final); err == nil && fi.Mode().IsRegular() {
 		return final, nil
@@ -72,7 +122,9 @@ func Build(ctx context.Context, g Go, dir string, t ledger.Tool) (string, error)
 	}
 	built := filepath.Join(build, path.Base(t.Package)+suffix)
 	if _, err := os.Stat(built); err != nil {
-		out.Err = err
+		// Err is defined for code -1 alone (Output); what the Go command
+		// printed stays.
+		out.Code, out.Err = -1, err
 		return "", failure(notBuilt, out)
 	}
 	if err := rename(built, final); err != nil {
@@ -84,6 +136,65 @@ func Build(ctx context.Context, g Go, dir string, t ledger.Tool) (string, error)
 		return "", failure(t.Name+" "+t.Version+" could not be put in place", Output{Code: -1, Err: err})
 	}
 	return final, nil
+}
+
+// place returns the build toolchain of t for g's module and the folder in dir
+// that holds t built with it, the one place Build and Folder take it from. ok
+// is false, and the two are empty, when the toolchains do not compare.
+func place(dir string, g Go, t ledger.Tool) (toolchain, folder string, ok bool) {
+	// The build toolchain is the newer of the module's and the tool's own
+	// (8, mechanic 2).
+	toolchain, ok = repo.LaterToolchain(g.Toolchain, t.Toolchain)
+	if !ok {
+		return "", "", false
+	}
+	// The host is in the folder's name, since a cache folder can be shared
+	// between machines (W3).
+	return toolchain, filepath.Join(dir, t.Name+"@"+t.Version, toolchain+"-"+runtime.GOOS+"-"+runtime.GOARCH), true
+}
+
+// refuseRelative returns the refusal of a tools' folder dir that is not
+// absolute, which would put the tool in the working folder (J34), and nil for
+// one that is.
+func refuseRelative(dir string, t ledger.Tool) error {
+	if filepath.IsAbs(dir) {
+		return nil
+	}
+	return fmt.Errorf("%s could not be had: the tools' folder %q is not an absolute path", t.Name, dir)
+}
+
+// goRoot returns the folder of g's toolchain, made absolute: the one line that
+// go env GOROOT prints, with exit code 0 and nothing on standard error. The
+// error's first line says the toolchain gave no folder, and its other lines
+// are what go env printed, standard error first, then the system's error when
+// that line cannot be made absolute.
+func goRoot(ctx context.Context, g Go) (string, error) {
+	out := g.Plain(ctx, "env", "GOROOT")
+	cause := "the toolchain " + g.Toolchain + " gave no folder of its own"
+	lines := out.Printed()
+	if out.Code != 0 || out.Stderr != "" || len(lines) != 1 {
+		return "", failure(cause, out)
+	}
+	root, err := filepath.Abs(lines[0])
+	if err != nil {
+		out.Code, out.Err = -1, err
+		return "", failure(cause, out)
+	}
+	return root, nil
+}
+
+// lastPath returns the value of the last entry of env named PATH, compared
+// without case on Windows, or "" when env holds none. An empty value gives ""
+// too, and Run treats it as none, since an empty entry in a list of folders
+// names the working folder.
+func lastPath(env []string) string {
+	path := ""
+	for _, e := range env {
+		if setsName([]string{"PATH"}, name(e)) {
+			_, path, _ = strings.Cut(e, "=")
+		}
+	}
+	return path
 }
 
 // removeOldBuilds removes each folder in folder whose name begins "build-"
