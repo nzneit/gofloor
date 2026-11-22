@@ -483,6 +483,51 @@ func TestTheReproduceLineCannotForgeTheResultLine(t *testing.T) {
 	}
 }
 
+// TestTheGoCommandsOwnOutputIsEscaped: a package folder whose name holds ESC, with a failing test,
+// gets that name into what the Go command itself prints, which tidy and test pass on as they read
+// it; the output names it escaped and holds no raw ESC, because every line is escaped as it is
+// written (7, rule 11). The Reproduce line is left out of the search: test escapes it itself.
+func TestTheGoCommandsOwnOutputIsEscaped(t *testing.T) {
+	const (
+		folder  = "p\x1b[8m"
+		escaped = `p\x1b[8m`
+	)
+	root := t.TempDir()
+	sub := filepath.Join(root, folder)
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Skipf("this system refuses a folder named %q: %v", folder, err)
+	}
+	for path, data := range map[string]string{
+		filepath.Join(root, "go.mod"):   "module example.com/r\n\n" + goLines(t),
+		filepath.Join(sub, "p.go"):      "// Package p has one failing test.\npackage p\n\n// Two is two.\nconst Two = 2\n",
+		filepath.Join(sub, "p_test.go"): "package p\n\nimport \"testing\"\n\nfunc TestTwo(t *testing.T) { t.Fatal(\"Two is\", Two) }\n",
+	} {
+		if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code, out := runFloor(t, root, ledger.Embedded(), floortest.Env(t), "check")
+	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	results := 0
+	for _, line := range lines {
+		if strings.HasPrefix(line, "Result:") {
+			results++
+		}
+	}
+	if code != 1 || results != 1 {
+		t.Errorf("code %d and %d lines that begin with Result:; want 1 and 1; output:\n%s", code, results, out)
+	}
+	if strings.Contains(out, "\x1b") {
+		t.Errorf("output holds a raw ESC:\n%q", out)
+	}
+	named := slices.ContainsFunc(lines, func(l string) bool {
+		return !strings.HasPrefix(l, "    Reproduce:") && strings.Contains(l, "example.com/r/"+escaped)
+	})
+	if !named {
+		t.Errorf("no line of the Go command names %q:\n%q", "example.com/r/"+escaped, out)
+	}
+}
+
 // goLines is the go line of a go.mod written by hand for the toolchain under test, with a
 // toolchain line when that toolchain is not go1.26.0, as floortest.Fixture writes it.
 func goLines(t *testing.T) string {

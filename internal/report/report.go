@@ -1,11 +1,10 @@
 // Package report gives the one plain-text output of section 7 and the exit
 // code of 4.4, made from the results of a run. Knows each check only by its
 // name and its result, and writes nothing until it has the whole run. Every
-// module path, skipped folder, skipped folder's reason and finding path it
-// writes itself goes through checks.Printable, since a folder's name comes from
-// the repository (P12). A Group's Lines and a result's Text print as the check
-// gave them, so escaping what they take from outside gofloor is the check's
-// work.
+// line is escaped as it is written, a tab kept (7, rule 11). Every module
+// path, skipped folder, skipped folder's reason and finding path it writes
+// itself goes through checks.Printable first, which escapes a tab too, since a
+// folder's name comes from the repository (P12).
 package report
 
 import (
@@ -102,8 +101,10 @@ func WriteUsage(w io.Writer, usage bool, valid []string, cause string) int {
 }
 
 // writeParts writes the parts that hold a line, one blank line between two,
-// each line ended by a newline, to w in one write (C13). A failed write does
-// not change the exit code, so its error is not returned.
+// each line escaped by printableTabs and ended by a newline, to w in one write
+// (C13). Every line of the output goes through it, so no text from outside
+// gofloor reaches the output raw, whatever a check passed (7, rule 11). A
+// failed write does not change the exit code, so its error is not returned.
 func writeParts(w io.Writer, parts [][]string) {
 	var b strings.Builder
 	for _, p := range parts {
@@ -114,10 +115,24 @@ func writeParts(w io.Writer, parts [][]string) {
 			b.WriteString("\n")
 		}
 		for _, line := range p {
-			b.WriteString(line + "\n")
+			b.WriteString(printableTabs(line) + "\n")
 		}
 	}
 	_, _ = io.WriteString(w, b.String())
+}
+
+// printableTabs is line with each piece between two tabs passed through
+// checks.Printable and every tab kept as it is, so that a line break inside
+// it is written as backslash-n and it stays one line. A tab is kept because
+// the Go command's own output uses it (a diff of go.mod, a stack trace, a
+// table that a test prints), and those lines written with backslash-t are
+// hard to read (7, rule 11).
+func printableTabs(line string) string {
+	parts := strings.Split(line, "\t")
+	for i, p := range parts {
+		parts[i] = checks.Printable(p)
+	}
+	return strings.Join(parts, "\t")
 }
 
 // headerLine is the first line of the output.

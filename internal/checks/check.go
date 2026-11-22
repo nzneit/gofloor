@@ -46,8 +46,8 @@ type Finding struct {
 }
 
 // Group is what one rule found: Count findings or failures, printed under the
-// rule's heading as Findings, then Lines as the tool wrote them. Fix, when set,
-// takes the place of the ledger row's fix.
+// rule's heading as Findings, then Lines as the tool wrote them, escaped (7,
+// rule 11). Fix, when set, takes the place of the ledger row's fix.
 type Group struct {
 	Rule     string
 	Count    int

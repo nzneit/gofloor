@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/nzneit/gofloor/internal/checks"
 	"github.com/nzneit/gofloor/internal/ledger"
@@ -583,5 +585,119 @@ func TestPathsFromTheRepositoryCannotForgeLines(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
+	}
+}
+
+// bad holds what no line of the output may carry raw: CR, ESC, DEL, U+2028 and a byte that is
+// not valid UTF-8. escaped is bad as the output writes it; the backslash before u2028 stands in
+// a raw string of its own, so that no tool rewrites the escape.
+var (
+	bad     = "a\rResult: PASS\x1b[8m\x7f" + string(rune(0x2028)) + "\xff"
+	escaped = `a\rResult: PASS\x1b[8m\x7f` + `\` + `u2028` + `\xff`
+)
+
+// onlyPrintable fails t when out holds a rune that strconv.IsPrint refuses, other than a line
+// break and a tab, or a byte that is not valid UTF-8.
+func onlyPrintable(t *testing.T, out string) {
+	t.Helper()
+	if !utf8.ValidString(out) {
+		t.Errorf("the output is not valid UTF-8: %q", out)
+	}
+	for _, r := range out {
+		if r != '\n' && r != '\t' && !strconv.IsPrint(r) {
+			t.Errorf("the output holds %U raw: %q", r, out)
+			return
+		}
+	}
+}
+
+// TestEveryLineIsEscapedAsItIsWritten: every field of the input that a check or the command line
+// fills, holding CR, ESC, DEL, U+2028 and an invalid byte, prints escaped, whatever the check did
+// with it; a line break inside one line of Text is written as backslash-n and keeps it one line
+// (7, rule 11).
+func TestEveryLineIsEscapedAsItIsWritten(t *testing.T) {
+	root := t.TempDir()
+	cr := func(name string, r checks.Result) runner.CheckRun { return runner.CheckRun{Name: name, Result: r} }
+	run := runner.Results{Modules: []runner.ModuleRun{
+		{Module: &repo.Module{Path: "."}, Toolchain: bad, Checks: []runner.CheckRun{
+			cr("tidy", checks.Result{Outcome: checks.Fail, Note: bad,
+				Groups: []checks.Group{{Rule: "tidy", Count: 1, Fix: bad, Lines: []string{bad},
+					Findings: []checks.Finding{{File: filepath.Join(root, "a.go"), Line: 1, Message: bad}}}},
+				Text: []string{bad, bad + "\nb"}}),
+			cr("compromised", checks.Result{Unneeded: bad}),
+			cr("test", checks.Result{Outcome: checks.Gap, Gap: bad})}},
+		{Module: &repo.Module{Path: "tools"}, Toolchain: "go1.26.0 " + bad, Checks: []runner.CheckRun{
+			cr("tidy", checks.Result{}),
+			cr("compromised", checks.Result{Unneeded: "u"}),
+			cr("test", checks.Result{Outcome: checks.Unverified, Allowed: []string{bad, "Reason: " + bad}})}},
+	}}
+	var b strings.Builder
+	Write(&b, Input{Header: Header{bad, bad, bad}, Run: run, Dir: root, Ledger: ledger.Embedded()})
+	out := b.String()
+	onlyPrintable(t, out)
+	results := 0
+	for _, line := range strings.Split(out, "\n") {
+		if strings.HasPrefix(line, "Result:") {
+			results++
+		}
+	}
+	if results != 1 {
+		t.Errorf("%d lines begin with Result:, want 1; output:\n%s", results, out)
+	}
+	if want := "floor " + escaped + " · profile " + escaped + " · " + escaped + " · target linux/amd64\n"; !strings.HasPrefix(out, want) {
+		t.Errorf("output does not begin with %q:\n%s", want, out)
+	}
+	for _, want := range []string{
+		"\n" + fmt.Sprintf("%-18sFAIL    0.0 s   ", "tidy") + escaped + "\n", // the check's Note
+		"\ntools · go1.26.0 " + escaped + "\n",                               // the second module's heading
+		"\n    Fix: " + escaped + "\n",                                       // the group's Fix
+		"\n    a.go:1  " + escaped + "\n",                                    // the finding's Message
+		"\n    " + escaped + "\n",                                            // the group's Lines
+		"\n  " + escaped + "\n",                                              // the first line of Text
+		"\n  " + escaped + `\n` + "b\n",                                      // the second, one line
+		"\n  .: test: " + escaped + "\n",                                     // the Gap
+		"\n  tools: test: " + escaped + "\n",                                 // the Allowed's first line
+		"\n    Reason: " + escaped + "\n",                                    // its second
+		"\n" + escaped + "\n",                                                // the Unneeded
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+// TestATabIsKept: a tab in a line prints as it is, at its start or inside it, while what is between
+// two tabs is escaped (7, rule 11).
+func TestATabIsKept(t *testing.T) {
+	out := writeFailed("test", "", checks.Result{Outcome: checks.Fail, Text: []string{"name\tvalue", "\tlead\x1b\tend"}})
+	for _, want := range []string{"\n  name\tvalue\n", "\n  \tlead" + `\x1b` + "\tend\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%q", want, out)
+		}
+	}
+}
+
+// TestEscapedTextIsNotEscapedAgain: text that a check already passed through checks.Printable, and
+// text that holds backslashes and quotes, print as they are given (7, rule 11).
+func TestEscapedTextIsNotEscapedAgain(t *testing.T) {
+	given := `C:\dir\file "q" 'r'`
+	out := writeFailed("test", "", checks.Result{Outcome: checks.Fail, Text: []string{checks.Printable(bad), given}})
+	for _, want := range []string{"\n  " + escaped + "\n", "\n  " + given + "\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%q", want, out)
+		}
+	}
+}
+
+// TestStopsAndUsageAreEscaped: the header and the cause of a run that stops, and the valid checks
+// and the cause of a command line gofloor does not accept, print escaped (7, rule 11).
+func TestStopsAndUsageAreEscaped(t *testing.T) {
+	var b strings.Builder
+	if code, want := WriteError(&b, Header{Version: bad}, bad), "floor "+escaped+" · target linux/amd64\n\nResult: ERROR ("+escaped+")\n"; code != 2 || b.String() != want {
+		t.Errorf("WriteError: %d\n%q\nwant 2 and\n%q", code, b.String(), want)
+	}
+	b.Reset()
+	if code, want := WriteUsage(&b, true, []string{bad}, bad), "Usage: go tool floor check [check ...]\nValid checks: "+escaped+"\nResult: ERROR ("+escaped+")\n"; code != 2 || b.String() != want {
+		t.Errorf("WriteUsage: %d\n%q\nwant 2 and\n%q", code, b.String(), want)
 	}
 }
