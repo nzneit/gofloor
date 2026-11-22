@@ -1302,7 +1302,8 @@ ruling, and did not object; the maintainer confirmed them on 2026-11-21, and the
   `strconv.IsPrint`. Its cost was named: ordinary spaces and joiners of other languages, such as a
   no-break space, U+3000 and U+200D, print escaped; a kinder rule was named as the alternative and
   not chosen. It is built as a small pull request of its own after this plan's pull request is
-  merged and before plan 3. The escapes in the single places stay.
+  merged and before plan 3. The escapes in the single places stay. It was built on 2026-11-22
+  (section 7, rule 11 of the spec).
 
 ## Spec wording this plan assumes
 

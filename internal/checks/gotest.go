@@ -320,10 +320,10 @@ func testNote(p testNoteParts) string {
 // from the folder gofloor was run in (C13): "Reproduce: [cd <folder> && ]env
 // GOTOOLCHAIN=<toolchain> CGO_ENABLED=<0|1> go test [-race ]-shuffle=<seed>
 // <pkgs>", with CGO_ENABLED=1 when cgo is true. The whole line goes through
-// Printable, since a folder's name comes from the repository and could
-// otherwise forge a Result line or hide one in a terminal (X18); for a folder
-// or a package with a rune that is not printable, the command does not run as
-// printed.
+// Printable, since a folder's name comes from the repository and could forge
+// a Result line or hide one in a terminal (X18); report escapes it too but
+// keeps a tab (7, rule 11). For a folder or a package with a rune that is not
+// printable, the command does not run as printed.
 func reproduceLine(in Input, cgo, race bool, seed int64, pkgs []string) string {
 	cd := ""
 	if rel := relative(in.Dir, in.Module.Dir); rel != "." {

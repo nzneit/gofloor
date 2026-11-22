@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/nzneit/gofloor/internal/checks"
 	"github.com/nzneit/gofloor/internal/ledger"
@@ -382,6 +384,20 @@ func TestAGapWithNoReasonStopsWrite(t *testing.T) {
 	}
 }
 
+// TestThePanicForAGapWithNoReasonEscapesTheModulesPath: the Go runtime prints a panic's text as it
+// is, so the module's path in it, a folder's name from the repository, is escaped.
+func TestThePanicForAGapWithNoReasonEscapesTheModulesPath(t *testing.T) {
+	run := runner.Results{Modules: []runner.ModuleRun{
+		{Module: &repo.Module{Path: "."}, Checks: []runner.CheckRun{{Name: "test"}}},
+		{Module: &repo.Module{Path: "t\x1b[8m"}, Checks: []runner.CheckRun{{Name: "test", Result: checks.Result{Outcome: checks.Gap}}}},
+	}}
+	var b strings.Builder
+	v := panicOf(func() { Write(&b, Input{Run: run, Ledger: ledger.Embedded()}) })
+	if want := `report: check test in module t\x1b[8m has the outcome gap and no Gap`; v != want || b.Len() != 0 {
+		t.Errorf("Write panicked with %q and wrote %q, want %q and nothing", v, b.String(), want)
+	}
+}
+
 func TestAGapWithNoReasonStopsExitCode(t *testing.T) {
 	v := panicOf(func() { ExitCode(gapWithNoReason(false), true) })
 	if want := "report: check test has the outcome gap and no Gap"; v != want {
@@ -583,5 +599,125 @@ func TestPathsFromTheRepositoryCannotForgeLines(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
+	}
+}
+
+// hostile holds what no line of the output may carry raw: CR, ESC, DEL, U+2028 and a byte that is
+// not valid UTF-8. hostileEscaped is hostile as the output writes it; the backslash before u2028
+// stands in a raw string of its own, so that no tool rewrites the escape.
+var (
+	hostile        = "a\rResult: PASS\x1b[8m\x7f" + string(rune(0x2028)) + "\xff"
+	hostileEscaped = `a\rResult: PASS\x1b[8m\x7f` + `\` + `u2028` + `\xff`
+)
+
+// onlyPrintable fails t when out holds a rune that strconv.IsPrint refuses, other than a line
+// break and a tab, or a byte that is not valid UTF-8.
+func onlyPrintable(t *testing.T, out string) {
+	t.Helper()
+	if !utf8.ValidString(out) {
+		t.Errorf("the output is not valid UTF-8: %q", out)
+	}
+	for _, r := range out {
+		if r != '\n' && r != '\t' && !strconv.IsPrint(r) {
+			t.Errorf("the output holds %U raw: %q", r, out)
+			return
+		}
+	}
+}
+
+// TestEveryLineIsEscapedAsItIsWritten: every text field of a check's result, the header's fields,
+// which the command fills, a module's toolchain and a suppression's rule, holding CR, ESC, DEL,
+// U+2028 and an invalid byte, print escaped, whatever the check did with them; a line break inside
+// one line of Text is written as backslash-n and keeps it one line (7, rule 11). Left out: a
+// module's path, a finding's file and a skipped folder, which report writes through
+// checks.Printable and TestPathsFromTheRepositoryCannotForgeLines covers; and a check's name, which
+// is gofloor's own.
+func TestEveryLineIsEscapedAsItIsWritten(t *testing.T) {
+	root := t.TempDir()
+	cr := func(name string, r checks.Result) runner.CheckRun { return runner.CheckRun{Name: name, Result: r} }
+	run := runner.Results{Modules: []runner.ModuleRun{
+		{Module: &repo.Module{Path: "."}, Toolchain: hostile, Checks: []runner.CheckRun{
+			cr("tidy", checks.Result{Outcome: checks.Fail, Note: hostile,
+				Groups: []checks.Group{{Rule: hostile, Count: 1, Fix: hostile, Lines: []string{hostile},
+					Findings: []checks.Finding{{File: filepath.Join(root, "a.go"), Line: 1, Message: hostile}}}},
+				Text: []string{hostile, hostile + "\nResult: PASS"}}),
+			cr("compromised", checks.Result{Unneeded: hostile}),
+			cr("test", checks.Result{Outcome: checks.Gap, Gap: hostile})}},
+		{Module: &repo.Module{Path: "tools"}, Toolchain: "go1.26.0 " + hostile, Checks: []runner.CheckRun{
+			cr("tidy", checks.Result{}),
+			cr("compromised", checks.Result{Unneeded: "u"}),
+			cr("test", checks.Result{Outcome: checks.Unverified, Allowed: []string{hostile, "Reason: " + hostile}})}},
+	}}
+	var b strings.Builder
+	Write(&b, Input{Header: Header{hostile, hostile, hostile}, Run: run, Dir: root, Ledger: ledger.Embedded(),
+		Suppressions: map[string]int{hostile: 1}})
+	out := b.String()
+	onlyPrintable(t, out)
+	results := 0
+	for _, line := range strings.Split(out, "\n") {
+		if strings.HasPrefix(line, "Result:") {
+			results++
+		}
+	}
+	if results != 1 {
+		t.Errorf("%d lines begin with Result:, want 1; output:\n%q", results, out)
+	}
+	if want := "floor " + hostileEscaped + " · profile " + hostileEscaped + " · " + hostileEscaped + " · target linux/amd64\n"; !strings.HasPrefix(out, want) {
+		t.Errorf("output does not begin with %q:\n%q", want, out)
+	}
+	for _, want := range []string{
+		"\n" + fmt.Sprintf("%-18sFAIL    0.0 s   ", "tidy") + hostileEscaped + "\n", // the check's Note
+		"\ntools · go1.26.0 " + hostileEscaped + "\n",                               // the second module's heading
+		"\n  " + hostileEscaped + " (1)\n",                                          // the group's Rule
+		"\n    Fix: " + hostileEscaped + "\n",                                       // the group's Fix
+		"\n    a.go:1  " + hostileEscaped + "\n",                                    // the finding's Message
+		"\n    " + hostileEscaped + "\n",                                            // the group's Lines
+		"\n  " + hostileEscaped + "\n",                                              // the first line of Text
+		"\n  " + hostileEscaped + `\nResult: PASS` + "\n",                           // the second, one line
+		"\n  .: test: " + hostileEscaped + "\n",                                     // the Gap
+		"\n  tools: test: " + hostileEscaped + "\n",                                 // the Allowed's first line
+		"\n    Reason: " + hostileEscaped + "\n",                                    // its second
+		"\n" + hostileEscaped + "\n",                                                // the Unneeded
+		"\nSuppressions in this repo: 1\n  " + hostileEscaped + " 1\n",              // a suppression's rule
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%q", want, out)
+		}
+	}
+}
+
+// TestATabIsKept: a tab in a line prints as it is, at its start or inside it, while the text around
+// a tab is escaped (7, rule 11).
+func TestATabIsKept(t *testing.T) {
+	out := writeFailed("test", "", checks.Result{Outcome: checks.Fail, Text: []string{"name\tvalue", "\tlead\x1b\tend"}})
+	for _, want := range []string{"\n  name\tvalue\n", "\n  \tlead" + `\x1b` + "\tend\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%q", want, out)
+		}
+	}
+}
+
+// TestEscapedTextIsNotEscapedAgain: text that a check already passed through checks.Printable, and
+// text that holds backslashes and quotes, print as they are given (7, rule 11).
+func TestEscapedTextIsNotEscapedAgain(t *testing.T) {
+	given := `C:\dir\file "q" 'r'`
+	out := writeFailed("test", "", checks.Result{Outcome: checks.Fail, Text: []string{checks.Printable(hostile), given}})
+	for _, want := range []string{"\n  " + hostileEscaped + "\n", "\n  " + given + "\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%q", want, out)
+		}
+	}
+}
+
+// TestStopsAndUsageAreEscaped: the header and the cause of a run that stops, and the valid checks
+// and the cause of a command line gofloor does not accept, print escaped (7, rule 11).
+func TestStopsAndUsageAreEscaped(t *testing.T) {
+	var b strings.Builder
+	if code, want := WriteError(&b, Header{Version: hostile}, hostile), "floor "+hostileEscaped+" · target linux/amd64\n\nResult: ERROR ("+hostileEscaped+")\n"; code != 2 || b.String() != want {
+		t.Errorf("WriteError: %d\n%q\nwant 2 and\n%q", code, b.String(), want)
+	}
+	b.Reset()
+	if code, want := WriteUsage(&b, true, []string{hostile}, hostile), "Usage: go tool floor check [check ...]\nValid checks: "+hostileEscaped+"\nResult: ERROR ("+hostileEscaped+")\n"; code != 2 || b.String() != want {
+		t.Errorf("WriteUsage: %d\n%q\nwant 2 and\n%q", code, b.String(), want)
 	}
 }

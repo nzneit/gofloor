@@ -29,16 +29,19 @@ go with it (end of section 2), and that was built the same day; its tests have r
 only. On 2026-11-20 the check `compromised` was built too. Its build needed decisions that the text
 did not hold; the maintainer confirmed them that day, and the text states them (end of section 2).
 Its tests have run on linux/amd64, under go1.27.3 and go1.26.0, and not on macOS, Windows or an
-arm64 host; no test and no run has reached the real archive or its server. The checks `lint` and
-`vulnerabilities`, `fix`, `init` and the release are not built, and the repository is not public.
+arm64 host; no test and no run has reached the real archive or its server. On 2026-11-22 the escape
+of section 7, rule 11 was built into the one place that writes every line, as the maintainer chose
+on 2026-11-21 (end of section 2); its tests have run on linux/amd64 under go1.27.3 and go1.26.0. The
+checks `lint` and `vulnerabilities`, `fix`, `init` and the release are not built, and the repository
+is not public.
 
 `gofloor` is a working name for the repository and the module. `floor` is the working name of the
 command. Until version 1 only the maintainer's own projects pin it, so a rename stays cheap.
 
 Every measurement in this document was made on 2026-11-18 on one Linux machine with 16 cores, with
-the tool versions that section 3 names, and, for the trials of section 16, the Go toolchains named
-there. The raw outputs were in a session scratch folder and are not kept. Measure again before
-relying on one.
+the tool versions that section 3 names, and, for the trials of section 16, on the dates and with the
+Go toolchains named there. The raw outputs were in a session scratch folder and are not kept.
+Measure again before relying on one.
 
 ## 1. Purpose
 
@@ -50,10 +53,10 @@ tools can check is refused before a reviewer spends attention on it. Two things 
 goal and are not goals of their own: a new project starts with build, test and quality checks
 already in place, and every project that uses gofloor is checked in the same way.
 
-gofloor is not a supported product. The repository is public and readable, with no promise of
+gofloor is not a supported product. The repository will be public and readable, with no promise of
 support to anyone. At version 1 it may become the maintainer's organization's template for new Go
-codebases; nothing in this design may rule that out, and nothing organization-specific is ever
-put in this repository.
+codebases; nothing in this design may rule that out, and nothing organization-specific is ever put
+in this repository.
 
 Three words are used with one meaning each throughout:
 
@@ -192,26 +195,25 @@ local run decides nothing, since there is no git hook. In CI a flag needs a comm
 as the setting needs one to `floor.json`, but it carries no reason. And the author under pressure
 would be the one most likely to type it.
 
-On 2026-11-19 the maintainer accepted, as then written, the 24 choices put to the maintainer that
-day, among them: each tool built under one exact toolchain, and each module's toolchain probed
-before the first check (section 8); a failed refresh of the OSV archive leaving the archive on
-disk in use (section 6.4); the clock for a standard-library finding (section 6.2); rule 12 as
-written, with one more line in the message for code that already ran (sections 5 and 6.4); the
-toolchains of the proofs (section 9.4), and a release refused by its minor line only (section 14,
-point 11); cgo in the test run, and `build` never starting a test binary (section 5); the skipped
-folders that the output lists (section 5, rule 7); the instruction file's line for a run with no
-`Result:` line (section 10); a refresh at most once a day (section 14, point 8); naming the canary
-and publishing its counts (section 14, point 4); the reading and matching choices of the fifth
-round of trials, the note for a state file that cannot be written, and no lock (sections 6.4 and
-14, point 13); and the scope of the archive's way out, with no end date and an empty `reason` in
-the lines to copy (section 6.4). Later that day the maintainer accepted eight more choices: valid
-JSON checked at matching; the readings of which records gofloor cannot read concern every module
-and of members whose names do not end in `.json`, as one choice; no bound on how old the archive
-may grow (section 14, point 8); points 6, 9 and 10 of section 14; that both the `go` line and the
-toolchain gofloor sets are judged (section 14, point 11); and that the canary's size, run times
-and memory are published (section 14, point 4). The maintainer then approved the written design.
-A last reader found that golangci-lint and gofloor could take different Go versions from one
-`go.mod`, and the maintainer chose to refuse such a module (section 8, mechanic 2).
+On 2026-11-19 the maintainer accepted the 24 choices put to the maintainer that day, among them:
+each tool built under one exact toolchain, and each module's toolchain probed before the first check
+(section 8); a failed refresh of the OSV archive leaving the archive on disk in use (section 6.4);
+the clock for a standard-library finding (section 6.2); rule 12 as written, with one more line in
+the message for code that already ran (sections 5 and 6.4); the toolchains of the proofs (section
+9.4), and a release refused by its minor line only (section 14, point 11); cgo in the test run, and
+`build` never starting a test binary (section 5); the skipped folders that the output lists (section
+5, rule 7); the instruction file's line for a run with no `Result:` line (section 10); a refresh at
+most once a day (section 14, point 8); naming the canary and publishing its counts (section 14,
+point 4); the reading and matching choices, the note for a state file that cannot be written, and no
+lock (sections 6.4 and 14, point 13); and the scope of the archive's way out, with no end date and
+an empty `reason` in the lines to copy (section 6.4). Later that day the maintainer accepted eight
+more choices: valid JSON checked at matching; the readings of which records gofloor cannot read
+concern every module and of members whose names do not end in `.json`, as one choice; no bound on
+how old the archive may grow (section 14, point 8); points 6, 9 and 10 of section 14; that both the
+`go` line and the toolchain gofloor sets are judged (section 14, point 11); and that the canary's
+size, run times and memory are published (section 14, point 4). The maintainer then approved the
+written design. A last reader found that golangci-lint and gofloor could take different Go versions
+from one `go.mod`, and the maintainer chose to refuse such a module (section 8, mechanic 2).
 
 On 2026-11-20, after the core and the checks `tidy`, `build` and `test` were built, the maintainer
 confirmed the decisions that the build had needed and the text did not hold: the Go environment
@@ -224,18 +226,19 @@ set (section 5, rule 7); what counts as a finding of `build`, `tidy` and `test` 
 build are written in where they apply.
 
 Later on 2026-11-20 the maintainer chose how tests that the test run leaves out are treated, by
-taking the recommendation on each of seven questions. A second test run, without the race
-detector and cgo, tests the packages where files differ (section 5, rule 13). Its trigger is any
-file that the first run leaves out, not test files only (the same rule). The test run pins the CPU
-level (section 8). Off the target, a single test file that does not build for the host counts in
-the host gap (section 5, rule 6, and 5.1). The `test` line counts skipped tests (section 7, rule
-9). A test file behind `cgo && !race` is left as it is, with no third run (section 5, rule 13).
-The note of section 5, rule 4 no longer names a tag that a test file only negates. The gap first
-built for packages that the race detector or cgo leave out is withdrawn. Tests that need cgo on a
-macOS host with no C compiler are a named gap (5.1). The maintainer was shown this gap for a macOS
-host only, for tests that need cgo; it is written as one rule for every host, so that the output
-does not depend on the system's name. The maintainer was told of that widening and approved the
-plan that carries it on 2026-11-20.
+taking, on each of seven questions, the recommendation given with it. A second test run, without the
+race detector and cgo, tests the packages where files differ (section 5, rule 13). Its trigger is
+any file that the first run leaves out, not test files only (the same rule). The test run pins the
+CPU level (section 8). Off the target, a single test file that does not build for the host counts in
+the host gap (section 5, rule 6, and 5.1). The `test` line counts skipped tests (section 7, rule 9).
+A test file behind `cgo && !race` is left as it is, with no third run (section 5, rule 13). The note
+of section 5, rule 4 no longer names a tag that a test file only negates. The gap that the first
+build gave packages that the race detector or cgo leave out, a named gap of its own (E20 in
+`docs/plans/2026-11-19-plan-1-core/README.md`), is withdrawn. Tests that need cgo on a macOS host
+with no C compiler are a named gap (5.1). The maintainer was shown this gap for a macOS host only,
+for tests that need cgo; it is written as one rule for every host, so that the output does not
+depend on the system's name. The maintainer was told of that widening and approved the plan that
+carries it, `docs/plans/2026-11-20-plan-1b-left-out-tests.md`, on 2026-11-20.
 
 Later on 2026-11-20, after the check `compromised` was built, the maintainer confirmed the
 decisions that its build had needed and the text did not hold: a part of its own, `osv`, for the
@@ -258,7 +261,13 @@ that resolves the fixture's dependency skips (section 9.3). At the maintainer's 
 sentence on the tests was changed (section 7, the third example), because the old one, that the
 tests ran anyway, was not true in a run that did not run the tests. On 2026-11-21 the maintainer
 confirmed that the shuffle seed's error and the fetch's own error are escaped too. The smaller
-rulings of the build are written in where they apply.
+rulings of the build are written in where they apply. On 2026-11-21 the maintainer also chose one
+escape for every line of the output, where `report` writes it, with a tab kept and Go's
+`strconv.IsPrint` as the rule, and accepted its cost, that characters of other scripts which
+`IsPrint` refuses print escaped (section 7, rule 11); it was built on 2026-11-22. On 2026-11-22 the
+maintainer answered three more points: what a tool's build takes from the environment (section 14,
+point 22); the limits of the archive's requests, accepted "for now" (section 6.4, The requests); and
+the correction of older wording.
 
 A limit stated plainly: "loosening needs a written reason" makes a bypass visible, not
 impossible. An agent can always write a reason. Judging the reason stays with review.
@@ -397,13 +406,12 @@ gofloor (section 8, mechanic 2). Its output then has no `Result:` line, which ev
 `check` prints (section 7, rule 2). The instruction file tells the author not to change code then
 (section 10). A root module whose `go.mod` the Go command cannot parse stops the same way, with
 the Go command's own message, exit code 1 and no `Result:` line (tried on 2026-11-20 with go1.27.3
-on Linux); the message names the line of `go.mod` to repair. So through `go tool`, gofloor's own
-report of a `go.mod` that cannot be read concerns nested modules. A limit: a file on the `PATH`
-named after the root module's toolchain runs in its place, before the cache and before a download,
-and the Go command checks nothing about it. Such a file runs
-instead of gofloor, and its exit code is the run's, so a run can end with 0 and no `Result:`
-line (section 16). A machine whose `PATH` holds a false Go binary is outside what gofloor can
-guard.
+on Linux; section 16); the message names the line of `go.mod` to repair. So through `go tool`,
+gofloor's own report of a `go.mod` that cannot be read concerns nested modules. A limit: a file on
+the `PATH` named after the root module's toolchain runs in its place, before the cache and before a
+download, and the Go command checks nothing about it. Such a file runs instead of gofloor, and its
+exit code is the run's, so a run can end with 0 and no `Result:` line (section 16). A machine whose
+`PATH` holds a false Go binary is outside what gofloor can guard.
 
 ### 4.5 Nothing is owned
 
@@ -752,36 +760,39 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
   cannot use makes a `HEAD` answer one with no CRC-32C, and fails the refresh when it comes with
   the `GET`. The client gives up when an answer's headers take longer than a limit, when the body
   sends nothing for a limit, or when the whole refresh takes longer than its time limit. A proxy
-  that does not answer the `CONNECT` request is given up after 1 minute, Go's own limit. The plan
-  sets the limits (proposed: 30 s, 30 s and 5 minutes) and the size limit of the body (proposed:
-  256 MiB; the archive is about 13 MB). The `User-Agent`, also on the `CONNECT` request, is
-  `gofloor/<version>`, with the version from the tool's build information, which names nothing
-  of the adopter (section 16). When a refresh fails, the run says which proxy the request used,
-  as its scheme, host and port, or that it used none: Go ignores some proxy values that it cannot
-  parse and reads others as a proxy of another name (section 16); in both cases the run names the
-  proxy the request used, or none.
+  that does not answer the `CONNECT` request is given up after 1 minute, Go's own limit. The limits
+  are 30 s for an answer's headers, 30 s for a body that sends nothing and 5 minutes for the whole
+  refresh, and the size limit of the body is 256 MiB; the archive is about 13 MB. The `User-Agent`,
+  also on the `CONNECT` request, is `gofloor/<version>`, with the version from the tool's build
+  information, which names nothing of the adopter (section 16). When a refresh fails, the run says
+  which proxy the request used, as its scheme, host and port, or that it used none: Go ignores some
+  proxy values that it cannot parse and reads others as a proxy of another name (section 16); in
+  both cases the run names the proxy the request used, or none.
 - **The reading.** Before gofloor uses an archive, it reads every record in it and checks what Go's
   `archive/zip` checks while reading (that the file is a zip archive, and each record's size, read
   in the source, and checksum), and that the archive holds at least one member; a member, or the
   members together, larger than gofloor's limits fails the reading. `archive/zip` does not check a
   record that states a CRC-32 of 0 and has no data descriptor (section 16); after reading each
   record to its end gofloor compares its CRC-32 with the stated one, so a record that states 0 and
-  has no data descriptor is checked too. gofloor checks that a record is valid JSON when it matches,
-  not here (Failing closed, below). Each run reads every record of the archive; nothing is kept
-  between runs but the time of the last successful refresh, in a state file of gofloor's own in its
-  cache folder (section 8). A refresh reads a downloaded archive through the one open temporary file
-  before it renames it into place. A state file that gofloor cannot read counts as absent, and so
-  does a refresh time later than the present time. A run that cannot write the state file says so;
-  its result stands, and a later run may refresh again before a day has passed. An archive on disk
-  that fails this reading starts a refresh whatever the time (section 14, point 8); while it stays
-  in use, the check could not run (section 4.4). When a refresh finds the server's file equal to an
-  archive that fails the reading, the check could not run and says so. A downloaded archive that
-  fails it is a failed refresh (above). On one linux/amd64 machine, with the file in memory, a
-  reading that also ran `json.Valid` on each record took 158 ms for 9,962 records (section 16).
-  Every run reports each record that gofloor cannot read. A member whose name does not end in
-  `.json` is read like any other record, so one that is not valid JSON is a record that gofloor
-  cannot read (Failing closed, below); osv-scanner skipped such members unread (section 16). On
-  2026-11-18 every one of the 9,962 members ended in `.json` (counted by script in the 17:28 copy).
+  has no data descriptor is checked too. A record whose bytes fail the reading makes the whole
+  archive fail it, which `compromised.allow_unverified` does not cover (When the archive breaks,
+  below). gofloor checks that a record is valid JSON when it matches, not here (Failing closed,
+  below). Each run in which `compromised` reaches the archive reads every record of the archive;
+  nothing is kept between runs but the time of the last successful refresh, in a state file of
+  gofloor's own in its cache folder (section 8). A refresh reads a downloaded archive through the
+  one open temporary file before it renames it into place. A state file that gofloor cannot read
+  counts as absent, and so does a refresh time later than the present time. A run that cannot write
+  the state file says so; its result stands, and a later run may refresh again before a day has
+  passed. An archive on disk that fails this reading starts a refresh whatever the time (section 14,
+  point 8); while it stays in use, the check could not run (section 4.4). When a refresh finds the
+  server's file equal to an archive that fails the reading, the check could not run and says so. A
+  downloaded archive that fails it is a failed refresh (above). On one linux/amd64 machine, with the
+  file in memory, a reading that also ran `json.Valid` on each record took 158 ms for 9,962 records
+  (section 16). Each run in which `compromised` reaches the archive reports each record that gofloor
+  cannot read. A member whose name does not end in `.json` is read like any other record, so one
+  that is not valid JSON is a record that gofloor cannot read (Failing closed, below); osv-scanner
+  skipped such members unread (section 16). On 2026-11-18 every one of the 9,962 members ended in
+  `.json` (counted by script in the 17:28 copy).
 - **Which records count.** A record counts when its `id` or an entry of its `aliases` begins
   with `MAL-`. A `MAL-` identifier that appears only under `related` does not count: `related`
   names a different record. `GO-2025-3451` names `MAL-2025-49377` there, a record that the
@@ -985,42 +996,43 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
   local archive of section 9.3 holds a made-up `MAL-` report for that dependency, so the fixture
   fails `compromised` alone: its `test` is `not run` for that reason and its other checks pass. The
   fixture also proves rule 12 of section 5: a marker that its test leaves is absent after the run,
-  and present when the row is switched off. Copies of the fixed archive prove the reading and which
-  records count. Each copy holds, in place of the made-up report, the record that its sentence
-  names, unless the sentence says that it holds the made-up report. One with a damaged record, and
-  one with a record that counts and has an unknown range type for the fixture's dependency, each
-  make the check exit with 2. One with a record that counts and has an unknown range type, or a Go
-  entry whose `ranges` is not a list, for a module that the fixture does not require passes. One
-  with a record that is not valid JSON also makes the check exit with 2. One with a record that
-  counts and whose `affected` is not a list also makes the check exit with 2. One that holds the
-  made-up report and also a record that is not valid JSON, or a record that counts and whose
-  `affected` is not a list, fails the dependency; the fixture's `test` is `not run`, and the output
-  names the record that could not be read. A `GO-` record whose `aliases` name a `MAL-` identifier
-  fails the dependency it covers; one that names the identifier only under `related` passes, and so
-  does a withdrawn `MAL-` record. The made-up report's range begins at `0` and has a `fixed` event.
-  It covers one version of that dependency and not a later one, so the fixture proves the message
-  for a report that covers some versions, and that the later version passes; the real typosquat
-  below proves the message for a report that covers every version. With a `floor.json` that sets
-  `compromised.allow_unverified` to `true`, the copy with a record that is not valid JSON makes the
-  check `unverified` and the run exit with 0, also with `CI=true`, and its output names the record,
-  the reason and what is left unchecked. A copy with a record that counts and has an unknown range
-  type for the fixture's dependency also makes the check `unverified`. The copy that also holds the
-  made-up report still fails the dependency, and the fixture's `test` is `not run`; its output has
-  no entry under "Not verified, allowed by floor.json" and no line that says the setting was not
-  needed. With that setting, the copy with the withdrawn `MAL-` record passes, and the output says
-  that the setting was not needed. A run with no archive whose refresh cannot reach its server, with
-  `CI=true`, is `unverified` and exits with 0; how the server is made unreachable in a test is for
-  the plan. The same run without `CI` lists the check under "Not verified, allowed by floor.json"
-  and not under "Not verified on this host", and exits with 0. A run with a damaged copy of the
-  archive in the cache folder, whose refresh fails, still gives exit code 2, and so does a module
-  whose `go` line is below 1.17, which section 14, point 11 refuses before any check. With or
-  without an archive, a `floor.json` whose `allow_unverified` is `true` and whose `reason` is empty
-  is exit code 2, and so is one whose `allow_unverified` is `false` and that has a `reason`. Without
-  the setting, the output for the record that is not valid JSON holds every part of the way out
-  (above). How the fixture's dependency is resolved without a network is settled in section 14,
-  point 9. The real typosquat, `github.com/boltdb-go/bolt`, is never downloaded. It appears only in
-  the job against the live sources, as a hand-written `go.mod` with no package, run through
-  `compromised` alone; in a trial osv-scanner reported `MAL-2025-2545` for it (section 16).
+  and present when the row is switched off (proof 2 of section 9.3). Copies of the fixed archive
+  prove the reading and which records count. Each copy holds, in place of the made-up report, the
+  record that its sentence names, unless the sentence says that it holds the made-up report. One
+  with a damaged record, and one with a record that counts and has an unknown range type for the
+  fixture's dependency, each make the check exit with 2. One with a record that counts and has an
+  unknown range type, or a Go entry whose `ranges` is not a list, for a module that the fixture does
+  not require passes. One with a record that is not valid JSON also makes the check exit with 2. One
+  with a record that counts and whose `affected` is not a list also makes the check exit with 2. One
+  that holds the made-up report and also a record that is not valid JSON, or a record that counts
+  and whose `affected` is not a list, fails the dependency; the fixture's `test` is `not run`, and
+  the output names the record that could not be read. A `GO-` record whose `aliases` name a `MAL-`
+  identifier fails the dependency it covers; one that names the identifier only under `related`
+  passes, and so does a withdrawn `MAL-` record. The made-up report's range begins at `0` and has a
+  `fixed` event. It covers one version of that dependency and not a later one, so the fixture proves
+  the message for a report that covers some versions, and that the later version passes; the real
+  typosquat below proves the message for a report that covers every version. With a `floor.json`
+  that sets `compromised.allow_unverified` to `true`, the copy with a record that is not valid JSON
+  makes the check `unverified` and the run exit with 0, also with `CI=true`, and its output names
+  the record, the reason and what is left unchecked. A copy with a record that counts and has an
+  unknown range type for the fixture's dependency also makes the check `unverified`. The copy that
+  also holds the made-up report still fails the dependency, and the fixture's `test` is `not run`;
+  its output has no entry under "Not verified, allowed by floor.json" and no line that says the
+  setting was not needed. With that setting, the copy with the withdrawn `MAL-` record passes, and
+  the output says that the setting was not needed. A run with no archive whose refresh cannot reach
+  its server, with `CI=true`, is `unverified` and exits with 0; in the test the server's address is
+  a local one that refuses the connection. The same run without `CI` lists the check under "Not
+  verified, allowed by floor.json" and not under "Not verified on this host", and exits with 0. A
+  run with a damaged copy of the archive in the cache folder, whose refresh fails, still gives exit
+  code 2, and so does a module whose `go` line is below 1.17, which section 14, point 11 refuses
+  before any check. With or without an archive, a `floor.json` whose `allow_unverified` is `true`
+  and whose `reason` is empty is exit code 2, and so is one whose `allow_unverified` is `false` and
+  that has a `reason`. Without the setting, the output for the record that is not valid JSON holds
+  every part of the way out (above). How the fixture's dependency is resolved without a network is
+  settled in section 14, point 9. The real typosquat, `github.com/boltdb-go/bolt`, is never
+  downloaded. It appears only in the job against the live sources, as a hand-written `go.mod` with
+  no package, run through `compromised` alone; in a trial osv-scanner reported `MAL-2025-2545` for
+  it (section 16).
 
 ## 7. Output
 
@@ -1217,7 +1229,7 @@ Rules:
    - `test` follows rule 9.
 6. **One form of suppression:** `//nolint:<rule> // <reason>` on the line it is for. The rule
    must be named and the reason is required. A suppression that matches nothing is a finding.
-7. **Every run prints the number of suppressions for each rule**, as
+7. **Every run that reaches the checks prints the number of suppressions for each rule**, as
    `Suppressions in this repo: <total>`, then `<rule> <count>` for each rule with one or more.
 8. **What cannot be suppressed in the code:** `tidy`, `compromised`, `build` and `test`.
    `vulnerabilities` is relaxed only through the settings file. So is `compromised`, and only
@@ -1231,24 +1243,39 @@ Rules:
    tests that skipped themselves and that no run passed or failed, as `1 test skipped` or
    `<n> tests skipped`; the count changes no outcome.
 10. **Not in 0.1:** colour, flags for more or less output, and GitHub annotations.
-11. **Text from outside gofloor is escaped.** Text that comes from outside gofloor, the `reason`
-    of `floor.json`, every module path, skipped folder and finding path that the report writes
-    itself, a skipped folder's reason, the text of a `go.mod` that cannot be read, the errors that
-    stop a run, the `Reproduce:` line, a toolchain's refusal, the shuffle seed's error and the
-    fetch's own error included, is printed with each character that Go's `strconv.IsPrint` does
-    not call printable, and each byte that is not valid UTF-8, escaped as Go quotes it; a quote
-    and a backslash are printed as they are. Two forms differ: in the lines that
-    `go mod edit -json` printed and in the fetch's own error, each tab at the start of a line,
-    after the two spaces that indent it, is printed as two spaces before the line is escaped; and
-    the unknown word of section 4.2 is quoted as Go quotes a string, so its quote and backslash are
-    escaped too. For a folder or a package whose name holds such a character, the `Reproduce:`
-    command does not run as printed. The rule does not yet cover the Go command's own output in
-    `tidy`, `build` and `test`. Two more texts are not escaped, which only the machine's environment
-    is known to reach: the cause printed when a module's toolchain could not be had, which holds
-    what `go version` printed or the system's error, and the first line for a command of `tidy`,
-    `build` or `test` that could not start or was stopped, which holds the system's error. No other
-    text that a repository can reach is known to reach the output unescaped; the escaping is done
-    place by place, so that none does is not shown.
+11. **Every line of the output is escaped.** Every line passes through one escape as it is written,
+    whichever check gave it, a check to come included, and so do the lines of a run that stops and
+    of the usage. Each character that Go's `strconv.IsPrint` does not call printable, a tab apart,
+    and each byte that is not valid UTF-8, is written escaped as Go quotes it; a quote and a
+    backslash are printed as they are. Text that is already escaped is not changed by a second pass
+    (section 16). A tab is kept because the Go command's own output uses it, in a diff of `go.mod`,
+    a stack trace and a table that a test prints (section 16). A line break inside one line that a
+    check gave is written as `\n` and starts no new line; a finding's message of several lines is
+    still printed as several indented lines. What a reader of the output meets: colour codes that a
+    test writes through `t.Error` or `t.Log` show as text, a carriage return shows as `\r`, and
+    characters of other scripts that `IsPrint` refuses print escaped, a cost that the maintainer
+    accepted on 2026-11-21: every space but the ASCII one (the no-break space U+00A0, the narrow
+    no-break space U+202F, the ideographic space U+3000), the soft hyphen U+00AD, and the zero width
+    non-joiner and joiner (U+200C, U+200D), which Persian, the scripts of India and emoji sequences
+    use. Tried on 2026-11-22 with go1.27.3, `strconv.IsPrint` is false for each of U+00A0, U+00AD,
+    U+200B, U+200C, U+200D, U+202F, U+2028, U+3000 and U+FEFF, and true for U+0020, U+00B7, U+00E9,
+    U+6F22, U+1F389 and U+FFFD (section 16). A kinder rule was named and not chosen. The texts that
+    gofloor builds from values of the repository or the machine are, as before, also escaped where
+    they are built, and there a tab is escaped too: the `reason` of `floor.json`, every module path,
+    skipped folder and finding path that the report writes itself, a skipped folder's reason, the
+    text of a `go.mod` that cannot be read, the errors that stop a run, the `Reproduce:` line, a
+    toolchain's refusal, the shuffle seed's error and the fetch's own error. Two forms differ: in
+    the lines that `go mod edit -json` printed and in the fetch's own error, each tab at the start
+    of a line, after the two spaces that indent it, is printed as two spaces before the line is
+    escaped; and the unknown word of section 4.2 is quoted as Go quotes a string, so its quote and
+    backslash are escaped too. For a folder or a package whose name holds a character that `IsPrint`
+    refuses, the `Reproduce:` command does not run as printed. Limits: what the Go runtime prints
+    when gofloor itself panics goes to standard error and does not pass through the escape (not
+    tried with a control character); the text of gofloor's own panic for a result with no reason or
+    no entry holds the module's path escaped where it is built; how a terminal, an editor or a log
+    viewer draws a kept tab or the escaped forms was not tried; and of the other characters that
+    move the cursor or the line, the vertical tab, the form feed, U+0085 and the backspace, none was
+    tried as a test's output.
 
 ## 8. Inside the tool
 
@@ -1281,18 +1308,18 @@ Mechanics:
    two kinds of module. One is a module whose `go` line or toolchain is of a Go release this version
    was not proven with (section 14, point 11). The other is a module whose `toolchain` line names a
    toolchain older than its `go` line, or reads `default`: golangci-lint takes the `toolchain` line
-   as its target when there is one, and for `default` its own fallback, Go 1.22 (read in its source,
-   section 16), so its target would differ from the toolchain gofloor sets. `go mod tidy` keeps an
-   older `toolchain` line and removes `toolchain default` (section 16). The maintainer chose this
-   refusal on 2026-11-19, over setting golangci-lint's own Go version for each module, which was not
-   tried. Every check of a refused module, even one with no packages, is `error`, as when its
-   toolchain cannot be had, and the cause is printed once under its first check: the supported
-   releases for the first kind, and for the second, addressed to the repository's owners, that the
-   `toolchain` line is to be removed or raised. When the `go` line is missing or cannot be read,
-   the `toolchain` line is still judged, so that the owners see every cause in one run; a line
-   that reads `default` is then to be removed, since there is no version to raise it to. Both
-   refusals give exit code 2. A tool is built under exactly one toolchain, named in
-   `GOTOOLCHAIN` without `+auto`: the newer of the module's toolchain and the toolchain that the
+   as its target Go version when there is one, and for `default` its own fallback, Go 1.22 (read in
+   its source, section 16), so its target would differ from the toolchain gofloor sets.
+   `go mod tidy` keeps an older `toolchain` line and removes `toolchain default` (section 16). The
+   maintainer chose this refusal on 2026-11-19, over setting golangci-lint's own Go version for each
+   module, which was not tried. Every check of a refused module, even one with no packages, is
+   `error`, as when its toolchain cannot be had, and the cause is printed once under its first
+   check: the supported releases for the first kind, and for the second, addressed to the
+   repository's owners, that the `toolchain` line is to be removed or raised. When the `go` line is
+   missing or cannot be read, the `toolchain` line is still judged, so that the owners see every
+   cause in one run; a line that reads `default` is then to be removed, since there is no version to
+   raise it to. Both refusals give exit code 2. A tool is built under exactly one toolchain, named
+   in `GOTOOLCHAIN` without `+auto`: the newer of the module's toolchain and the toolchain that the
    tool's own module file names in its `go` line, which the tool's ledger row records (section 9.2).
    So one tool version and one module toolchain give the same build on every machine and on every
    day. With `+auto` the Go command chose a newer toolchain than the tool's module names, from a
@@ -1301,34 +1328,34 @@ Mechanics:
    govulncheck built by go1.26.0 refused the toolchain go1.27.3 (section 16). golangci-lint refuses
    such a case by its own check: one built by go1.26.0 refused a module that named go1.27.4, with
    exit code 3 and `can't load config`, and gofloor reads that exit code 3 as a check that could not
-   run. golangci-lint takes its target from the `go.mod` lines, not from `GOTOOLCHAIN` (read in its
-   source). Where the two disagreed, it reported a type error in a file of the toolchain, exited
-   with 1 and missed the finding in the code (section 16). So the plan has a test that, for every
-   module gofloor does not refuse, the `GOTOOLCHAIN` it sets equals both the toolchain that the Go
-   command chooses from the module's `go.mod` lines and the target that golangci-lint takes from
-   them. Both tools of 0.1 name `go 1.26.0`, so for a module of a supported release their build
-   toolchain is the module's own. A toolchain the machine lacks is downloaded by the Go command
-   (network use 1 of section 12). When a module's toolchain cannot be had, none of that module's
-   checks can run (section 4.4). The Go command itself exits with 1 for that, as it does for code
-   that does not build (section 16), so gofloor runs `go version` under the toolchain of each module
-   that it did not refuse, before the first check. For the toolchain it set and the host's system
-   and architecture, it compares the line that `go version` prints with
-   `go version go1.x.y <goos>/<goarch>`; anything else means that the module's toolchain could not
-   be had. A host Go whose version line carries more than `go1.x.y` (an `X:` field, for example) is
-   not the toolchain of that name; the Go command then switches to the toolchain of that name, as
-   for any toolchain the host is not (section 16; read, not tried). A limit: a file on the `PATH`
-   named after a toolchain runs in its place, before the cache and before a download, and the Go
-   command checks nothing about it; a comment in its source names toolchains installed through
-   `golang.org/dl` as one use (section 16). The probe catches such a file only when it prints
-   something else. A machine whose `PATH` holds a false Go binary is outside what gofloor can guard.
-   When a tool that is not built yet needs a build toolchain that cannot be had, the checks that use
-   that tool could not run. One case is outside gofloor: when the root module's `go.mod` names a
-   toolchain newer than the Go that runs `go tool`, and the Go command cannot get it, the Go command
-   fails before it starts gofloor, with its own message and exit code 1 (sections 4.4 and 16). A
-   file on the `PATH` named after that toolchain runs instead of gofloor, and its exit code is the
-   run's (section 4.4). A root module that names an older toolchain is probed like any other. The
-   header prints the root module's toolchain, and a nested module that names another prints it in
-   its own heading.
+   run. golangci-lint takes its target Go version from the `go.mod` lines, not from `GOTOOLCHAIN`
+   (read in its source). Where the two disagreed, it reported a type error in a file of the
+   toolchain, exited with 1 and missed the finding in the code (section 16). So a test, which comes
+   with `lint` and is not written yet, checks that, for every module gofloor does not refuse, the
+   `GOTOOLCHAIN` it sets equals both the toolchain that the Go command chooses from the module's
+   `go.mod` lines and the target that golangci-lint takes from them. Both tools of 0.1 name
+   `go 1.26.0`, so for a module of a supported release their build toolchain is the module's own. A
+   toolchain the machine lacks is downloaded by the Go command (network use 1 of section 12). When a
+   module's toolchain cannot be had, none of that module's checks can run (section 4.4). The Go
+   command itself exits with 1 for that, as it does for code that does not build (section 16), so
+   gofloor runs `go version` under the toolchain of each module that it did not refuse, before the
+   first check. For the toolchain it set and the host's system and architecture, it compares the
+   line that `go version` prints with `go version go1.x.y <goos>/<goarch>`; anything else means that
+   the module's toolchain could not be had. A host Go whose version line carries more than `go1.x.y`
+   (an `X:` field, for example) is not the toolchain of that name; the Go command then switches to
+   the toolchain of that name, as for any toolchain the host is not (section 16; read, not tried). A
+   limit: a file on the `PATH` named after a toolchain runs in its place, before the cache and
+   before a download, and the Go command checks nothing about it; a comment in its source names
+   toolchains installed through `golang.org/dl` as one use (section 16). The probe catches such a
+   file only when it prints something else. A machine whose `PATH` holds a false Go binary is
+   outside what gofloor can guard. When a tool that is not built yet needs a build toolchain that
+   cannot be had, the checks that use that tool could not run. One case is outside gofloor: when the
+   root module's `go.mod` names a toolchain newer than the Go that runs `go tool`, and the Go
+   command cannot get it, the Go command fails before it starts gofloor, with its own message and
+   exit code 1 (sections 4.4 and 16). A file on the `PATH` named after that toolchain runs instead
+   of gofloor, and its exit code is the run's (section 4.4). A root module that names an older
+   toolchain is probed like any other. The header prints the root module's toolchain, and a nested
+   module that names another prints it in its own heading.
 
    Before the first check, when a check of the run needs a module's dependencies, gofloor fetches
    them with `go mod download`, reading a copy of `go.mod` and `go.sum` in a temporary folder so
@@ -1351,12 +1378,13 @@ Every Go command gofloor runs gets `GOTOOLCHAIN`, `GOWORK=off`, `GOFLAGS=-buildv
 `GOEXPERIMENT=,` and `GOFIPS140=off` in place of the environment's values; analysis also gets
 `GOOS=linux`, `GOARCH=amd64`, `GOAMD64=v1` and `CGO_ENABLED=0`, and the test run, both its runs
 and its C compiler probe, the host's `GOOS` and `GOARCH`, `GOAMD64=v1`, `GOARM64=v8.0` and its own
-`CGO_ENABLED`. Every other variable of the environment passes through unchanged; of the machine's
-settings, those that gofloor relies on are the ones for fetching: the proxy, the checksum database
-and the private-module settings. So a workspace file (`go.work`) is not used and each module is
-checked alone, the author's `GOFLAGS` is ignored whole, and code that builds only with an
-experiment set does not pass `build`. A machine's `GOAMD64` or `GOARM64` is ignored too, so a
-test file behind `amd64.v2` or higher, or `arm64.v8.1` or higher, never runs; on other
+`CGO_ENABLED`. What a tool's build gets of its own in place of the environment's values is chosen
+and not built (section 14, point 22). Every other variable of the environment passes through
+unchanged; of the machine's settings, those that gofloor relies on are the ones for fetching: the
+proxy, the checksum database and the private-module settings. So a workspace file (`go.work`) is not
+used and each module is checked alone, the author's `GOFLAGS` is ignored whole, and code that builds
+only with an experiment set does not pass `build`. A machine's `GOAMD64` or `GOARM64` is ignored
+too, so a test file behind `amd64.v2` or higher, or `arm64.v8.1` or higher, never runs; on other
 architectures their own level variables, such as `GORISCV64`, pass through, and those hosts are
 expected to work, not verified (section 9.4).
 
@@ -1443,24 +1471,25 @@ the last successful refresh, so that a refresh happens only where a proof needs 
 archive fails the reading refreshes whatever that time (section 14, point 8), so the proof with a
 damaged record runs, for example, with the network cut off, as the proofs of the advisory data's gap
 do: the refresh fails, the damaged archive stays in use, and the check exits with 2 (section 6.4).
-How the folder is named is for the plan. A proof that resolves the `compromised` fixture's
-dependency skips, and says why, where the toolchain under test cannot be reached from a module cache
-of the test's own, which holds no toolchain: where it is neither the Go that runs the tests nor in
-the machine's module cache, or where the system refuses the symbolic link that puts it on the
-`PATH`. One job also runs `vulnerabilities` and `compromised` against the live sources, with the
-real typosquat for `compromised`. The named gaps are tested by provoking them: the advisory data
-with the network cut off once Go's caches are warm and the tools are built (without a module's
-toolchain none of its checks run), once with no OSV archive, which is the gap, and once with one,
-which proves that a failed refresh keeps the archive on disk in use (section 6.4); the race detector
-with the C compiler disabled, on the Linux and Windows jobs; the gap for test files that need the
-race detector or cgo, with the C compiler disabled too, on those jobs and on the macOS job; and the
-host gap with a fixture that builds only for Linux, and with one that holds a Linux-only test file
-beside other code, on the macOS and Windows jobs. On macOS the race detector needs no C compiler, so
-its gap cannot be provoked there. The provoked race gap proves that gofloor decides before the tests
-run: with no C compiler, Go's own exit code reads like a failing test (section 16). The second run
-of section 5, rule 13 is proven by two fixtures that must fail the check: one whose failing test
-sits in a test file behind `!race` beside other code, and one whose failing test is in a package
-that the first run leaves out whole.
+The archive is `all.zip` and the state file `state.json`, in the folder `osv` of gofloor's cache
+folder, which is `gofloor` in the user's cache folder and, in the tests, the harness's own. A proof
+that resolves the `compromised` fixture's dependency skips, and says why, where the toolchain under
+test cannot be reached from a module cache of the test's own, which holds no toolchain: where it is
+neither the Go that runs the tests nor in the machine's module cache, or where the system refuses
+the symbolic link that puts it on the `PATH`. One job also runs `vulnerabilities` and `compromised`
+against the live sources, with the real typosquat for `compromised`. The named gaps are tested by
+provoking them: the advisory data with the network cut off after Go's caches are warm and the tools
+are built (without a module's toolchain none of its checks run), once with no OSV archive, which is
+the gap, and once with one, which proves that a failed refresh keeps the archive on disk in use
+(section 6.4); the race detector with the C compiler disabled, on the Linux and Windows jobs; the
+gap for test files that need the race detector or cgo, with the C compiler disabled too, on those
+jobs and on the macOS job; and the host gap with a fixture that builds only for Linux, and with one
+that holds a Linux-only test file beside other code, on the macOS and Windows jobs. On macOS the
+race detector needs no C compiler, so its gap cannot be provoked there. The provoked race gap proves
+that gofloor decides before the tests run: with no C compiler, Go's own exit code reads like a
+failing test (section 16). The second run of section 5, rule 13 is proven by two fixtures that must
+fail the check: one whose failing test sits in a test file behind `!race` beside other code, and one
+whose failing test is in a package that the first run leaves out whole.
 
 ### 9.4 Where the proofs run
 
@@ -1874,7 +1903,8 @@ repository its scheduled scan is on manual trigger (a manual run executes the sc
     no `go` line counts as go 1.16, as the Go command reads it, and so as a release not proven.
     Under this rule such a module, like one whose `go` line is below 1.17, never reaches
     `compromised`, whose reading of `go.mod` relies on module graph pruning since go 1.17;
-    `compromised` refuses both with exit code 2 too (section 6.4). Read from that text, and
+    `compromised` refuses both with exit code 2 too (section 6.4). Read from the rule accepted on
+    2026-11-19 above, that a module whose `go.mod` names such a release gives exit code 2, and
     confirmed by the maintainer on 2026-11-19: both the `go` line and the toolchain that gofloor
     sets (section 8, mechanic 2) are judged, because the `go` line sets the language version that
     the tools read and the toolchain runs them, and section 9.4 proves the tools only under
@@ -1891,9 +1921,9 @@ repository its scheduled scan is on manual trigger (a manual run executes the sc
     folder on tmpfs (section 16). The rename kept the archive whole: no partial archive was seen
     under its name, and every archive left was one that the server had served. A state file written
     through a rename was never seen torn; one written in place was. Either order of the archive
-    rename and the state write left at worst a hash that differed from the archive, and the next run
-    read every record again. With the state written first, a kill between the two writes left the
-    time of a refresh whose archive never arrived, and the next run did not refresh. A run that
+    rename and the state write could leave a hash that differed from the archive, and the next run
+    then read every record again. With the state written first, a kill between the two writes left
+    the time of a refresh whose archive never arrived, and the next run did not refresh. A run that
     hashed one archive and read another stored a wrong pair, which a later run trusted. Section 6.4
     follows from these results; keeping no hash, only the time of the last successful refresh, it
     lets no run trust a wrong pair. Two limits are accepted, so that the refresh needs no lock. Each
@@ -1956,6 +1986,38 @@ repository its scheduled scan is on manual trigger (a manual run executes the sc
     ground that `build` passed for the target. `build` never compiled a file that exists only for
     the host's system, such as `x_darwin_test.go`, so a compile error in one reads as a gap on that
     host and no run reports it as a failure. Found on 2026-11-20; not decided.
+22. **What a tool's build takes from the environment.** Nothing builds a tool yet. Section 8 says
+    that a tool is built for the host (mechanic 1) and that one tool version and one module
+    toolchain give the same build on every machine and on every day (mechanic 2), but its paragraph
+    on the environment gives a tool's build no `GOOS`, `GOARCH`, `CGO_ENABLED` or CPU level of its
+    own and passes every other variable through unchanged, so the machine's values of these reach
+    the build. On 2026-11-22 the maintainer chose that a tool's build gets the host's system and
+    architecture, `CGO_ENABLED=0`, `GOAMD64=v1` and `GOARM64=v8.0` in place of the environment's
+    values, which is what the test run gets but for cgo (section 8). The choice is tried with the
+    two tools when the plan that builds them starts, and written into section 8 then. With `GOBIN`
+    set and `GOARCH=arm64`, `go install .` of a small local module was refused with
+    `go: cannot install cross-compiled binaries when GOBIN is set`, exit code 1 and nothing written;
+    without `GOARCH` it installed (tried on 2026-11-21 on linux/amd64 with go1.27.3 and go1.26.0,
+    not with `go install <package>@<version>`; section 16). `go tool` builds a tool that a module
+    names for the environment's `GOOS` and `GOARCH` and runs the result as `go run` does, so with
+    another system or architecture in the environment `go tool floor` runs a gofloor built for them,
+    which the host may not be able to start, and no setting of gofloor reaches that case (read in
+    the source of go1.27.3 and go1.26.0, not tried; section 16). A small program that imports `net`,
+    built with a C compiler present, was dynamically linked against the machine's C library with
+    `CGO_ENABLED=1` and statically linked with `CGO_ENABLED=0` (tried on 2026-11-22 on linux/amd64
+    with go1.27.3, not on golangci-lint or govulncheck; section 16). golangci-lint's release builds
+    set `CGO_ENABLED=0` (read on 2026-11-22 in its release configuration; section 16); whether
+    govulncheck needs cgo was not checked. Not tried: that a cached tool linked against one C
+    library fails to start on a system with another, and a tool built with a higher `GOAMD64` on an
+    older processor. The maintainer was told two costs. On Linux a tool built without cgo looks up
+    host names with Go's own resolver, not the C library's (read on 2026-11-22 in the documentation
+    of Go's `net` package in go1.27.3, not tried; section 16), and govulncheck reads its database
+    itself (section 12), so on a machine whose name lookup needs something that Go's resolver does
+    not implement, the database may not be reached, which is the advisory data's gap (section 5.1).
+    And a later tool that needs cgo could not be built this way. The choice takes a control from the
+    adopter, and the maintainer suspects that it may have to be taken back later. Not chosen:
+    passing the environment through and weakening the two claims of section 8; refusing to run when
+    one of the variables is set.
 
 ## 15. Not in the first release
 
@@ -2216,19 +2278,19 @@ in the tools' sources:
 - Read in the source of osv-scanner 2.7.1: it writes a downloaded archive in place, not through
   a temporary file, and it sends no telemetry and makes no version check; it ignores an error of
   that write.
-- osv-scanner 2.7.1 with the full command that section 6.4 then named (`--offline`,
-  `--no-call-analysis=go`, `--format json`, `--config` naming an empty file,
-  `-L go.mod:<path>`) and `--download-offline-databases`, in a network namespace whose only way
-  out was a logging proxy, on a `go.mod` with a `go` line and one dependency with no report.
-  With an empty cache folder its only request was a `GET` for the archive (12,954,203 bytes). It
-  exited with 0 and printed one JSON document with no report, and the file's MD5 equalled the
-  server's. Run again with the archive in place, its only request was a `HEAD` with no
-  conditional header. The answer's `x-goog-hash` header carried a CRC-32C equal to that of the
-  file, and by its source osv-scanner compares the two. It downloaded nothing, exited with 0
-  and left the file's hash and modification time unchanged. A refresh on a `go.mod` that
-  requires `golang.org/x/text v0.3.0` sent one `HEAD`, exited with 1 and listed five `GO-` and
-  three `GHSA-` reports, with no `MAL-` identifier under `id` or `aliases`. No run looked up a
-  name or started a Go command. At 17:28 the archive held 9,962 records, 20 of them `MAL-`.
+- osv-scanner 2.7.1 with the command that an earlier form of section 6.4 named (`--offline`,
+  `--no-call-analysis=go`, `--format json`, `--config` naming an empty file, `-L go.mod:<path>`) and
+  `--download-offline-databases`, in a network namespace whose only way out was a logging proxy, on
+  a `go.mod` with a `go` line and one dependency with no report. With an empty cache folder its only
+  request was a `GET` for the archive (12,954,203 bytes). It exited with 0 and printed one JSON
+  document with no report, and the file's MD5 equalled the server's. Run again with the archive in
+  place, its only request was a `HEAD` with no conditional header. The answer's `x-goog-hash` header
+  carried a CRC-32C equal to that of the file, and by its source osv-scanner compares the two. It
+  downloaded nothing, exited with 0 and left the file's hash and modification time unchanged. A
+  refresh on a `go.mod` that requires `golang.org/x/text v0.3.0` sent one `HEAD`, exited with 1 and
+  listed five `GO-` and three `GHSA-` reports, with no `MAL-` identifier under `id` or `aliases`. No
+  run looked up a name or started a Go command. At 17:28 the archive held 9,962 records, 20 of them
+  `MAL-`.
 - A Go program that used only the standard library (go1.27.3, linux/amd64) made the refresh of
   section 6.4 against the server on 2026-11-18 between 20:52 and 21:06 local time, with
   `User-Agent: gofloor-trial/0`. With no archive it sent one `GET` over HTTP/2. The answer was 200,
@@ -2558,6 +2620,9 @@ Tried on 2026-11-20 on linux/amd64, with go1.27.3 where an item names no other t
 - `go test` accepts `GOAMD64=v1` and `GOARM64=v8.0` together.
 - A test that skips itself is a `skip` event in the stream of `go test -json`.
 - These three trials were not made on macOS, on Windows, on an arm64 host or with go1.26.
+- A root module whose `go.mod` the Go command could not parse stopped `go tool` with the Go
+  command's own message, exit code 1 and no `Result:` line; the message named the line of `go.mod`
+  to repair (section 4.4).
 - What the maintainer chose on 2026-11-20 for the test run was then built (end of section 2). Its
   tests pass on linux/amd64 under go1.27.3 and go1.26.0. Nothing of it has run on macOS, on
   Windows or on an arm64 host, and the proof of the host gap (9.3) skips on Linux, so the gap for
@@ -2569,6 +2634,52 @@ Tried on 2026-11-20 on linux/amd64, with go1.27.3 where an item names no other t
   and no run has reached the real archive or its server. Its tests also showed, under both
   toolchains, that Go reads some proxy values that it cannot parse as a proxy of another name:
   `HTTPS_PROXY=http://[::1` as a proxy whose host is `http`.
+
+Tried or read on 2026-11-21 and 2026-11-22 on linux/amd64, for section 7, rule 11 and section 14,
+point 22, with the Go that each item names:
+
+- Read on 2026-11-21 in gofloor's code, and found by a search of its code that is not tests: one
+  function of `report` writes every line of the output, those of a run that stops and of the usage
+  included, and no other code writes to standard output or standard error. A panic of gofloor itself
+  goes to standard error through the Go runtime, outside that function.
+- Tried on 2026-11-21 with go1.27.3 and a C compiler present, on small made-up repositories and on
+  gofloor's own tests, with every line passed through the escape in that function. With a tab
+  escaped too, the diff of `go.mod` that `tidy` printed, the file lines of a stack trace and a table
+  that a test printed came out with `\t` in place of each tab, and one test of gofloor's suite
+  failed. With a tab kept, the suite passed.
+- In the same trial a second pass of the escape changed none of 18 fixed strings and none of
+  1,000,000 random ones.
+- In the same trial, with go1.27.3 only, `go test -json` changed a test's output before gofloor saw
+  it: an ESC that a test printed through `fmt` was removed by test2json, one that a test wrote
+  through `t.Error` arrived, and bytes that are not valid UTF-8 arrived as U+FFFD.
+- Tried on 2026-11-22 with go1.27.3: `strconv.IsPrint` is false for each of U+00A0, U+00AD, U+200B,
+  U+200C, U+200D, U+202F, U+2028, U+3000 and U+FEFF, and true for U+0020, U+00B7, U+00E9, U+6F22,
+  U+1F389 and U+FFFD.
+- Not tried: what the Go runtime prints when gofloor panics with a control character in the message;
+  how a terminal, an editor or a log viewer draws a kept tab or the escaped forms; and the vertical
+  tab, the form feed, U+0085 or the backspace as a test's output.
+- Tried on 2026-11-21 with go1.27.3 and go1.26.0, with `go install .` of a small local module (not
+  with `go install <package>@<version>`): with `GOBIN` set and `GOARCH=arm64` the Go command
+  refused, `go: cannot install cross-compiled binaries when GOBIN is set`, exited with 1 and wrote
+  nothing; without `GOARCH` it installed.
+- Read on 2026-11-21 and again on 2026-11-22 in the source of go1.27.3 and go1.26.0
+  (`cmd/go/internal/tool` and `cmd/go/internal/work`), not tried: `go tool` builds a tool that a
+  module names for the environment's `GOOS` and `GOARCH` and runs the result as `go run` does,
+  through a program named `go_<GOOS>_<GOARCH>_exec` when these differ from the host's and one is on
+  the `PATH`, and otherwise directly; the built-in tools are built for the host instead. So with
+  another system or architecture in the environment `go tool floor` runs a gofloor built for them,
+  which the host may not be able to start, and no setting of gofloor reaches that case.
+- Read on 2026-11-22 in the documentation of Go's `net` package in go1.27.3, its part on name
+  resolution, not tried: on Unix a program built without cgo has only Go's own resolver; with cgo
+  the C library's resolver is used under some conditions, among them when `/etc/resolv.conf` or
+  `/etc/nsswitch.conf` ask for something that Go's resolver does not implement.
+- Tried on 2026-11-22 with go1.27.3 and a C compiler present, on one small program that imports
+  `net` (not on golangci-lint or govulncheck): built with `CGO_ENABLED=1` it was dynamically linked
+  against the machine's C library, and with `CGO_ENABLED=0` statically linked.
+- Read on 2026-11-22 in golangci-lint's release configuration (`.goreleaser.yml` on its main
+  branch): its release builds set `CGO_ENABLED=0`. Whether govulncheck needs cgo was not checked.
+- Not tried: that a cached tool linked against one C library fails to start on a system with
+  another; a tool built with a higher `GOAMD64` on an older processor.
 
 ## 17. Alternatives considered
 
