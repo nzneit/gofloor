@@ -121,9 +121,9 @@ func writeParts(w io.Writer, parts [][]string) {
 	_, _ = io.WriteString(w, b.String())
 }
 
-// printableTabs is line with each piece between two tabs passed through
-// checks.Printable and every tab kept as it is, so that a line break inside
-// it is written as backslash-n and it stays one line. A tab is kept because
+// printableTabs is line with each piece of it before, between and after its
+// tabs passed through checks.Printable and every tab kept as it is, so that a
+// line break inside it is written as backslash-n and it stays one line. A tab is kept because
 // the Go command's own output uses it (a diff of go.mod, a stack trace, a
 // table that a test prints), and those lines written with backslash-t are
 // hard to read (7, rule 11).

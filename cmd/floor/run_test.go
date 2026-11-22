@@ -486,7 +486,8 @@ func TestTheReproduceLineCannotForgeTheResultLine(t *testing.T) {
 // TestTheGoCommandsOwnOutputIsEscaped: a package folder whose name holds ESC, with a failing test,
 // gets that name into what the Go command itself prints, which tidy and test pass on as they read
 // it; the output names it escaped and holds no raw ESC, because every line is escaped as it is
-// written (7, rule 11). The Reproduce line is left out of the search: test escapes it itself.
+// written (7, rule 11). The search is for a line in which the Go command writes the name without
+// quotes, since where it quotes the name it escapes it itself.
 func TestTheGoCommandsOwnOutputIsEscaped(t *testing.T) {
 	const (
 		folder  = "p\x1b[8m"
@@ -515,16 +516,16 @@ func TestTheGoCommandsOwnOutputIsEscaped(t *testing.T) {
 		}
 	}
 	if code != 1 || results != 1 {
-		t.Errorf("code %d and %d lines that begin with Result:; want 1 and 1; output:\n%s", code, results, out)
+		t.Errorf("code %d and %d lines that begin with Result:; want 1 and 1; output:\n%q", code, results, out)
 	}
 	if strings.Contains(out, "\x1b") {
 		t.Errorf("output holds a raw ESC:\n%q", out)
 	}
 	named := slices.ContainsFunc(lines, func(l string) bool {
-		return !strings.HasPrefix(l, "    Reproduce:") && strings.Contains(l, "example.com/r/"+escaped)
+		return strings.HasPrefix(l, "    go: example.com/r/"+escaped) || strings.HasPrefix(l, "    # example.com/r/"+escaped)
 	})
 	if !named {
-		t.Errorf("no line of the Go command names %q:\n%q", "example.com/r/"+escaped, out)
+		t.Errorf("no line begins with %q or %q:\n%q", "    go: example.com/r/"+escaped, "    # example.com/r/"+escaped, out)
 	}
 }
 

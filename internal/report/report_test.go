@@ -611,19 +611,22 @@ func onlyPrintable(t *testing.T, out string) {
 	}
 }
 
-// TestEveryLineIsEscapedAsItIsWritten: every field of the input that a check or the command line
-// fills, holding CR, ESC, DEL, U+2028 and an invalid byte, prints escaped, whatever the check did
-// with it; a line break inside one line of Text is written as backslash-n and keeps it one line
-// (7, rule 11).
+// TestEveryLineIsEscapedAsItIsWritten: every text field of a check's result, the header's fields,
+// which the command fills, and a module's toolchain, holding CR, ESC, DEL, U+2028 and an invalid
+// byte, print escaped, whatever the check did with them; a line break inside one line of Text is
+// written as backslash-n and keeps it one line (7, rule 11). Left out: a module's path, a finding's
+// file and a skipped folder, which report writes through checks.Printable and
+// TestPathsFromTheRepositoryCannotForgeLines covers; a check's name, which is gofloor's own; and a
+// suppression's rule, which no test gives such text.
 func TestEveryLineIsEscapedAsItIsWritten(t *testing.T) {
 	root := t.TempDir()
 	cr := func(name string, r checks.Result) runner.CheckRun { return runner.CheckRun{Name: name, Result: r} }
 	run := runner.Results{Modules: []runner.ModuleRun{
 		{Module: &repo.Module{Path: "."}, Toolchain: bad, Checks: []runner.CheckRun{
 			cr("tidy", checks.Result{Outcome: checks.Fail, Note: bad,
-				Groups: []checks.Group{{Rule: "tidy", Count: 1, Fix: bad, Lines: []string{bad},
+				Groups: []checks.Group{{Rule: bad, Count: 1, Fix: bad, Lines: []string{bad},
 					Findings: []checks.Finding{{File: filepath.Join(root, "a.go"), Line: 1, Message: bad}}}},
-				Text: []string{bad, bad + "\nb"}}),
+				Text: []string{bad, bad + "\nResult: PASS"}}),
 			cr("compromised", checks.Result{Unneeded: bad}),
 			cr("test", checks.Result{Outcome: checks.Gap, Gap: bad})}},
 		{Module: &repo.Module{Path: "tools"}, Toolchain: "go1.26.0 " + bad, Checks: []runner.CheckRun{
@@ -642,32 +645,33 @@ func TestEveryLineIsEscapedAsItIsWritten(t *testing.T) {
 		}
 	}
 	if results != 1 {
-		t.Errorf("%d lines begin with Result:, want 1; output:\n%s", results, out)
+		t.Errorf("%d lines begin with Result:, want 1; output:\n%q", results, out)
 	}
 	if want := "floor " + escaped + " · profile " + escaped + " · " + escaped + " · target linux/amd64\n"; !strings.HasPrefix(out, want) {
-		t.Errorf("output does not begin with %q:\n%s", want, out)
+		t.Errorf("output does not begin with %q:\n%q", want, out)
 	}
 	for _, want := range []string{
 		"\n" + fmt.Sprintf("%-18sFAIL    0.0 s   ", "tidy") + escaped + "\n", // the check's Note
 		"\ntools · go1.26.0 " + escaped + "\n",                               // the second module's heading
+		"\n  " + escaped + " (1)\n",                                          // the group's Rule
 		"\n    Fix: " + escaped + "\n",                                       // the group's Fix
 		"\n    a.go:1  " + escaped + "\n",                                    // the finding's Message
 		"\n    " + escaped + "\n",                                            // the group's Lines
 		"\n  " + escaped + "\n",                                              // the first line of Text
-		"\n  " + escaped + `\n` + "b\n",                                      // the second, one line
+		"\n  " + escaped + `\nResult: PASS` + "\n",                           // the second, one line
 		"\n  .: test: " + escaped + "\n",                                     // the Gap
 		"\n  tools: test: " + escaped + "\n",                                 // the Allowed's first line
 		"\n    Reason: " + escaped + "\n",                                    // its second
 		"\n" + escaped + "\n",                                                // the Unneeded
 	} {
 		if !strings.Contains(out, want) {
-			t.Errorf("output lacks %q:\n%s", want, out)
+			t.Errorf("output lacks %q:\n%q", want, out)
 		}
 	}
 }
 
-// TestATabIsKept: a tab in a line prints as it is, at its start or inside it, while what is between
-// two tabs is escaped (7, rule 11).
+// TestATabIsKept: a tab in a line prints as it is, at its start or inside it, while the text around
+// a tab is escaped (7, rule 11).
 func TestATabIsKept(t *testing.T) {
 	out := writeFailed("test", "", checks.Result{Outcome: checks.Fail, Text: []string{"name\tvalue", "\tlead\x1b\tend"}})
 	for _, want := range []string{"\n  name\tvalue\n", "\n  \tlead" + `\x1b` + "\tend\n"} {
