@@ -19,10 +19,7 @@ import (
 // toolchain under test cannot be reached that way (P11).
 func ModuleProxy(t testing.TB) []string {
 	t.Helper()
-	var env []string
-	if tc := Toolchain(t); tc != runtime.Version() {
-		env = append(env, "PATH="+linkToolchain(t, tc)+string(os.PathListSeparator)+os.Getenv("PATH"))
-	}
+	env := toolchainFirst(t, machineModCache)
 
 	proxy := t.TempDir()
 	modules := writeProxy(t, filepath.Join(ModuleRoot(t), "testdata", "modproxy"), proxy)
@@ -47,22 +44,29 @@ func ModuleProxy(t testing.TB) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	u := filepath.ToSlash(abs)
-	if runtime.GOOS == "windows" {
-		u = "/" + u // file:///C:/...
-	}
 	return append(env,
-		"GOPROXY=file://"+u,
+		"GOPROXY="+fileURL(abs),
 		"GONOSUMDB="+strings.Join(modules, ","),
 		"GOMODCACHE="+filepath.Join(cache, "modcache"),
 	)
 }
 
-// linkToolchain returns a new temporary folder holding a link named tc to the
-// binary of the toolchain tc in the machine's module cache, for the PATH,
-// where the Go command looks first. Skips t where the toolchain is not there
-// or the link cannot be made.
-func linkToolchain(t testing.TB, tc string) string {
+// toolchainFirst returns, when the toolchain under test is not the running Go,
+// the PATH entry that begins with a link to it, made by linkToolchain from the
+// module cache that modCache gives; else nil, and modCache is not called.
+func toolchainFirst(t testing.TB, modCache func(testing.TB) string) []string {
+	t.Helper()
+	tc := Toolchain(t)
+	if tc == runtime.Version() {
+		return nil
+	}
+	return []string{"PATH=" + linkToolchain(t, tc, modCache(t)) + string(os.PathListSeparator) + os.Getenv("PATH")}
+}
+
+// machineModCache returns the machine's module cache folder, as go env
+// GOMODCACHE prints it. Fails t, with what the Go command wrote on standard
+// error, when that command fails.
+func machineModCache(t testing.TB) string {
 	t.Helper()
 	cmd := exec.Command("go", "env", "GOMODCACHE")
 	cmd.Dir = t.TempDir()
@@ -70,13 +74,36 @@ func linkToolchain(t testing.TB, tc string) string {
 	cmd.Env = Env(t, "GOTOOLCHAIN=local")
 	out, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("go env GOMODCACHE: %v", err)
+		var stderr []byte
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
+			stderr = exit.Stderr
+		}
+		t.Fatalf("go env GOMODCACHE: %v\n%s", err, stderr)
 	}
+	return strings.TrimSpace(string(out))
+}
+
+// fileURL returns the file address of the absolute folder dir, with three
+// slashes before a drive letter on Windows (file:///C:/...).
+func fileURL(dir string) string {
+	u := filepath.ToSlash(dir)
+	if runtime.GOOS == "windows" {
+		u = "/" + u
+	}
+	return "file://" + u
+}
+
+// linkToolchain returns a new temporary folder holding a link named tc to the
+// binary of the toolchain tc in the module cache modCache, for the PATH,
+// where the Go command looks first. Skips t where the toolchain is not there
+// or the link cannot be made.
+func linkToolchain(t testing.TB, tc, modCache string) string {
+	t.Helper()
 	exe := ""
 	if runtime.GOOS == "windows" {
 		exe = ".exe"
 	}
-	bin := filepath.Join(strings.TrimSpace(string(out)), "golang.org",
+	bin := filepath.Join(modCache, "golang.org",
 		"toolchain@v0.0.1-"+tc+"."+runtime.GOOS+"-"+runtime.GOARCH, "bin", "go"+exe)
 	if _, err := os.Stat(bin); errors.Is(err, fs.ErrNotExist) {
 		t.Skipf("the toolchain %s is not in the module cache (%s), and a module cache of the test's own holds no toolchain", tc, bin)

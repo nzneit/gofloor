@@ -1,14 +1,13 @@
 package floortest
 
 import (
+	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
-	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // FetchHint is the two commands that fetch the pinned tools' modules into the
@@ -24,11 +23,10 @@ var (
 	running bool
 	// once guards the build.
 	once sync.Once
-	// made is the folder Tools made for the build, which RunTests removes.
-	made string
-	// toolsDir is that folder, recorded once build returned; toolsErr is what
-	// build returned, or why the folder could not be made.
+	// toolsDir is the folder Tools made for the build, which RunTests removes.
 	toolsDir string
+	// toolsErr is what build returned, or why the folder could not be made,
+	// or, while build has not returned, that it did not.
 	toolsErr error
 )
 
@@ -39,23 +37,9 @@ var (
 // ModuleProxy's does.
 func ToolProxy(t testing.TB) []string {
 	t.Helper()
-	var env []string
-	if tc := Toolchain(t); tc != runtime.Version() {
-		env = append(env, "PATH="+linkToolchain(t, tc)+string(os.PathListSeparator)+os.Getenv("PATH"))
-	}
-	cmd := exec.Command("go", "env", "GOMODCACHE")
-	cmd.Dir = t.TempDir()
-	// GOTOOLCHAIN=local, so that this read looks no toolchain up.
-	cmd.Env = Env(t, "GOTOOLCHAIN=local")
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("go env GOMODCACHE: %v", err)
-	}
-	u := filepath.ToSlash(filepath.Join(strings.TrimSpace(string(out)), "cache", "download"))
-	if runtime.GOOS == "windows" {
-		u = "/" + u // file:///C:/...
-	}
-	return append(env, "GOPROXY=file://"+u)
+	cache := machineModCache(t)
+	env := toolchainFirst(t, func(testing.TB) string { return cache })
+	return append(env, "GOPROXY="+fileURL(filepath.Join(cache, "cache", "download")))
 }
 
 // Tools returns a folder holding the pinned tools for the toolchain under
@@ -79,13 +63,13 @@ func Tools(t testing.TB, build func(dir string, env []string) error) string {
 			toolsErr = err
 			return
 		}
-		made = dir
-		toolsErr = build(dir, env)
-		// Recorded only when build returned: a build that ended its goroutine
-		// leaves no folder, and each caller fails.
 		toolsDir = dir
+		// Replaced when build returns: a build that ends its goroutine, as a
+		// call of t.Fatalf in it does, leaves this cause for each later caller.
+		toolsErr = errors.New("the build did not return: it ended its goroutine")
+		toolsErr = build(dir, env)
 	})
-	if toolsErr != nil || toolsDir == "" {
+	if toolsErr != nil {
 		t.Fatalf("the pinned tools could not be built for %s with no network: %v\n%s", Toolchain(t), toolsErr, FetchHint)
 	}
 	return toolsDir
@@ -97,12 +81,21 @@ func Tools(t testing.TB, build func(dir string, env []string) error) string {
 func RunTests(m *testing.M) int {
 	running = true
 	code := m.Run()
-	if made == "" {
+	if toolsDir == "" {
 		return code
+	}
+	// A file that has just run can refuse its removal for a moment, as on
+	// Windows, so the removal is tried again for up to 2 s, as the testing
+	// package does for its own folders.
+	deadline := time.Now().Add(2 * time.Second)
+	err := os.RemoveAll(toolsDir)
+	for err != nil && time.Now().Before(deadline) {
+		time.Sleep(100 * time.Millisecond)
+		err = os.RemoveAll(toolsDir)
 	}
 	// A folder left behind would stay in the temporary folder unseen, since
 	// go test shows nothing of a package that passes; so it fails the process.
-	if err := os.RemoveAll(made); err != nil {
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "floortest: the pinned tools' folder could not be removed: %v\n", err)
 		if code == 0 {
 			code = 1

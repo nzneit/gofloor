@@ -128,3 +128,13 @@ func TestGolangciLintsTargetIsTheToolchain(t *testing.T) {
 		}
 	}
 }
+
+// TestFetchHintNamesEachPin: FetchHint repeats the ledger's pins, so each tool's package, an @ and
+// its version stand in it.
+func TestFetchHintNamesEachPin(t *testing.T) {
+	for _, tool := range ledger.Embedded().Tools {
+		if pin := tool.Package + "@" + tool.Version; !strings.Contains(floortest.FetchHint, pin) {
+			t.Errorf("FetchHint does not name %s:\n%s", pin, floortest.FetchHint)
+		}
+	}
+}
