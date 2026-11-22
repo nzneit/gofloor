@@ -266,7 +266,7 @@ func TestADamagedArchiveIsAnErrorWithTheSetting(t *testing.T) {
 func TestAGoLineBelow117WithTheSetting(t *testing.T) {
 	dir := floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/old\n\ngo 1.16\n", "floor.json": setting})
 	code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "check")
-	if o, note := outcome(t, out, "compromised"); code != 2 || o != "error" || note != "Go release not supported" || lastLine(out) != "Result: ERROR (tidy, compromised, build, test)" {
+	if o, note := outcome(t, out, "compromised"); code != 2 || o != "error" || note != "Go release not supported" || lastLine(out) != "Result: ERROR (tidy, compromised, build, lint, test)" {
 		t.Fatalf("code %d, output:\n%s", code, out)
 	}
 }
@@ -323,9 +323,9 @@ func TestTheWayOutOfTheSpec(t *testing.T) {
 	address := floortest.RefusingAddress(t)
 	runIn := func(dir string) (int, string) {
 		var out strings.Builder
-		code := run(t.Context(), invocation{args: []string{"check"}, dir: dir, env: full(t, "CI=true"),
-			stdout: &out, ledger: ledger.Embedded(), version: "v0.0.0-test", cacheDir: fresh(t, members), archive: address,
-			now: func() time.Time { return testNow }})
+		inv := testInvocation(t, fresh(t, members), dir, ledger.Embedded(), full(t, "CI=true"), &out, "check")
+		inv.archive = address
+		code := run(t.Context(), inv)
 		return code, out.String()
 	}
 	code, out := runIn(fixture(t, ""))

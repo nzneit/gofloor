@@ -1,0 +1,90 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/nzneit/gofloor/internal/checks"
+	"github.com/nzneit/gofloor/internal/floortest"
+	"github.com/nzneit/gofloor/internal/ledger"
+	"github.com/nzneit/gofloor/internal/tools"
+)
+
+// golangciOf is the ledger's golangci-lint.
+func golangciOf(t *testing.T) ledger.Tool {
+	t.Helper()
+	tool, ok := ledger.Embedded().Tool("golangci-lint")
+	if !ok {
+		t.Fatal("the ledger pins no golangci-lint")
+	}
+	return tool
+}
+
+// TestTheAssembledConfigurationIsValid: run ignores a key it does not know, so config verify checks
+// the configuration of the ledger in use (H2, item 2; G12).
+func TestTheAssembledConfigurationIsValid(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(path, checks.LintConfig(ledger.Embedded()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	g := tools.Go{Dir: floortest.Fixture(t, "clean"), Toolchain: floortest.Toolchain(t), Env: floortest.Env(t)}
+	out, err := tools.Pinned{Dir: builtTools(t)}.Run(context.Background(), g, golangciOf(t), "config", "verify", "--config", path)
+	if err != nil || out.Code != 0 || out.Stdout != "" || out.Stderr != "" {
+		t.Fatalf("config verify: %+v, %v", out, err)
+	}
+}
+
+// TestAnAdoptersGolangciFileChangesNothing is Review Focus 3: with gofloor's own configuration no
+// file of the module is read (H2, item 6).
+func TestAnAdoptersGolangciFileChangesNothing(t *testing.T) {
+	dir := floortest.Fixture(t, "errcheck")
+	if err := os.WriteFile(filepath.Join(dir, ".golangci.yml"), []byte("version: \"2\"\nlinters:\n  default: none\n  enable:\n    - govet\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "check")
+	if code != 1 || !strings.Contains(out, "\n    errcheck.go:7:14  Error return value of `os.WriteFile` is not checked\n") || strings.Contains(out, "govet") {
+		t.Fatalf("code %d, output:\n%s", code, out)
+	}
+}
+
+// TestNoUserCacheFolderStopsLint is G6 at the command: lint is error with the cause, exit code 2.
+func TestNoUserCacheFolderStopsLint(t *testing.T) {
+	var out strings.Builder
+	inv := testInvocation(t, "", floortest.Fixture(t, "clean"), ledger.Embedded(), floortest.Env(t), &out, "check", "lint")
+	inv.cacheDirErr, inv.toolsDir = errors.New("neither $XDG_CACHE_HOME nor $HOME are defined"), ""
+	code := run(context.Background(), inv)
+	got := out.String()
+	if code != 2 || !strings.Contains(got, "\nlint              error   0.0 s   golangci-lint could not be had\n") ||
+		!strings.Contains(got, "\n  golangci-lint could not be had: gofloor has no cache folder: neither $XDG_CACHE_HOME nor $HOME are defined\n") ||
+		lastLine(got) != "Result: ERROR (lint)" {
+		t.Fatalf("code %d, output:\n%s", code, got)
+	}
+}
+
+// TestAToolThatCannotBeBuilt is G7: with no tool built and the module proxy off, lint is error with
+// the Go command's output (T1c).
+func TestAToolThatCannotBeBuilt(t *testing.T) {
+	var out strings.Builder
+	inv := testInvocation(t, floortest.CacheFolder(t, floortest.Records(t, "fixed"), testNow), floortest.Fixture(t, "clean"), ledger.Embedded(),
+		floortest.Env(t), &out, "check", "lint")
+	inv.toolsDir = t.TempDir()
+	code := run(context.Background(), inv)
+	got := out.String()
+	if code != 2 || !strings.Contains(got, "golangci-lint could not be had") || !strings.Contains(got, "could not be built with "+floortest.Toolchain(t)) ||
+		!strings.Contains(got, "module lookup disabled by GOPROXY=off") {
+		t.Fatalf("code %d, output:\n%s", code, got)
+	}
+}
+
+// TestTheFetchHintNamesThePins: floortest's second copy of the pins agrees with the ledger.
+func TestTheFetchHintNamesThePins(t *testing.T) {
+	for _, tool := range ledger.Embedded().Tools {
+		if !strings.Contains(floortest.FetchHint, "go run "+tool.Package+"@"+tool.Version+" ") {
+			t.Errorf("FetchHint does not name %s@%s", tool.Package, tool.Version)
+		}
+	}
+}

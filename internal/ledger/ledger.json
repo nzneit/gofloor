@@ -46,6 +46,50 @@
       "expect": ["main.go:19:13  show passes lock by value"]
     },
     {
+      "rule": "errcheck",
+      "check": "lint",
+      "tool": "golangci-lint",
+      "defect_class": "an error result is dropped",
+      "reason": "a dropped error hides a failed write or close.",
+      "fix": "handle the error, or suppress with //nolint:errcheck // <reason>",
+      "settings": {
+        "exclude-functions": [
+          "fmt.Fprint(os.Stdout)",
+          "fmt.Fprintf(os.Stdout)",
+          "fmt.Fprintln(os.Stdout)"
+        ]
+      },
+      "fixture": "testdata/fixtures/errcheck",
+      "expect": [
+        "errcheck.go:7:14  Error return value of `os.WriteFile` is not checked"
+      ]
+    },
+    {
+      "rule": "gofumpt",
+      "check": "lint",
+      "tool": "golangci-lint",
+      "defect_class": "a file is not formatted the way gofumpt formats it",
+      "reason": "one format keeps diffs small and reviews about content.",
+      "fix": "go tool floor fix",
+      "formatter": true,
+      "fixture": "testdata/fixtures/gofumpt",
+      "expect": [
+        "write.go:7:1  File is not properly formatted"
+      ]
+    },
+    {
+      "rule": "nolintlint",
+      "check": "lint",
+      "tool": "golangci-lint",
+      "defect_class": "a suppression is not in the one form or suppresses nothing, or a comment silences a rule outside //nolint",
+      "reason": "a bypass that is not in the one form is easy to miss in review, and a stale one hides the next real finding on its line.",
+      "fix": "write //nolint:<rule> // <reason> at the end of the line it is for, naming only rules of this floor, or delete the comment",
+      "fixture": "testdata/fixtures/nolintlint",
+      "expect": [
+        "main.go:10:12  suppression `//nolint:errcheck` gives no reason; the one form is //nolint:<rule> // <reason>, at the end of the line it is for"
+      ]
+    },
+    {
       "rule": "test",
       "check": "test",
       "tool": "go",

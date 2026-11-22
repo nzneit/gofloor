@@ -15,7 +15,7 @@ func TestEmbeddedParses(t *testing.T) {
 	for _, r := range l.Rows {
 		rules = append(rules, r.Rule)
 	}
-	if want := []string{"tidy", "compromised", "build", "test"}; !slices.Equal(rules, want) {
+	if want := []string{"tidy", "compromised", "build", "errcheck", "gofumpt", "nolintlint", "test"}; !slices.Equal(rules, want) {
 		t.Fatalf("rules = %v, want %v", rules, want)
 	}
 }

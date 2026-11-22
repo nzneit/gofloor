@@ -32,6 +32,10 @@ func main() {
 		os.Exit(report.WriteError(os.Stdout, report.Header{Version: version}, checks.Printable(err.Error())))
 	}
 	cacheDir, cacheDirErr := cacheFolder(os.UserCacheDir())
+	toolsDir := ""
+	if cacheDirErr == nil {
+		toolsDir = filepath.Join(cacheDir, "tools")
+	}
 	os.Exit(run(context.Background(), invocation{
 		args:        os.Args[1:],
 		dir:         dir,
@@ -43,6 +47,7 @@ func main() {
 		cacheDirErr: cacheDirErr,
 		archive:     osvAddress,
 		now:         time.Now,
+		toolsDir:    toolsDir,
 	}))
 }
 

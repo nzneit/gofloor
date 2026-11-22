@@ -24,8 +24,11 @@ import (
 // version for the header, and how programs start (nil: real processes); then
 // gofloor's cache folder (<user cache folder>/gofloor, empty when cacheDirErr
 // says why the user's cache folder could not be found), the OSV archive's
-// address, and the clock of its refresh (nil: time.Now). These are the test
-// seams; no setting (K5).
+// address, and the clock of its refresh (nil: time.Now); and toolsDir: the
+// folder of the pinned tools, a field of its own beside cacheDir so that a
+// test's cache folder and the tools that the whole test process shares are
+// apart (G8); empty when cacheDirErr is set. These are the test seams; no
+// setting (K5).
 type invocation struct {
 	args        []string
 	dir         string
@@ -38,6 +41,7 @@ type invocation struct {
 	cacheDirErr error
 	archive     string
 	now         func() time.Time
+	toolsDir    string
 }
 
 // archiveSource is the osv.Source of inv's run: the folder osv in gofloor's
@@ -126,7 +130,8 @@ func run(ctx context.Context, inv invocation) int {
 		Repo:   r,
 		Checks: selected,
 		Shared: checks.Shared{Env: inv.env, Exec: inv.exec, Host: repo.Host(), Dir: inv.dir, Policy: policy,
-			OSV: osv.NewLoader(archiveSource(inv)), FloorJSON: root.HasFloorJSON},
+			OSV: osv.NewLoader(archiveSource(inv)), FloorJSON: root.HasFloorJSON, Ledger: l,
+			Tools: tools.Pinned{Dir: inv.toolsDir, Err: inv.cacheDirErr}, CacheDir: inv.cacheDir},
 		Supported: l.SupportedGoReleases,
 	})
 	return report.Write(w, report.Input{

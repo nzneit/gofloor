@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -22,13 +23,21 @@ import (
 // so that no run refreshes unless its test asks for one (9.3).
 var testNow = time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
 
+// testInvocation gives the invocation of a test run with every seam filled as the suite
+// needs it: the cache folder given, an archive address that refuses, the fixed clock and the
+// built tools. A test that needs another value changes that field of the result.
+func testInvocation(t *testing.T, cache, dir string, l *ledger.Ledger, env []string, out io.Writer, args ...string) invocation {
+	t.Helper()
+	return invocation{args: args, dir: dir, env: env, stdout: out, ledger: l, version: "v0.0.0-test", cacheDir: cache,
+		archive: floortest.RefusingAddress(t), now: func() time.Time { return testNow }, toolsDir: builtTools(t)}
+}
+
 // runFloorIn runs floor in dir with the ledger l and the environment env, with cache as gofloor's
-// cache folder, an archive address that refuses (K11) and testNow as the clock.
+// cache folder and the other seams as testInvocation fills them.
 func runFloorIn(t *testing.T, cache, dir string, l *ledger.Ledger, env []string, args ...string) (int, string) {
 	t.Helper()
 	var out strings.Builder
-	code := run(context.Background(), invocation{args: args, dir: dir, env: env, stdout: &out, ledger: l, version: "v0.0.0-test",
-		cacheDir: cache, archive: floortest.RefusingAddress(t), now: func() time.Time { return testNow }})
+	code := run(context.Background(), testInvocation(t, cache, dir, l, env, &out, args...))
 	return code, out.String()
 }
 
@@ -52,7 +61,7 @@ func TestCheckOnTheCleanModule(t *testing.T) {
 	if code != 0 || !strings.HasPrefix(out, header) || !strings.HasPrefix(lastLine(out), "Result: PASS") {
 		t.Fatalf("code %d, output:\n%s", code, out)
 	}
-	for _, p := range []string{"\ntidy              ok", "\ncompromised       ok", "\nbuild             ok"} {
+	for _, p := range []string{"\ntidy              ok", "\ncompromised       ok", "\nbuild             ok", "\nlint              ok"} {
 		if !strings.Contains(out, p) {
 			t.Errorf("output lacks %q", p)
 		}
@@ -66,7 +75,7 @@ func TestCheckOnTheCleanModule(t *testing.T) {
 }
 
 func TestCommandLinesGofloorDoesNotAccept(t *testing.T) {
-	valid := "Valid checks: tidy, compromised, build, test\n"
+	valid := "Valid checks: tidy, compromised, build, lint, test\n"
 	usage := "Usage: go tool floor check [check ...]\n"
 	tests := []struct {
 		args []string

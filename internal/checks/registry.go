@@ -8,10 +8,10 @@ import (
 )
 
 // All returns every check this version has, in the order of section 5:
-// tidy, compromised, build and test; plan 3 inserts lint and vulnerabilities in
-// place.
+// tidy, compromised, build, lint and test; Task 16 inserts vulnerabilities
+// before test.
 func All() []Check {
-	return []Check{Tidy, Compromised, Build, Test}
+	return []Check{Tidy, Compromised, Build, Lint, Test}
 }
 
 // Enabled returns the checks of All with a row in l, in order; a check
