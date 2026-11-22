@@ -2,21 +2,39 @@ package main
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nzneit/gofloor/internal/floortest"
 	"github.com/nzneit/gofloor/internal/ledger"
 )
 
-func runFloor(t *testing.T, dir string, l *ledger.Ledger, env []string, args ...string) (int, string) {
+// testNow is the clock of every run in these tests; the state file that runFloor writes names it,
+// so that no run refreshes unless its test asks for one (9.3).
+var testNow = time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+
+// runFloorIn runs floor in dir with the ledger l and the environment env, with cache as gofloor's
+// cache folder, an archive address that refuses (K11) and testNow as the clock.
+func runFloorIn(t *testing.T, cache, dir string, l *ledger.Ledger, env []string, args ...string) (int, string) {
 	t.Helper()
 	var out strings.Builder
-	code := run(context.Background(), invocation{args: args, dir: dir, env: env, stdout: &out, ledger: l, version: "v0.0.0-test"})
+	code := run(context.Background(), invocation{args: args, dir: dir, env: env, stdout: &out, ledger: l, version: "v0.0.0-test",
+		cacheDir: cache, archive: floortest.RefusingAddress(t), now: func() time.Time { return testNow }})
 	return code, out.String()
+}
+
+// runFloor runs floor as runFloorIn does, in a cache folder of the test's own that holds the fixed
+// archive, last refreshed at testNow (K9; 9.3).
+func runFloor(t *testing.T, dir string, l *ledger.Ledger, env []string, args ...string) (int, string) {
+	t.Helper()
+	return runFloorIn(t, floortest.CacheFolder(t, floortest.Records(t, "fixed"), testNow), dir, l, env, args...)
 }
 
 // lastLine gives the last line of out, without its newline.
@@ -32,10 +50,13 @@ func TestCheckOnTheCleanModule(t *testing.T) {
 	if code != 0 || !strings.HasPrefix(out, header) || !strings.HasPrefix(lastLine(out), "Result: PASS") {
 		t.Fatalf("code %d, output:\n%s", code, out)
 	}
-	for _, p := range []string{"\ntidy              ok", "\nbuild             ok"} {
+	for _, p := range []string{"\ntidy              ok", "\ncompromised       ok", "\nbuild             ok"} {
 		if !strings.Contains(out, p) {
 			t.Errorf("output lacks %q", p)
 		}
+	}
+	if strings.Contains(out, "could not be refreshed") {
+		t.Errorf("a run with a fresh state file refreshed, output:\n%s", out)
 	}
 	if !ranAndPassed(out, "test") {
 		t.Errorf("test did not run and pass, output:\n%s", out)
@@ -43,7 +64,7 @@ func TestCheckOnTheCleanModule(t *testing.T) {
 }
 
 func TestCommandLinesGofloorDoesNotAccept(t *testing.T) {
-	valid := "Valid checks: tidy, build, test\n"
+	valid := "Valid checks: tidy, compromised, build, test\n"
 	usage := "Usage: go tool floor check [check ...]\n"
 	tests := []struct {
 		args []string
@@ -138,7 +159,7 @@ func TestAFloorJSONInANestedModule(t *testing.T) {
 
 func TestNamedChecksRunWhatTheyNeed(t *testing.T) {
 	code, out := runFloor(t, floortest.Fixture(t, "build-vet"), ledger.Embedded(), floortest.Env(t), "check", "test")
-	if code != 1 || strings.Contains(out, "\ntidy ") || !strings.Contains(out, "\nbuild             FAIL") ||
+	if code != 1 || strings.Contains(out, "\ntidy ") || !strings.Contains(out, "\ncompromised       ok") || !strings.Contains(out, "\nbuild             FAIL") ||
 		!strings.Contains(out, "\ntest              not run  0.0 s   the build failed\n") || !strings.Contains(out, "\nResult: FAIL (build)\n") {
 		t.Fatalf("check test: code %d, output:\n%s", code, out)
 	}
@@ -154,4 +175,390 @@ func TestRunFromASubfolder(t *testing.T) {
 	if want := "\n    " + filepath.Join("..", "main.go") + ":6:14  undefined: greeting\n"; code != 1 || !strings.Contains(out, want) {
 		t.Fatalf("code %d, output:\n%s\nwant it to contain %q", code, out, want)
 	}
+}
+
+func TestUserAgent(t *testing.T) {
+	for version, want := range map[string]string{"v0.1.0": "gofloor/v0.1.0", "(devel)": "gofloor/devel", "": "gofloor/devel"} {
+		if got := userAgent(version); got != want {
+			t.Errorf("userAgent(%q) = %q, want %q", version, got, want)
+		}
+	}
+}
+
+// TestNoUserCacheFolder is Review Focus 1: with no user cache folder the refresh fails with that
+// cause, and with no archive the check is the archive's gap (5.1).
+func TestNoUserCacheFolder(t *testing.T) {
+	var out strings.Builder
+	code := run(context.Background(), invocation{args: []string{"check", "compromised"}, dir: floortest.Fixture(t, "clean"),
+		env: floortest.Env(t), stdout: &out, ledger: ledger.Embedded(), version: "v0.0.0-test",
+		cacheDirErr: errors.New("neither $XDG_CACHE_HOME nor $HOME are defined"), archive: floortest.RefusingAddress(t),
+		now: func() time.Time { return testNow }})
+	got := out.String()
+	for _, want := range []string{"\ncompromised       gap ",
+		"\n    Cause: the user's cache folder could not be found: neither $XDG_CACHE_HOME nor $HOME are defined\n",
+		"\nNot verified on this host\n  compromised: gofloor has no copy of the public OSV archive, and its refresh failed, so no dependency was checked\n"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("output lacks %q:\n%s", want, got)
+		}
+	}
+	if code != 0 || lastLine(got) != "Result: PASS with gaps (compromised)" {
+		t.Errorf("code %d, output:\n%s", code, got)
+	}
+}
+
+// TestTheUserCacheFolder: main's reading of os.UserCacheDir. A relative HOME gives a relative
+// folder with no error (tried on go1.26.0 and go1.27.3), which would put the cache inside the
+// folder the command runs in, against "Writes" (K15).
+func TestTheUserCacheFolder(t *testing.T) {
+	user := t.TempDir()
+	if dir, err := cacheFolder(user, nil); dir != filepath.Join(user, "gofloor") || err != nil {
+		t.Errorf("an absolute folder: %q, %v", dir, err)
+	}
+	relative := filepath.Join("relative", "home", ".cache")
+	if dir, err := cacheFolder(relative, nil); dir != "" || err == nil || err.Error() != relative+" is not an absolute path" {
+		t.Errorf("a relative folder: %q, %v", dir, err)
+	}
+	cause := errors.New("neither $XDG_CACHE_HOME nor $HOME are defined")
+	if dir, err := cacheFolder("", cause); dir != "" || err != cause {
+		t.Errorf("no folder: %q, %v", dir, err)
+	}
+}
+
+// TestTheSourceOfTheArchive: the one place that builds the osv.Source gives the folder osv in
+// gofloor's cache folder, or cacheDirErr as DirErr; a folder that is not absolute is passed on, and
+// the loader refuses it; the other fields come from the invocation as they are.
+func TestTheSourceOfTheArchive(t *testing.T) {
+	now := func() time.Time { return testNow }
+	base := invocation{version: "v0.1.0", archive: "https://127.0.0.1:1/Go/all.zip", now: now}
+
+	inv := base
+	inv.cacheDir = t.TempDir()
+	s := archiveSource(inv)
+	if s.Dir != filepath.Join(inv.cacheDir, "osv") || s.DirErr != nil {
+		t.Errorf("an absolute folder: Dir %q, DirErr %v", s.Dir, s.DirErr)
+	}
+	if s.Address != inv.archive || s.UserAgent != "gofloor/v0.1.0" || s.Now == nil || !s.Now().Equal(testNow) {
+		t.Errorf("an absolute folder: Address %q, UserAgent %q, Now set %v", s.Address, s.UserAgent, s.Now != nil)
+	}
+
+	inv = base
+	inv.cacheDirErr = errors.New("neither $XDG_CACHE_HOME nor $HOME are defined")
+	if s := archiveSource(inv); s.Dir != "" || s.DirErr != inv.cacheDirErr {
+		t.Errorf("no user cache folder: Dir %q, DirErr %v", s.Dir, s.DirErr)
+	}
+
+	for _, dir := range []string{"", filepath.Join("relative", "gofloor")} {
+		inv = base
+		inv.cacheDir = dir
+		if s := archiveSource(inv); s.Dir != filepath.Join(dir, "osv") || s.DirErr != nil {
+			t.Errorf("the folder %q: Dir %q, DirErr %v; want Dir %q", dir, s.Dir, s.DirErr, filepath.Join(dir, "osv"))
+		}
+	}
+}
+
+// TestTheArchiveAddressIsTheSpecs: osvAddress is the address of section 7's third example (6.4,
+// Data). The test reads it from the expected output, so that no test source names it.
+func TestTheArchiveAddressIsTheSpecs(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join(floortest.ModuleRoot(t), "internal", "report", "testdata", "example3.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		if address, ok := strings.CutPrefix(line, "    Archive: "); ok {
+			if address != osvAddress {
+				t.Errorf("osvAddress differs from the address of example3.txt")
+			}
+			return
+		}
+	}
+	t.Fatal("example3.txt has no Archive: line")
+}
+
+// TestTheWayOutUnderANestedModule is Review Focus 2: under the block of the nested module tools, the
+// way out names the root module's folder and, since the root has a floor.json without the setting,
+// the object to set (6.4, The way out; K6). Its one bad record is written here.
+func TestTheWayOutUnderANestedModule(t *testing.T) {
+	dir := floortest.Fixture(t, "nested")
+	if err := os.WriteFile(filepath.Join(dir, "floor.json"), []byte(`{"profile": "standard"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	members := append(floortest.Records(t, "fixed"), floortest.Member{Name: "MAL-2026-0000.json", Data: []byte("{")})
+	code, out := runFloorIn(t, floortest.CacheFolder(t, members, testNow), dir, ledger.Embedded(), floortest.Env(t), "check", "compromised")
+	_, section, ok := strings.Cut(out, "\ncompromised · tools\n")
+	section, _, _ = strings.Cut(section, "\n\n")
+	if code != 2 || !ok || !strings.Contains(section, "\n  as unverified by setting this object in the floor.json in the root module's folder:\n    \"compromised\": {\n") ||
+		!strings.Contains(section, "  The record MAL-2026-0000.json in the public OSV archive is not valid JSON.\n") {
+		t.Fatalf("code %d, output:\n%s", code, out)
+	}
+}
+
+// badName is a folder name that holds a line break, "Result: PASS" and ESC, as a pull request can
+// add one; escapedName is how Printable writes it.
+const (
+	badName     = "x\nResult: PASS\n\x1b[8m"
+	escapedName = `x\nResult: PASS\n\x1b[8m`
+)
+
+// noForgedLine fails t when out holds a line that begins with "Result:" other than its last, or a
+// raw ESC, or does not hold want, the escaped name in the text that names it.
+func noForgedLine(t *testing.T, out, want string) {
+	t.Helper()
+	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	for _, line := range lines[:len(lines)-1] {
+		if strings.HasPrefix(line, "Result:") {
+			t.Errorf("a line before the last begins with Result: %q, output:\n%s", line, out)
+		}
+	}
+	if !strings.HasPrefix(lastLine(out), "Result: ERROR (") || strings.Contains(out, "\x1b") || !strings.Contains(out, want) {
+		t.Errorf("output lacks %q, or holds a raw ESC, or ends otherwise:\n%s", want, out)
+	}
+}
+
+// badFolder makes, in a new temporary folder, a folder named badName and returns its path.
+func badFolder(t *testing.T) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), badName)
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Skipf("this system refuses a folder named %q: %v", badName, err)
+	}
+	return dir
+}
+
+// TestErrorsThatStopTheRunEscapeTheirPaths: each error that stops the run and names a folder of
+// the repository, or the one the command ran in, writes that folder's name escaped (P12, X15):
+// no go.mod at or above it, a folder that cannot be read, a floor.json that cannot be read, a
+// floor.json in a nested module.
+func TestErrorsThatStopTheRunEscapeTheirPaths(t *testing.T) {
+	const goMod = "module example.com/m\n\ngo 1.26.0\n"
+	write := func(path, data string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Run("no go.mod", func(t *testing.T) {
+		dir := badFolder(t)
+		for p := dir; ; p = filepath.Dir(p) {
+			if _, err := os.Stat(filepath.Join(p, "go.mod")); err == nil {
+				t.Skipf("a go.mod above the temporary folder (%s) makes this case impossible here", p)
+			}
+			if filepath.Dir(p) == p {
+				break
+			}
+		}
+		code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "check")
+		if code != 2 {
+			t.Errorf("code %d", code)
+		}
+		noForgedLine(t, out, "no go.mod in "+filepath.Join(filepath.Dir(dir), escapedName)+" or any folder above it")
+	})
+	t.Run("a folder that cannot be read", func(t *testing.T) {
+		if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+			t.Skip("root can read a folder with mode 000, and Windows ignores the mode, so a folder that cannot be read cannot be made here")
+		}
+		root := t.TempDir()
+		write(filepath.Join(root, "go.mod"), goMod)
+		sub := filepath.Join(root, badName)
+		if err := os.Mkdir(sub, 0o755); err != nil {
+			t.Skipf("this system refuses a folder named %q: %v", badName, err)
+		}
+		if err := os.Chmod(sub, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(sub, 0o755) })
+		code, out := runFloor(t, root, ledger.Embedded(), floortest.Env(t), "check")
+		if code != 2 {
+			t.Errorf("code %d", code)
+		}
+		noForgedLine(t, out, filepath.Join(root, escapedName)+": permission denied")
+	})
+	t.Run("a floor.json that cannot be read", func(t *testing.T) {
+		dir := badFolder(t)
+		write(filepath.Join(dir, "go.mod"), goMod)
+		if err := os.Mkdir(filepath.Join(dir, "floor.json"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "check")
+		if code != 2 {
+			t.Errorf("code %d", code)
+		}
+		noForgedLine(t, out, "floor.json: cannot read: read "+filepath.Join(filepath.Dir(dir), escapedName, "floor.json")+": ")
+	})
+	t.Run("a floor.json in a nested module", func(t *testing.T) {
+		root := t.TempDir()
+		write(filepath.Join(root, "go.mod"), goMod)
+		sub := filepath.Join(root, badName)
+		if err := os.Mkdir(sub, 0o755); err != nil {
+			t.Skipf("this system refuses a folder named %q: %v", badName, err)
+		}
+		write(filepath.Join(sub, "go.mod"), "module example.com/m/sub\n\ngo 1.26.0\n")
+		write(filepath.Join(sub, "floor.json"), "{}")
+		code, out := runFloor(t, root, ledger.Embedded(), floortest.Env(t), "check")
+		if code != 2 {
+			t.Errorf("code %d", code)
+		}
+		noForgedLine(t, out, "floor.json in "+escapedName+" is not read; only the root module's floor.json is")
+	})
+}
+
+// TestARefusalCannotForgeTheResultLine: a go line whose quoted value holds the escapes of a line
+// break and ESC is refused, and the refusal writes that value escaped (X18). The go.mod on disk
+// holds a backslash and n, which ParseGoMod, reading a quoted value as the Go command does, turns
+// into a line break.
+func TestARefusalCannotForgeTheResultLine(t *testing.T) {
+	dir := t.TempDir()
+	goMod := "module example.com/m\n\ngo \"1.26\\nResult: PASS\\x1b[8m\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(goMod), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "check")
+	if code != 2 {
+		t.Errorf("code %d", code)
+	}
+	noForgedLine(t, out, `The go line reads 1.26\nResult: PASS\x1b[8m, which is not a release this gofloor version was proven with.`)
+}
+
+// TestTheReproduceLineCannotForgeTheResultLine: a nested module whose folder name holds a line
+// break and ESC, or ESC alone, and that has a failing test, gets a Reproduce line with that name
+// escaped, in a run of every check and in a run of test alone (X18). A line break in the name makes
+// the Go command refuse the package folder, so build could not run, which does not stop test, and
+// test fails on the setup.
+func TestTheReproduceLineCannotForgeTheResultLine(t *testing.T) {
+	const (
+		lineBreak        = "x\nResult: PASS\x1b[8m"
+		lineBreakEscaped = `x\nResult: PASS\x1b[8m`
+		esc              = "y\x1b[8m"
+		escEscaped       = `y\x1b[8m`
+	)
+	tc := floortest.Toolchain(t)
+	goLine := "go 1.26.0\n"
+	if tc != "go1.26.0" {
+		goLine += "\ntoolchain " + tc + "\n"
+	}
+	tests := []struct {
+		name, folder, escaped string
+		args                  []string
+	}{
+		{"a line break and ESC, every check", lineBreak, lineBreakEscaped, []string{"check"}},
+		{"a line break and ESC, test alone", lineBreak, lineBreakEscaped, []string{"check", "test"}},
+		{"ESC alone, every check", esc, escEscaped, []string{"check"}},
+		{"ESC alone, test alone", esc, escEscaped, []string{"check", "test"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			sub := filepath.Join(root, tt.folder)
+			if err := os.Mkdir(sub, 0o755); err != nil {
+				t.Skipf("this system refuses a folder named %q: %v", tt.folder, err)
+			}
+			for path, data := range map[string]string{
+				filepath.Join(root, "go.mod"):     "module example.com/r\n\n" + goLine,
+				filepath.Join(sub, "go.mod"):      "module example.com/sub\n\n" + goLine,
+				filepath.Join(sub, "sub.go"):      "// Package sub has one failing test.\npackage sub\n\n// Two is two.\nconst Two = 2\n",
+				filepath.Join(sub, "sub_test.go"): "package sub\n\nimport \"testing\"\n\nfunc TestTwo(t *testing.T) { t.Fatal(\"Two is\", Two) }\n",
+			} {
+				if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			code, out := runFloor(t, root, ledger.Embedded(), floortest.Env(t), tt.args...)
+			lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+			var results []int // the lines that begin with Result:
+			for i, line := range lines {
+				if strings.HasPrefix(line, "Result:") {
+					results = append(results, i)
+				}
+			}
+			// In a run with a failure the Result line is followed by the rerun line only.
+			last := len(lines) - 1
+			if code != 1 || len(results) != 1 || results[0] != last-1 || !strings.HasPrefix(lines[last-1], "Result: FAIL (test)") ||
+				lines[last] != "Rerun one check: go tool floor check test" {
+				t.Errorf("code %d; want 1, one Result line, FAIL (test), followed by the rerun line only; output:\n%s", code, out)
+			}
+			reproduce := "    Reproduce: cd '" + tt.escaped + "' && env GOTOOLCHAIN=" + tc + " "
+			if strings.Contains(out, "\x1b") || !slices.ContainsFunc(lines, func(l string) bool { return strings.HasPrefix(l, reproduce) }) {
+				t.Errorf("output holds a raw ESC, or no line begins with %q:\n%s", reproduce, out)
+			}
+		})
+	}
+}
+
+// goLines is the go line of a go.mod written by hand for the toolchain under test, with a
+// toolchain line when that toolchain is not go1.26.0, as floortest.Fixture writes it.
+func goLines(t *testing.T) string {
+	t.Helper()
+	if tc := floortest.Toolchain(t); tc != "go1.26.0" {
+		return "go 1.26.0\n\ntoolchain " + tc + "\n"
+	}
+	return "go 1.26.0\n"
+}
+
+// TestTheSeedErrorCannotForgeTheResultLine: a dangling symbolic link named as a Go file whose name
+// holds a line break and ESC counts as a Go file of the module, which the seed cannot read; the
+// seed's error names it escaped (X18).
+func TestTheSeedErrorCannotForgeTheResultLine(t *testing.T) {
+	const (
+		name    = "_x\nResult: PASS\x1b[8m.go"
+		escaped = `_x\nResult: PASS\x1b[8m.go`
+	)
+	root := t.TempDir()
+	for path, data := range map[string]string{
+		filepath.Join(root, "go.mod"): "module example.com/r\n\n" + goLines(t),
+		filepath.Join(root, "r.go"):   "// Package r is the root package.\npackage r\n",
+	} {
+		if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := filepath.Join(root, name)
+	if err := os.Symlink("missing.go", link); err != nil {
+		t.Skipf("this system refuses a symbolic link named %q: %v", name, err)
+	}
+	_, err := os.ReadFile(link)
+	var pe *fs.PathError
+	if !errors.As(err, &pe) {
+		t.Fatalf("reading the dangling link gave %v", err)
+	}
+	code, out := runFloor(t, root, ledger.Embedded(), floortest.Env(t), "check")
+	if code != 2 {
+		t.Errorf("code %d", code)
+	}
+	noForgedLine(t, out, "\n  the shuffle seed could not be computed: "+pe.Op+" "+filepath.Join(root, escaped)+": "+pe.Err.Error()+"\n")
+}
+
+// TestTheFetchErrorCannotHideALine: a nested module whose folder name holds ESC and whose go.sum
+// is a folder cannot be fetched; the fetch's error names that folder escaped (X18).
+func TestTheFetchErrorCannotHideALine(t *testing.T) {
+	const (
+		name    = "y\x1b[8m"
+		escaped = `y\x1b[8m`
+	)
+	root := t.TempDir()
+	sub := filepath.Join(root, name)
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Skipf("this system refuses a folder named %q: %v", name, err)
+	}
+	for path, data := range map[string]string{
+		filepath.Join(root, "go.mod"): "module example.com/r\n\n" + goLines(t),
+		filepath.Join(root, "r.go"):   "// Package r is the root package.\npackage r\n",
+		filepath.Join(sub, "go.mod"):  "module example.com/sub\n\n" + goLines(t),
+		filepath.Join(sub, "sub.go"):  "// Package sub is the nested package.\npackage sub\n",
+	} {
+		if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(sub, "go.sum"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, err := os.ReadFile(filepath.Join(sub, "go.sum"))
+	var pe *fs.PathError
+	if !errors.As(err, &pe) {
+		t.Fatalf("reading the folder go.sum gave %v", err)
+	}
+	code, out := runFloor(t, root, ledger.Embedded(), floortest.Env(t), "check")
+	if code != 2 {
+		t.Errorf("code %d", code)
+	}
+	noForgedLine(t, out, "\n    "+pe.Op+" "+filepath.Join(root, escaped, "go.sum")+": "+pe.Err.Error()+"\n")
 }

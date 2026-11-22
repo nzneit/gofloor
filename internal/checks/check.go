@@ -1,13 +1,13 @@
 // Package checks holds the checks of the floor, one value each, run on one
 // module at a time: what each verifies, what keeps it from running, and what it
-// found. Plans 2 and 3 add compromised, lint and vulnerabilities as more
-// values.
+// found. Plan 3 adds lint and vulnerabilities as more values.
 package checks
 
 import (
 	"context"
 	"fmt"
 
+	"github.com/nzneit/gofloor/internal/osv"
 	"github.com/nzneit/gofloor/internal/repo"
 	"github.com/nzneit/gofloor/internal/settings"
 	"github.com/nzneit/gofloor/internal/tools"
@@ -56,28 +56,36 @@ type Group struct {
 	Fix      string
 }
 
-// Result is one check's result on one module. Note follows the duration on
-// the summary line. Gap, when set, is the entry under "Not verified on this
-// host", whatever the outcome. Text is printed under the check after Groups:
-// an error's cause, a tool's output.
+// Result is one check's result on one module. Note follows the summary line's
+// duration; Gap is its entry under "Not verified on this host", listed and
+// counted whatever the outcome, and an unverified result carries none; Text
+// prints after Groups. Allowed is an unverified result's entry under "Not verified,
+// allowed by floor.json"; HeldUp: the OSV archive or its download kept it from
+// a verdict; Unneeded: an ok result's line that its floor.json setting was not
+// needed.
 type Result struct {
-	Outcome Outcome
-	Note    string
-	Gap     string
-	Groups  []Group
-	Text    []string
+	Outcome  Outcome
+	Note     string
+	Gap      string
+	Groups   []Group
+	Text     []string
+	Allowed  []string
+	HeldUp   bool
+	Unneeded string
 }
 
-// Shared is what every check of one run shares: the machine's environment, how
-// programs start, the host, the folder the command was run in, and the policy.
-// Plans 2 and 3 add fields that the command fills; the runner passes them on
-// unread.
+// Shared is what every check of one run shares: the environment, how
+// programs start, the host, the folder the command ran in, the policy, the one
+// loading of the OSV archive (K8), and whether the root module's folder holds a
+// floor.json (K6). The runner passes it on unread.
 type Shared struct {
-	Env    []string
-	Exec   tools.ExecFunc
-	Host   repo.Platform
-	Dir    string
-	Policy settings.Policy
+	Env       []string
+	Exec      tools.ExecFunc
+	Host      repo.Platform
+	Dir       string
+	Policy    settings.Policy
+	OSV       *osv.Loader
+	FloorJSON bool
 }
 
 // Input is what one check gets for one module: the shared values, the module,

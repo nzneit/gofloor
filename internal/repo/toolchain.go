@@ -20,6 +20,8 @@ type Choice struct {
 // "go 1.N" meaning go1.N.0 (8, mechanic 2), unless the module is refused: for a
 // release not in supported (first kind), or for a toolchain line older than
 // the go line or reading "default" (second kind). Never runs the Go command.
+// The refusals hold the lines' values as the file gives them, and the caller
+// escapes them.
 func ChooseToolchain(gm GoMod, supported []string) Choice {
 	tail := " Supported releases: " + strings.Join(supported, ", ") + "."
 	var first, second []string // the refusals of the first and of the second kind

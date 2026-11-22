@@ -1,15 +1,24 @@
-// The command an adopter pins and runs as `go tool floor` (4.1, 4.2). In plan
-// 1 it has one command, check, and writes only its output.
+// The command an adopter pins and runs as `go tool floor` (4.1, 4.2). It has
+// one command, check, and writes its output and, for compromised, its cache
+// folder (section 8).
 package main
 
 import (
 	"context"
+	"errors"
 	"os"
+	"path/filepath"
 	"runtime/debug"
+	"time"
 
+	"github.com/nzneit/gofloor/internal/checks"
 	"github.com/nzneit/gofloor/internal/ledger"
 	"github.com/nzneit/gofloor/internal/report"
 )
+
+// The public OSV archive for Go (6.4, Data), which main gives every run.
+// No test gives a run this address.
+const osvAddress = "https://osv-vulnerabilities.storage.googleapis.com/Go/all.zip"
 
 func main() {
 	version := "(devel)"
@@ -18,14 +27,45 @@ func main() {
 	}
 	dir, err := os.Getwd()
 	if err != nil {
-		os.Exit(report.WriteError(os.Stdout, report.Header{Version: version}, err.Error()))
+		// The error can name a folder, whose name the repository may set
+		// (P12); no test can make os.Getwd fail.
+		os.Exit(report.WriteError(os.Stdout, report.Header{Version: version}, checks.Printable(err.Error())))
 	}
+	cacheDir, cacheDirErr := cacheFolder(os.UserCacheDir())
 	os.Exit(run(context.Background(), invocation{
-		args:    os.Args[1:],
-		dir:     dir,
-		env:     os.Environ(),
-		stdout:  os.Stdout,
-		ledger:  ledger.Embedded(),
-		version: version,
+		args:        os.Args[1:],
+		dir:         dir,
+		env:         os.Environ(),
+		stdout:      os.Stdout,
+		ledger:      ledger.Embedded(),
+		version:     version,
+		cacheDir:    cacheDir,
+		cacheDirErr: cacheDirErr,
+		archive:     osvAddress,
+		now:         time.Now,
 	}))
+}
+
+// userAgent is the User-Agent of the archive's requests: gofloor/<version>
+// (6.4, The requests), and gofloor/devel when the build names no version
+// ("" or "(devel)").
+func userAgent(version string) string {
+	if version == "" || version == "(devel)" {
+		return "gofloor/devel"
+	}
+	return "gofloor/" + version
+}
+
+// cacheFolder is gofloor's cache folder, userCache/gofloor, from what
+// os.UserCacheDir gave. The error says why there is none: err itself, or
+// "<userCache> is not an absolute path", since a relative one would put the
+// cache inside the folder the command runs in (K15).
+func cacheFolder(userCache string, err error) (string, error) {
+	if err != nil {
+		return "", err
+	}
+	if !filepath.IsAbs(userCache) {
+		return "", errors.New(userCache + " is not an absolute path")
+	}
+	return filepath.Join(userCache, "gofloor"), nil
 }

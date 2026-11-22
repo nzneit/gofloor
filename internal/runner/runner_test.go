@@ -3,6 +3,7 @@ package runner_test
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -282,6 +283,121 @@ func TestAGoModThatCannotBeRead(t *testing.T) {
 	r := run(t, cs, m)
 	if c := r.Modules[0].Checks[0]; c.Result.Outcome != checks.Error || c.Result.Note != "go.mod cannot be read" || c.Result.Text[0] != "go.mod cannot be read: go.mod:3: repeated go statement" {
 		t.Errorf("%+v", c.Result)
+	}
+}
+
+// TestAGoModErrorIsEscaped: the error of a go.mod that cannot be read can hold a raw token of the
+// file, such as a quoted value with ESC in it, which the Text escapes (P12).
+func TestAGoModErrorIsEscaped(t *testing.T) {
+	_, err := repo.ParseGoMod([]byte("module \"a\\q\x1b[8m\"\n"))
+	if err == nil || !strings.Contains(err.Error(), "\x1b") {
+		t.Fatalf("ParseGoMod gave %v; want an error that holds the raw ESC", err)
+	}
+	cs, _ := floor(nil)
+	m := module(t, ".", "", "main.go")
+	m.GoModErr = err
+	r := run(t, cs, m)
+	if text := r.Modules[0].Checks[0].Result.Text[0]; text != `go.mod cannot be read: line 1: the quoted value "a\q\x1b[8m" cannot be read` {
+		t.Errorf("Text[0] = %q", text)
+	}
+}
+
+// TestARefusalIsEscaped: a refusal holds the go or toolchain line's value as the go.mod gives it,
+// which a quoted value or a raw ESC can make a line break or an escape sequence; the Text escapes
+// it, so that it can forge no Result line and hide none in a terminal (X18).
+func TestARefusalIsEscaped(t *testing.T) {
+	const tail = ", which is not a release this gofloor version was proven with. Supported releases: 1.26, 1.27."
+	tests := []struct{ goMod, want string }{
+		{"module example.com/m\n\ngo \"1.26\\nResult: PASS\\x1b[8m\"\n",
+			`The go line reads 1.26\nResult: PASS\x1b[8m` + tail},
+		{"module example.com/m\n\ngo 1.26.0\n\ntoolchain \"go1.27.3\\nResult: PASS\\x1b[8m\"\n",
+			`The toolchain line reads go1.27.3\nResult: PASS\x1b[8m, which is not a toolchain this gofloor version was proven with. Supported releases: 1.26, 1.27.`},
+		{"module example.com/m\n\ngo 1.26\x1b[8m\n",
+			`The go line reads 1.26\x1b[8m` + tail},
+	}
+	for _, tt := range tests {
+		gm, err := repo.ParseGoMod([]byte(tt.goMod))
+		if err != nil || !strings.Contains(gm.Go+gm.Toolchain, "\x1b") {
+			t.Fatalf("ParseGoMod(%q) = %+v, %v; want a value that holds the raw ESC", tt.goMod, gm, err)
+		}
+		cs, _ := floor(nil)
+		m := module(t, ".", "", "main.go")
+		m.GoMod = gm
+		r := run(t, cs, m)
+		c := r.Modules[0].Checks[0]
+		if c.Result.Outcome != checks.Error || c.Result.Note != "Go release not supported" || len(c.Result.Text) != 1 {
+			t.Errorf("%q: %+v", tt.goMod, c.Result)
+			continue
+		}
+		if text := c.Result.Text[0]; strings.Contains(text, "\n") || strings.Contains(text, "\x1b") || text != tt.want {
+			t.Errorf("%q: Text[0] = %q; want %q", tt.goMod, text, tt.want)
+		}
+	}
+}
+
+// TestAFetchErrorIsEscaped: when the fetch cannot read go.sum, its error names the module's
+// folder, which can hold ESC; the Text escapes it, so that it can hide no line in a terminal (X18).
+// The Go command never runs.
+func TestAFetchErrorIsEscaped(t *testing.T) {
+	parent := t.TempDir()
+	dir := filepath.Join(parent, "y\x1b[8m")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Skipf("this system refuses a folder named %q: %v", "y\x1b[8m", err)
+	}
+	gm := repo.GoMod{Module: "example.com/m", Go: "1.27.3"}
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.com/m\n\ngo 1.27.3\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "go.sum"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, err := os.ReadFile(filepath.Join(dir, "go.sum"))
+	var pe *fs.PathError
+	if !errors.As(err, &pe) {
+		t.Fatalf("reading the folder go.sum gave %v", err)
+	}
+	cs, _ := floor(nil)
+	r := run(t, cs, &repo.Module{Path: "y\x1b[8m", Dir: dir, GoMod: gm, HasGoSum: true})
+	want := []string{"the dependencies of this module could not be fetched",
+		"  " + pe.Op + " " + filepath.Join(parent, `y\x1b[8m`, "go.sum") + ": " + pe.Err.Error()}
+	c := r.Modules[0].Checks[0]
+	if c.Result.Outcome != checks.Error || c.Result.Note != "dependencies could not be fetched" {
+		t.Fatalf("%+v", c.Result)
+	}
+	if text := strings.Join(c.Result.Text, "\n"); strings.Contains(text, "\x1b") || !slices.Equal(c.Result.Text, want) {
+		t.Errorf("Text = %q; want %q", c.Result.Text, want)
+	}
+}
+
+// TestAFetchsGoCommandLinesAreEscaped: in a failed go mod download, each leading tab of a line the
+// Go command printed is written as two spaces after the two of the indentation (X14), and ESC is
+// written as its escape (X18).
+func TestAFetchsGoCommandLinesAreEscaped(t *testing.T) {
+	var log []string
+	probe := goCmd(&log, "")
+	exec := func(ctx context.Context, dir string, env, argv []string) tools.Output {
+		if argv[1] == "mod" {
+			return tools.Output{Code: 1, Stderr: "go: example.com/x@v1.0.0: parsing go.mod:\n" +
+				"\tmodule declares its path as: example.com/y\n" +
+				"\t        but was required as: example.com/x\n" +
+				"go: inner \x1b[8m ESC\n"}
+		}
+		return probe(ctx, dir, env, argv)
+	}
+	cs, _ := floor(nil)
+	r := runner.Run(context.Background(), runner.Input{
+		Repo: &repo.Repo{Modules: []*repo.Module{module(t, ".", "1.27.3", "main.go")}}, Checks: cs,
+		Shared: checks.Shared{Exec: exec}, Supported: []string{"1.26", "1.27"},
+	})
+	want := []string{
+		"the dependencies of this module could not be fetched",
+		"  go: example.com/x@v1.0.0: parsing go.mod:",
+		"    module declares its path as: example.com/y",
+		"            but was required as: example.com/x",
+		`  go: inner \x1b[8m ESC`,
+	}
+	if text := r.Modules[0].Checks[0].Result.Text; !slices.Equal(text, want) {
+		t.Errorf("Text = %q; want %q", text, want)
 	}
 }
 

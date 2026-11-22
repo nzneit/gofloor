@@ -2,6 +2,7 @@ package repo
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -20,6 +21,7 @@ func TestParseGoMod(t *testing.T) {
 		{"forms judged later", "module m\ngo 1.27rc2\ntoolchain go1.27.3-custom\n",
 			GoMod{Module: "m", Go: "1.27rc2", Toolchain: "go1.27.3-custom"}},
 		{"no go line", "module m\n", GoMod{Module: "m"}},
+		{"ignore( with no space", "module m\nignore(\n\t./node_modules\n)\n", GoMod{Module: "m", Ignore: []string{"./node_modules"}}},
 	}
 	for _, tt := range tests {
 		got, err := ParseGoMod([]byte(tt.in))
@@ -36,5 +38,39 @@ func TestParseGoMod(t *testing.T) {
 		if _, err := ParseGoMod([]byte(bad)); err == nil {
 			t.Errorf("ParseGoMod(%q) gave no error", bad)
 		}
+	}
+}
+
+func TestRequireAndReplaceLines(t *testing.T) {
+	text := "module example.com/m\n\ngo 1.26.0\n\nrequire example.com/a v1.0.0\n\nrequire (\n" +
+		"\texample.com/b v1.0.0 // indirect\n\t\"example.com/c\" v1.0.0\n)\n\n" +
+		"replace example.com/a => ../a\n\nreplace (\n" +
+		"\texample.com/b v1.0.0 => example.com/fork v1.2.4\n\texample.com/b => example.com/other v0.5.0\n)\n"
+	for _, data := range []string{text, strings.ReplaceAll(text, "\n", "\r\n")} {
+		for path, want := range map[string]int{"example.com/a": 5, "example.com/b": 8, "example.com/c": 9, "example.com/d": 0} {
+			if got := RequireLine([]byte(data), path); got != want {
+				t.Errorf("RequireLine(%s) = %d, want %d", path, got, want)
+			}
+		}
+		for _, tt := range []struct {
+			path, version string
+			want          int
+		}{{"example.com/a", "", 12}, {"example.com/b", "v1.0.0", 15}, {"example.com/b", "", 16}, {"example.com/a", "v1.0.0", 0}} {
+			if got := ReplaceLine([]byte(data), tt.path, tt.version); got != tt.want {
+				t.Errorf("ReplaceLine(%s, %q) = %d, want %d", tt.path, tt.version, got, tt.want)
+			}
+		}
+	}
+	if got := RequireLine([]byte("require \"example.com/a v1.0.0\n"), "example.com/a"); got != 0 {
+		t.Errorf("RequireLine of a text with an open quote = %d, want 0", got)
+	}
+	// require( and replace( with no space: the Go command reads the verb and the parenthesis
+	// (tried on go1.26.0 and go1.27.3).
+	noSpace := "module example.com/m\n\ngo 1.26.0\n\nrequire(\n\texample.com/a v1.0.0\n)\n\nreplace(\n\texample.com/a => ../a\n)\n"
+	if got := RequireLine([]byte(noSpace), "example.com/a"); got != 6 {
+		t.Errorf("RequireLine under require( = %d, want 6", got)
+	}
+	if got := ReplaceLine([]byte(noSpace), "example.com/a", ""); got != 10 {
+		t.Errorf("ReplaceLine under replace( = %d, want 10", got)
 	}
 }

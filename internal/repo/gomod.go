@@ -39,9 +39,11 @@ func ParseGoMod(data []byte) (GoMod, error) {
 			continue
 		case block != "":
 			verb, values = block, tokens
-		case len(tokens) == 2 && tokens[1] == "(":
-			block, blockLine = verb, n
-			continue
+		default:
+			if opened, ok := opensBlock(tokens); ok {
+				block, blockLine = opened, n
+				continue
+			}
 		}
 		switch verb {
 		case "module", "go", "toolchain":
@@ -68,6 +70,75 @@ func ParseGoMod(data []byte) (GoMod, error) {
 		return GoMod{}, fmt.Errorf("line %d: the %s block is not closed", blockLine, block)
 	}
 	return gm, nil
+}
+
+// opensBlock reports whether the tokens of one go.mod line open a block,
+// "<verb> (" or "<verb>(" as the Go command reads both, and the block's verb.
+func opensBlock(tokens []string) (verb string, ok bool) {
+	switch {
+	case len(tokens) == 2 && tokens[1] == "(":
+		return tokens[0], true
+	case len(tokens) == 1 && len(tokens[0]) > 1 && strings.HasSuffix(tokens[0], "("):
+		return strings.TrimSuffix(tokens[0], "("), true
+	}
+	return "", false
+}
+
+// RequireLine returns the number of the first line of the go.mod text data
+// that requires the module path, single or in a block; 0 when there is none or
+// the text cannot be tokenized. Only for printing (P8).
+func RequireLine(data []byte, path string) int {
+	return firstLine(data, "require", func(values []string) bool {
+		return len(values) > 0 && values[0] == path
+	})
+}
+
+// ReplaceLine returns the number of the first replace line whose left side is
+// path with version, or path alone when version is ""; 0 as for RequireLine.
+func ReplaceLine(data []byte, path, version string) int {
+	return firstLine(data, "replace", func(values []string) bool {
+		switch {
+		case len(values) < 2 || values[0] != path:
+			return false
+		case version == "":
+			return values[1] == "=>"
+		}
+		return values[1] == version
+	})
+}
+
+// firstLine returns the number of the first line of the go.mod text data whose
+// verb, single or as the verb of its block, is verb and whose values match;
+// 0 when there is none or a line of the text cannot be tokenized.
+func firstLine(data []byte, verb string, match func(values []string) bool) int {
+	found := 0
+	block := "" // the verb of the open block
+	for i, line := range strings.Split(string(data), "\n") {
+		tokens, err := lineTokens(strings.TrimSuffix(line, "\r"))
+		if err != nil {
+			return 0
+		}
+		if len(tokens) == 0 || found != 0 {
+			continue
+		}
+		v, values := tokens[0], tokens[1:]
+		switch {
+		case block != "" && len(tokens) == 1 && tokens[0] == ")":
+			block = ""
+			continue
+		case block != "":
+			v, values = block, tokens
+		default:
+			if opened, ok := opensBlock(tokens); ok {
+				block = opened
+				continue
+			}
+		}
+		if v == verb && match(values) {
+			found = i + 1
+		}
+	}
+	return found
 }
 
 // lineTokens splits one line, without its line ending, into tokens separated

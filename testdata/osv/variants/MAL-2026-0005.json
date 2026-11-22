@@ -1,0 +1,1 @@
+{"id": "MAL-2026-0005", "affected": [{"package": {"ecosystem": "Go", "name": "example.com/other"}, "ranges": {"type": "SEMVER", "events": [{"introduced": "0"}]}}]}

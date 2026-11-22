@@ -1,0 +1,34 @@
+floor v0.1.0 · profile standard · go1.27.3 · target linux/amd64
+
+tidy              ok      0.1 s
+compromised       error   0.4 s   a record in the public OSV archive cannot be read
+build             ok      3.2 s   tag sets: none
+lint              ok      4.8 s
+vulnerabilities   ok      5.9 s
+test              ok     30.1 s   host linux/amd64, seed 5237718940261535804
+
+compromised
+  The record MAL-2026-0000.json in the public OSV archive is not valid JSON.
+    Archive: https://osv-vulnerabilities.storage.googleapis.com/Go/all.zip
+  The problem is in the archive, not in this code. Do not change code to fix it.
+  Every other record was read and matched; none covers a dependency of this module.
+  Until the archive is corrected, this repository's owners can let this check pass
+  as unverified by writing this floor.json in the root module's folder:
+    {
+      "compromised": {
+        "allow_unverified": true,
+        "reason": ""
+      }
+    }
+  Write why between the quotes of "reason"; an empty reason is refused.
+  A dependency that a readable report covers still fails. The tests run with or
+  without the setting, since only a failure of this check stops them. While the
+  setting is on, a malicious module named in a record that cannot be read, or any
+  malicious module while gofloor has no copy of the archive, goes unnoticed apart from
+  a line in every run's output, and a CI run with it passes.
+  This is a decision for this repository's owners: an author reports this output and
+  does not edit floor.json.
+
+Suppressions in this repo: 0
+compromised: held up by the OSV archive or its download, not by this code; see above.
+Result: ERROR (compromised)

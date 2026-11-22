@@ -1,7 +1,10 @@
 // Package floortest holds helpers for gofloor's own tests: the toolchain they
 // check fixtures under, copies of the fixture modules with that toolchain
-// written in, and an environment that keeps every Go command offline. Only
-// tests import it.
+// written in, and an environment that keeps every Go command offline; and, for
+// the OSV archive, zip archives of records, cache folders that hold one with a
+// state time, the records of testdata/osv, an address that refuses every
+// request, and a module proxy folder for the fixtures' dependency. Only tests
+// import it.
 package floortest
 
 import (

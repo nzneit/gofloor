@@ -1,7 +1,6 @@
 // Package settings holds the policy one run applies: a profile of section 6.1
 // and the overrides that the root module's floor.json writes, checked by the
-// rules of 6.3. It knows every key the file may hold; plan 2 adds the
-// compromised object as one more entry.
+// rules of 6.3. It knows every key the file may hold.
 package settings
 
 import (
@@ -19,16 +18,17 @@ import (
 	"unicode"
 )
 
-// Policy is the policy of one run, resolved from a profile and its overrides.
-// Profile is "standard" or "strict". GraceDays is the grace period in days, 0
-// for none. Counts is "called", "imported" or "required". Reasons maps an
-// object name such as "vulnerabilities" to the reason written for its looser
-// values.
+// Policy is the policy of one run, from a profile and its overrides. Profile is
+// "standard" or "strict"; GraceDays the grace period in days, 0 for none;
+// Counts "called", "imported" or "required"; AllowUnverified whether
+// compromised may be unverified (6.3), false in both profiles. Reasons maps an
+// object name such as "compromised" to the reason for its looser values.
 type Policy struct {
-	Profile   string
-	GraceDays int
-	Counts    string
-	Reasons   map[string]string
+	Profile         string
+	GraceDays       int
+	Counts          string
+	AllowUnverified bool
+	Reasons         map[string]string
 }
 
 // countsOrder holds the values of Counts from the loosest to the tightest (6.1).
@@ -60,6 +60,7 @@ type object struct {
 // objects is every object floor.json may hold, in the order they are applied.
 var objects = []object{
 	{name: "vulnerabilities", keys: []string{"grace_days", "counts"}, apply: applyVulnerabilities},
+	{name: "compromised", keys: []string{"allow_unverified"}, apply: applyCompromised},
 }
 
 func applyVulnerabilities(p *Policy, base Policy, values map[string]json.RawMessage) ([]string, error) {
@@ -85,6 +86,22 @@ func applyVulnerabilities(p *Policy, base Policy, values map[string]json.RawMess
 		}
 	}
 	return looser, nil
+}
+
+func applyCompromised(p *Policy, base Policy, values map[string]json.RawMessage) ([]string, error) {
+	raw, ok := values["allow_unverified"]
+	if !ok {
+		return nil, nil
+	}
+	switch string(raw) {
+	case "true":
+		p.AllowUnverified = true
+		return []string{fmt.Sprintf("allow_unverified true is looser than the %s profile's false", base.Profile)}, nil
+	case "false":
+		p.AllowUnverified = false
+		return nil, nil
+	}
+	return nil, refuse("compromised.allow_unverified must be true or false")
 }
 
 // Parse returns the policy that the content of a floor.json gives. Every error
@@ -132,7 +149,7 @@ func Parse(data []byte) (Policy, error) {
 			return Policy{}, refuse("%s.reason must be a string", o.name)
 		}
 		switch {
-		case len(looser) > 0 && strings.IndexFunc(reason, func(r rune) bool { return !unicode.IsSpace(r) }) < 0:
+		case len(looser) > 0 && !visible(reason):
 			return Policy{}, refuse("%s.reason is required, because %s", o.name, strings.Join(looser, " and "))
 		case len(looser) == 0 && hasReason:
 			return Policy{}, refuse("%s.reason is set, but no value in %s is looser than the %s profile", o.name, o.name, base.Profile)
@@ -144,6 +161,23 @@ func Parse(data []byte) (Policy, error) {
 		}
 	}
 	return p, nil
+}
+
+// visible reports whether reason holds a character one can see: a letter, a
+// number, a punctuation mark or a symbol that is not one of five characters
+// that print blank (the Hangul fillers and the Braille blank). Spaces, format
+// characters such as a zero-width space, and marks alone do not count, since a
+// reason made only of them reads as "reason": "" in a diff. The five are not
+// every character that prints blank: U+1D159, a symbol that usually prints
+// blank, is still accepted alone.
+func visible(reason string) bool {
+	return strings.ContainsFunc(reason, func(r rune) bool {
+		switch r {
+		case '\u115f', '\u1160', '\u3164', '\uffa0', '\u2800':
+			return false
+		}
+		return unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsPunct(r) || unicode.IsSymbol(r)
+	})
 }
 
 // readObject reads data as exactly one JSON object whose keys are among keys,

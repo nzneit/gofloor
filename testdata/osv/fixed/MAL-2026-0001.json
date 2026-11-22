@@ -1,0 +1,1 @@
+{"schema_version": "1.7.3", "id": "MAL-2026-0001", "modified": "2026-11-20T00:00:00Z", "summary": "Made-up report for example.com/harmless, in gofloor's test data", "affected": [{"package": {"ecosystem": "Go", "name": "example.com/harmless"}, "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.1.0"}]}]}]}

@@ -87,12 +87,19 @@ func Run(ctx context.Context, in Input) Results {
 		p := &prepared{m: m, goCmd: tools.Go{Dir: m.Dir, Env: in.Shared.Env, Exec: in.Shared.Exec}}
 		mods[i] = p
 		if m.GoModErr != nil {
-			p.stop("go.mod cannot be read", []string{"go.mod cannot be read: " + m.GoModErr.Error()})
+			// The error can hold a raw token of the file (P12).
+			p.stop("go.mod cannot be read", []string{"go.mod cannot be read: " + checks.Printable(m.GoModErr.Error())})
 			continue
 		}
 		choice := repo.ChooseToolchain(m.GoMod, in.Supported)
 		if len(choice.Refusals) > 0 {
-			p.stop(choice.Note, choice.Refusals)
+			// A refusal holds the go or toolchain line's value as the file gives
+			// it (X18).
+			cause := make([]string, len(choice.Refusals))
+			for i, r := range choice.Refusals {
+				cause[i] = checks.Printable(r)
+			}
+			p.stop(choice.Note, cause)
 			continue
 		}
 		p.goCmd.Toolchain = choice.Toolchain
@@ -144,7 +151,8 @@ func runModule(ctx context.Context, in Input, now func() time.Time, p *prepared)
 		case c.NeedsDependencies && p.fetchErr != nil:
 			cr.Result = checks.Result{Outcome: checks.Error, Note: "dependencies could not be fetched"}
 			if !fetchCauseGiven {
-				cr.Result.Text, fetchCauseGiven = lines(p.fetchErr), true
+				// The error can name the module's folder as the system gives it (X18).
+				cr.Result.Text, fetchCauseGiven = checks.GoCommandText(lines(p.fetchErr)), true
 			}
 		case c.NeedsPackages && len(tags.Sets) == 0:
 			cr.Result = checks.Result{Outcome: checks.NotRun, Note: checks.NoPackages}

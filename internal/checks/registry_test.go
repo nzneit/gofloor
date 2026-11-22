@@ -26,11 +26,11 @@ func TestEveryCheckHasItsRow(t *testing.T) {
 }
 
 func TestRegistry(t *testing.T) {
-	if got := names(checks.All()); !slices.Equal(got, []string{"tidy", "build", "test"}) {
+	if got := names(checks.All()); !slices.Equal(got, []string{"tidy", "compromised", "build", "test"}) {
 		t.Fatalf("All = %v", got)
 	}
 	l := ledger.Embedded()
-	if got := names(checks.Enabled(l.Without("build"))); !slices.Equal(got, []string{"tidy", "test"}) {
+	if got := names(checks.Enabled(l.Without("build"))); !slices.Equal(got, []string{"tidy", "compromised", "test"}) {
 		t.Fatalf("Enabled without build = %v", got)
 	}
 	tests := []struct {
@@ -39,12 +39,14 @@ func TestRegistry(t *testing.T) {
 		want    []string
 		err     string
 	}{
-		{checks.Enabled(l), nil, []string{"tidy", "build", "test"}, ""},
-		{checks.Enabled(l), []string{"test"}, []string{"build", "test"}, ""},
-		{checks.Enabled(l), []string{"test", "tidy"}, []string{"tidy", "build", "test"}, ""},
+		{checks.Enabled(l), nil, []string{"tidy", "compromised", "build", "test"}, ""},
+		{checks.Enabled(l), []string{"test"}, []string{"compromised", "build", "test"}, ""},
+		{checks.Enabled(l), []string{"test", "tidy"}, []string{"tidy", "compromised", "build", "test"}, ""},
 		{checks.Enabled(l), []string{"build", "build"}, []string{"build"}, ""},
+		{checks.Enabled(l), []string{"compromised"}, []string{"compromised"}, ""},
 		{checks.Enabled(l), []string{"lint"}, nil, `unknown check "lint"`},
-		{checks.Enabled(l.Without("build")), []string{"test"}, []string{"test"}, ""},
+		{checks.Enabled(l.Without("build")), []string{"test"}, []string{"compromised", "test"}, ""},
+		{checks.Enabled(l.Without("compromised")), []string{"test"}, []string{"build", "test"}, ""},
 		{checks.Enabled(l.Without("build")), []string{"build"}, nil, `check "build" is switched off in this ledger`},
 	}
 	enabled := checks.Enabled(l)

@@ -4,10 +4,13 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/nzneit/gofloor/internal/checks"
 	"github.com/nzneit/gofloor/internal/ledger"
+	"github.com/nzneit/gofloor/internal/osv"
 	"github.com/nzneit/gofloor/internal/repo"
 	"github.com/nzneit/gofloor/internal/report"
 	"github.com/nzneit/gofloor/internal/runner"
@@ -17,19 +20,42 @@ import (
 
 // invocation is one run of the command: its arguments after the program name,
 // the folder it ran in, its environment, where it writes, its ledger, the
-// version for the header, and how programs start (nil: real processes).
+// version for the header, and how programs start (nil: real processes); then
+// gofloor's cache folder (<user cache folder>/gofloor, empty when cacheDirErr
+// says why the user's cache folder could not be found), the OSV archive's
+// address, and the clock of its refresh (nil: time.Now). These are the test
+// seams; no setting (K5).
 type invocation struct {
-	args    []string
-	dir     string
-	env     []string
-	stdout  io.Writer
-	ledger  *ledger.Ledger
-	version string
-	exec    tools.ExecFunc
+	args        []string
+	dir         string
+	env         []string
+	stdout      io.Writer
+	ledger      *ledger.Ledger
+	version     string
+	exec        tools.ExecFunc
+	cacheDir    string
+	cacheDirErr error
+	archive     string
+	now         func() time.Time
+}
+
+// archiveSource is the osv.Source of inv's run: the folder osv in gofloor's
+// cache folder, or DirErr when cacheDirErr says why there is none; the address,
+// the User-Agent and the clock. The loader itself refuses a folder that is not
+// absolute.
+func archiveSource(inv invocation) osv.Source {
+	s := osv.Source{Address: inv.archive, UserAgent: userAgent(inv.version), Now: inv.now}
+	if inv.cacheDirErr != nil {
+		s.DirErr = inv.cacheDirErr
+	} else {
+		s.Dir = filepath.Join(inv.cacheDir, "osv")
+	}
+	return s
 }
 
 // run does what the command line asks and returns the exit code, writing only
-// to inv.stdout. Only check exists in plan 1.
+// to inv.stdout and, through compromised, the cache folder. Its one command is
+// check.
 func run(ctx context.Context, inv invocation) int {
 	w, l := inv.stdout, inv.ledger
 	var valid []string
@@ -59,7 +85,9 @@ func run(ctx context.Context, inv invocation) int {
 	header := report.Header{Version: inv.version}
 	r, err := repo.Load(inv.dir)
 	if err != nil {
-		return report.WriteError(w, header, err.Error())
+		// The error names a folder of the repository, or the one the command
+		// ran in; repo cannot import checks, so it is escaped here (P12).
+		return report.WriteError(w, header, checks.Printable(err.Error()))
 	}
 	root := r.Modules[0]
 	// A root module that is refused, or whose go.mod cannot be read, has no
@@ -69,19 +97,22 @@ func run(ctx context.Context, inv invocation) int {
 	}
 	policy, err := settings.Load(root.Dir)
 	if err != nil {
-		return report.WriteError(w, header, err.Error())
+		// A floor.json that cannot be read gives the system's error, which
+		// names the root module's folder; settings cannot import checks.
+		return report.WriteError(w, header, checks.Printable(err.Error()))
 	}
 	header.Profile = policy.Profile
 	for _, m := range r.Modules[1:] {
 		if m.HasFloorJSON {
-			return report.WriteError(w, header, "floor.json in "+m.Path+" is not read; only the root module's floor.json is")
+			return report.WriteError(w, header, "floor.json in "+checks.Printable(m.Path)+" is not read; only the root module's floor.json is")
 		}
 	}
 
 	results := runner.Run(ctx, runner.Input{
-		Repo:      r,
-		Checks:    selected,
-		Shared:    checks.Shared{Env: inv.env, Exec: inv.exec, Host: repo.Host(), Dir: inv.dir, Policy: policy},
+		Repo:   r,
+		Checks: selected,
+		Shared: checks.Shared{Env: inv.env, Exec: inv.exec, Host: repo.Host(), Dir: inv.dir, Policy: policy,
+			OSV: osv.NewLoader(archiveSource(inv)), FloorJSON: root.HasFloorJSON},
 		Supported: l.SupportedGoReleases,
 	})
 	return report.Write(w, report.Input{
