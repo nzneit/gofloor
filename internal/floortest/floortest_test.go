@@ -237,3 +237,45 @@ func TestRecords(t *testing.T) {
 		t.Errorf("Records(fixed, two names) = %+v", ms)
 	}
 }
+
+func TestToolProxy(t *testing.T) {
+	values := map[string]string{}
+	for _, kv := range ToolProxy(t) {
+		name, value, _ := strings.Cut(kv, "=")
+		values[name] = value
+	}
+	u, err := url.Parse(values["GOPROXY"])
+	if err != nil || u.Scheme != "file" || !strings.HasSuffix(u.Path, "/cache/download") {
+		t.Fatalf("GOPROXY = %q, %v", values["GOPROXY"], err)
+	}
+	if _, ok := values["GOSUMDB"]; ok {
+		t.Error("ToolProxy sets GOSUMDB; the default works with the machine's module cache (T1c)")
+	}
+}
+
+// fatalRecorder records the message of Fatalf and ends its goroutine, as Fatalf does.
+type fatalRecorder struct {
+	testing.TB
+	msg string
+}
+
+func (f *fatalRecorder) Fatalf(format string, args ...any) {
+	f.msg = fmt.Sprintf(format, args...)
+	runtime.Goexit()
+}
+
+// TestToolsNeedsRunTests: floortest's own tests have no TestMain, so RunTests has not run, and Tools
+// fails its caller, naming RunTests, before it builds anything.
+func TestToolsNeedsRunTests(t *testing.T) {
+	rec := &fatalRecorder{TB: t}
+	built := false
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		Tools(rec, func(string, []string) error { built = true; return nil })
+	}()
+	<-done
+	if built || !strings.Contains(rec.msg, "RunTests") {
+		t.Fatalf("built %v, message %q", built, rec.msg)
+	}
+}
