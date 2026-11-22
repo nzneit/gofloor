@@ -78,6 +78,189 @@
       ]
     },
     {
+      "rule": "noctx",
+      "check": "lint",
+      "tool": "golangci-lint",
+      "defect_class": "an HTTP request, a dial, a lookup or a command is started without a context",
+      "reason": "it cannot be cancelled and has no deadline, so it can hang without end.",
+      "fix": "use the function that the message names and pass it the caller's context.Context",
+      "fixture": "testdata/fixtures/noctx",
+      "expect": [
+        "noctx.go:7:24  net/http.NewRequest must not be called. use net/http.NewRequestWithContext"
+      ]
+    },
+    {
+      "rule": "forcetypeassert",
+      "check": "lint",
+      "tool": "golangci-lint",
+      "defect_class": "a type assertion has no \", ok\" check",
+      "reason": "a value of another type makes the program panic at run time.",
+      "fix": "write v, ok := x.(T) and handle the case where ok is false",
+      "fixture": "testdata/fixtures/forcetypeassert",
+      "expect": [
+        "forcetypeassert.go:5:2  type assertion must be checked"
+      ]
+    },
+    {
+      "rule": "errorlint",
+      "check": "lint",
+      "tool": "golangci-lint",
+      "defect_class": "an error is formatted with %v, or compared with == or a type assertion, instead of being wrapped or matched",
+      "reason": "errors.Is and errors.As cannot see a cause that %v flattened, and == fails on a wrapped error.",
+      "fix": "format the error with %w; compare with errors.Is and convert with errors.As",
+      "fixture": "testdata/fixtures/errorlint",
+      "expect": [
+        "errorlint.go:12:47  non-wrapping format verb for fmt.Errorf. Use `%w` to format errors"
+      ]
+    },
+    {
+      "rule": "musttag",
+      "check": "lint",
+      "tool": "golangci-lint",
+      "defect_class": "a struct that is encoded or decoded as JSON or XML has exported fields without tags",
+      "reason": "the wire names then follow the Go field names, so renaming a field silently changes the format.",
+      "fix": "add a json:\"<name>\" tag (or xml:\"<name>\") to every exported field of the struct passed at this line",
+      "fixture": "testdata/fixtures/musttag",
+      "expect": [
+        "musttag.go:13:22  the given struct should be annotated with the `json` tag"
+      ]
+    },
+    {
+      "rule": "exhaustive",
+      "check": "lint",
+      "tool": "golangci-lint",
+      "defect_class": "a switch on an enum type leaves out some of its constants and has no default case",
+      "reason": "a missed or newly added value falls through the switch silently.",
+      "fix": "add a case for each constant the message names, or a default case",
+      "settings": {
+        "default-signifies-exhaustive": true
+      },
+      "silencers": [
+        "^//exhaustive:ignore[\\s\\v\\x{85}\\p{Z}]*$"
+      ],
+      "fixture": "testdata/fixtures/exhaustive",
+      "expect": [
+        "exhaustive.go:15:2  missing cases in expression switch: Failed"
+      ]
+    },
+    {
+      "rule": "errchkjson",
+      "check": "lint",
+      "tool": "golangci-lint",
+      "defect_class": "the error of json.Marshal is thrown away with _",
+      "reason": "Marshal fails on values it cannot encode, and the caller then sends empty or partial output.",
+      "fix": "check the error that json.Marshal returns, or suppress with //nolint:errchkjson // <reason>",
+      "fixture": "testdata/fixtures/errchkjson",
+      "expect": [
+        "errchkjson.go:7:10  Error return value of `encoding/json.Marshal` is not checked"
+      ]
+    },
+    {
+      "rule": "nilerr",
+      "check": "lint",
+      "tool": "golangci-lint",
+      "defect_class": "a function checks that err is not nil and then returns a nil error",
+      "reason": "the caller sees success and carries on with an empty result.",
+      "fix": "return the error (wrap it with fmt.Errorf and %w to add context), or suppress with //nolint:nilerr // <reason>",
+      "silencers": [
+        "^//[\\s\\v\\x{85}\\p{Z}]*lint:ignore ([^ ]*,)?nilerr(,[^ ]*)? .*[^\\s\\v\\x{85}\\p{Z}]"
+      ],
+      "fixture": "testdata/fixtures/nilerr",
+      "expect": [
+        "nilerr.go:9:3  error is not nil (line 7) but it returns nil"
+      ]
+    },
+    {
+      "rule": "bodyclose",
+      "check": "lint",
+      "tool": "golangci-lint",
+      "defect_class": "an HTTP response body is never closed",
+      "reason": "the connection leaks and is not reused.",
+      "fix": "right after the error check, add defer func() { _ = resp.Body.Close() }()",
+      "silencers": [
+        "^//[\\s\\v\\x{85}\\p{Z}]*bodyclose:handled[\\s\\v\\x{85}\\p{Z}]*$"
+      ],
+      "fixture": "testdata/fixtures/bodyclose",
+      "expect": [
+        "bodyclose.go:7:19  response body must be closed"
+      ]
+    },
+    {
+      "rule": "makezero",
+      "check": "lint",
+      "tool": "golangci-lint",
+      "defect_class": "a slice is made with a length and then appended to",
+      "reason": "the result starts with that many zero values before the appended ones.",
+      "fix": "make it with length 0 and a capacity, make([]T, 0, n), or assign by index instead of append",
+      "silencers": [
+        "^(//|/\\*)\\s*nozero\\b"
+      ],
+      "fixture": "testdata/fixtures/makezero",
+      "expect": [
+        "makezero.go:7:9  append to slice `out` with non-zero initialized length"
+      ]
+    },
+    {
+      "rule": "recvcheck",
+      "check": "lint",
+      "tool": "golangci-lint",
+      "defect_class": "one type mixes pointer and value receivers",
+      "reason": "a value-receiver method works on a copy, so callers can read or change a stale value.",
+      "fix": "give every method of the type the same receiver kind, usually a pointer: func (c *T)",
+      "fixture": "testdata/fixtures/recvcheck",
+      "expect": [
+        "recvcheck.go:4:6  the methods of \"Counter\" use pointer receiver and non-pointer receiver."
+      ]
+    },
+    {
+      "rule": "copyloopvar",
+      "check": "lint",
+      "tool": "golangci-lint",
+      "defect_class": "a loop variable is copied with x := x",
+      "reason": "since Go 1.22 each iteration has its own variable, so the copy is dead code that suggests a bug that is not there.",
+      "fix": "delete the line x := x",
+      "fixture": "testdata/fixtures/copyloopvar",
+      "expect": [
+        "copyloopvar.go:8:3  The copy of the 'for' variable \"name\" can be deleted (Go 1.22+)"
+      ]
+    },
+    {
+      "rule": "durationcheck",
+      "check": "lint",
+      "tool": "golangci-lint",
+      "defect_class": "two time.Duration values are multiplied",
+      "reason": "the result is the wait times a billion or more, not the wait that was meant.",
+      "fix": "multiply a plain number by the unit, time.Duration(n) * time.Second, or use the Duration as it is",
+      "fixture": "testdata/fixtures/durationcheck",
+      "expect": [
+        "durationcheck.go:7:13  Multiplication of durations: `seconds * time.Second`"
+      ]
+    },
+    {
+      "rule": "gocheckcompilerdirectives",
+      "check": "lint",
+      "tool": "golangci-lint",
+      "defect_class": "a //go: directive is misspelled or has a space before go:",
+      "reason": "the compiler and go generate ignore it without an error, so it silently does nothing.",
+      "fix": "write the directive as //go:<name> with no space, spelled as in the Go documentation",
+      "fixture": "testdata/fixtures/gocheckcompilerdirectives",
+      "expect": [
+        "gocheckcompilerdirectives.go:12:1  compiler directive unrecognized: //go:genrate"
+      ]
+    },
+    {
+      "rule": "nilnesserr",
+      "check": "lint",
+      "tool": "golangci-lint",
+      "defect_class": "after checking one error, the code returns another error variable that is nil there",
+      "reason": "the caller sees success although the call failed.",
+      "fix": "return the error that the if statement just checked",
+      "fixture": "testdata/fixtures/nilnesserr",
+      "expect": [
+        "nilnesserr.go:16:3  return a nil value error after check error"
+      ]
+    },
+    {
       "rule": "nolintlint",
       "check": "lint",
       "tool": "golangci-lint",
@@ -87,6 +270,18 @@
       "fixture": "testdata/fixtures/nolintlint",
       "expect": [
         "main.go:10:12  suppression `//nolint:errcheck` gives no reason; the one form is //nolint:<rule> // <reason>, at the end of the line it is for"
+      ]
+    },
+    {
+      "rule": "reassign",
+      "check": "lint",
+      "tool": "golangci-lint",
+      "defect_class": "code assigns a new value to an error variable of another package",
+      "reason": "every errors.Is check against that variable, in all packages, then changes meaning.",
+      "fix": "declare your own error variable in your package and leave the other package's variable alone",
+      "fixture": "testdata/fixtures/reassign",
+      "expect": [
+        "reassign.go:9:2  reassigning variable ErrNotExist in other package os"
       ]
     },
     {

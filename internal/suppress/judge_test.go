@@ -28,6 +28,18 @@ func floor(rules ...string) *ledger.Ledger {
 	return l
 }
 
+// TestTheEmbeddedSilencers: the patterns the judge's tests use are those of the embedded rows.
+func TestTheEmbeddedSilencers(t *testing.T) {
+	l := ledger.Embedded()
+	test := floor("exhaustive", "nilerr", "bodyclose", "makezero")
+	for _, r := range test.Rows {
+		row, ok := l.Row(r.Rule)
+		if !ok || !slices.Equal(row.Silencers, r.Silencers) {
+			t.Errorf("row %s: embedded %q, the tests' %q", r.Rule, row.Silencers, r.Silencers)
+		}
+	}
+}
+
 // findingOn gives the one finding of a file whose line 6 is "\tos.Remove(\"x\") " followed by form,
 // or nil when there is none.
 func findingOn(t *testing.T, l *ledger.Ledger, form string) *Finding {
