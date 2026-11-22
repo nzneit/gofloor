@@ -384,6 +384,20 @@ func TestAGapWithNoReasonStopsWrite(t *testing.T) {
 	}
 }
 
+// TestThePanicForAGapWithNoReasonEscapesTheModulesPath: the Go runtime prints a panic's text as it
+// is, so the module's path in it, a folder's name from the repository, is escaped.
+func TestThePanicForAGapWithNoReasonEscapesTheModulesPath(t *testing.T) {
+	run := runner.Results{Modules: []runner.ModuleRun{
+		{Module: &repo.Module{Path: "."}, Checks: []runner.CheckRun{{Name: "test"}}},
+		{Module: &repo.Module{Path: "t\x1b[8m"}, Checks: []runner.CheckRun{{Name: "test", Result: checks.Result{Outcome: checks.Gap}}}},
+	}}
+	var b strings.Builder
+	v := panicOf(func() { Write(&b, Input{Run: run, Ledger: ledger.Embedded()}) })
+	if want := `report: check test in module t\x1b[8m has the outcome gap and no Gap`; v != want || b.Len() != 0 {
+		t.Errorf("Write panicked with %q and wrote %q, want %q and nothing", v, b.String(), want)
+	}
+}
+
 func TestAGapWithNoReasonStopsExitCode(t *testing.T) {
 	v := panicOf(func() { ExitCode(gapWithNoReason(false), true) })
 	if want := "report: check test has the outcome gap and no Gap"; v != want {

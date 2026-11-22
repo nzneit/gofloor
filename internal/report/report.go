@@ -406,14 +406,15 @@ type verdict struct {
 // the modules first name each check. It panics for a result whose outcome is
 // gap and whose Gap is empty, or unverified and whose Allowed is empty, which
 // only a mistake in gofloor makes: such a result would otherwise list nothing
-// as not verified, or as allowed, and pass in CI.
+// as not verified, or as allowed, and pass in CI. The panic's text holds the
+// module's path escaped, because the Go runtime prints a panic's text as it is.
 func judge(r runner.Results) verdict {
 	var v verdict
 	for _, mr := range r.Modules {
 		for _, cr := range mr.Checks {
 			where := ""
 			if len(r.Modules) > 1 {
-				where = " in module " + mr.Module.Path
+				where = " in module " + checks.Printable(mr.Module.Path)
 			}
 			if cr.Result.Outcome == checks.Gap && cr.Result.Gap == "" {
 				panic("report: check " + cr.Name + where + " has the outcome gap and no Gap")
