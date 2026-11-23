@@ -115,8 +115,8 @@ func TestOneSuppressionForTwoRulesOnOneLine(t *testing.T) {
 }
 
 // TestAHandWrittenFileThatSaysDoNotEditKeepsUnparam: unparam skips every function of a file whose
-// first comment holds "Code generated" or "DO NOT EDIT" anywhere, so the row's silencer reports
-// such a comment in a file that is not generated.
+// first comment holds the phrase of a generated file's header, or the words do not edit in
+// capitals, anywhere; so the row's silencer reports such a comment in a file that is not generated.
 func TestAHandWrittenFileThatSaysDoNotEditKeepsUnparam(t *testing.T) {
 	dir := floortest.Fixture(t, "unparam")
 	path := filepath.Join(dir, "greet.go")

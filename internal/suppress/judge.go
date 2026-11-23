@@ -73,13 +73,17 @@ func placeOf(fset *token.FileSet, pos token.Pos) place {
 // column.
 func (j *judge) file(fset *token.FileSet, name string, content []byte, comments []comment) []Finding {
 	reaching := reachingComments(fset, name, content)
+	lines := strings.Split(string(content), "\n")
+	for i := range lines {
+		lines[i] = strings.TrimSuffix(lines[i], "\r")
+	}
 	var findings []Finding
 	for _, c := range comments {
 		at := placeOf(fset, c.pos)
-		// A generated-code line at column 1 gets its GeneratedLine finding from
-		// the line loop below, whose text names the linters that skip the file,
-		// even when a silencer matches it too.
-		if at.col == 1 && generatedLine(c.text) {
+		// A comment that starts a generated-code line gets only the line's
+		// GeneratedLine finding below, even when a silencer matches it too,
+		// because that finding's text names the linters that skip the file.
+		if at.col == 1 && generatedLine(lines[at.line-1]) {
 			continue
 		}
 		var fault Fault
@@ -93,11 +97,8 @@ func (j *judge) file(fset *token.FileSet, name string, content []byte, comments 
 			findings = append(findings, Finding{File: name, Line: at.line, Col: at.col, Fault: fault, Text: c.text, Name: concerns})
 		}
 	}
-	for i, line := range strings.Split(string(content), "\n") {
-		line = strings.TrimSuffix(line, "\r")
-		// A comment at the line's column 1 that already gave a finding is the
-		// line itself: the first rule that holds gives its one finding.
-		if !generatedLine(line) || slices.ContainsFunc(findings, func(f Finding) bool { return f.Line == i+1 && f.Col == 1 }) {
+	for i, line := range lines {
+		if !generatedLine(line) {
 			continue
 		}
 		findings = append(findings, Finding{File: name, Line: i + 1, Col: 1, Fault: GeneratedLine, Text: line})
