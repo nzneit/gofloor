@@ -61,7 +61,7 @@ type vulnFinding struct {
 }
 
 // vulnFrame is one frame of a finding's trace; Position is zero when the frame
-// has none.
+// has none, and then the frame gives no call site.
 type vulnFrame struct {
 	Module   string `json:"module"`
 	Version  string `json:"version"`
@@ -81,11 +81,14 @@ func readVulnRun(stdout, checked string) (vulnRun, error) {
 	dec := json.NewDecoder(strings.NewReader(stdout))
 	for n := 1; ; n++ {
 		key, value, err := readVulnMessage(dec)
+		if err == io.EOF && n == 1 {
+			return vulnRun{}, errors.New("no message")
+		}
 		if err == io.EOF {
 			break
 		}
 		if err != nil {
-			return vulnRun{}, fmt.Errorf("%dth message: %v", n, err)
+			return vulnRun{}, fmt.Errorf("message %d: %v", n, err)
 		}
 		switch key {
 		case "config", "SBOM", "progress":
@@ -95,27 +98,27 @@ func readVulnRun(stdout, checked string) (vulnRun, error) {
 				Published string `json:"published"`
 			}
 			if err := json.Unmarshal(value, &osv); err != nil {
-				return vulnRun{}, fmt.Errorf("%dth message: osv: %v", n, err)
+				return vulnRun{}, fmt.Errorf("message %d: osv: %v", n, err)
 			}
 			// An ID can come twice: the real database prints some advisories twice,
 			// as two equal copies. Two osv messages with the same id and the same
 			// published read as one; with different published values they are an
 			// error, since the grace clock counts from published.
 			if first, ok := r.published[osv.ID]; ok && first != osv.Published {
-				return vulnRun{}, fmt.Errorf("%dth message: a second osv message for %q, published %q where the first says %q", n, osv.ID, osv.Published, first)
+				return vulnRun{}, fmt.Errorf("message %d: a second osv message for %q, published %q where the first says %q", n, osv.ID, osv.Published, first)
 			}
 			r.published[osv.ID] = osv.Published
 		case "finding":
 			var f vulnFinding
 			if err := json.Unmarshal(value, &f); err != nil {
-				return vulnRun{}, fmt.Errorf("%dth message: finding: %v", n, err)
+				return vulnRun{}, fmt.Errorf("message %d: finding: %v", n, err)
 			}
 			if len(f.Trace) == 0 {
-				return vulnRun{}, fmt.Errorf("%dth message: a finding of %q with an empty trace", n, f.OSV)
+				return vulnRun{}, fmt.Errorf("message %d: a finding of %q with an empty trace", n, f.OSV)
 			}
 			r.add(findingAdvisory(f, checked))
 		default:
-			return vulnRun{}, fmt.Errorf("%dth message: the unknown key %q", n, key)
+			return vulnRun{}, fmt.Errorf("message %d: the unknown key %q", n, key)
 		}
 	}
 	r.sort()
@@ -159,7 +162,9 @@ func readVulnMessage(dec *json.Decoder) (key string, value json.RawMessage, err 
 
 // findingAdvisory returns the advisory that one finding with a non-empty trace
 // gives: the module, version and level of its first frame, and as its call site
-// the first frame after the first whose module is checked, if there is one.
+// the first frame after the first whose module is checked and whose position
+// has a file name and a line of 1 or more, if there is one. A frame of the
+// checked module without such a position is passed over.
 func findingAdvisory(f vulnFinding, checked string) advisory {
 	first := f.Trace[0]
 	a := advisory{id: f.OSV, module: first.Module, version: first.Version, fixed: f.Fixed, level: levelRequired}
@@ -170,7 +175,7 @@ func findingAdvisory(f vulnFinding, checked string) advisory {
 		a.level = levelImported
 	}
 	for _, fr := range f.Trace[1:] {
-		if fr.Module == checked {
+		if fr.Module == checked && fr.Position.Filename != "" && fr.Position.Line >= 1 {
 			a.calls = []callSite{{file: fr.Position.Filename, line: fr.Position.Line}}
 			break
 		}
@@ -186,15 +191,18 @@ func unreachable(out tools.Output, address string) bool {
 }
 
 // merge adds b to r: advisories by ID and module, each with the highest level and
-// every call site once, and the published fields.
+// every call site once, and the published fields. An ID whose published fields
+// differ between the runs gets the published field "", from which no date can be
+// read, and keeps it on every later merge.
 func (r *vulnRun) merge(b vulnRun) {
 	if r.published == nil {
 		r.published = map[string]string{}
 	}
 	for id, p := range b.published {
-		if _, ok := r.published[id]; !ok {
-			r.published[id] = p
+		if have, ok := r.published[id]; ok && have != p {
+			p = ""
 		}
+		r.published[id] = p
 	}
 	for _, a := range b.advisories {
 		r.add(a)

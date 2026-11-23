@@ -143,8 +143,9 @@ func TestAnAdvisoryPrintedTwice(t *testing.T) {
 // that no date is chosen in silence.
 func TestTwoPublicationsOfOneAdvisory(t *testing.T) {
 	r, err := readVulnRun(calledWithACopy(t, "2026-05-11T15:30:00Z"), "example.com/fxcalled")
-	if err == nil || !strings.HasPrefix(err.Error(), "15th message: ") {
-		t.Errorf("with GO-2026-0003 published twice, on two dates: %+v, %v; want the error of the 15th message", r, err)
+	want := `message 15: a second osv message for "GO-2026-0003", published "2026-05-11T15:30:00Z" where the first says "2026-05-10T15:30:00Z"`
+	if err == nil || err.Error() != want {
+		t.Errorf("with GO-2026-0003 published twice, on two dates: %+v, %v; want the error %q", r, err, want)
 	}
 }
 
@@ -158,8 +159,8 @@ func TestAMessageValueGofloorCannotRead(t *testing.T) {
 		`{"finding":5}`,
 		`{"finding":{"osv":"GO-2026-0001","trace":[{"module":"m","position":{"line":"5"}}]}}`,
 	} {
-		if r, err := readVulnRun(stdout, "example.com/m"); err == nil || !strings.HasPrefix(err.Error(), "1th message: ") {
-			t.Errorf("%q: %+v, %v; want the error of the 1th message", stdout, r, err)
+		if r, err := readVulnRun(stdout, "example.com/m"); err == nil || !strings.HasPrefix(err.Error(), "message 1: ") {
+			t.Errorf("%q: %+v, %v; want the error of message 1", stdout, r, err)
 		}
 	}
 }
@@ -174,5 +175,81 @@ func TestACalledFindingWithNoFrameInTheModule(t *testing.T) {
 	want := []advisory{{id: "GO-2026-0001", module: "example.com/harmless", version: "v1.0.0", fixed: "v1.1.0", level: levelCalled}}
 	if err != nil || !reflect.DeepEqual(r.advisories, want) {
 		t.Errorf("%+v, %v; want %+v", r.advisories, err, want)
+	}
+}
+
+// TestAStreamWithNoMessage: a stream that holds no message, which govulncheck
+// never prints, is an error, not a run with no advisory.
+func TestAStreamWithNoMessage(t *testing.T) {
+	for _, stdout := range []string{"", " \n\t\r\n  "} {
+		if r, err := readVulnRun(stdout, "example.com/m"); err == nil || err.Error() != "no message" {
+			t.Errorf("%q: %+v, %v; want the error \"no message\"", stdout, r, err)
+		}
+	}
+}
+
+// TestMergeOfTwoPublications: runs that give one ID different published fields
+// merge to "", whatever their order, and "" stays on a later merge; equal
+// fields stay as they are.
+func TestMergeOfTwoPublications(t *testing.T) {
+	run := func(published string) vulnRun {
+		return vulnRun{published: map[string]string{"GO-1": published, "GO-2": "2026-02-01T00:00:00Z"}}
+	}
+	a, b := "2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z"
+	for _, order := range [][2]string{{a, b}, {b, a}} {
+		r := run(order[0])
+		r.merge(run(order[1]))
+		want := map[string]string{"GO-1": "", "GO-2": "2026-02-01T00:00:00Z"}
+		if !reflect.DeepEqual(r.published, want) {
+			t.Errorf("%s, then %s: %v; want %v", order[0], order[1], r.published, want)
+		}
+		r.merge(run(order[0]))
+		if !reflect.DeepEqual(r.published, want) {
+			t.Errorf("%s, then %s, then %s: %v; want %v", order[0], order[1], order[0], r.published, want)
+		}
+	}
+	r := run(a)
+	r.merge(run(a))
+	if want := map[string]string{"GO-1": a, "GO-2": "2026-02-01T00:00:00Z"}; !reflect.DeepEqual(r.published, want) {
+		t.Errorf("two equal runs: %v; want %v", r.published, want)
+	}
+}
+
+// TestACheckedFrameWithNoPosition: a frame of the checked module whose position
+// lacks a file name or a line of 1 or more is no call site; the search goes on
+// to the next frame, and with no such frame the advisory has none and keeps
+// the level called.
+func TestACheckedFrameWithNoPosition(t *testing.T) {
+	vulnerable := `{"module":"example.com/harmless","version":"v1.0.0","package":"example.com/harmless","function":"Hello","position":{"filename":"harmless.go","line":5}}`
+	inner := `{"module":"example.com/m","package":"example.com/m/inner","function":"Use","position":{"filename":"inner/use.go","line":7}}`
+	tests := []struct {
+		name  string
+		frame string
+		calls []callSite
+	}{
+		{"no position, then a frame with one", `{"module":"example.com/m","package":"example.com/m","function":"Run"},` + inner, []callSite{{file: "inner/use.go", line: 7}}},
+		{"no position", `{"module":"example.com/m","package":"example.com/m","function":"Run"}`, nil},
+		{"no file name", `{"module":"example.com/m","package":"example.com/m","function":"Run","position":{"line":3}}`, nil},
+		{"line 0", `{"module":"example.com/m","package":"example.com/m","function":"Run","position":{"filename":"run.go","line":0}}`, nil},
+	}
+	for _, tt := range tests {
+		stdout := `{"finding":{"osv":"GO-2026-0001","fixed_version":"v1.1.0","trace":[` + vulnerable + "," + tt.frame + `]}}`
+		r, err := readVulnRun(stdout, "example.com/m")
+		want := []advisory{{id: "GO-2026-0001", module: "example.com/harmless", version: "v1.0.0", fixed: "v1.1.0", level: levelCalled, calls: tt.calls}}
+		if err != nil || !reflect.DeepEqual(r.advisories, want) {
+			t.Errorf("%s: %+v, %v; want %+v", tt.name, r.advisories, err, want)
+		}
+	}
+}
+
+// TestAFindingWithNoOsvMessage: a finding whose ID has no osv message reads,
+// and its ID has no published entry.
+func TestAFindingWithNoOsvMessage(t *testing.T) {
+	stdout := `{"osv":{"id":"GO-2026-0001","published":"2026-03-02T10:00:00Z"}}` + "\n" +
+		`{"finding":{"osv":"GO-2026-0009","trace":[{"module":"example.com/harmless","version":"v1.0.0"}]}}`
+	r, err := readVulnRun(stdout, "example.com/m")
+	want := []advisory{{id: "GO-2026-0009", module: "example.com/harmless", version: "v1.0.0", level: levelRequired}}
+	if _, ok := r.published["GO-2026-0009"]; err != nil || ok || !reflect.DeepEqual(r.advisories, want) {
+		t.Errorf("%+v, %v; want %+v and no published entry for GO-2026-0009", r, err, want)
 	}
 }
