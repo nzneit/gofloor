@@ -6,6 +6,7 @@ package checks
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/nzneit/gofloor/internal/ledger"
 	"github.com/nzneit/gofloor/internal/osv"
@@ -80,8 +81,10 @@ type Result struct {
 // loading of the OSV archive (K8), whether the root module's folder holds a
 // floor.json (K6), the ledger in use (the lint rules and the tools), the
 // pinned tools, gofloor's cache folder, empty when there is none (Tools.Err
-// says why), and VulnDB: the vulnerability database's address, as govulncheck's
-// -db takes it. The runner passes it on unread.
+// says why), VulnDB: the vulnerability database's address, as govulncheck's
+// -db takes it, which the runner passes on unread, and Now and Dates: the
+// run's clock and the lookup of a module version's date (8, mechanic 4; G26),
+// which the command fills and the suite fixes.
 type Shared struct {
 	Env       []string
 	Exec      tools.ExecFunc
@@ -94,6 +97,8 @@ type Shared struct {
 	Tools     tools.Pinned
 	CacheDir  string
 	VulnDB    string
+	Now       func() time.Time
+	Dates     DateLookup
 }
 
 // Input is what one check gets for one module: the shared values, the module,
