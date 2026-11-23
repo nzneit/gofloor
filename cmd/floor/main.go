@@ -3,7 +3,8 @@
 // module's fetch, removed after it; and its cache folder: the OSV archive for
 // compromised, the lint configuration for lint, and the pinned tools, built
 // there when a check first needs them, with golangci-lint's own cache beside
-// them (section 8, "Where gofloor writes").
+// them; and, through the Go commands and the tools it runs, Go's own caches
+// (section 8, "Where gofloor writes").
 package main
 
 import (

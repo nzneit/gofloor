@@ -5,7 +5,9 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -15,7 +17,19 @@ import (
 // files named, with the index and db.json that govulncheck reads.
 func VulnDB(t testing.TB, set string, names ...string) string {
 	t.Helper()
-	src := filepath.Join(ModuleRoot(t), "testdata", "vulndb", set)
+	return vulnDB(t, filepath.Join(ModuleRoot(t), "testdata", "vulndb", set), names...)
+}
+
+// vulnDB is VulnDB for the advisories of the folder src. The index gives each
+// module the last fixed event of its ranges, which govulncheck takes as the
+// highest fix: it keeps an advisory for a module version only when that
+// version is below the index's fixed, or the index has none. So an advisory
+// whose last fixed event might not be its highest fix fails t, naming the file
+// and the cause: a module whose fixed events, in file order, do not ascend
+// (each compared as dot-separated whole numbers, which every fixed version
+// must be), and a range whose last event introduces it again after a fix.
+func vulnDB(t testing.TB, src string, names ...string) string {
+	t.Helper()
 	if len(names) == 0 {
 		entries, err := os.ReadDir(src) // sorted by name
 		if err != nil {
@@ -25,8 +39,8 @@ func VulnDB(t testing.TB, set string, names ...string) string {
 			names = append(names, e.Name())
 		}
 	}
-	// vuln is one entry of index/modules.json; Fixed is left out when the
-	// module's ranges have no fixed event.
+	// vuln is one entry of index/modules.json; Fixed, the highest fix, is left
+	// out when the module's ranges have no fixed event.
 	type vuln struct {
 		ID       string `json:"id"`
 		Modified string `json:"modified"`
@@ -66,7 +80,8 @@ func VulnDB(t testing.TB, set string, names ...string) string {
 				} `json:"package"`
 				Ranges []struct {
 					Events []struct {
-						Fixed string `json:"fixed"`
+						Introduced string `json:"introduced"`
+						Fixed      string `json:"fixed"`
 					} `json:"events"`
 				} `json:"ranges"`
 			} `json:"affected"`
@@ -83,7 +98,8 @@ func VulnDB(t testing.TB, set string, names ...string) string {
 		}
 		write("ID/"+adv.ID+".json", data)
 		// One entry for each module the advisory names, with the last fixed
-		// event of all that module's ranges.
+		// event of all that module's ranges, which the checks below make its
+		// highest fix.
 		var order []string
 		fixed := map[string]string{}
 		for _, a := range adv.Affected {
@@ -93,9 +109,19 @@ func VulnDB(t testing.TB, set string, names ...string) string {
 				fixed[path] = ""
 			}
 			for _, r := range a.Ranges {
-				for _, e := range r.Events {
-					if e.Fixed != "" {
-						fixed[path] = e.Fixed
+				lastFix := ""
+				for i, e := range r.Events {
+					switch {
+					case e.Fixed != "":
+						if !wholeNumbers.MatchString(e.Fixed) {
+							t.Fatalf("%s: the fixed version %q of %s is not dot-separated whole numbers", name, e.Fixed, path)
+						}
+						if fixed[path] != "" && !versionBelow(fixed[path], e.Fixed) {
+							t.Fatalf("%s: the fixed versions of %s do not ascend (%s after %s), so the last of them may not be the highest fix", name, path, e.Fixed, fixed[path])
+						}
+						fixed[path], lastFix = e.Fixed, e.Fixed
+					case i == len(r.Events)-1 && lastFix != "" && e.Introduced != "":
+						t.Fatalf("%s: a range of %s is introduced again at %q after its fix %s, so the index's fixed would hide the advisory from later versions", name, path, e.Introduced, lastFix)
 					}
 				}
 			}
@@ -128,4 +154,25 @@ func VulnDB(t testing.TB, set string, names ...string) string {
 		t.Fatal(err)
 	}
 	return fileURL(abs)
+}
+
+// wholeNumbers matches a version of dot-separated whole numbers, such as
+// 1.26.50.
+var wholeNumbers = regexp.MustCompile(`^[0-9]+(\.[0-9]+)*$`)
+
+// versionBelow reports whether the version a is below b, both matching
+// wholeNumbers, comparing their numbers in order; a version that is a
+// prefix of the other is below it.
+func versionBelow(a, b string) bool {
+	as, bs := strings.Split(a, "."), strings.Split(b, ".")
+	for i := 0; i < len(as) && i < len(bs); i++ {
+		x, y := strings.TrimLeft(as[i], "0"), strings.TrimLeft(bs[i], "0")
+		if len(x) != len(y) {
+			return len(x) < len(y)
+		}
+		if x != y {
+			return x < y
+		}
+	}
+	return len(as) < len(bs)
 }

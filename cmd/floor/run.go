@@ -30,9 +30,10 @@ import (
 // beside cacheDir so that a test's cache folder and the tools that the whole
 // test process shares are apart (G8); empty when cacheDirErr is set; and
 // vulnDB and dates: the vulnerability database's address and the lookup of a
-// module version's date (G8); main gives checks.GoVulnDB and
-// checks.GoListDate, the tests a local database and fixed dates. These are the
-// test seams; no setting (K5).
+// module version's date (G8), neither empty nor nil, since vulnerabilities
+// uses both with no check; main gives checks.GoVulnDB and checks.GoListDate,
+// the tests a local database and fixed dates. These are the test seams; no
+// setting (K5).
 type invocation struct {
 	args        []string
 	dir         string
@@ -69,7 +70,8 @@ func archiveSource(inv invocation) osv.Source {
 // removed after it; in the cache folder, the OSV archive through compromised
 // and the lint configuration through lint; and, in inv.toolsDir, the pinned
 // tools, built there when a check first needs them, with golangci-lint's own
-// cache beside them. Its one command is check.
+// cache beside them; and, through the Go commands and the tools it runs, Go's
+// own caches. Its one command is check.
 func run(ctx context.Context, inv invocation) int {
 	w, l := inv.stdout, inv.ledger
 	var valid []string

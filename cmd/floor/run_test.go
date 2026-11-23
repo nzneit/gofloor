@@ -106,29 +106,13 @@ func TestCheckOnTheCleanModule(t *testing.T) {
 // writes").
 func TestACheckWritesNothingInTheModule(t *testing.T) {
 	dir := floortest.Fixture(t, "clean")
-	// list gives each path under dir and, for a file, its content.
-	list := func() map[string]string {
-		files := map[string]string{}
-		if err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() {
-				files[p] = ""
-				return err
-			}
-			data, err := os.ReadFile(p)
-			files[p] = string(data)
-			return err
-		}); err != nil {
-			t.Fatal(err)
-		}
-		return files
-	}
-	before := list()
+	before := floortest.Tree(t, dir)
 	cache := floortest.CacheFolder(t, floortest.Records(t, "fixed"), testNow)
 	code, out := runFloorIn(t, cache, dir, ledger.Embedded(), floortest.Env(t), "check")
 	if code != 0 {
 		t.Fatalf("code %d, output:\n%s", code, out)
 	}
-	if after := list(); !maps.Equal(before, after) {
+	if after := floortest.Tree(t, dir); !maps.Equal(before, after) {
 		t.Errorf("check changed the module's files:\nbefore %q\nafter  %q", before, after)
 	}
 	entries, err := os.ReadDir(filepath.Join(cache, "lint"))
@@ -270,10 +254,9 @@ func TestUserAgent(t *testing.T) {
 // cause, and with no archive the check is the archive's gap (5.1).
 func TestNoUserCacheFolder(t *testing.T) {
 	var out strings.Builder
-	code := run(context.Background(), invocation{args: []string{"check", "compromised"}, dir: floortest.Fixture(t, "clean"),
-		env: floortest.Env(t), stdout: &out, ledger: ledger.Embedded(), version: "v0.0.0-test",
-		cacheDirErr: errors.New("neither $XDG_CACHE_HOME nor $HOME are defined"), archive: floortest.RefusingAddress(t),
-		now: func() time.Time { return testNow }})
+	inv := testInvocation(t, "", floortest.Fixture(t, "clean"), ledger.Embedded(), floortest.Env(t), &out, "check", "compromised")
+	inv.cacheDirErr, inv.toolsDir = errors.New("neither $XDG_CACHE_HOME nor $HOME are defined"), ""
+	code := run(context.Background(), inv)
 	got := out.String()
 	for _, want := range []string{"\ncompromised       gap ",
 		"\n    Cause: the user's cache folder could not be found: neither $XDG_CACHE_HOME nor $HOME are defined\n",

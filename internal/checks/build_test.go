@@ -3,7 +3,6 @@ package checks_test
 import (
 	"context"
 	"errors"
-	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -40,28 +39,12 @@ func TestBuildPassesOnTheCleanModule(t *testing.T) {
 
 func TestBuildWritesNothingInTheModule(t *testing.T) {
 	dir := floortest.Fixture(t, "clean")
-	// list gives each path under dir and, for a file, its content.
-	list := func() map[string]string {
-		files := map[string]string{}
-		if err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() {
-				files[p] = ""
-				return err
-			}
-			data, err := os.ReadFile(p)
-			files[p] = string(data)
-			return err
-		}); err != nil {
-			t.Fatal(err)
-		}
-		return files
-	}
-	before := list()
+	before := floortest.Tree(t, dir)
 	r := checks.Build.Run(context.Background(), input(t, dir, floortest.Env(t)))
 	if r.Outcome != checks.OK {
 		t.Fatalf("Build = %+v", r)
 	}
-	if after := list(); !maps.Equal(before, after) {
+	if after := floortest.Tree(t, dir); !maps.Equal(before, after) {
 		t.Fatalf("build changed the module's files:\nbefore %q\nafter  %q", before, after)
 	}
 }

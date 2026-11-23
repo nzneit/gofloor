@@ -63,6 +63,7 @@ func TestExitCodeAndResult(t *testing.T) {
 	ok, fail, errr := checks.Result{}, checks.Result{Outcome: checks.Fail}, checks.Result{Outcome: checks.Error}
 	gap := checks.Result{Outcome: checks.Gap, Gap: "g"}
 	failGap := checks.Result{Outcome: checks.Fail, Gap: "g"}
+	errGap := checks.Result{Outcome: checks.Error, Gap: "g"}
 	unv := checks.Result{Outcome: checks.Unverified, Allowed: []string{"x"}}
 	notRun := checks.Result{Outcome: checks.NotRun, Note: "no packages"}
 	names := []string{"tidy", "compromised", "build", "test"}
@@ -79,6 +80,8 @@ func TestExitCodeAndResult(t *testing.T) {
 		{[]checks.Result{ok, ok, ok, gap}, true, 2, "Result: ERROR (test)\n"},
 		{[]checks.Result{errr, ok, fail, failGap}, false, 1, "Result: FAIL (build, test); gaps: test; could not run: tidy\nRerun one check: go tool floor check build\n"},
 		{[]checks.Result{ok, ok, fail, gap}, true, 1, "Result: FAIL (build); gaps: test\nRerun one check: go tool floor check build\n"},
+		{[]checks.Result{ok, ok, ok, errGap}, false, 2, "Result: ERROR (test)\n"},
+		{[]checks.Result{ok, ok, ok, errGap}, true, 2, "Result: ERROR (test)\n"},
 		{[]checks.Result{ok, unv, ok, ok}, true, 0, "Result: PASS; unverified: compromised\n"},
 		{[]checks.Result{errr, unv, ok, ok}, false, 2, "Result: ERROR (tidy); unverified: compromised\n"},
 		{[]checks.Result{ok, ok, notRun, notRun}, true, 0, "Result: PASS\n"},

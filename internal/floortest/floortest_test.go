@@ -321,6 +321,37 @@ func TestToolProxy(t *testing.T) {
 	}
 }
 
+// TestVulnDBRefusesAnIndexThatCouldHideAnAdvisory: an advisory whose last fixed event might not be
+// its highest fix fails the caller, naming the file and the cause, before an index that hides it
+// from later versions is written.
+func TestVulnDBRefusesAnIndexThatCouldHideAnAdvisory(t *testing.T) {
+	// The suite's own advisories pass.
+	VulnDB(t, "default")
+	VulnDB(t, "variants")
+	tests := []struct{ events, cause string }{
+		{`{"introduced": "0"}, {"fixed": "1.27.50"}, {"introduced": "1.26.0"}, {"fixed": "1.26.50"}`, "do not ascend (1.26.50 after 1.27.50)"},
+		{`{"introduced": "0"}, {"fixed": "1.4.1"}, {"introduced": "1.5.0"}`, `is introduced again at "1.5.0" after its fix 1.4.1`},
+		{`{"introduced": "0"}, {"fixed": "1.4.1-rc.1"}`, `the fixed version "1.4.1-rc.1" of example.com/parser is not dot-separated whole numbers`},
+	}
+	for _, tt := range tests {
+		src := t.TempDir()
+		adv := `{"id": "GO-2026-0299", "modified": "2026-01-05T00:00:00Z", "affected": [{"package": {"name": "example.com/parser"}, "ranges": [{"type": "SEMVER", "events": [` + tt.events + `]}]}]}`
+		if err := os.WriteFile(filepath.Join(src, "GO-2026-0299.json"), []byte(adv), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		rec := &fatalRecorder{TB: t}
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			vulnDB(rec, src)
+		}()
+		<-done
+		if !strings.HasPrefix(rec.msg, "GO-2026-0299.json: ") || !strings.Contains(rec.msg, tt.cause) {
+			t.Errorf("events %s: message %q, want the file and %q", tt.events, rec.msg, tt.cause)
+		}
+	}
+}
+
 // fatalRecorder records the message of Fatalf and ends its goroutine, as Fatalf does.
 type fatalRecorder struct {
 	testing.TB
