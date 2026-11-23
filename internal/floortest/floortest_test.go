@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -291,6 +292,44 @@ func TestModuleProxy(t *testing.T) {
 			t.Error(err)
 		}
 	}
+}
+
+// TestAFolderWhoseNameSplitsGOPROXY: the proxy of a subtest whose name holds a comma, which
+// t.TempDir keeps in the folder's name, is still one GOPROXY entry, so a Go command fetches a
+// module from it with no network; and the address that fileURL gives parses back to its folder,
+// also for a bar, a space and a percent sign, which t.TempDir drops or keeps.
+func TestAFolderWhoseNameSplitsGOPROXY(t *testing.T) {
+	t.Run("a comma, and a bar |", func(t *testing.T) {
+		if tmp := t.TempDir(); !strings.Contains(tmp, ",") {
+			t.Fatalf("t.TempDir() = %q holds no comma, so this test proves nothing", tmp)
+		}
+		env := ModuleProxy(t)
+		dir := WriteModule(t, map[string]string{"go.mod": "module example.com/user\n\ngo 1.26.0\n"})
+		cmd := exec.Command("go", "mod", "download", "-json", "example.com/harmless@v1.0.0")
+		cmd.Dir = dir
+		// GOTOOLCHAIN=local, so that the Go command looks no toolchain up.
+		cmd.Env = Env(t, append(env, "GOTOOLCHAIN=local")...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("go mod download: %v\n%s", err, out)
+		}
+		for _, folder := range []string{t.TempDir(), filepath.Join(t.TempDir(), "a, b | c %41 d")} {
+			address := fileURL(folder)
+			u, err := url.Parse(address)
+			if err != nil || u.Scheme != "file" {
+				t.Fatalf("fileURL(%q) = %q, %v", folder, address, err)
+			}
+			p := u.Path
+			if runtime.GOOS == "windows" {
+				p = strings.TrimPrefix(p, "/") // file:///C:/...
+			}
+			if filepath.FromSlash(p) != folder {
+				t.Errorf("fileURL(%q) = %q, which parses to the path %q", folder, address, p)
+			}
+			if strings.ContainsAny(address, ",|") {
+				t.Errorf("fileURL(%q) = %q holds a character that splits GOPROXY", folder, address)
+			}
+		}
+	})
 }
 
 func TestRecords(t *testing.T) {

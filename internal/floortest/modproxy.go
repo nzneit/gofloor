@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"errors"
 	"io/fs"
+	"net/url"
 	"os"
 	"os/exec"
 	"path"
@@ -84,13 +85,20 @@ func machineModCache(t testing.TB) string {
 }
 
 // fileURL returns the file address of the absolute folder dir, with three
-// slashes before a drive letter on Windows (file:///C:/...).
+// slashes before a drive letter on Windows (file:///C:/...). net/url escapes
+// the path as a URL path needs, so that a "%", a space or a "|" in a folder's
+// name is not read as something else; and each "," is also written as %2C,
+// because the Go command splits GOPROXY at every "," and "|" before it parses
+// each entry, and net/url leaves a "," in a path as it is. t.TempDir names a
+// folder after the test, and keeps a comma of its name. Every reader of the
+// address parses it as a URL, which undoes the escapes.
 func fileURL(dir string) string {
-	u := filepath.ToSlash(dir)
+	p := filepath.ToSlash(dir)
 	if runtime.GOOS == "windows" {
-		u = "/" + u
+		p = "/" + p
 	}
-	return "file://" + u
+	u := url.URL{Scheme: "file", Path: p}
+	return strings.ReplaceAll(u.String(), ",", "%2C")
 }
 
 // linkToolchain returns a new temporary folder holding a link named tc to the
