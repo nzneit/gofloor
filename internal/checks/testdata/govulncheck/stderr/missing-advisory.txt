@@ -1,0 +1,1 @@
+govulncheck: fetching vulnerabilities: open ID/GO-2026-0001.json: no such file or directory

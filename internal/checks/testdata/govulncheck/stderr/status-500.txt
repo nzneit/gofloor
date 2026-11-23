@@ -1,0 +1,1 @@
+govulncheck: fetching vulnerabilities: HTTP GET http://127.0.0.1:42125/index/modules.json.gz returned unexpected status: 500 Internal Server Error

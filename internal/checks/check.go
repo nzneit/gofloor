@@ -79,8 +79,9 @@ type Result struct {
 // programs start, the host, the folder the command ran in, the policy, the one
 // loading of the OSV archive (K8), whether the root module's folder holds a
 // floor.json (K6), the ledger in use (the lint rules and the tools), the
-// pinned tools, and gofloor's cache folder, empty when there is none (Tools.Err
-// says why). The runner passes it on unread.
+// pinned tools, gofloor's cache folder, empty when there is none (Tools.Err
+// says why), and VulnDB: the vulnerability database's address, as govulncheck's
+// -db takes it. The runner passes it on unread.
 type Shared struct {
 	Env       []string
 	Exec      tools.ExecFunc
@@ -92,6 +93,7 @@ type Shared struct {
 	Ledger    *ledger.Ledger
 	Tools     tools.Pinned
 	CacheDir  string
+	VulnDB    string
 }
 
 // Input is what one check gets for one module: the shared values, the module,
