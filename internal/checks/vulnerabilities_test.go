@@ -223,6 +223,35 @@ func TestAnAdvisoryWhoseDateCannotBeRead(t *testing.T) {
 	}
 }
 
+func TestTheNoteCountsEachState(t *testing.T) {
+	jan4 := time.Date(2026, 1, 4, 0, 0, 0, 0, time.UTC)
+	advs := []adv{
+		{"GO-2026-0201", "example.com/parser", "v1.4.0", "v1.4.1", "2026-01-05T00:00:00Z", "called", "load.go", 9},
+		{"GO-2026-0202", "example.com/parser", "v1.4.0", "v1.4.1", "2026-11-10T00:00:00Z", "called", "load.go", 9},
+		{"GO-2026-0203", "example.com/parser", "v1.4.0", "", "2026-11-01T00:00:00Z", "called", "load.go", 9},
+	}
+	res := vulnCase(t, standard, noon, on("example.com/parser", "v1.4.1", jan4), tools.Output{Stdout: vulnStream(advs...)})
+	if res.Outcome != checks.Fail || res.Note != "1 past grace, 1 inside it, 1 with no published fix" || res.Groups[0].Count != 1 {
+		t.Fatalf("%+v", res)
+	}
+}
+
+// TestTheGapAndTheRunsThatCouldNotRun: with the real address the words of net/http are the gap;
+// any other failure could not run (5.1; 6.2, rule 6; G24).
+func TestTheGapAndTheRunsThatCouldNotRun(t *testing.T) {
+	refused := "govulncheck: fetching vulnerabilities: Get \"" + checks.GoVulnDB + "/index/modules.json.gz\": proxyconnect tcp: dial tcp 127.0.0.1:1: connect: connection refused\n"
+	res := vulnCaseAt(t, checks.GoVulnDB, tools.Output{Code: 1, Stdout: "{\"config\":{}}\n", Stderr: refused})
+	if res.Outcome != checks.Gap || res.Note != "the vulnerability database could not be reached" ||
+		res.Gap != "the Go vulnerability database could not be reached, so no advisory was checked" ||
+		res.Text[0] != "govulncheck could not reach the Go vulnerability database:" || res.Text[1] != "  "+strings.TrimSuffix(refused, "\n") {
+		t.Fatalf("%+v", res)
+	}
+	res = vulnCaseAt(t, "file:///db", tools.Output{Code: 1, Stdout: "{\"config\":{}}\n", Stderr: refused})
+	if res.Outcome != checks.Error || res.Note != "govulncheck could not run" || res.Text[0] != "govulncheck exited with 1:" {
+		t.Fatalf("another address: %+v", res)
+	}
+}
+
 // TestRunsThatDisagreeOnAPublication: the runs of two tag sets give one called advisory with a
 // fixed version two different published values; the merged advisory has no date gofloor can read.
 func TestRunsThatDisagreeOnAPublication(t *testing.T) {
@@ -243,19 +272,6 @@ func TestRunsThatDisagreeOnAPublication(t *testing.T) {
 	}
 }
 
-func TestTheNoteCountsEachState(t *testing.T) {
-	jan4 := time.Date(2026, 1, 4, 0, 0, 0, 0, time.UTC)
-	advs := []adv{
-		{"GO-2026-0201", "example.com/parser", "v1.4.0", "v1.4.1", "2026-01-05T00:00:00Z", "called", "load.go", 9},
-		{"GO-2026-0202", "example.com/parser", "v1.4.0", "v1.4.1", "2026-11-10T00:00:00Z", "called", "load.go", 9},
-		{"GO-2026-0203", "example.com/parser", "v1.4.0", "", "2026-11-01T00:00:00Z", "called", "load.go", 9},
-	}
-	res := vulnCase(t, standard, noon, on("example.com/parser", "v1.4.1", jan4), tools.Output{Stdout: vulnStream(advs...)})
-	if res.Outcome != checks.Fail || res.Note != "1 past grace, 1 inside it, 1 with no published fix" || res.Groups[0].Count != 1 {
-		t.Fatalf("%+v", res)
-	}
-}
-
 // TestARequireLineThatIsNotFound: an advisory of a module that go.mod does not require names
 // go.mod with no line.
 func TestARequireLineThatIsNotFound(t *testing.T) {
@@ -267,19 +283,141 @@ func TestARequireLineThatIsNotFound(t *testing.T) {
 	}
 }
 
-// TestTheGapAndTheRunsThatCouldNotRun: with the real address the words of net/http are the gap;
-// any other failure could not run (5.1; 6.2, rule 6; G24).
-func TestTheGapAndTheRunsThatCouldNotRun(t *testing.T) {
-	refused := "govulncheck: fetching vulnerabilities: Get \"" + checks.GoVulnDB + "/index/modules.json.gz\": proxyconnect tcp: dial tcp 127.0.0.1:1: connect: connection refused\n"
-	res := vulnCaseAt(t, checks.GoVulnDB, tools.Output{Code: 1, Stdout: "{\"config\":{}}\n", Stderr: refused})
-	if res.Outcome != checks.Gap || res.Note != "the vulnerability database could not be reached" ||
-		res.Gap != "the Go vulnerability database could not be reached, so no advisory was checked" ||
-		res.Text[0] != "govulncheck could not reach the Go vulnerability database:" || res.Text[1] != "  "+strings.TrimSuffix(refused, "\n") {
+// TestTheLastDayOfGrace: an advisory fails from 00:00 UTC on the day its clock starts plus the
+// grace days, and not one second before (6.2, rule 2).
+func TestTheLastDayOfGrace(t *testing.T) {
+	jan4 := time.Date(2026, 1, 4, 0, 0, 0, 0, time.UTC)
+	a := adv{"GO-2026-0201", "example.com/parser", "v1.4.0", "v1.4.1", "2026-11-06T13:00:00Z", "called", "load.go", 9}
+	tests := []struct {
+		now     time.Time
+		outcome checks.Outcome
+		note    string
+		first   string
+	}{
+		{time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC), checks.Fail, "1 past grace", "GO-2026-0201  example.com/parser v1.4.0  FAIL  past grace since 2026-11-20"},
+		{time.Date(2026, 11, 19, 23, 59, 59, 0, time.UTC), checks.OK, "1 inside grace", "GO-2026-0201  example.com/parser v1.4.0  warning  fails from 2026-11-20"},
+	}
+	for _, tt := range tests {
+		res := vulnCase(t, standard, tt.now, on("example.com/parser", "v1.4.1", jan4), tools.Output{Stdout: vulnStream(a)})
+		lines := res.Text
+		if res.Outcome == checks.Fail {
+			lines = res.Groups[0].Lines
+		}
+		if res.Outcome != tt.outcome || res.Note != tt.note || len(lines) == 0 || lines[0] != tt.first {
+			t.Errorf("at %v: %+v; want %v, %q, %q", tt.now, res, tt.outcome, tt.note, tt.first)
+		}
+	}
+}
+
+// TestMoreOfTheClock: an imported advisory, which standard does not count; a late fix of the
+// standard library; the standard library's clock line; and the UTC day of a publication written
+// with an offset (6.1, 6.2).
+func TestMoreOfTheClock(t *testing.T) {
+	jan4 := time.Date(2026, 1, 4, 0, 0, 0, 0, time.UTC)
+	called := "  Called from load.go:9"
+	stdlib := func(published string) adv {
+		return adv{"GO-2026-0205", "stdlib", "v1.27.3", "v1.27.4", published, "called", "load.go", 9}
+	}
+	tests := []struct {
+		name    string
+		dates   checks.DateLookup
+		a       adv
+		outcome checks.Outcome
+		note    string
+		lines   []string // the group's Lines when FAIL, else Text
+	}{
+		{"imported does not count under standard", on("example.com/parser", "v1.4.1", jan4),
+			adv{"GO-2026-0201", "example.com/parser", "v1.4.0", "v1.4.1", "2026-01-05T00:00:00Z", "imported", "", 0}, checks.OK, "", nil},
+		{"a late fix of the standard library gets the period", on("golang.org/toolchain", "v0.0.1-go1.27.4.linux-amd64", time.Date(2026, 11, 15, 8, 0, 0, 0, time.UTC)),
+			stdlib("2026-01-05T00:00:00Z"), checks.OK, "1 inside grace",
+			[]string{"GO-2026-0205  stdlib v1.27.3  warning  fails from 2026-11-29", called, "  Fix: go get toolchain@go1.27.4"}},
+		{"a standard library fix whose date cannot be read", on("", "", time.Time{}), stdlib("2026-06-01T00:00:00Z"), checks.Fail, "1 past grace",
+			[]string{"GO-2026-0205  stdlib v1.27.3  FAIL  past grace since 2026-06-15", called,
+				"  The clock starts at the publication on 2026-06-01: the date of go1.27.4 could not be read.", "  Fix: go get toolchain@go1.27.4"}},
+		{"the clock line names the publication's UTC day", on("", "", time.Time{}),
+			adv{"GO-2026-0201", "example.com/parser", "v1.4.0", "v1.4.1", "2026-01-05T23:30:00-02:00", "called", "load.go", 9}, checks.Fail, "1 past grace",
+			[]string{"GO-2026-0201  example.com/parser v1.4.0  FAIL  past grace since 2026-01-20", called,
+				"  The clock starts at the publication on 2026-01-06: the date of example.com/parser@v1.4.1 could not be read.",
+				"  Fix: go get example.com/parser@v1.4.1"}},
+	}
+	for _, tt := range tests {
+		res := vulnCase(t, standard, noon, tt.dates, tools.Output{Stdout: vulnStream(tt.a)})
+		got := res.Text
+		if res.Outcome == checks.Fail {
+			got = res.Groups[0].Lines
+		}
+		if res.Outcome != tt.outcome || res.Note != tt.note || !slices.Equal(got, tt.lines) {
+			t.Errorf("%s: %+v; want %v, %q, %q", tt.name, res, tt.outcome, tt.note, tt.lines)
+		}
+	}
+}
+
+// TestAnAdvisoryWithNoOsvMessage: a finding whose advisory has no osv message has no publication
+// gofloor can read.
+func TestAnAdvisoryWithNoOsvMessage(t *testing.T) {
+	jan4 := time.Date(2026, 1, 4, 0, 0, 0, 0, time.UTC)
+	stream := "{\"config\":{}}\n" +
+		"{\"finding\":{\"osv\":\"GO-2026-0207\",\"fixed_version\":\"v1.4.1\",\"trace\":[" +
+		"{\"module\":\"example.com/parser\",\"version\":\"v1.4.0\",\"package\":\"example.com/parser\",\"function\":\"F\"}," +
+		"{\"module\":\"example.com/m\",\"package\":\"example.com/m\",\"function\":\"main\",\"position\":{\"filename\":\"load.go\",\"line\":9}}]}}\n"
+	res, _, _ := vulnCheck(t, standard, noon, on("example.com/parser", "v1.4.1", jan4), "file:///db", oneSet,
+		func([]string) tools.Output { return tools.Output{Stdout: stream} })
+	text := "The advisory GO-2026-0207 for example.com/parser has no publication date that gofloor can read, so its grace period cannot be worked out."
+	if res.Outcome != checks.Error || res.Note != "an advisory has no publication date that gofloor can read" || !slices.Equal(res.Text, []string{text}) {
 		t.Fatalf("%+v", res)
 	}
-	res = vulnCaseAt(t, "file:///db", tools.Output{Code: 1, Stdout: "{\"config\":{}}\n", Stderr: refused})
-	if res.Outcome != checks.Error || res.Note != "govulncheck could not run" || res.Text[0] != "govulncheck exited with 1:" {
-		t.Fatalf("another address: %+v", res)
+}
+
+// gapOut is a run of govulncheck that could not reach the Go vulnerability database.
+func gapOut() tools.Output {
+	return tools.Output{Code: 1, Stdout: "{\"config\":{}}\n",
+		Stderr: "govulncheck: fetching vulnerabilities: Get \"" + checks.GoVulnDB + "/index/modules.json.gz\": dial tcp: connection refused\n"}
+}
+
+// TestAGapBesideAFailure: a tag set that is the gap, beside a tag set with an advisory past grace,
+// is FAIL with the gap's entry set and its text shown.
+func TestAGapBesideAFailure(t *testing.T) {
+	jan4 := time.Date(2026, 1, 4, 0, 0, 0, 0, time.UTC)
+	failing := adv{"GO-2026-0201", "example.com/parser", "v1.4.0", "v1.4.1", "2026-01-05T00:00:00Z", "called", "load.go", 9}
+	res, _, _ := vulnCheck(t, standard, noon, on("example.com/parser", "v1.4.1", jan4), checks.GoVulnDB, repo.TagPlan{Sets: [][]string{{}, {"x"}}},
+		func(args []string) tools.Output {
+			if slices.Contains(args, "-tags") {
+				return gapOut()
+			}
+			return tools.Output{Stdout: vulnStream(failing)}
+		})
+	if res.Outcome != checks.Fail || res.Note != "1 past grace" || res.Gap != "the Go vulnerability database could not be reached, so no advisory was checked" ||
+		!slices.Contains(res.Text, "govulncheck could not reach the Go vulnerability database:") {
+		t.Fatalf("%+v", res)
+	}
+}
+
+// TestTheSameGapFromTwoTagSets: two tag sets that are the gap with the same words show its text once.
+func TestTheSameGapFromTwoTagSets(t *testing.T) {
+	res, runs, _ := vulnCheck(t, standard, noon, noLookup(t), checks.GoVulnDB, repo.TagPlan{Sets: [][]string{{}, {"x"}}},
+		func([]string) tools.Output { return gapOut() })
+	want := []string{"govulncheck could not reach the Go vulnerability database:", "  " + strings.TrimSuffix(gapOut().Stderr, "\n"),
+		"The cause is in this machine's network, its proxy or the database's server, not in this code. Do not change code to fix it."}
+	if len(runs) != 2 || res.Outcome != checks.Gap || !slices.Equal(res.Text, want) {
+		t.Fatalf("%+v, runs %q", res, runs)
+	}
+}
+
+// TestARunThatCouldNotRunBesideAnUndatedAdvisory: both are error; the note is the run's, and the
+// advisory's sentence comes before the run's text.
+func TestARunThatCouldNotRunBesideAnUndatedAdvisory(t *testing.T) {
+	jan4 := time.Date(2026, 1, 4, 0, 0, 0, 0, time.UTC)
+	undated := adv{"GO-2026-0204", "example.com/parser", "v1.4.0", "v1.4.1", "", "called", "load.go", 9}
+	res, _, _ := vulnCheck(t, standard, noon, on("example.com/parser", "v1.4.1", jan4), "file:///db", repo.TagPlan{Sets: [][]string{{}, {"x"}}},
+		func(args []string) tools.Output {
+			if slices.Contains(args, "-tags") {
+				return tools.Output{Code: 3, Stderr: "boom\n"}
+			}
+			return tools.Output{Stdout: vulnStream(undated)}
+		})
+	text := "The advisory GO-2026-0204 for example.com/parser has no publication date that gofloor can read, so its grace period cannot be worked out."
+	if res.Outcome != checks.Error || res.Note != "govulncheck could not run" || len(res.Text) < 2 || res.Text[0] != text || res.Text[1] != "govulncheck -tags x exited with 3:" {
+		t.Fatalf("%+v", res)
 	}
 }
 
