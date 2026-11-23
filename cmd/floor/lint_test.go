@@ -113,3 +113,25 @@ func TestOneSuppressionForTwoRulesOnOneLine(t *testing.T) {
 		t.Fatalf("with the suppression: code %d, output:\n%s", code, out)
 	}
 }
+
+// TestAHandWrittenFileThatSaysDoNotEditKeepsUnparam: unparam skips every function of a file whose
+// first comment holds "Code generated" or "DO NOT EDIT" anywhere, so the row's silencer reports
+// such a comment in a file that is not generated.
+func TestAHandWrittenFileThatSaysDoNotEditKeepsUnparam(t *testing.T) {
+	dir := floortest.Fixture(t, "unparam")
+	path := filepath.Join(dir, "greet.go")
+	content, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	header := "// Package greet says hello. DO NOT EDIT the greeting without asking.\n"
+	if err := os.WriteFile(path, append([]byte(header), content...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "check", "lint")
+	want := "\n    greet.go:1:1  comment `// Package greet says hello. DO NOT EDIT the greeting without asking.` silences unparam" +
+		" outside //nolint; delete it, or suppress with //nolint:unparam // <reason> at the end of the line it is for\n"
+	if code != 1 || !strings.Contains(out, want) || strings.Contains(out, "format - loud is unused") {
+		t.Fatalf("code %d, output:\n%s", code, out)
+	}
+}

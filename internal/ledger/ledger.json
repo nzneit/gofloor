@@ -144,6 +144,9 @@
       "defect_class": "an unexported function has a parameter or a result that does nothing",
       "reason": "callers pass or check values that change nothing, which hides dead code or a bug.",
       "fix": "remove the parameter or result and update the callers, or use the parameter",
+      "silencers": [
+        "Code generated|DO NOT EDIT"
+      ],
       "fixture": "testdata/fixtures/unparam",
       "expect": [
         "greet.go:10:26  format - loud is unused"

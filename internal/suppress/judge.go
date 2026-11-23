@@ -76,6 +76,12 @@ func (j *judge) file(fset *token.FileSet, name string, content []byte, comments 
 	var findings []Finding
 	for _, c := range comments {
 		at := placeOf(fset, c.pos)
+		// A generated-code line at column 1 gets its GeneratedLine finding from
+		// the line loop below, whose text names the linters that skip the file,
+		// even when a silencer matches it too.
+		if at.col == 1 && generatedLine(c.text) {
+			continue
+		}
 		var fault Fault
 		var concerns string
 		if d, ok := parseDirective(c.text); ok {
