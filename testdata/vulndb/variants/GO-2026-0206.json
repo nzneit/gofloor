@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.3.1",
+  "id": "GO-2026-0206",
+  "modified": "2026-11-19T00:00:00Z",
+  "published": "2026-11-19T00:00:00Z",
+  "summary": "Made-up flaw in Run of example.com/parser/extra, a package that the build does not hold",
+  "details": "A made-up advisory of gofloor's tests for a package outside the build, whose module is in the build: Run is vulnerable before v1.4.1.",
+  "affected": [
+    {
+      "package": {"name": "example.com/parser", "ecosystem": "Go"},
+      "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.4.1"}]}],
+      "ecosystem_specific": {"imports": [{"path": "example.com/parser/extra", "symbols": ["Run"]}]}
+    }
+  ]
+}

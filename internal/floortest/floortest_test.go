@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"runtime"
 	"slices"
@@ -184,6 +186,72 @@ func TestTheFixtureGoSumMatchesTheModuleProxy(t *testing.T) {
 	}
 }
 
+// TestTheVulnerabilitiesFixtureGoSum: the go.sum of the fixture vulnerabilities holds the hashes of
+// example.com/parser v1.4.0 in the module proxy, so that a stale one fails here (K10).
+func TestTheVulnerabilitiesFixtureGoSum(t *testing.T) {
+	root := ModuleRoot(t)
+	src := filepath.Join(root, "testdata", "modproxy", "example.com", "parser", "v1.4.0")
+	read := func(name string) []byte {
+		b, err := os.ReadFile(filepath.Join(src, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	zipHash := hash1(map[string][]byte{
+		"example.com/parser@v1.4.0/go.mod":    read("go.mod"),
+		"example.com/parser@v1.4.0/parser.go": read("parser.go"),
+	})
+	mod := hash1(map[string][]byte{"go.mod": read("go.mod")})
+	want := "example.com/parser v1.4.0 " + zipHash + "\nexample.com/parser v1.4.0/go.mod " + mod + "\n"
+	got, err := os.ReadFile(filepath.Join(root, "testdata", "fixtures", "vulnerabilities", "go.sum"))
+	if err != nil || string(got) != want {
+		t.Fatalf("go.sum =\n%s\nwant\n%s", got, want)
+	}
+}
+
+// TestVulnDB: the database of one advisory of the standard library holds its file as it is, the
+// index of its one module with the last fixed version of its ranges, and db.json with its modified.
+func TestVulnDB(t *testing.T) {
+	address := VulnDB(t, "variants", "GO-2026-0205.json")
+	u, err := url.Parse(address)
+	if err != nil || u.Scheme != "file" {
+		t.Fatalf("VulnDB = %q, %v", address, err)
+	}
+	p := u.Path
+	if runtime.GOOS == "windows" {
+		p = strings.TrimPrefix(p, "/") // file:///C:/...
+	}
+	dir := filepath.FromSlash(p)
+	read := func(path string) []byte {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	src := read(filepath.Join(ModuleRoot(t), "testdata", "vulndb", "variants", "GO-2026-0205.json"))
+	if got := read(filepath.Join(dir, "ID", "GO-2026-0205.json")); !bytes.Equal(got, src) {
+		t.Errorf("ID/GO-2026-0205.json =\n%s\nwant the source\n%s", got, src)
+	}
+	for name, want := range map[string]string{
+		"modules.json": `[{"path":"stdlib","vulns":[{"id":"GO-2026-0205","modified":"2026-06-01T00:00:00Z","fixed":"1.27.50"}]}]`,
+		"db.json":      `{"modified":"2026-06-01T00:00:00Z"}`,
+	} {
+		raw := read(filepath.Join(dir, "index", name))
+		var got, wanted any
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatalf("index/%s: %v", name, err)
+		}
+		if err := json.Unmarshal([]byte(want), &wanted); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, wanted) {
+			t.Errorf("index/%s = %s, want %s", name, raw, want)
+		}
+	}
+}
+
 func TestModuleProxy(t *testing.T) {
 	env := ModuleProxy(t)
 	values := map[string]string{}
@@ -191,7 +259,7 @@ func TestModuleProxy(t *testing.T) {
 		name, value, _ := strings.Cut(kv, "=")
 		values[name] = value
 	}
-	if values["GONOSUMDB"] != "example.com/harmless" || values["GOMODCACHE"] == "" {
+	if values["GONOSUMDB"] != "example.com/harmless,example.com/parser" || values["GOMODCACHE"] == "" {
 		t.Fatalf("env = %q", env)
 	}
 	u, err := url.Parse(values["GOPROXY"])

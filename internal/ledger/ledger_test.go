@@ -22,7 +22,7 @@ func TestEmbeddedParses(t *testing.T) {
 		"gocritic", "ineffassign", "nilerr", "bodyclose", "makezero", "unused", "wastedassign",
 		"recvcheck", "copyloopvar", "durationcheck", "gocheckcompilerdirectives", "goimports",
 		"misspell", "nilnesserr", "nolintlint", "reassign", "unconvert", "usetesting",
-		"test",
+		"vulnerabilities", "test",
 	}
 	if !slices.Equal(rules, want) {
 		t.Fatalf("rules = %v, want %v", rules, want)

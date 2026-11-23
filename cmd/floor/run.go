@@ -24,11 +24,15 @@ import (
 // version for the header, and how programs start (nil: real processes); then
 // gofloor's cache folder (<user cache folder>/gofloor, empty when cacheDirErr
 // says why the user's cache folder could not be found), the OSV archive's
-// address, and the clock of its refresh (nil: time.Now); and toolsDir: the
-// folder of the pinned tools, a field of its own beside cacheDir so that a
-// test's cache folder and the tools that the whole test process shares are
-// apart (G8); empty when cacheDirErr is set. These are the test seams; no
-// setting (K5).
+// address, and the run's one clock, for the archive's refresh and the grace
+// periods of vulnerabilities, never nil, since vulnerabilities calls it with
+// no check; and toolsDir: the folder of the pinned tools, a field of its own
+// beside cacheDir so that a test's cache folder and the tools that the whole
+// test process shares are apart (G8); empty when cacheDirErr is set; and
+// vulnDB and dates: the vulnerability database's address and the lookup of a
+// module version's date (G8); main gives checks.GoVulnDB and
+// checks.GoListDate, the tests a local database and fixed dates. These are the
+// test seams; no setting (K5).
 type invocation struct {
 	args        []string
 	dir         string
@@ -42,6 +46,8 @@ type invocation struct {
 	archive     string
 	now         func() time.Time
 	toolsDir    string
+	vulnDB      string
+	dates       checks.DateLookup
 }
 
 // archiveSource is the osv.Source of inv's run: the folder osv in gofloor's
@@ -58,9 +64,12 @@ func archiveSource(inv invocation) osv.Source {
 	return s
 }
 
-// run does what the command line asks and returns the exit code, writing only
-// to inv.stdout and, through compromised, the cache folder. Its one command is
-// check.
+// run does what the command line asks and returns the exit code. Besides
+// inv.stdout it writes only a temporary folder for each module's fetch,
+// removed after it; in the cache folder, the OSV archive through compromised
+// and the lint configuration through lint; and, in inv.toolsDir, the pinned
+// tools, built there when a check first needs them, with golangci-lint's own
+// cache beside them. Its one command is check.
 func run(ctx context.Context, inv invocation) int {
 	w, l := inv.stdout, inv.ledger
 	var valid []string
@@ -131,7 +140,8 @@ func run(ctx context.Context, inv invocation) int {
 		Checks: selected,
 		Shared: checks.Shared{Env: inv.env, Exec: inv.exec, Host: repo.Host(), Dir: inv.dir, Policy: policy,
 			OSV: osv.NewLoader(archiveSource(inv)), FloorJSON: root.HasFloorJSON, Ledger: l,
-			Tools: tools.Pinned{Dir: inv.toolsDir, Err: inv.cacheDirErr}, CacheDir: inv.cacheDir},
+			Tools: tools.Pinned{Dir: inv.toolsDir, Err: inv.cacheDirErr}, CacheDir: inv.cacheDir,
+			VulnDB: inv.vulnDB, Now: inv.now, Dates: inv.dates},
 		Supported: l.SupportedGoReleases,
 	})
 	return report.Write(w, report.Input{

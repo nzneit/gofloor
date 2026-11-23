@@ -266,7 +266,7 @@ func TestADamagedArchiveIsAnErrorWithTheSetting(t *testing.T) {
 func TestAGoLineBelow117WithTheSetting(t *testing.T) {
 	dir := floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/old\n\ngo 1.16\n", "floor.json": setting})
 	code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "check")
-	if o, note := outcome(t, out, "compromised"); code != 2 || o != "error" || note != "Go release not supported" || lastLine(out) != "Result: ERROR (tidy, compromised, build, lint, test)" {
+	if o, note := outcome(t, out, "compromised"); code != 2 || o != "error" || note != "Go release not supported" || lastLine(out) != "Result: ERROR (tidy, compromised, build, lint, vulnerabilities, test)" {
 		t.Fatalf("code %d, output:\n%s", code, out)
 	}
 }

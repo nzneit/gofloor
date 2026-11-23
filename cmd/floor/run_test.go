@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -17,6 +18,7 @@ import (
 	"github.com/nzneit/gofloor/internal/checks"
 	"github.com/nzneit/gofloor/internal/floortest"
 	"github.com/nzneit/gofloor/internal/ledger"
+	"github.com/nzneit/gofloor/internal/tools"
 )
 
 // testNow is the clock of every run in these tests; the state file that runFloor writes names it,
@@ -24,12 +26,25 @@ import (
 var testNow = time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
 
 // testInvocation gives the invocation of a test run with every seam filled as the suite
-// needs it: the cache folder given, an archive address that refuses, the fixed clock and the
-// built tools. A test that needs another value changes that field of the result.
+// needs it: the cache folder given, an archive address that refuses, the fixed clock, the built
+// tools, the suite's default vulnerability database and the fixed dates. A test that needs another
+// value changes that field of the result.
 func testInvocation(t *testing.T, cache, dir string, l *ledger.Ledger, env []string, out io.Writer, args ...string) invocation {
 	t.Helper()
 	return invocation{args: args, dir: dir, env: env, stdout: out, ledger: l, version: "v0.0.0-test", cacheDir: cache,
-		archive: floortest.RefusingAddress(t), now: func() time.Time { return testNow }, toolsDir: builtTools(t)}
+		archive: floortest.RefusingAddress(t), now: func() time.Time { return testNow }, toolsDir: builtTools(t),
+		vulnDB: floortest.VulnDB(t, "default"), dates: testDates}
+}
+
+// testDates is the date lookup of every run in these tests: the dates of the fixed versions that the
+// suite's databases name, and false for any other.
+func testDates(_ context.Context, _ tools.Go, module, version string) (time.Time, bool) {
+	at, ok := map[string]time.Time{
+		"example.com/parser@v1.4.1":                         time.Date(2026, 1, 4, 0, 0, 0, 0, time.UTC),
+		"golang.org/toolchain@v0.0.1-go1.26.50.linux-amd64": time.Date(2026, 5, 28, 0, 0, 0, 0, time.UTC),
+		"golang.org/toolchain@v0.0.1-go1.27.50.linux-amd64": time.Date(2026, 5, 28, 0, 0, 0, 0, time.UTC),
+	}[module+"@"+version]
+	return at, ok
 }
 
 // runFloorIn runs floor in dir with the ledger l and the environment env, with cache as gofloor's
@@ -48,6 +63,17 @@ func runFloor(t *testing.T, dir string, l *ledger.Ledger, env []string, args ...
 	return runFloorIn(t, floortest.CacheFolder(t, floortest.Records(t, "fixed"), testNow), dir, l, env, args...)
 }
 
+// runFloorDB runs floor as runFloor does, with db as the vulnerability database's address and dates
+// as the date lookup.
+func runFloorDB(t *testing.T, db string, dates checks.DateLookup, dir string, l *ledger.Ledger, env []string, args ...string) (int, string) {
+	t.Helper()
+	var out strings.Builder
+	inv := testInvocation(t, floortest.CacheFolder(t, floortest.Records(t, "fixed"), testNow), dir, l, env, &out, args...)
+	inv.vulnDB, inv.dates = db, dates
+	code := run(context.Background(), inv)
+	return code, out.String()
+}
+
 // lastLine gives the last line of out, without its newline.
 func lastLine(out string) string {
 	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
@@ -61,7 +87,7 @@ func TestCheckOnTheCleanModule(t *testing.T) {
 	if code != 0 || !strings.HasPrefix(out, header) || !strings.HasPrefix(lastLine(out), "Result: PASS") {
 		t.Fatalf("code %d, output:\n%s", code, out)
 	}
-	for _, p := range []string{"\ntidy              ok", "\ncompromised       ok", "\nbuild             ok", "\nlint              ok"} {
+	for _, p := range []string{"\ntidy              ok", "\ncompromised       ok", "\nbuild             ok", "\nlint              ok", "\nvulnerabilities   ok"} {
 		if !strings.Contains(out, p) {
 			t.Errorf("output lacks %q", p)
 		}
@@ -74,8 +100,52 @@ func TestCheckOnTheCleanModule(t *testing.T) {
 	}
 }
 
+// TestACheckWritesNothingInTheModule: a run of every check on the clean module leaves each path
+// under the module's folder and each file's content as they were, and writes the lint
+// configuration into the cache folder's lint folder, its one file (section 8, "Where gofloor
+// writes").
+func TestACheckWritesNothingInTheModule(t *testing.T) {
+	dir := floortest.Fixture(t, "clean")
+	// list gives each path under dir and, for a file, its content.
+	list := func() map[string]string {
+		files := map[string]string{}
+		if err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				files[p] = ""
+				return err
+			}
+			data, err := os.ReadFile(p)
+			files[p] = string(data)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return files
+	}
+	before := list()
+	cache := floortest.CacheFolder(t, floortest.Records(t, "fixed"), testNow)
+	code, out := runFloorIn(t, cache, dir, ledger.Embedded(), floortest.Env(t), "check")
+	if code != 0 {
+		t.Fatalf("code %d, output:\n%s", code, out)
+	}
+	if after := list(); !maps.Equal(before, after) {
+		t.Errorf("check changed the module's files:\nbefore %q\nafter  %q", before, after)
+	}
+	entries, err := os.ReadDir(filepath.Join(cache, "lint"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	if len(entries) != 1 || !entries[0].Type().IsRegular() || !regexp.MustCompile(`^config-[0-9a-f]{64}\.json$`).MatchString(entries[0].Name()) {
+		t.Errorf("the cache folder's lint folder holds %q; want one file config-<hex>.json", names)
+	}
+}
+
 func TestCommandLinesGofloorDoesNotAccept(t *testing.T) {
-	valid := "Valid checks: tidy, compromised, build, lint, test\n"
+	valid := "Valid checks: tidy, compromised, build, lint, vulnerabilities, test\n"
 	usage := "Usage: go tool floor check [check ...]\n"
 	tests := []struct {
 		args []string

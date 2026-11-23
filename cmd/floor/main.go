@@ -1,6 +1,9 @@
 // The command an adopter pins and runs as `go tool floor` (4.1, 4.2). It has
-// one command, check, and writes its output and, for compromised, its cache
-// folder (section 8).
+// one command, check, and writes its output; a temporary folder for each
+// module's fetch, removed after it; and its cache folder: the OSV archive for
+// compromised, the lint configuration for lint, and the pinned tools, built
+// there when a check first needs them, with golangci-lint's own cache beside
+// them (section 8, "Where gofloor writes").
 package main
 
 import (
@@ -48,6 +51,8 @@ func main() {
 		archive:     osvAddress,
 		now:         time.Now,
 		toolsDir:    toolsDir,
+		vulnDB:      checks.GoVulnDB,
+		dates:       checks.GoListDate,
 	}))
 }
 

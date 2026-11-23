@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.3.1",
+  "id": "GO-2026-0205",
+  "modified": "2026-06-01T00:00:00Z",
+  "published": "2026-06-01T00:00:00Z",
+  "summary": "Made-up flaw in ToTitle of the standard library's strings package",
+  "details": "A made-up advisory of gofloor's tests for the standard library: strings.ToTitle is vulnerable before Go 1.26.50, and in Go 1.27 before Go 1.27.50.",
+  "affected": [
+    {
+      "package": {"name": "stdlib", "ecosystem": "Go"},
+      "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.26.50"}, {"introduced": "1.27.0-0"}, {"fixed": "1.27.50"}]}],
+      "ecosystem_specific": {"imports": [{"path": "strings", "symbols": ["ToTitle"]}]}
+    }
+  ]
+}

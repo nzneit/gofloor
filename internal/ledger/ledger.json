@@ -460,6 +460,20 @@
       ]
     },
     {
+      "rule": "vulnerabilities",
+      "check": "vulnerabilities",
+      "tool": "govulncheck",
+      "defect_class": "a dependency or the standard library has a known vulnerability whose fix is published",
+      "reason": "a published vulnerability is the first thing an attacker tries, and its fix is there to take.",
+      "fix": "",
+      "fixture": "testdata/fixtures/vulnerabilities",
+      "expect": [
+        "GO-2026-0201  example.com/parser v1.4.0  FAIL  past grace since 2026-01-19",
+        "Called from load.go:9",
+        "Fix: go get example.com/parser@v1.4.1"
+      ]
+    },
+    {
       "rule": "test",
       "check": "test",
       "tool": "go",
