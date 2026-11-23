@@ -3,6 +3,8 @@ package checks_test
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -123,5 +125,55 @@ func TestTidyNamesTheFilesOfItsDiff(t *testing.T) {
 		if g := r.Groups[0]; g.Count != tt.count || g.Lines[len(g.Lines)-1] == "" {
 			t.Errorf("Tidy with %q gave the groups %+v; want one of count %d with no empty line at the end", tt.stdout, r.Groups, tt.count)
 		}
+	}
+}
+
+func TestTidyFix(t *testing.T) {
+	tests := []struct {
+		name          string
+		writeMod      bool
+		writeSum      bool
+		code          int
+		outcome       checks.Outcome
+		note, textTop string
+	}{
+		{"nothing to change", false, false, 0, checks.OK, "nothing to change", ""},
+		{"go.mod", true, false, 0, checks.OK, "changed go.mod", ""},
+		{"go.sum", false, true, 0, checks.OK, "changed go.sum", ""},
+		{"both", true, true, 0, checks.OK, "changed go.mod and go.sum", ""},
+		{"a failure", false, false, 1, checks.Error, "go mod tidy could not run", "go mod tidy exited with 1:"},
+	}
+	for _, tt := range tests {
+		dir := floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/m\n\ngo 1.26.0\n"})
+		var argv []string
+		g := tools.Go{Dir: dir, Toolchain: "go1.27.3", Exec: func(_ context.Context, _ string, _ []string, a []string) tools.Output {
+			argv = a
+			if tt.writeMod {
+				_ = os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.com/m\n\ngo 1.26.0\n\nrequire example.com/x v1.0.0\n"), 0o644)
+			}
+			if tt.writeSum {
+				_ = os.WriteFile(filepath.Join(dir, "go.sum"), []byte("example.com/x v1.0.0/go.mod h1:x=\n"), 0o644)
+			}
+			return tools.Output{Code: tt.code, Stderr: "go: downloading example.com/x v1.0.0\n"}
+		}}
+		res := checks.Tidy.Fix(context.Background(), checks.Input{Module: &repo.Module{Path: ".", Dir: dir}, Go: g})
+		if !slices.Equal(argv, []string{"go", "mod", "tidy"}) || res.Outcome != tt.outcome || res.Note != tt.note ||
+			(tt.textTop == "") != (len(res.Text) == 0) || (tt.textTop != "" && res.Text[0] != tt.textTop) {
+			t.Errorf("%s: ran %q, %+v", tt.name, argv, res)
+		}
+	}
+	// A go.mod that is a symbolic link is left as it is: go mod tidy would write through it (H9,
+	// item 1).
+	dir := floortest.WriteModule(t, map[string]string{"real.mod": "module example.com/m\n\ngo 1.26.0\n"})
+	if err := os.Symlink("real.mod", filepath.Join(dir, "go.mod")); err != nil {
+		t.Skipf("this system refuses a symbolic link: %v", err)
+	}
+	g := tools.Go{Dir: dir, Toolchain: "go1.27.3", Exec: func(context.Context, string, []string, []string) tools.Output {
+		t.Fatal("go mod tidy ran on a go.mod that is a symbolic link")
+		return tools.Output{}
+	}}
+	res := checks.Tidy.Fix(context.Background(), checks.Input{Module: &repo.Module{Path: ".", Dir: dir}, Go: g})
+	if res.Outcome != checks.OK || res.Note != "go.mod left as it is (not a regular file)" || len(res.Text) != 0 {
+		t.Fatalf("a go.mod that is a symbolic link: %+v", res)
 	}
 }

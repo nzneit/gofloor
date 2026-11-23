@@ -1,8 +1,10 @@
 // Package runner runs a list of checks on every module of a repository, in
 // order, once each module's toolchain is chosen and probed and, when a check
 // of the run needs them, its dependencies are fetched, and keeps a check from
-// running where rules 1, 2, 7 and 12 of section 5 say. Knows no check by
-// name, only what each declares, so a new check needs no change.
+// running where rules 1, 2, 7 and 12 of section 5 say; or, for the command
+// fix, runs the Fix of each check that has one after the same preparation.
+// Knows no check by name, only what each declares, so a new check needs no
+// change.
 package runner
 
 import (
@@ -76,10 +78,68 @@ func (p *prepared) stop(note string, cause []string) {
 // check's Text only. A failed fetch makes error only the checks that need
 // dependencies.
 func Run(ctx context.Context, in Input) Results {
-	now := in.Now
-	if now == nil {
-		now = time.Now
+	now := clock(in)
+	mods := prepare(ctx, in)
+	// The fetch (M2) comes after every probe and before the first check, and
+	// only when a check reads what it fetches.
+	if slices.ContainsFunc(in.Checks, func(c checks.Check) bool { return c.NeedsDependencies }) {
+		for _, p := range mods {
+			if !p.stopped {
+				p.fetchErr = p.goCmd.Fetch(ctx)
+			}
+		}
 	}
+	res := Results{Modules: make([]ModuleRun, 0, len(mods))}
+	for _, p := range mods {
+		res.Modules = append(res.Modules, runModule(ctx, in, now, p))
+	}
+	return res
+}
+
+// Fix runs the Fix of each check of in.Checks that has one, module by module,
+// in order, once each module's toolchain is chosen and probed as Run does them;
+// a module refused, unprobed or whose go.mod cannot be read gets error for each
+// such check, the cause in the first. A check's Fix runs in a module with no
+// packages too: neither fix loads a package. It fetches nothing.
+func Fix(ctx context.Context, in Input) Results {
+	now := clock(in)
+	var fixers []checks.Check
+	for _, c := range in.Checks {
+		if c.Fix != nil {
+			fixers = append(fixers, c)
+		}
+	}
+	mods := prepare(ctx, in)
+	res := Results{Modules: make([]ModuleRun, 0, len(mods))}
+	for _, p := range mods {
+		if p.stopped {
+			res.Modules = append(res.Modules, stoppedModule(p, fixers))
+			continue
+		}
+		run := ModuleRun{Module: p.m, Toolchain: p.goCmd.Toolchain, Checks: make([]CheckRun, 0, len(fixers))}
+		for _, c := range fixers {
+			start := now()
+			r := c.Fix(ctx, checks.Input{Shared: in.Shared, Module: p.m, Go: p.goCmd})
+			run.Checks = append(run.Checks, CheckRun{Name: c.Name, Result: r, Took: now().Sub(start)})
+		}
+		res.Modules = append(res.Modules, run)
+	}
+	return res
+}
+
+// clock is in.Now, or time.Now when it is nil.
+func clock(in Input) func() time.Time {
+	if in.Now == nil {
+		return time.Now
+	}
+	return in.Now
+}
+
+// prepare is what Run and Fix do before the first check: it chooses each
+// module's toolchain, stops a module whose go.mod cannot be read or that is
+// refused, and probes every module not stopped, in that order, so that every
+// probe comes before the first check. It fetches nothing.
+func prepare(ctx context.Context, in Input) []*prepared {
 	mods := make([]*prepared, len(in.Repo.Modules))
 	for i, m := range in.Repo.Modules {
 		// Exec is in.Shared's even for a module refused, so that a fake
@@ -112,36 +172,16 @@ func Run(ctx context.Context, in Input) Results {
 			p.stop("toolchain "+p.goCmd.Toolchain+" could not be had", lines(err))
 		}
 	}
-	// The fetch (M2) comes after every probe and before the first check, and
-	// only when a check reads what it fetches.
-	if slices.ContainsFunc(in.Checks, func(c checks.Check) bool { return c.NeedsDependencies }) {
-		for _, p := range mods {
-			if !p.stopped {
-				p.fetchErr = p.goCmd.Fetch(ctx)
-			}
-		}
-	}
-	res := Results{Modules: make([]ModuleRun, 0, len(mods))}
-	for _, p := range mods {
-		res.Modules = append(res.Modules, runModule(ctx, in, now, p))
-	}
-	return res
+	return mods
 }
 
 // runModule runs in.Checks on the module p, or gives each the result of p's
 // stop.
 func runModule(ctx context.Context, in Input, now func() time.Time, p *prepared) ModuleRun {
-	run := ModuleRun{Module: p.m, Toolchain: p.goCmd.Toolchain, Checks: make([]CheckRun, 0, len(in.Checks))}
 	if p.stopped {
-		for i, c := range in.Checks {
-			r := checks.Result{Outcome: checks.Error, Note: p.stopNote}
-			if i == 0 {
-				r.Text = p.stopCause
-			}
-			run.Checks = append(run.Checks, CheckRun{Name: c.Name, Result: r})
-		}
-		return run
+		return stoppedModule(p, in.Checks)
 	}
+	run := ModuleRun{Module: p.m, Toolchain: p.goCmd.Toolchain, Checks: make([]CheckRun, 0, len(in.Checks))}
 	tags := repo.DiscoverTags(p.m, p.goCmd.Toolchain)
 	fetchCauseGiven := false
 	for _, c := range in.Checks {
@@ -164,6 +204,20 @@ func runModule(ctx context.Context, in Input, now func() time.Time, p *prepared)
 			cr.Took = now().Sub(start)
 		}
 		run.Checks = append(run.Checks, cr)
+	}
+	return run
+}
+
+// stoppedModule is the run of the stopped module p: error for each check of cs,
+// noted with p's stop note, with p's cause in the first check's Text only.
+func stoppedModule(p *prepared, cs []checks.Check) ModuleRun {
+	run := ModuleRun{Module: p.m, Toolchain: p.goCmd.Toolchain, Checks: make([]CheckRun, 0, len(cs))}
+	for i, c := range cs {
+		r := checks.Result{Outcome: checks.Error, Note: p.stopNote}
+		if i == 0 {
+			r.Text = p.stopCause
+		}
+		run.Checks = append(run.Checks, CheckRun{Name: c.Name, Result: r})
 	}
 	return run
 }

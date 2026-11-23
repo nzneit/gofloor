@@ -249,8 +249,8 @@ func TestWriteErrorAndUsage(t *testing.T) {
 		t.Errorf("WriteError: %d\n%s", code, b.String())
 	}
 	b.Reset()
-	if code := WriteUsage(&b, true, []string{"tidy", "build", "test"}, `unknown command "fix"`); code != 2 ||
-		b.String() != "Usage: go tool floor check [check ...]\nValid checks: tidy, build, test\nResult: ERROR (unknown command \"fix\")\n" {
+	if code := WriteUsage(&b, true, []string{"tidy", "build", "test"}, `unknown command "fx"`); code != 2 ||
+		b.String() != "Usage: go tool floor check [check ...]\n       go tool floor fix\nValid checks: tidy, build, test\nResult: ERROR (unknown command \"fx\")\n" {
 		t.Errorf("WriteUsage: %d\n%s", code, b.String())
 	}
 	b.Reset()
@@ -735,7 +735,49 @@ func TestStopsAndUsageAreEscaped(t *testing.T) {
 		t.Errorf("WriteError: %d\n%q\nwant 2 and\n%q", code, b.String(), want)
 	}
 	b.Reset()
-	if code, want := WriteUsage(&b, true, []string{hostile}, hostile), "Usage: go tool floor check [check ...]\nValid checks: "+hostileEscaped+"\nResult: ERROR ("+hostileEscaped+")\n"; code != 2 || b.String() != want {
+	if code, want := WriteUsage(&b, true, []string{hostile}, hostile), "Usage: go tool floor check [check ...]\n       go tool floor fix\nValid checks: "+hostileEscaped+"\nResult: ERROR ("+hostileEscaped+")\n"; code != 2 || b.String() != want {
 		t.Errorf("WriteUsage: %d\n%q\nwant 2 and\n%q", code, b.String(), want)
+	}
+}
+
+func TestWriteFix(t *testing.T) {
+	s := time.Second / 10
+	run := one([]string{"tidy", "lint"}, []checks.Result{{Note: "changed go.mod"},
+		{Note: "formatted 1 file", Text: []string{"golangci-lint fmt left these warnings:", "  level=warning msg=\"(gofumpt) formatting file b.go: 6:3: expected '}', found 'EOF'\""}}},
+		[]time.Duration{4 * s, 6 * s})
+	var b strings.Builder
+	code := WriteFix(&b, Input{Header: Header{"v0.1.0", "standard", "go1.27.3"}, Run: run, Ledger: ledger.Embedded()})
+	want := "floor v0.1.0 · profile standard · go1.27.3 · target linux/amd64\n\n" +
+		"tidy              ok      0.4 s   changed go.mod\n" +
+		"lint              ok      0.6 s   formatted 1 file\n\n" +
+		"lint\n  golangci-lint fmt left these warnings:\n    level=warning msg=\"(gofumpt) formatting file b.go: 6:3: expected '}', found 'EOF'\"\n\n" +
+		"Result: DONE\n"
+	if code != 0 || b.String() != want {
+		t.Fatalf("code %d, output:\n%s\nwant:\n%s", code, b.String(), want)
+	}
+	run = one([]string{"tidy", "lint"}, []checks.Result{{Outcome: checks.Error, Note: "go mod tidy could not run", Text: []string{"go mod tidy exited with 1:"}}, {Note: "nothing to format"}},
+		[]time.Duration{0, 0})
+	b.Reset()
+	if code := WriteFix(&b, Input{Run: run, Ledger: ledger.Embedded()}); code != 2 || !strings.HasSuffix(b.String(), "\n\nResult: ERROR (tidy)\n") {
+		t.Fatalf("code %d, output:\n%s", code, b.String())
+	}
+}
+
+// TestWriteFixNamesEachCheckOnce: with several modules each block is headed by its module's path,
+// and the Result line names a check with an error in two modules once, the checks in check order.
+func TestWriteFixNamesEachCheckOnce(t *testing.T) {
+	refused := checks.Result{Outcome: checks.Error, Note: "Go release not supported"}
+	run := runner.Results{Modules: []runner.ModuleRun{
+		{Module: &repo.Module{Path: "."}, Toolchain: "go1.27.3", Checks: []runner.CheckRun{{Name: "tidy", Result: refused}, {Name: "lint", Result: checks.Result{Note: "nothing to format"}}}},
+		{Module: &repo.Module{Path: "old"}, Checks: []runner.CheckRun{{Name: "tidy", Result: refused}, {Name: "lint", Result: refused}}},
+	}}
+	var b strings.Builder
+	code := WriteFix(&b, Input{Header: Header{Version: "v0.1.0", Toolchain: "go1.27.3"}, Run: run, Ledger: ledger.Embedded()})
+	want := "floor v0.1.0 · go1.27.3 · target linux/amd64\n\n" +
+		".\ntidy              error   0.0 s   Go release not supported\nlint              ok      0.0 s   nothing to format\n\n" +
+		"old\ntidy              error   0.0 s   Go release not supported\nlint              error   0.0 s   Go release not supported\n\n" +
+		"Result: ERROR (tidy, lint)\n"
+	if code != 2 || b.String() != want {
+		t.Fatalf("code %d, output:\n%s\nwant:\n%s", code, b.String(), want)
 	}
 }

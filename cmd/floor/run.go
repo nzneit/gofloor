@@ -70,32 +70,41 @@ func archiveSource(inv invocation) osv.Source {
 // removed after it; in the cache folder, the OSV archive through compromised
 // and the lint configuration through lint; and, in inv.toolsDir, the pinned
 // tools, built there when a check first needs them, with golangci-lint's own
-// cache beside them; and, through the Go commands and the tools it runs, Go's
-// own caches. Its one command is check.
+// cache beside them; through fix, each module's go.mod and go.sum, which
+// tidy's go mod tidy rewrites; and, through the Go commands and the tools it
+// runs, Go's own caches. Its commands are check and fix.
 func run(ctx context.Context, inv invocation) int {
 	w, l := inv.stdout, inv.ledger
 	var valid []string
 	for _, c := range checks.All() {
 		valid = append(valid, c.Name)
 	}
-	// The command line (C14): the usage line goes with a missing or unknown
-	// command or flag before it, not with an unknown argument of check.
+	// The command line (C14): the usage goes with a missing or unknown command
+	// or flag before it and with any word after fix, not with an unknown
+	// argument of check.
 	switch {
 	case len(inv.args) == 0:
 		return report.WriteUsage(w, true, valid, "no command")
 	case strings.HasPrefix(inv.args[0], "-"):
 		return report.WriteUsage(w, true, valid, fmt.Sprintf("unknown flag %q", inv.args[0]))
-	case inv.args[0] != "check":
+	case inv.args[0] == "fix" && len(inv.args) > 1:
+		return report.WriteUsage(w, true, valid, fmt.Sprintf("fix takes no argument: %q", inv.args[1]))
+	case inv.args[0] != "check" && inv.args[0] != "fix":
 		return report.WriteUsage(w, true, valid, fmt.Sprintf("unknown command %q", inv.args[0]))
 	}
-	for _, a := range inv.args[1:] {
-		if strings.HasPrefix(a, "-") {
-			return report.WriteUsage(w, false, valid, fmt.Sprintf("unknown flag %q", a))
+	fix := inv.args[0] == "fix"
+	var selected []checks.Check
+	if !fix {
+		for _, a := range inv.args[1:] {
+			if strings.HasPrefix(a, "-") {
+				return report.WriteUsage(w, false, valid, fmt.Sprintf("unknown flag %q", a))
+			}
 		}
-	}
-	selected, err := checks.Select(checks.Enabled(l), inv.args[1:])
-	if err != nil {
-		return report.WriteUsage(w, false, valid, err.Error())
+		var err error
+		selected, err = checks.Select(checks.Enabled(l), inv.args[1:])
+		if err != nil {
+			return report.WriteUsage(w, false, valid, err.Error())
+		}
 	}
 
 	header := report.Header{Version: inv.version}
@@ -123,6 +132,12 @@ func run(ctx context.Context, inv invocation) int {
 			return report.WriteError(w, header, "floor.json in "+checks.Printable(m.Path)+" is not read; only the root module's floor.json is")
 		}
 	}
+	if fix {
+		// fix stops where check stops before its checks (J16), but for the count
+		// of suppressions, which is check's (W16).
+		results := runner.Fix(ctx, runner.Input{Repo: r, Checks: checks.Enabled(l), Shared: shared(inv, policy, root), Supported: l.SupportedGoReleases})
+		return report.WriteFix(w, report.Input{Header: header, Run: results, Skipped: r.Skipped, Dir: inv.dir, Ledger: l})
+	}
 	// Every module is scanned whatever checks are named, so that the count
 	// is on every run; a count that left a file out would be wrong, so an
 	// error stops the run before the checks (7, rule 7; W16).
@@ -138,12 +153,9 @@ func run(ctx context.Context, inv invocation) int {
 	}
 
 	results := runner.Run(ctx, runner.Input{
-		Repo:   r,
-		Checks: selected,
-		Shared: checks.Shared{Env: inv.env, Exec: inv.exec, Host: repo.Host(), Dir: inv.dir, Policy: policy,
-			OSV: osv.NewLoader(archiveSource(inv)), FloorJSON: root.HasFloorJSON, Ledger: l,
-			Tools: tools.Pinned{Dir: inv.toolsDir, Err: inv.cacheDirErr}, CacheDir: inv.cacheDir,
-			VulnDB: inv.vulnDB, Now: inv.now, Dates: inv.dates},
+		Repo:      r,
+		Checks:    selected,
+		Shared:    shared(inv, policy, root),
 		Supported: l.SupportedGoReleases,
 	})
 	return report.Write(w, report.Input{
@@ -155,6 +167,16 @@ func run(ctx context.Context, inv invocation) int {
 		Ledger:       l,
 		Suppressions: counts,
 	})
+}
+
+// shared is what every check of inv's run shares, check's and fix's alike, so
+// that the two commands cannot give their checks different values; policy is
+// the root module's settings and root the root module.
+func shared(inv invocation, policy settings.Policy, root *repo.Module) checks.Shared {
+	return checks.Shared{Env: inv.env, Exec: inv.exec, Host: repo.Host(), Dir: inv.dir, Policy: policy,
+		OSV: osv.NewLoader(archiveSource(inv)), FloorJSON: root.HasFloorJSON, Ledger: inv.ledger,
+		Tools: tools.Pinned{Dir: inv.toolsDir, Err: inv.cacheDirErr}, CacheDir: inv.cacheDir,
+		VulnDB: inv.vulnDB, Now: inv.now, Dates: inv.dates}
 }
 
 // inCI reports whether the last CI entry of env is exactly CI=true (C17).

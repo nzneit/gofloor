@@ -119,13 +119,17 @@ const NoPackages = "no packages"
 // not run, and a named run adds those first. NeedsPackages: not run in a
 // module with no packages. NeedsDependencies: error, without running, in a
 // module whose dependencies could not be fetched (M2). StopNote: the note its
-// own FAIL gives the checks that list it.
+// own FAIL gives the checks that list it. Fix: what the command fix runs for
+// this check, nil when the check repairs nothing (C14). It returns OK, with a
+// note of what it changed, or Error, with the cause in Text; it writes in the
+// module's folder.
 type Check struct {
 	Name                             string
 	NeedsPackages, NeedsDependencies bool
 	After                            []string
 	StopNote                         string
 	Run                              func(ctx context.Context, in Input) Result
+	Fix                              func(ctx context.Context, in Input) Result
 }
 
 // couldNotRun is the result of a check whose command could not run (5, rule

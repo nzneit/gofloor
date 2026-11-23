@@ -130,14 +130,15 @@ func TestACheckWritesNothingInTheModule(t *testing.T) {
 
 func TestCommandLinesGofloorDoesNotAccept(t *testing.T) {
 	valid := "Valid checks: tidy, compromised, build, lint, vulnerabilities, test\n"
-	usage := "Usage: go tool floor check [check ...]\n"
+	usage := "Usage: go tool floor check [check ...]\n       go tool floor fix\n"
 	tests := []struct {
 		args []string
 		want string
 	}{
 		{[]string{"check", "lnt"}, valid + "Result: ERROR (unknown check \"lnt\")\n"},
 		{[]string{"check", "-v"}, valid + "Result: ERROR (unknown flag \"-v\")\n"},
-		{[]string{"fix"}, usage + valid + "Result: ERROR (unknown command \"fix\")\n"},
+		{[]string{"fx"}, usage + valid + "Result: ERROR (unknown command \"fx\")\n"},
+		{[]string{"fix", "now"}, usage + valid + "Result: ERROR (fix takes no argument: \"now\")\n"},
 		{[]string{"-h"}, usage + valid + "Result: ERROR (unknown flag \"-h\")\n"},
 		{nil, usage + valid + "Result: ERROR (no command)\n"},
 		{[]string{"check", "lnt", "-v"}, valid + "Result: ERROR (unknown flag \"-v\")\n"},
@@ -155,6 +156,7 @@ func TestAnArgumentCannotForgeTheResultLine(t *testing.T) {
 	for _, args := range [][]string{
 		{"-x\nResult: PASS"},
 		{"fix\nResult: PASS"},
+		{"fix", "x\nResult: PASS"},
 		{"check", "-x\nResult: PASS"},
 		{"check", "lnt\nResult: PASS"},
 	} {

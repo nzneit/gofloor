@@ -1,7 +1,8 @@
 // Package report gives the one plain-text output of section 7 and the exit
-// code of 4.4, made from the results of a run. Knows each check only by its
-// name and its result, and writes nothing until it has the whole run. Every
-// line is escaped as it is written, a tab kept (7, rule 11). Every module
+// code of 4.4, made from the results of a run, and the output of the command
+// fix (W25). Knows each check only by its name and its result, and writes
+// nothing until it has the whole run. Every line is escaped as it is written,
+// a tab kept (7, rule 11). Every module
 // path, skipped folder, skipped folder's reason, finding path and suppression
 // name it writes itself goes through checks.Printable first, which escapes a
 // tab too, since a folder's name comes from the repository (P12).
@@ -51,14 +52,7 @@ func Write(w io.Writer, in Input) int {
 	// written.
 	v := judge(in.Run)
 	several := len(in.Run.Modules) > 1
-	parts := [][]string{{headerLine(in.Header)}, summary(in, several)}
-	for _, mr := range in.Run.Modules {
-		for _, cr := range mr.Checks {
-			if len(cr.Result.Groups) > 0 || len(cr.Result.Text) > 0 {
-				parts = append(parts, section(in, mr, cr, several))
-			}
-		}
-	}
+	parts := append([][]string{{headerLine(in.Header)}, summary(in, several)}, sections(in, several)...)
 	parts = append(parts, skipped(in.Skipped), gaps(in.Run, several), allowed(in.Run, several), unneeded(in.Run, v), end(in, v))
 	writeParts(w, parts)
 	return exitCode(v, in.CI)
@@ -88,13 +82,30 @@ func WriteError(w io.Writer, h Header, cause string) int {
 	return 2
 }
 
+// WriteFix writes the output of fix (W25): the header, a line for each check
+// and module as the summary has them, each check's Text under its section, the
+// skipped folders, and the Result line. Returns 0 when every fix ran, else 2.
+func WriteFix(w io.Writer, in Input) int {
+	several := len(in.Run.Modules) > 1
+	parts := append([][]string{{headerLine(in.Header)}, summary(in, several)}, sections(in, several)...)
+	// judge names each check with an error once, in check order.
+	errored := judge(in.Run).errors
+	result, code := "Result: DONE", 0
+	if len(errored) > 0 {
+		result, code = "Result: ERROR ("+strings.Join(errored, ", ")+")", 2
+	}
+	parts = append(parts, skipped(in.Skipped), []string{result})
+	writeParts(w, parts)
+	return code
+}
+
 // WriteUsage is for a command line gofloor does not accept: it writes the
-// usage line when usage is true, the valid check names, and
-// "Result: ERROR (<cause>)". Returns 2.
+// usage, two lines, one for check and one for fix, when usage is true, the
+// valid check names, and "Result: ERROR (<cause>)". Returns 2.
 func WriteUsage(w io.Writer, usage bool, valid []string, cause string) int {
 	var lines []string
 	if usage {
-		lines = append(lines, "Usage: go tool floor check [check ...]")
+		lines = append(lines, "Usage: go tool floor check [check ...]", "       go tool floor fix")
 	}
 	lines = append(lines, "Valid checks: "+strings.Join(valid, ", "), "Result: ERROR ("+cause+")")
 	writeParts(w, [][]string{lines})
@@ -219,6 +230,20 @@ func section(in Input, mr runner.ModuleRun, cr runner.CheckRun, several bool) []
 		lines = append(lines, indent("  ", line))
 	}
 	return lines
+}
+
+// sections is the section of each check of each module with Groups or Text,
+// in module order, then check order.
+func sections(in Input, several bool) [][]string {
+	var parts [][]string
+	for _, mr := range in.Run.Modules {
+		for _, cr := range mr.Checks {
+			if len(cr.Result.Groups) > 0 || len(cr.Result.Text) > 0 {
+				parts = append(parts, section(in, mr, cr, several))
+			}
+		}
+	}
+	return parts
 }
 
 // indent is line after prefix; an empty line stays empty.
