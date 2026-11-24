@@ -331,7 +331,9 @@ func TestTheWayOutOfTheSpec(t *testing.T) {
 	code, out := runIn(fixture(t, ""))
 	o, note := outcome(t, out, "compromised")
 	if code != 2 || o != "error" || note != "a record in the public OSV archive cannot be read" || !ranAndPassed(out, "test") ||
-		!strings.Contains(out, specPart(t, "example3.txt", "compromised", address)) || beforeLast(out) != heldUp || lastLine(out) != "Result: ERROR (compromised)" {
+		!strings.Contains(out, specPart(t, "example3.txt", "compromised", address)) || beforeLast(out) != heldUp || lastLine(out) != "Result: ERROR (compromised)" ||
+		!strings.Contains(out, "\nlint              ok ") || !strings.Contains(out, "\nvulnerabilities   ok ") ||
+		!strings.HasSuffix(out, "\n\nSuppressions in this repo: 0\n"+heldUp+"\nResult: ERROR (compromised)\n") {
 		t.Fatalf("without the setting: code %d, output:\n%s\nwant the part\n%s", code, out, specPart(t, "example3.txt", "compromised", address))
 	}
 	code, out = runIn(fixture(t, setting))

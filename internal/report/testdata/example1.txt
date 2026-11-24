@@ -1,0 +1,30 @@
+floor v0.1.0 · profile standard · go1.27.3 · target linux/amd64
+
+tidy              ok      0.1 s
+compromised       ok      0.3 s
+build             ok      3.2 s   tag sets: none; cluster; e2e
+lint              FAIL    5.1 s   265 findings, 60 fixable with: go tool floor fix
+vulnerabilities   FAIL    6.0 s   5 past grace, 2 inside it
+test              ok     30.4 s   host linux/amd64, seed 1846304985172261937; tests behind tags cluster, e2e compiled, not run
+
+lint
+  errcheck (62): an error result is dropped
+    Why: a dropped error hides a failed write or close.
+    Fix: handle the error, or suppress with //nolint:errcheck // <reason>
+    internal/cluster/registry.go:40:16  Error return value of `ln.Close` is not checked
+    ...
+
+vulnerabilities
+  vulnerabilities (5): a dependency or the standard library has a known vulnerability whose fix is published
+    Why: a published vulnerability is the first thing an attacker tries, and its fix is there to take.
+    GO-2026-6603  golang.org/x/net v0.57.0  FAIL  past grace since 2026-10-22
+      Called from internal/cluster/cluster.go:407
+      Fix: go get golang.org/x/net@v0.60.0
+    ...
+  GO-2026-6865  github.com/klauspost/compress v1.19.2  warning  fails from 2026-11-19
+    Fix: go get github.com/klauspost/compress@v1.20.2
+  ...
+
+Suppressions in this repo: 0
+Result: FAIL (lint, vulnerabilities)
+Rerun one check: go tool floor check lint

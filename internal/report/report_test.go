@@ -97,6 +97,27 @@ func TestExitCodeAndResult(t *testing.T) {
 	}
 }
 
+// TestTheFirstExampleOfTheSpec: section 7's first example, as this plan assumes it (W19), from
+// stand-ins; the real runs of the proofs hold each part to its form (G56).
+func TestTheFirstExampleOfTheSpec(t *testing.T) {
+	s := time.Second / 10
+	run := one([]string{"tidy", "compromised", "build", "lint", "vulnerabilities", "test"}, []checks.Result{
+		{}, {}, {Note: "tag sets: none; cluster; e2e"},
+		{Outcome: checks.Fail, Note: "265 findings, 60 fixable with: go tool floor fix", Groups: []checks.Group{{Rule: "errcheck", Count: 62,
+			Lines: []string{"internal/cluster/registry.go:40:16  Error return value of `ln.Close` is not checked", "..."}}}},
+		{Outcome: checks.Fail, Note: "5 past grace, 2 inside it", Groups: []checks.Group{{Rule: "vulnerabilities", Count: 5,
+			Lines: []string{"GO-2026-6603  golang.org/x/net v0.57.0  FAIL  past grace since 2026-10-22", "  Called from internal/cluster/cluster.go:407",
+				"  Fix: go get golang.org/x/net@v0.60.0", "..."}}},
+			Text: []string{"GO-2026-6865  github.com/klauspost/compress v1.19.2  warning  fails from 2026-11-19", "  Fix: go get github.com/klauspost/compress@v1.20.2", "..."}},
+		{Note: "host linux/amd64, seed 1846304985172261937; tests behind tags cluster, e2e compiled, not run"},
+	}, []time.Duration{1 * s, 3 * s, 32 * s, 51 * s, 60 * s, 304 * s})
+	var b strings.Builder
+	code := Write(&b, Input{Header: Header{"v0.1.0", "standard", "go1.27.3"}, Run: run, Ledger: ledger.Embedded(), Suppressions: map[string]int{}})
+	if want := golden(t, "example1.txt"); code != 1 || b.String() != want {
+		t.Fatalf("code %d, output:\n%s\nwant:\n%s", code, b.String(), want)
+	}
+}
+
 func TestTheSecondExampleOfTheSpec(t *testing.T) {
 	s := time.Second / 10
 	run := one([]string{"tidy", "compromised", "build", "lint", "vulnerabilities", "test"}, []checks.Result{
