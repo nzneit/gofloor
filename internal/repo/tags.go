@@ -81,7 +81,8 @@ func setOf(names ...string) map[string]bool {
 // tags and experiments for toolchain (such as "go1.27.3"). A file that cannot
 // be read or whose constraint cannot be parsed is taken to compile with no
 // tags and is not counted, so that build runs and the Go command reports it
-// (M7).
+// (M7). An entry that is not a regular file is taken to compile with no tags
+// too, so that build runs; it is not read (7, rule 7).
 func DiscoverTags(m *Module, toolchain string) TagPlan {
 	files := readGoFiles(m)
 	j := newJudge(toolchain)

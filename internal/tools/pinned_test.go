@@ -253,15 +253,16 @@ func TestBuildRefusesARelativeFolder(t *testing.T) {
 	}
 }
 
-// skipUnlessOwnerAndModeAreChecked skips a test of the owner and mode checks: on Windows Build checks
-// neither, and as root every file is the user's own and may be written, so nothing can be refused.
+// skipUnlessOwnerAndModeAreChecked skips a test of the owner and mode checks: on Windows Build
+// checks neither, and as root no file belongs to another user, so the owner check cannot be
+// exercised; the mode check is skipped with it.
 func skipUnlessOwnerAndModeAreChecked(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("on Windows Build checks neither the tools' folder's nor the tool's file's owner and mode")
 	}
 	if os.Geteuid() == 0 {
-		t.Skip("this test runs as root, which owns every file and may write anything, so the owner and mode checks cannot refuse a folder or a file")
+		t.Skip("this test runs as root, so the owner check cannot be exercised; the mode check is skipped with it")
 	}
 }
 

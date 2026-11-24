@@ -66,7 +66,8 @@ func toolchainFirst(t testing.TB, modCache func(testing.TB) string) []string {
 
 // machineModCache returns the machine's module cache folder, absolute, as go
 // env GOMODCACHE prints it. Fails t, with what the Go command wrote on standard
-// error, when that command fails or the folder cannot be made absolute.
+// error when that command fails, or with the value it printed when the folder
+// cannot be made absolute.
 func machineModCache(t testing.TB) string {
 	t.Helper()
 	cmd := exec.Command("go", "env", "GOMODCACHE")

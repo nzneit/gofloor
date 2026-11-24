@@ -124,9 +124,9 @@ func run(ctx context.Context, inv invocation) int {
 	}
 	policy, err := settings.Load(root.Dir)
 	if err != nil {
-		// The settings' error names the root module's folder: the system's, or,
-		// for an entry that is not a regular file, gofloor's own; settings
-		// cannot import checks.
+		// A floor.json that cannot be read gives an error naming the root module's
+		// folder: the system's, or, for an entry that is not a regular file,
+		// gofloor's own; settings cannot import checks.
 		return report.WriteError(w, header, checks.Printable(err.Error()))
 	}
 	header.Profile = policy.Profile

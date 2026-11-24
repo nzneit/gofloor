@@ -148,7 +148,8 @@ func TestAFileGoCannotJudgeIsTakenToCompile(t *testing.T) {
 
 // TestAGoFileThatIsNotARegularFileIsNotRead: an entry named as a Go file that is not a regular file,
 // here a folder standing where the file should be, is not read; reading a named pipe would wait
-// forever (7, rule 7). go build reports such a file, as it does one it cannot read (M7).
+// forever (7, rule 7). The entry is taken to compile under the empty set, as a file Go cannot
+// judge is, so that build runs.
 func TestAGoFileThatIsNotARegularFileIsNotRead(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "a.go")

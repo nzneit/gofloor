@@ -90,7 +90,7 @@ func lintPrepare(in Input) (setup lintSetup, res Result, ok bool) {
 // lint writes the configuration of in.Ledger's lint rows, scans the module's
 // suppressions and runs golangci-lint once for each tag set of in.Tags. Each
 // step that cannot be done ends the check with error, but for a tool that could
-// not be had after a set ran or a finding was read: its lines are shown beside
+// not be had after a set was read or a finding exists: its lines are shown beside
 // the findings, which make the check fail (5, rule 10). A finding of any run, or
 // of the scan, is FAIL, with the runs that could not run shown beside the
 // groups (5, rule 10); else a run that could not run is error; else ok.
@@ -142,7 +142,7 @@ func lint(ctx context.Context, in Input) Result {
 		}
 		out, err := in.Tools.Run(ctx, in.Go, setup.tool, append(args, "./...")...)
 		if err != nil {
-			// A tool that could not be had after a set ran or a finding was read is
+			// A tool that could not be had after a set was read or a finding exists is
 			// shown beside the findings, as a run that could not run is (5, rule
 			// 10); with neither, no finding is lost, and it ends the check.
 			if !slices.Contains(read, true) && len(setup.scan.Findings) == 0 {

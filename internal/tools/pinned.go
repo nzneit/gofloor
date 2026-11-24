@@ -99,7 +99,7 @@ func (p Pinned) Folder(g Go, t ledger.Tool) string {
 // Build returns the path of tool t's file built for the module of g, in the
 // tools' folder dir; a file already there that is gofloor's own is used, and a
 // build never leaves a partial file at that path. The error says why the tool
-// could not be had, with the Go command's output.
+// could not be had; a failed build's error carries what the Go command printed.
 func Build(ctx context.Context, g Go, dir string, t ledger.Tool) (string, error) {
 	toolchain, folder, ok := place(dir, g, t)
 	if !ok {
