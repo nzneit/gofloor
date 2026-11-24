@@ -53,6 +53,7 @@ func TestTheFiltersGrammar(t *testing.T) {
 		{"//nolint:errcheck reason", true, false, []string{"errcheck reason"}},               // f20
 		{"//nolint errcheck // reason", true, true, nil},                                     // f21
 		{"//nolint:errcheck,all // reason", true, true, nil},                                 // f22
+		{"//nolint:all,errcheck // reason", true, true, nil},                                 // M-60: the prefix reads all first
 		{"//nolint:allfoo // reason", true, true, nil},                                       // f23
 		{"//nolint:errcheck,nolintlint", true, false, []string{"errcheck", "nolintlint"}},    // f24
 		{"//nolint:errcheck, // reason", true, false, []string{"errcheck"}},                  // f25
@@ -132,5 +133,20 @@ func TestScanStopsOnAFileItCannotRead(t *testing.T) {
 	_, err := Scan(m, ledger.Embedded())
 	if err == nil || !strings.Contains(err.Error(), filepath.Join(m.Dir, "a.go")) {
 		t.Fatalf("err %v", err)
+	}
+}
+
+// TestScanStopsOnAFileThatIsNotRegular: a build file that is not a regular file, such as a folder
+// standing where a Go file should be, is not read: the scan gives the error that names it, so that
+// the count's stop gives exit code 2 before the checks (7, rule 7; W16).
+func TestScanStopsOnAFileThatIsNotRegular(t *testing.T) {
+	m := load(t, map[string]string{"b.go": "package p\n"})
+	if err := os.Mkdir(filepath.Join(m.Dir, "a.go"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m.GoFiles = append([]string{"a.go"}, m.GoFiles...)
+	_, err := Scan(m, ledger.Embedded())
+	if want := filepath.Join(m.Dir, "a.go") + ": not a regular file"; err == nil || err.Error() != want {
+		t.Fatalf("err = %v, want %q", err, want)
 	}
 }

@@ -37,7 +37,7 @@ func TestBothToolsBuildAndRun(t *testing.T) {
 		t.Errorf("govulncheck -version: %+v, %v", out, err)
 	}
 	for _, tool := range []ledger.Tool{golangci, vuln} {
-		file := filepath.Join(p.Folder(g, tool), tool.Name+exe())
+		file := filepath.Join(p.Folder(g, tool), tool.Name+floortest.ExeSuffix())
 		if bi, err := buildinfo.ReadFile(file); err != nil || bi.GoVersion != tc {
 			t.Errorf("%s: built with %+v, %v; want %s", tool.Name, bi, err, tc)
 		}
@@ -83,9 +83,9 @@ func TestGolangciLintsTargetIsTheToolchain(t *testing.T) {
 	if realRoot.Code != 0 {
 		t.Fatalf("go env GOROOT: %+v", realRoot)
 	}
-	realGo := filepath.Join(strings.TrimSpace(realRoot.Stdout), "bin", "go"+exe())
+	realGo := filepath.Join(strings.TrimSpace(realRoot.Stdout), "bin", "go"+floortest.ExeSuffix())
 	fakeRoot := t.TempDir()
-	standIn(t, filepath.Join(fakeRoot, "bin", "go"+exe())) // a link to, or on Windows a copy of, os.Executable()
+	standIn(t, filepath.Join(fakeRoot, "bin", "go"+floortest.ExeSuffix())) // a link to, or on Windows a copy of, os.Executable()
 	config := filepath.Join(t.TempDir(), "config.json")
 	writeFile(t, config, `{"version":"2","run":{"allow-parallel-runners":true},"linters":{"default":"none","enable":["errcheck"]},"output":{"formats":{"json":{"path":"stdout"}},"show-stats":false}}`)
 	minor, patch, _ := strings.Cut(strings.TrimPrefix(tc, "go1."), ".")

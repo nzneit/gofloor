@@ -17,17 +17,13 @@ import (
 	"github.com/nzneit/gofloor/internal/tools"
 )
 
-// goMod returns the text of a go.mod for module with the go line go 1.26.0 and, as floortest.Fixture
+// goMod returns the text of a go.mod for module with the go line go 1.26.0 and, as floortest.GoLines
 // writes it (C15), the line toolchain <the toolchain under test> unless that toolchain is go1.26.0:
 // go mod tidy removes a toolchain line equal to the go line, and go1.26.0 refuses such a go.mod
 // with "go: updates to go.mod needed".
 func goMod(t *testing.T, module string) string {
 	t.Helper()
-	text := "module " + module + "\n\ngo 1.26.0\n"
-	if tc := floortest.Toolchain(t); tc != "go1.26.0" {
-		text += "\ntoolchain " + tc + "\n"
-	}
-	return text
+	return "module " + module + "\n\n" + floortest.GoLines(t, "1.26.0")
 }
 
 func TestBuildPassesOnTheCleanModule(t *testing.T) {

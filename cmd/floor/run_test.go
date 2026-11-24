@@ -6,6 +6,7 @@ import (
 	"io"
 	"io/fs"
 	"maps"
+	"net"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -290,6 +291,15 @@ func TestTheUserCacheFolder(t *testing.T) {
 	}
 }
 
+// TestTheToolsFolder: main puts the pinned tools' folder inside gofloor's cache folder (8,
+// "Where gofloor writes").
+func TestTheToolsFolder(t *testing.T) {
+	cache := filepath.Join(t.TempDir(), "gofloor")
+	if got := toolsFolder(cache); got != filepath.Join(cache, "tools") {
+		t.Errorf("toolsFolder(%q) = %q, want %q", cache, got, filepath.Join(cache, "tools"))
+	}
+}
+
 // TestTheSourceOfTheArchive: the one place that builds the osv.Source gives the folder osv in
 // gofloor's cache folder, or cacheDirErr as DirErr; a folder that is not absolute is passed on, and
 // the loader refuses it; the other fields come from the invocation as they are.
@@ -497,10 +507,7 @@ func TestTheReproduceLineCannotForgeTheResultLine(t *testing.T) {
 		escEscaped       = `y\x1b[8m`
 	)
 	tc := floortest.Toolchain(t)
-	goLine := "go 1.26.0\n"
-	if tc != "go1.26.0" {
-		goLine += "\ntoolchain " + tc + "\n"
-	}
+	goLine := floortest.GoLines(t, "1.26.0")
 	tests := []struct {
 		name, folder, escaped string
 		args                  []string
@@ -565,7 +572,7 @@ func TestTheGoCommandsOwnOutputIsEscaped(t *testing.T) {
 		t.Skipf("this system refuses a folder named %q: %v", folder, err)
 	}
 	for path, data := range map[string]string{
-		filepath.Join(root, "go.mod"):   "module example.com/r\n\n" + goLines(t),
+		filepath.Join(root, "go.mod"):   "module example.com/r\n\n" + floortest.GoLines(t, "1.26.0"),
 		filepath.Join(sub, "p.go"):      "// Package p has one failing test.\npackage p\n\n// Two is two.\nconst Two = 2\n",
 		filepath.Join(sub, "p_test.go"): "package p\n\nimport \"testing\"\n\nfunc TestTwo(t *testing.T) { t.Fatal(\"Two is\", Two) }\n",
 	} {
@@ -595,16 +602,6 @@ func TestTheGoCommandsOwnOutputIsEscaped(t *testing.T) {
 	}
 }
 
-// goLines is the go line of a go.mod written by hand for the toolchain under test, with a
-// toolchain line when that toolchain is not go1.26.0, as floortest.Fixture writes it.
-func goLines(t *testing.T) string {
-	t.Helper()
-	if tc := floortest.Toolchain(t); tc != "go1.26.0" {
-		return "go 1.26.0\n\ntoolchain " + tc + "\n"
-	}
-	return "go 1.26.0\n"
-}
-
 // TestTheSeedErrorCannotForgeTheResultLine: a dangling symbolic link named as a Go file whose name
 // holds a line break and ESC counts as a Go file of the module, which the seed cannot read; the
 // seed's error names it escaped (X18).
@@ -615,7 +612,7 @@ func TestTheSeedErrorCannotForgeTheResultLine(t *testing.T) {
 	)
 	root := t.TempDir()
 	for path, data := range map[string]string{
-		filepath.Join(root, "go.mod"): "module example.com/r\n\n" + goLines(t),
+		filepath.Join(root, "go.mod"): "module example.com/r\n\n" + floortest.GoLines(t, "1.26.0"),
 		filepath.Join(root, "r.go"):   "// Package r is the root package.\npackage r\n",
 	} {
 		if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
@@ -651,9 +648,9 @@ func TestTheFetchErrorCannotHideALine(t *testing.T) {
 		t.Skipf("this system refuses a folder named %q: %v", name, err)
 	}
 	for path, data := range map[string]string{
-		filepath.Join(root, "go.mod"): "module example.com/r\n\n" + goLines(t),
+		filepath.Join(root, "go.mod"): "module example.com/r\n\n" + floortest.GoLines(t, "1.26.0"),
 		filepath.Join(root, "r.go"):   "// Package r is the root package.\npackage r\n",
-		filepath.Join(sub, "go.mod"):  "module example.com/sub\n\n" + goLines(t),
+		filepath.Join(sub, "go.mod"):  "module example.com/sub\n\n" + floortest.GoLines(t, "1.26.0"),
 		filepath.Join(sub, "sub.go"):  "// Package sub is the nested package.\npackage sub\n",
 	} {
 		if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
@@ -687,17 +684,21 @@ func TestTheCountOnEveryRun(t *testing.T) {
 	}
 }
 
-// TestACountThatCannotReadAFileStopsTheRun: a file the scan cannot read stops the run before the
-// checks, with exit code 2 and the file escaped (W16; 7, rule 11).
+// TestACountThatCannotReadAFileStopsTheRun: a build file that is not a regular file stops the run
+// before the checks, with exit code 2 and the file escaped (W16; 7, rules 7 and 11).
 func TestACountThatCannotReadAFileStopsTheRun(t *testing.T) {
-	root := floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/r\n\n" + goLines(t), "r.go": "package r\n"})
-	link := filepath.Join(root, "a.go")
-	if err := os.Symlink("missing.go", link); err != nil {
-		t.Skipf("this system refuses a symbolic link: %v", err)
+	root := floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/r\n\n" + floortest.GoLines(t, "1.26.0"), "r.go": "package r\n"})
+	path := filepath.Join(root, "a.go")
+	l, err := net.Listen("unix", path)
+	if err != nil {
+		t.Skipf("this system refuses a Unix socket at a Go file's path: %v", err)
 	}
-	_, err := os.ReadFile(link)
+	t.Cleanup(func() {
+		_ = l.Close()
+		_ = os.Remove(path)
+	})
 	code, out := runFloor(t, root, ledger.Embedded(), floortest.Env(t), "check")
-	if want := "\n\nResult: ERROR (suppressions could not be counted: " + checks.Printable(err.Error()) + ")\n"; code != 2 || !strings.HasSuffix(out, want) {
+	if want := "\n\nResult: ERROR (suppressions could not be counted: " + checks.Printable(path+": not a regular file") + ")\n"; code != 2 || !strings.HasSuffix(out, want) {
 		t.Fatalf("code %d, output:\n%s\nwant it to end %q", code, out, want)
 	}
 }
@@ -711,7 +712,7 @@ func TestACountWithASilencerThatIsNotARegularExpressionStopsTheRun(t *testing.T)
 	if err == nil {
 		t.Fatalf("the pattern %q compiles", pattern)
 	}
-	root := floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/r\n\n" + goLines(t), "r.go": "package r\n"})
+	root := floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/r\n\n" + floortest.GoLines(t, "1.26.0"), "r.go": "package r\n"})
 	// Embedded gives a new value on each call, so the added row is this test's alone.
 	l := ledger.Embedded()
 	l.Rows = append(l.Rows, ledger.Row{Rule: "badsilencer", Check: "lint", Tool: "golangci-lint", Silencers: []string{pattern}})
@@ -726,9 +727,9 @@ func TestACountWithASilencerThatIsNotARegularExpressionStopsTheRun(t *testing.T)
 // nested module (7, rule 7).
 func TestTheCountIsTheSumOverEveryModule(t *testing.T) {
 	root := floortest.WriteModule(t, map[string]string{
-		"go.mod":         "module example.com/r\n\n" + goLines(t),
+		"go.mod":         "module example.com/r\n\n" + floortest.GoLines(t, "1.26.0"),
 		"r.go":           "package r\n\n// count is counted.\nvar count = 1 //nolint:unused // the root module's own\n\nvar _ = count\n",
-		"tools/go.mod":   "module example.com/r/tools\n\n" + goLines(t),
+		"tools/go.mod":   "module example.com/r/tools\n\n" + floortest.GoLines(t, "1.26.0"),
 		"tools/tools.go": "package tools\n\n// count is counted.\nvar count = 1 //nolint:unused // the nested module's own\n\nvar _ = count\n",
 	})
 	code, out := runFloor(t, root, ledger.Embedded(), floortest.Env(t), "check", "tidy")

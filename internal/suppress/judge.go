@@ -75,7 +75,10 @@ func placeOf(fset *token.FileSet, pos token.Pos) place {
 func (j *judge) file(fset *token.FileSet, name string, content []byte, comments []comment) []Finding {
 	reaching := reachingComments(fset, name, content)
 	lines := strings.Split(string(content), "\n")
-	for i := range lines {
+	// A carriage return is part of a line end only where a line break follows
+	// it, as staticcheck's detector of generated files strips only "\r\n": the
+	// last line keeps a lone "\r", so that it is no generated-code line.
+	for i := 0; i < len(lines)-1; i++ {
 		lines[i] = strings.TrimSuffix(lines[i], "\r")
 	}
 	var findings []Finding

@@ -39,7 +39,8 @@ type CheckRun struct {
 
 // ModuleRun is one module's results: for Run, one for each check of
 // Input.Checks in order; for Fix, one for each check that has a Fix; and the
-// toolchain gofloor set for it, empty when it refused the module.
+// toolchain gofloor set for it, empty when it refused the module or could not
+// read its go.mod.
 type ModuleRun struct {
 	Module    *repo.Module
 	Toolchain string
@@ -72,7 +73,7 @@ func (p *prepared) stop(note string, cause []string) {
 }
 
 // Run, before the first check, chooses each module's toolchain, probes every
-// module not refused and, when a check needs dependencies, fetches them; then
+// module not stopped and, when a check needs dependencies, fetches them; then
 // runs the checks module by module. A module refused, unprobed or whose go.mod
 // cannot be read has error for every check, with the cause in the first
 // check's Text only. A failed fetch makes error only the checks that need
@@ -99,8 +100,9 @@ func Run(ctx context.Context, in Input) Results {
 // Fix runs the Fix of each check of in.Checks that has one, module by module,
 // in order, once each module's toolchain is chosen and probed as Run does them;
 // a module refused, unprobed or whose go.mod cannot be read gets error for each
-// such check, the cause in the first. A check's Fix runs in a module with no
-// packages too: neither fix loads a package. It fetches nothing.
+// such check, the cause in the first. A Fix gets no TagPlan: neither fix loads
+// packages. A check's Fix runs in a module with no packages too (J37). It
+// fetches nothing.
 func Fix(ctx context.Context, in Input) Results {
 	now := clock(in)
 	var fixers []checks.Check

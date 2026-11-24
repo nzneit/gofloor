@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -61,7 +60,7 @@ func lintCase(t *testing.T, l *ledger.Ledger, files map[string]string, tags repo
 	p := tools.Pinned{Dir: floortest.ToolsDir(t)}
 	tool, _ := l.Tool("golangci-lint")
 	folder := p.Folder(g, tool)
-	placeFile(t, filepath.Join(folder, tool.Name+exeSuffix()))
+	placeFile(t, filepath.Join(folder, tool.Name+floortest.ExeSuffix()))
 	res := checks.Lint.Run(context.Background(), checks.Input{
 		Shared: checks.Shared{Ledger: l, Tools: p, CacheDir: t.TempDir()}, Module: r.Modules[0], Go: g, Tags: tags})
 	return res, runs, folder
@@ -238,14 +237,6 @@ func placeFile(t *testing.T, path string) {
 	}
 }
 
-// exeSuffix is the suffix of a built tool's file on this system: ".exe" on Windows, else "".
-func exeSuffix() string {
-	if runtime.GOOS == "windows" {
-		return ".exe"
-	}
-	return ""
-}
-
 // TestLintStopsWhenTheToolCannotBeHad: an error of Pinned.Run ends the check at the first tag set,
 // as a tool that could not be had, with the error's lines, and golangci-lint never runs. The tool's
 // file is not placed, so Run builds it, and the stand-in go install exits 0 and makes nothing.
@@ -324,7 +315,7 @@ func lintAt(t *testing.T, l *ledger.Ledger, files map[string]string, tags repo.T
 	p := tools.Pinned{Dir: floortest.ToolsDir(t)}
 	tool, _ := l.Tool("golangci-lint")
 	folder := p.Folder(g, tool)
-	placeFile(t, filepath.Join(folder, tool.Name+exeSuffix()))
+	placeFile(t, filepath.Join(folder, tool.Name+floortest.ExeSuffix()))
 	res := checks.Lint.Run(context.Background(), checks.Input{
 		Shared: checks.Shared{Ledger: l, Tools: p, CacheDir: t.TempDir()}, Module: r.Modules[0], Go: g, Tags: tags})
 	return res, dir, folder
@@ -402,7 +393,7 @@ func TestAToolThatCannotBeHadAfterAFindingIsFail(t *testing.T) {
 	l := lintRows()
 	tool, _ := l.Tool("golangci-lint")
 	folder := p.Folder(g, tool)
-	placeFile(t, filepath.Join(folder, tool.Name+exeSuffix()))
+	placeFile(t, filepath.Join(folder, tool.Name+floortest.ExeSuffix()))
 	res := checks.Lint.Run(context.Background(), checks.Input{
 		Shared: checks.Shared{Ledger: l, Tools: p, CacheDir: t.TempDir()}, Module: r.Modules[0], Go: g,
 		Tags: repo.TagPlan{Sets: [][]string{{}, {"x"}}}})

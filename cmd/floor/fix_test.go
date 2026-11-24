@@ -36,7 +36,7 @@ func TestFixInARefusedModule(t *testing.T) {
 // fail, but fix counts no suppressions: tidy runs, no count is printed, and lint is the check the
 // Result line names (W16).
 func TestFixCountsNoSuppressions(t *testing.T) {
-	root := floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/r\n\n" + goLines(t), "r.go": "package r\n"})
+	root := floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/r\n\n" + floortest.GoLines(t, "1.26.0"), "r.go": "package r\n"})
 	// Embedded gives a new value on each call, so the added row is this test's alone.
 	l := ledger.Embedded()
 	l.Rows = append(l.Rows, ledger.Row{Rule: "badsilencer", Check: "lint", Tool: "golangci-lint", Silencers: []string{"^//(x"}})
@@ -87,5 +87,108 @@ func TestFixLeavesASymbolicLink(t *testing.T) {
 	b, err := os.ReadFile(victim)
 	if code != 0 || err != nil || string(b) != body || !strings.Contains(out, "   formatted 1 file; 1 file left as it is (generated, not a regular file, or named with `...`)\n") {
 		t.Fatalf("code %d, the file the link names: %q, %v; output:\n%s", code, b, err, out)
+	}
+}
+
+// TestFixDoesNotOpenAFileThroughAThreeDotsName is the case of the Critical: golangci-lint drops
+// every "..." from an argument, so a file a....go would name a.go, a link out of the module; fix
+// leaves both as they are, and the note counts them with their reasons (W25; 7, rule 11).
+func TestFixDoesNotOpenAFileThroughAThreeDotsName(t *testing.T) {
+	dir := floortest.WriteModule(t, map[string]string{
+		"go.mod":  "module example.com/m\n\n" + floortest.GoLines(t, "1.26.0"),
+		"a....go": "package m\n\nvar   x=1\n",
+	})
+	victim := filepath.Join(t.TempDir(), "victim.go")
+	body := "package m\n\nvar   y=1\n"
+	if err := os.WriteFile(victim, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(victim, filepath.Join(dir, "a.go")); err != nil {
+		t.Skipf("this system refuses a symbolic link: %v", err)
+	}
+	code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "fix")
+	b, err := os.ReadFile(victim)
+	mine, errName := os.ReadFile(filepath.Join(dir, "a....go"))
+	note := "   nothing to format; 2 files left as they are (generated, not regular files, or named with `...`)\n"
+	if code != 0 || err != nil || string(b) != body || errName != nil || string(mine) != "package m\n\nvar   x=1\n" ||
+		!strings.Contains(out, note) || lastLine(out) != "Result: DONE" {
+		t.Fatalf("code %d, the file the link names: %q, %v; a....go: %q, %v; output:\n%s", code, b, err, mine, errName, out)
+	}
+}
+
+// TestFixPrintsTheHeaderAndTheSkippedFolders: a whole fix prints the header and each folder gofloor
+// does not search (4.2; 7, rule 3; W25).
+func TestFixPrintsTheHeaderAndTheSkippedFolders(t *testing.T) {
+	code, out := runFloor(t, floortest.Fixture(t, "nested"), ledger.Embedded(), floortest.Env(t), "fix")
+	header := "floor v0.0.0-test · profile standard · " + floortest.Toolchain(t) + " · target linux/amd64\n\n"
+	want := "\n\nSkipped folders\n" +
+		"  .hidden: Go files not checked; the folder's name begins with a dot\n" +
+		"  _old: Go files not checked; the folder's name begins with an underscore\n" +
+		"  gen: Go files not checked; an ignore line in go.mod names it\n" +
+		"  testdata/inner: module not checked; it is inside testdata, which is not searched\n"
+	if code != 0 || !strings.HasPrefix(out, header) || !strings.Contains(out, want) || lastLine(out) != "Result: DONE" {
+		t.Fatalf("code %d, output:\n%s", code, out)
+	}
+}
+
+// fixTree writes a two-module fixture: the root module, with a file gofumpt formats and a subfolder,
+// a module with no packages, and a folder gofloor does not search, which holds an unformatted file.
+func fixTree(t *testing.T) string {
+	t.Helper()
+	return floortest.WriteModule(t, map[string]string{
+		"go.mod":       "module example.com/r\n\n" + floortest.GoLines(t, "1.26.0"),
+		"main.go":      "package r\n\nvar   x = 1\n\nvar _ = x\n",
+		"sub/sub.go":   "package sub\n",
+		"empty/go.mod": "module example.com/r/empty\n\n" + floortest.GoLines(t, "1.26.0"),
+		"_old/old.go":  "package old\n\nvar   y = 1\n",
+	})
+}
+
+// TestFixWritesOnlyTheAcceptedModulesGoFiles: a whole fix on a two-module fixture with a folder
+// gofloor does not search changes only go.mod, go.sum and .go files of the accepted module; a run
+// from a subfolder of the root module gives the same result; and the module with no packages gets
+// its fix lines (4.2; 7, rule 3; W25; J37).
+func TestFixWritesOnlyTheAcceptedModulesGoFiles(t *testing.T) {
+	dir := fixTree(t)
+	before := floortest.Tree(t, dir)
+	code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "fix")
+	after := floortest.Tree(t, dir)
+	sep := string(filepath.Separator)
+	var changed []string
+	for path, content := range after {
+		if before[path] == content {
+			continue
+		}
+		rel, err := filepath.Rel(dir, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		changed = append(changed, rel)
+		if strings.HasPrefix(rel, "empty"+sep) || strings.HasPrefix(rel, "_old"+sep) ||
+			rel != "go.mod" && rel != "go.sum" && !strings.HasSuffix(rel, ".go") {
+			t.Errorf("fix changed %q, which is not a go.mod, go.sum or .go file of the accepted module", rel)
+		}
+	}
+	mine := false
+	for _, rel := range changed {
+		mine = mine || rel == "main.go"
+	}
+	if code != 0 || !mine || lastLine(out) != "Result: DONE" {
+		t.Fatalf("code %d, changed %q, output:\n%s", code, changed, out)
+	}
+	blocks := map[string]string{}
+	for _, b := range strings.Split(out, "\n\n") {
+		heading, _, _ := strings.Cut(b, "\n")
+		blocks[heading] = b + "\n"
+	}
+	for _, want := range []string{"\ntidy              ok ", "\nlint              ok ", "   nothing to change\n", "   nothing to format\n"} {
+		if !strings.Contains(blocks["empty"], want) {
+			t.Errorf("the block of module empty lacks %q:\n%s", want, out)
+		}
+	}
+	second := fixTree(t)
+	code2, out2 := runFloor(t, filepath.Join(second, "sub"), ledger.Embedded(), floortest.Env(t), "fix")
+	if code2 != code || out2 != out {
+		t.Errorf("a run from a subfolder: code %d and output\n%s\nwant code %d and\n%s", code2, out2, code, out)
 	}
 }

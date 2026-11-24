@@ -42,7 +42,7 @@ func fixOn(t *testing.T, dir string, place bool, reply func(dir string, call int
 	tool, _ := l.Tool("golangci-lint")
 	folder := p.Folder(g, tool)
 	if place {
-		placeFile(t, filepath.Join(folder, tool.Name+exeSuffix()))
+		placeFile(t, filepath.Join(folder, tool.Name+floortest.ExeSuffix()))
 	}
 	res := checks.Lint.Fix(context.Background(), checks.Input{
 		Shared: checks.Shared{Ledger: l, Tools: p, CacheDir: t.TempDir()}, Module: r.Modules[0], Go: g})

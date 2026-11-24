@@ -95,20 +95,8 @@ func builtTools(t *testing.T) string {
 func moduleGo(t *testing.T, env []string) tools.Go {
 	t.Helper()
 	tc := floortest.Toolchain(t)
-	goLine := "go 1.26.0\n"
-	if tc != "go1.26.0" {
-		goLine += "\ntoolchain " + tc + "\n"
-	}
-	dir := floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/m\n\n" + goLine, "main.go": "package main\n\nfunc main() {}\n"})
+	dir := floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/m\n\n" + floortest.GoLines(t, "1.26.0"), "main.go": "package main\n\nfunc main() {}\n"})
 	return tools.Go{Dir: dir, Toolchain: tc, Env: env}
-}
-
-// exe is the suffix of an executable on this host.
-func exe() string {
-	if runtime.GOOS == "windows" {
-		return ".exe"
-	}
-	return ""
 }
 
 // standIn puts at path a symbolic link to this test binary, or on Windows,

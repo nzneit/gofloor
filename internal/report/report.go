@@ -85,7 +85,12 @@ func WriteError(w io.Writer, h Header, cause string) int {
 // WriteFix writes the output of fix (W25): the header, a line for each check
 // and module as the summary has them, each check's Text under its section, the
 // skipped folders, and the Result line. Returns 0 when every fix ran, else 2.
+// It panics, before it writes anything, for a fix result whose outcome is
+// neither ok nor error, which only a mistake in gofloor makes: a check's Fix
+// gives those two, and another would print "Result: DONE" for a fix that did
+// not run.
 func WriteFix(w io.Writer, in Input) int {
+	refuseNotFixes(in.Run)
 	several := len(in.Run.Modules) > 1
 	parts := append([][]string{{headerLine(in.Header)}, summary(in, several)}, sections(in, several)...)
 	// judge names each check with an error once, in check order.
@@ -97,6 +102,21 @@ func WriteFix(w io.Writer, in Input) int {
 	parts = append(parts, skipped(in.Skipped), []string{result})
 	writeParts(w, parts)
 	return code
+}
+
+// refuseNotFixes panics for a fix result whose outcome is neither ok nor error,
+// which only a mistake in gofloor makes (W25): another outcome would let the
+// run end "Result: DONE" though the fix did not run. The panic names the check
+// and the outcome, as judge names them.
+func refuseNotFixes(r runner.Results) {
+	for _, mr := range r.Modules {
+		for _, cr := range mr.Checks {
+			if cr.Result.Outcome == checks.OK || cr.Result.Outcome == checks.Error {
+				continue
+			}
+			panic("report: check " + cr.Name + moduleWhere(r, mr) + " has the outcome " + outcomeText(cr.Result.Outcome) + " in a fix")
+		}
+	}
 }
 
 // WriteUsage is for a command line gofloor does not accept: it writes the
@@ -428,19 +448,38 @@ type verdict struct {
 	order, failed, gaps, errors, unverified []string
 }
 
+// moduleWhere is " in module <path>" when r has more than one module, else "";
+// the path is escaped because the Go runtime prints a panic's text as it is.
+func moduleWhere(r runner.Results, mr runner.ModuleRun) string {
+	if len(r.Modules) > 1 {
+		return " in module " + checks.Printable(mr.Module.Path)
+	}
+	return ""
+}
+
+// outcomeText names o for a panic's text: its word, or its number when it is
+// none of the outcomes.
+func outcomeText(o checks.Outcome) string {
+	if o >= checks.OK && o <= checks.Unverified {
+		return o.String()
+	}
+	return fmt.Sprintf("%d", int(o))
+}
+
 // judge sorts the checks of r into a verdict. Check order is the order in which
 // the modules first name each check. It panics for a result whose outcome is
-// gap and whose Gap is empty, or unverified and whose Allowed is empty, which
-// only a mistake in gofloor makes: such a result would otherwise list nothing
-// as not verified, or as allowed, and pass in CI. The panic's text holds the
-// module's path escaped, because the Go runtime prints a panic's text as it is.
+// none of the six, gap and whose Gap is empty, or unverified and whose Allowed
+// is empty, which only a mistake in gofloor makes: such a result would
+// otherwise list nothing as not verified, or as allowed, and pass in CI, or
+// report success for a run with no verdict. The panic's text holds the module's
+// path escaped, because the Go runtime prints a panic's text as it is.
 func judge(r runner.Results) verdict {
 	var v verdict
 	for _, mr := range r.Modules {
 		for _, cr := range mr.Checks {
-			where := ""
-			if len(r.Modules) > 1 {
-				where = " in module " + checks.Printable(mr.Module.Path)
+			where := moduleWhere(r, mr)
+			if cr.Result.Outcome < checks.OK || cr.Result.Outcome > checks.Unverified {
+				panic("report: check " + cr.Name + where + " has the outcome " + outcomeText(cr.Result.Outcome) + ", which is none of the six")
 			}
 			if cr.Result.Outcome == checks.Gap && cr.Result.Gap == "" {
 				panic("report: check " + cr.Name + where + " has the outcome gap and no Gap")

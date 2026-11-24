@@ -22,14 +22,6 @@ var (
 	vuln     = ledger.Tool{Name: "govulncheck", Module: "golang.org/x/vuln", Package: "golang.org/x/vuln/cmd/govulncheck", Version: "v1.10.0", Toolchain: "go1.26.0"}
 )
 
-// exe is the suffix of an executable on this host.
-func exe() string {
-	if runtime.GOOS == "windows" {
-		return ".exe"
-	}
-	return ""
-}
-
 // installer is a fake Go command that writes nothing and answers every call with code and stderr.
 func installer(calls *[]call, code int, stderr string) ExecFunc {
 	return fake(calls, func([]string) Output {
@@ -43,7 +35,7 @@ func TestBuildRunsGoInstallWithTheFixedSettings(t *testing.T) {
 	exec := func(ctx context.Context, d string, env []string, argv []string) Output {
 		calls = append(calls, call{dir: d, env: slices.Clone(env), argv: slices.Clone(argv)})
 		gobin, _ := lookup(env, "GOBIN")
-		_ = os.WriteFile(filepath.Join(gobin, "golangci-lint"+exe()), []byte("built"), 0o755)
+		_ = os.WriteFile(filepath.Join(gobin, "golangci-lint"+floortest.ExeSuffix()), []byte("built"), 0o755)
 		return Output{}
 	}
 	g := Go{Dir: "/m", Toolchain: "go1.27.3", Env: []string{"PATH=/bin", "GOBIN=/elsewhere", "GOOS=windows", "CGO_ENABLED=1"}, Exec: exec}
@@ -52,7 +44,7 @@ func TestBuildRunsGoInstallWithTheFixedSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	final := filepath.Join(dir, "golangci-lint@v2.15.0", "go1.27.3-"+runtime.GOOS+"-"+runtime.GOARCH)
-	if path != filepath.Join(final, "golangci-lint"+exe()) {
+	if path != filepath.Join(final, "golangci-lint"+floortest.ExeSuffix()) {
 		t.Errorf("path %s", path)
 	}
 	if b, err := os.ReadFile(path); err != nil || string(b) != "built" {
@@ -106,12 +98,12 @@ func TestAToolThatIsBuiltIsUsedAsItIs(t *testing.T) {
 	if err := os.MkdirAll(final, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(final, "govulncheck"+exe()), []byte("old"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(final, "govulncheck"+floortest.ExeSuffix()), []byte("old"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	var calls []call
 	path, err := Build(context.Background(), Go{Dir: "/m", Toolchain: "go1.27.3", Exec: fake(&calls, nil)}, dir, vuln)
-	if err != nil || len(calls) != 0 || path != filepath.Join(final, "govulncheck"+exe()) {
+	if err != nil || len(calls) != 0 || path != filepath.Join(final, "govulncheck"+floortest.ExeSuffix()) {
 		t.Fatalf("path %s, err %v, calls %v", path, err, calls)
 	}
 }
@@ -142,7 +134,7 @@ func TestABuiltToolIsMadeGofloorsOwn(t *testing.T) {
 	dir := floortest.ToolsDir(t)
 	exec := func(_ context.Context, _ string, env []string, _ []string) Output {
 		gobin, _ := lookup(env, "GOBIN")
-		file := filepath.Join(gobin, "golangci-lint"+exe())
+		file := filepath.Join(gobin, "golangci-lint"+floortest.ExeSuffix())
 		if err := os.WriteFile(file, []byte("built"), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -201,7 +193,7 @@ func TestOldBuildFoldersAreRemovedWhenTheToolIsThere(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(final, "build-old"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(final, "golangci-lint"+exe()), []byte("built"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(final, "golangci-lint"+floortest.ExeSuffix()), []byte("built"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	old := time.Now().Add(-2 * time.Hour)
@@ -210,7 +202,7 @@ func TestOldBuildFoldersAreRemovedWhenTheToolIsThere(t *testing.T) {
 	}
 	var calls []call
 	path, err := Build(context.Background(), Go{Dir: "/m", Toolchain: "go1.27.3", Exec: fake(&calls, nil)}, dir, golangci)
-	if err != nil || path != filepath.Join(final, "golangci-lint"+exe()) || len(calls) != 0 {
+	if err != nil || path != filepath.Join(final, "golangci-lint"+floortest.ExeSuffix()) || len(calls) != 0 {
 		t.Fatalf("path %s, err %v, calls %v", path, err, calls)
 	}
 	if _, err := os.Stat(filepath.Join(final, "build-old")); !errors.Is(err, fs.ErrNotExist) {
@@ -231,7 +223,7 @@ func TestALostRenameUsesTheFileThatWon(t *testing.T) {
 	dir := floortest.ToolsDir(t)
 	exec := func(_ context.Context, _ string, env []string, _ []string) Output {
 		gobin, _ := lookup(env, "GOBIN")
-		_ = os.WriteFile(filepath.Join(gobin, "govulncheck"+exe()), []byte("mine"), 0o755)
+		_ = os.WriteFile(filepath.Join(gobin, "govulncheck"+floortest.ExeSuffix()), []byte("mine"), 0o755)
 		return Output{}
 	}
 	path, err := Build(context.Background(), Go{Dir: "/m", Toolchain: "go1.27.3", Exec: exec}, dir, vuln)
@@ -298,7 +290,7 @@ func TestBuildRefusesAToolFileThatIsNotGofloorsOwn(t *testing.T) {
 	if err := os.MkdirAll(final, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	file := filepath.Join(final, "golangci-lint"+exe())
+	file := filepath.Join(final, "golangci-lint"+floortest.ExeSuffix())
 	if err := os.WriteFile(file, []byte("planted"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -330,7 +322,7 @@ func TestAFolderThatCannotBeMade(t *testing.T) {
 // placeTool writes an empty file where p keeps t for g, so that Run builds nothing.
 func placeTool(t *testing.T, p Pinned, g Go, tool ledger.Tool) string {
 	t.Helper()
-	path := filepath.Join(p.Folder(g, tool), tool.Name+exe())
+	path := filepath.Join(p.Folder(g, tool), tool.Name+floortest.ExeSuffix())
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -498,14 +490,14 @@ func TestTheFolderIsNamedByTheBuildToolchain(t *testing.T) {
 	dir := floortest.ToolsDir(t)
 	exec := func(_ context.Context, _ string, env []string, _ []string) Output {
 		gobin, _ := lookup(env, "GOBIN")
-		_ = os.WriteFile(filepath.Join(gobin, "golangci-lint"+exe()), []byte("built"), 0o755)
+		_ = os.WriteFile(filepath.Join(gobin, "golangci-lint"+floortest.ExeSuffix()), []byte("built"), 0o755)
 		return Output{}
 	}
 	tool := golangci
 	tool.Toolchain = "go1.27.4"
 	g := Go{Dir: "/m", Toolchain: "go1.26.0", Exec: exec}
 	path, err := Build(context.Background(), g, dir, tool)
-	want := filepath.Join(dir, "golangci-lint@v2.15.0", "go1.27.4-"+runtime.GOOS+"-"+runtime.GOARCH, "golangci-lint"+exe())
+	want := filepath.Join(dir, "golangci-lint@v2.15.0", "go1.27.4-"+runtime.GOOS+"-"+runtime.GOARCH, "golangci-lint"+floortest.ExeSuffix())
 	if err != nil || path != want {
 		t.Fatalf("path %s, err %v; want %s", path, err, want)
 	}

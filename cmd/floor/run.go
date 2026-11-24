@@ -73,7 +73,8 @@ func archiveSource(inv invocation) osv.Source {
 // cache beside them; through fix, each module's go.mod and go.sum, which
 // tidy's go mod tidy rewrites, and the module's own Go files, which lint's
 // golangci-lint fmt formats; and, through the Go commands and the tools it
-// runs, Go's own caches. Its commands are check and fix.
+// runs, Go's own caches and Go's telemetry counters under the user's
+// configuration folder. Its commands are check and fix.
 func run(ctx context.Context, inv invocation) int {
 	w, l := inv.stdout, inv.ledger
 	var valid []string

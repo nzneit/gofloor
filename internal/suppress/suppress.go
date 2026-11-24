@@ -6,6 +6,7 @@
 package suppress
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/scanner"
@@ -67,8 +68,9 @@ const (
 // rows. It also fills Findings, when l has a row nolintlint: each suppression
 // not in the one form, by its first fault, and each comment or line that
 // silences a rule outside //nolint (W10, W15). The error names a file that
-// could not be read or a silencer that is not a regular expression; nothing
-// else stops it, and a file that does not parse is still read for its comments.
+// could not be read or is not a regular file, or a silencer that is not a
+// regular expression; nothing else stops it, and a file that does not parse is
+// still read for its comments.
 func Scan(m *repo.Module, l *ledger.Ledger) (Result, error) {
 	j, err := newJudge(l)
 	if err != nil {
@@ -78,6 +80,23 @@ func Scan(m *repo.Module, l *ledger.Ledger) (Result, error) {
 	fset := token.NewFileSet()
 	for _, p := range m.BuildFiles() {
 		name := filepath.Join(m.Dir, filepath.FromSlash(p))
+		// Lstat asks what the entry itself is before the file is opened: a
+		// named pipe or any other kind is not read, since reading one might
+		// never return. A symbolic link is followed, as the Go command may
+		// build the regular file it names (7, rule 7).
+		info, err := os.Lstat(name)
+		if err != nil {
+			return Result{}, err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			info, err = os.Stat(name)
+			if err != nil {
+				return Result{}, err
+			}
+		}
+		if !info.Mode().IsRegular() {
+			return Result{}, fmt.Errorf("%s: not a regular file", name)
+		}
 		content, err := os.ReadFile(name)
 		if err != nil {
 			return Result{}, err

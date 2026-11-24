@@ -6,7 +6,8 @@
 // them; through fix, each module's go.mod and go.sum, which tidy's go mod tidy
 // rewrites, and the module's own Go files, which lint's golangci-lint fmt
 // formats; and, through the Go commands and the tools it runs, Go's own caches
-// (section 8, "Where gofloor writes").
+// and Go's telemetry counters under the user's configuration folder (section 8,
+// "Where gofloor writes").
 package main
 
 import (
@@ -40,7 +41,7 @@ func main() {
 	cacheDir, cacheDirErr := cacheFolder(os.UserCacheDir())
 	toolsDir := ""
 	if cacheDirErr == nil {
-		toolsDir = filepath.Join(cacheDir, "tools")
+		toolsDir = toolsFolder(cacheDir)
 	}
 	os.Exit(run(context.Background(), invocation{
 		args:        os.Args[1:],
@@ -81,4 +82,10 @@ func cacheFolder(userCache string, err error) (string, error) {
 		return "", errors.New(userCache + " is not an absolute path")
 	}
 	return filepath.Join(userCache, "gofloor"), nil
+}
+
+// toolsFolder is the folder of the pinned tools, inside gofloor's cache folder
+// (8, "Where gofloor writes").
+func toolsFolder(cache string) string {
+	return filepath.Join(cache, "tools")
 }

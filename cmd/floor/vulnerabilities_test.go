@@ -82,7 +82,7 @@ func TestAStandardLibraryAdvisory(t *testing.T) {
 	tc := floortest.Toolchain(t)
 	minor, _, _ := strings.Cut(strings.TrimPrefix(tc, "go1."), ".")
 	dir := floortest.WriteModule(t, map[string]string{
-		"go.mod":   "module example.com/title\n\n" + goLines(t),
+		"go.mod":   "module example.com/title\n\n" + floortest.GoLines(t, "1.26.0"),
 		"title.go": "// Package title writes titles.\npackage title\n\nimport \"strings\"\n\n// Of returns s in title case.\nfunc Of(s string) string {\n\treturn strings.ToTitle(s)\n}\n",
 	})
 	code, out := runFloorDB(t, floortest.VulnDB(t, "variants", "GO-2026-0205.json"), testDates, dir, ledger.Embedded(), floortest.Env(t), "check", "vulnerabilities")
@@ -112,7 +112,7 @@ func TestACallInAnExternalTestPackage(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := floortest.WriteModule(t, map[string]string{
-		"go.mod":      "module example.com/lib\n\n" + goLines(t) + "\nrequire example.com/parser v1.4.0\n",
+		"go.mod":      "module example.com/lib\n\n" + floortest.GoLines(t, "1.26.0") + "\nrequire example.com/parser v1.4.0\n",
 		"go.sum":      string(sum),
 		"lib.go":      "// Package lib holds nothing that calls the parser.\npackage lib\n\n// Name is the package's name.\nconst Name = \"lib\"\n",
 		"lib_test.go": "package lib_test\n\nimport (\n\t\"testing\"\n\n\t\"example.com/parser\"\n)\n\nfunc TestParse(t *testing.T) {\n\tif len(parser.Parse(\"a b\")) != 2 {\n\t\tt.Fatal(\"want two fields\")\n\t}\n}\n",

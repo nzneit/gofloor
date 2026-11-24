@@ -109,7 +109,7 @@ func vulnCheck(t *testing.T, policy settings.Policy, now time.Time, dates checks
 	l := vulnLedger()
 	tool, _ := l.Tool("govulncheck")
 	folder := p.Folder(g, tool)
-	placeFile(t, filepath.Join(folder, tool.Name+exeSuffix()))
+	placeFile(t, filepath.Join(folder, tool.Name+floortest.ExeSuffix()))
 	res := checks.Vulnerabilities.Run(context.Background(), checks.Input{
 		Shared: checks.Shared{Dir: dir, Policy: policy, Ledger: l, Tools: p, CacheDir: t.TempDir(), VulnDB: address,
 			Now: func() time.Time { return now }, Dates: dates},
@@ -453,7 +453,7 @@ func TestAToolThatCannotBeHadAfterAnAdvisoryIsFail(t *testing.T) {
 	l := vulnLedger()
 	tool, _ := l.Tool("govulncheck")
 	folder := p.Folder(g, tool)
-	placeFile(t, filepath.Join(folder, tool.Name+exeSuffix()))
+	placeFile(t, filepath.Join(folder, tool.Name+floortest.ExeSuffix()))
 	res := checks.Vulnerabilities.Run(context.Background(), checks.Input{
 		Shared: checks.Shared{Dir: dir, Policy: standard, Ledger: l, Tools: p, CacheDir: t.TempDir(), VulnDB: "file:///db",
 			Now: func() time.Time { return noon }, Dates: on("example.com/parser", "v1.4.1", jan4)},

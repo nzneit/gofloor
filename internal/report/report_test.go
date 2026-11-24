@@ -95,6 +95,17 @@ func TestExitCodeAndResult(t *testing.T) {
 			t.Errorf("case %d: code %d, output ends\n%s\nwant %d and\n%s", i, code, b.String(), tt.code, tt.end)
 		}
 	}
+	// An outcome that is none of the six is refused before anything is written,
+	// and ExitCode and Write agree on its text (7, rule 1).
+	none := one(names[:1], []checks.Result{{Outcome: checks.Outcome(99)}}, []time.Duration{0})
+	var b strings.Builder
+	want := "report: check tidy has the outcome 99, which is none of the six"
+	if got := panicOf(func() { ExitCode(none, false) }); got != want {
+		t.Errorf("ExitCode panicked with %v, want %q", got, want)
+	}
+	if got := panicOf(func() { Write(&b, Input{Run: none, Ledger: ledger.Embedded()}) }); got != want || b.Len() != 0 {
+		t.Errorf("Write panicked with %v and wrote %q, want %q and nothing", got, b.String(), want)
+	}
 }
 
 // TestTheFirstExampleOfTheSpec: section 7's first example, as this plan assumes it (W19), from
@@ -145,7 +156,10 @@ func TestTwoModules(t *testing.T) {
 	}
 	run := runner.Results{Modules: []runner.ModuleRun{
 		mk(".", "go1.27.3", []time.Duration{1 * s, 10 * s, 20 * s},
-			checks.Result{}, checks.Result{Note: "tag sets: none"}, checks.Result{Note: "host linux/amd64, seed 42"}),
+			checks.Result{},
+			checks.Result{Outcome: checks.Fail, Note: "1 finding; tag sets: none", Groups: []checks.Group{{Rule: "build", Count: 1,
+				Findings: []checks.Finding{{File: filepath.Join(root, "main.go"), Line: 3, Col: 8, Message: "undefined: missing"}}}}},
+			checks.Result{Note: "host linux/amd64, seed 42"}),
 		mk("tools", "go1.26.0", []time.Duration{1 * s, 5 * s, 0},
 			checks.Result{},
 			checks.Result{Outcome: checks.Fail, Note: "1 finding; tag sets: none", Groups: []checks.Group{{Rule: "build", Count: 1,
@@ -206,15 +220,15 @@ func TestLeadingTabsOfLaterLines(t *testing.T) {
 }
 
 // TestAnOutcomeThatIsNoneStopsTheRun: Write panics on a result whose Outcome is
-// none of the outcomes, instead of printing fmt's %!s(PANIC=...).
+// none of the outcomes, before it writes anything, instead of printing fmt's
+// %!s(PANIC=...).
 func TestAnOutcomeThatIsNoneStopsTheRun(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("Write did not panic on an outcome that is none")
-		}
-	}()
+	var b strings.Builder
 	run := one([]string{"tidy"}, []checks.Result{{Outcome: checks.Outcome(99)}}, []time.Duration{0})
-	Write(&strings.Builder{}, Input{Run: run, Ledger: ledger.Embedded()})
+	v := panicOf(func() { Write(&b, Input{Run: run, Ledger: ledger.Embedded()}) })
+	if v == nil || b.Len() != 0 {
+		t.Errorf("Write panicked with %v and wrote %q, want a panic and nothing", v, b.String())
+	}
 }
 
 func TestHeadingsWithSeveralModules(t *testing.T) {
@@ -781,6 +795,39 @@ func TestWriteFix(t *testing.T) {
 	b.Reset()
 	if code := WriteFix(&b, Input{Run: run, Ledger: ledger.Embedded()}); code != 2 || !strings.HasSuffix(b.String(), "\n\nResult: ERROR (tidy)\n") {
 		t.Fatalf("code %d, output:\n%s", code, b.String())
+	}
+	run = one([]string{"tidy"}, []checks.Result{{Note: "nothing to change"}}, []time.Duration{0})
+	b.Reset()
+	code = WriteFix(&b, Input{Header: Header{Version: "v0.0.0-test"}, Run: run, Ledger: ledger.Embedded(),
+		Skipped: []repo.Skip{{Path: "_old", Why: "the folder's name begins with an underscore"}}})
+	want = "floor v0.0.0-test · target linux/amd64\n\ntidy              ok      0.0 s   nothing to change\n\n" +
+		"Skipped folders\n  _old: Go files not checked; the folder's name begins with an underscore\n\nResult: DONE\n"
+	if code != 0 || b.String() != want {
+		t.Fatalf("with a skipped folder: code %d, output:\n%s\nwant:\n%s", code, b.String(), want)
+	}
+	run = one([]string{"tidy"}, []checks.Result{{Note: hostile, Text: []string{hostile}}}, []time.Duration{0})
+	b.Reset()
+	code = WriteFix(&b, Input{Header: Header{Version: "v0.0.0-test"}, Run: run, Ledger: ledger.Embedded()})
+	out := b.String()
+	onlyPrintable(t, out)
+	for _, want := range []string{
+		"\n" + fmt.Sprintf("%-18sok      0.0 s   ", "tidy") + hostileEscaped + "\n", // the fix summary's note
+		"\n  " + hostileEscaped + "\n", // the fix's Text
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("hostile text: output lacks %q:\n%q", want, out)
+		}
+	}
+}
+
+// TestAFixResultThatIsNotAFixStopsWrite: WriteFix refuses a fix result whose outcome is neither ok
+// nor error, before it writes anything, as Write refuses a gap with no reason (W25).
+func TestAFixResultThatIsNotAFixStopsWrite(t *testing.T) {
+	var b strings.Builder
+	run := one([]string{"tidy"}, []checks.Result{{Outcome: checks.Fail, Note: "not tidy"}}, []time.Duration{0})
+	v := panicOf(func() { WriteFix(&b, Input{Run: run, Ledger: ledger.Embedded()}) })
+	if want := "report: check tidy has the outcome FAIL in a fix"; v != want || b.Len() != 0 {
+		t.Errorf("WriteFix panicked with %v and wrote %q, want %q and nothing", v, b.String(), want)
 	}
 }
 
