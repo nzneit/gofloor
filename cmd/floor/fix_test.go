@@ -85,7 +85,7 @@ func TestFixLeavesASymbolicLink(t *testing.T) {
 	}
 	code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "fix")
 	b, err := os.ReadFile(victim)
-	if code != 0 || err != nil || string(b) != body || !strings.Contains(out, "   formatted 1 file; 1 file left as it is (generated, or not a regular file)\n") {
+	if code != 0 || err != nil || string(b) != body || !strings.Contains(out, "   formatted 1 file; 1 file left as it is (generated, not a regular file, or named with `...`)\n") {
 		t.Fatalf("code %d, the file the link names: %q, %v; output:\n%s", code, b, err, out)
 	}
 }
