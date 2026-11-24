@@ -2,9 +2,9 @@
 // order, once each module's toolchain is chosen and probed and, when a check
 // of the run needs them, its dependencies are fetched, and keeps a check from
 // running where rules 1, 2, 7 and 12 of section 5 say; or, for the command
-// fix, runs the Fix of each check that has one after the same preparation.
-// Knows no check by name, only what each declares, so a new check needs no
-// change.
+// fix, runs the Fix of each check that has one after the same choice and
+// probe, and fetches nothing. Knows no check by name, only what each
+// declares, so a new check needs no change.
 package runner
 
 import (
@@ -37,9 +37,9 @@ type CheckRun struct {
 	Took   time.Duration
 }
 
-// ModuleRun is one module's results, one for each check of Input.Checks in
-// order, and the toolchain gofloor set for it, empty when it refused the
-// module.
+// ModuleRun is one module's results: for Run, one for each check of
+// Input.Checks in order; for Fix, one for each check that has a Fix; and the
+// toolchain gofloor set for it, empty when it refused the module.
 type ModuleRun struct {
 	Module    *repo.Module
 	Toolchain string

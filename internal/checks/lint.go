@@ -17,11 +17,11 @@ import (
 
 // Lint is the check that the module passes the lint rows, once for each tag
 // set (5, rule 3): golangci-lint's findings, the suppressions that break the one
-// form or match nothing, and the count of generated files that are not linted.
-// Writes only gofloor's cache folder. Its Fix is golangci-lint fmt on the
-// module's own files, named one by one: formatting only, no lint rule's own fix
-// (W24). A file that is generated or not a regular file is left as it is,
-// and counted.
+// form or match nothing, the comments that silence a rule outside //nolint, and
+// the count of generated files that are not linted. Its Run writes only
+// gofloor's cache folder. Its Fix is golangci-lint fmt on the module's own
+// files, named one by one: formatting only, no lint rule's own fix (W24). A
+// file that is generated or not a regular file is left as it is, and counted.
 var Lint = Check{Name: "lint", NeedsPackages: true, NeedsDependencies: true, After: []string{"build"}, Run: lint, Fix: lintFix}
 
 // The notes of lint that are not counts ("Fixed texts", "lint").
@@ -226,8 +226,9 @@ func lint(ctx context.Context, in Input) Result {
 // issue is of a rule in rules, and every report that a suppression matches
 // nothing names a file inside dir. Otherwise the run could not run (5, rule
 // 10), and the issues are nil and the text says why: how it ended and what it
-// printed, each issue whose linter is not a rule, such as a type error
-// golangci-lint reports as typecheck, or each file outside the module.
+// printed, that what it printed is not a document gofloor can read, each issue
+// whose linter is not a rule, such as a type error golangci-lint reports as
+// typecheck, or each file outside the module.
 func readLintRun(command string, out tools.Output, rules map[string]bool, dir string) ([]golangciIssue, []string) {
 	if out.Code != 0 && out.Code != 1 {
 		return nil, couldNotRun(command, out).Text

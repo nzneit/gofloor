@@ -24,10 +24,11 @@ const lintFixBytes = 30000
 // named as ".", the host's separator and its path, so that a name that begins
 // with "-" is not a flag. A file that is generated or not a regular file is not
 // handed to the tool, which would write through a symbolic link, and is counted
-// in the note; the note also counts the files whose bytes the calls changed. A
-// call's standard error holds its warnings, which are shown and do not make the
-// fix fail; a call that exited other than 0, or a file that cannot be examined
-// or read, is error, and the calls after a failed one are not made.
+// in the note; a hard link is not detected (J29): it is handed to the tool,
+// which writes through it. The note also counts the files whose bytes the calls
+// changed. A call's standard error holds its warnings, which are shown and do
+// not make the fix fail; a call that exited other than 0, or a file that cannot
+// be examined or read, is error, and the calls after a failed one are not made.
 func lintFix(ctx context.Context, in Input) Result {
 	setup, res, ok := lintPrepare(in)
 	if !ok {

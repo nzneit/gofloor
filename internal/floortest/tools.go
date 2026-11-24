@@ -32,9 +32,9 @@ var (
 
 // ToolProxy returns NAME=value entries for Env that let a Go command build
 // gofloor's pinned tools with no network: GOPROXY names the download folder of
-// the machine's module cache as one file proxy (tried on go1.27.3), and when the toolchain
-// under test is not the running Go, PATH begins with a link to it, as
-// ModuleProxy's does.
+// the machine's module cache as one file proxy (tried on go1.27.3), and when
+// the toolchain under test is not the running Go, PATH begins with a link to
+// it, as ModuleProxy's does.
 func ToolProxy(t testing.TB) []string {
 	t.Helper()
 	cache := machineModCache(t)

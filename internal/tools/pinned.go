@@ -32,7 +32,7 @@ type Pinned struct {
 // there. The tool reads g's module as analysis does, under the module's
 // toolchain. A nil error means the tool was run, and Output holds what it gave
 // whatever its exit code, with Code -1 and Err when its file could not start
-// or a signal stopped it; the error says why the tool could not be had.
+// or a signal stopped it; the error says why the tool could not be had or run.
 func (p Pinned) Run(ctx context.Context, g Go, t ledger.Tool, args ...string) (Output, error) {
 	if p.Err != nil {
 		return Output{}, fmt.Errorf("%s could not be had: gofloor has no cache folder: %w", t.Name, p.Err)
@@ -62,13 +62,17 @@ func (p Pinned) Run(ctx context.Context, g Go, t ledger.Tool, args ...string) (O
 	// of the module's toolchain (8, mechanic 2).
 	// The target's variables are Analyse's (5, rule 5); each removed variable
 	// would change what a tool reads or reports (W5).
-	// The tool takes its working folder from os.Getwd, which returns PWD only
-	// when PWD names that folder, and else the path with symbolic links
-	// resolved; os/exec sets PWD only for a nil environment. So PWD names g's
-	// folder, and the file names the tool gives keep that folder's form, as
-	// the Go command's own packages loader does for go list.
+	// The tool takes its working folder from os.Getwd: on Unix, that returns
+	// PWD when PWD names that folder, and else the path with symbolic links
+	// resolved; on Windows it never reads PWD. os/exec sets PWD only for a nil
+	// environment. So PWD names g's folder, and the file names the tool gives
+	// keep that folder's form, as golang.org/x/tools/go/packages, which the two
+	// tools use, does for the go list it runs.
 	own := []string{"GOOS=linux", "GOARCH=amd64", "GOAMD64=v1", "CGO_ENABLED=0", "PATH=" + search, "GOROOT=" + root, "GOPACKAGESDRIVER=off", "PWD=" + g.Dir}
 	unset := []string{"GOVERSION"}
+	// golangci-lint alone has a cache to keep beside its file and two variables
+	// to remove; the ledger's table of tools has no field for either, so its
+	// name is checked here (W5).
 	if t.Name == "golangci-lint" {
 		own = append(own, "GOLANGCI_LINT_CACHE="+filepath.Join(p.Folder(g, t), "cache"))
 		unset = append(unset, "GOLANGCI_DIFF_PROCESSOR_PATCH", "GOLANGCI_LINT_CACHEPROG")
@@ -117,6 +121,8 @@ func Build(ctx context.Context, g Go, dir string, t ledger.Tool) (string, error)
 	if err != nil {
 		return "", failure(notBuilt, Output{Code: -1, Err: err})
 	}
+	// A failure to remove it is ignored: a later build removes the folder when
+	// it is more than an hour old.
 	defer os.RemoveAll(build)
 	env := make([]string, 0, len(g.Env)+1)
 	for _, e := range g.Env {

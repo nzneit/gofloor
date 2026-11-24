@@ -66,7 +66,7 @@ func TestAStreamGofloorCannotRead(t *testing.T) {
 	}
 }
 
-// TestUnreachable takes each distinct line of a failed fetch that ends with exit code 1 (tried on
+// TestUnreachable takes each distinct line of a failed run that ends with exit code 1 (tried on
 // go1.26.0 and go1.27.3): only the words that net/http gives a failed request, with the real
 // address, are the database that could not be reached (W17); a 404, 500 or 403 status, unreadable
 // data and a missing file could not run.

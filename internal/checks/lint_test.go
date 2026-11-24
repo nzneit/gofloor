@@ -41,7 +41,8 @@ func recorded(t *testing.T, name string) string {
 }
 
 // lintCase is one run of Lint on a module of files with the tag plan tags, golangci-lint answering
-// reply(args after "run"). It returns the result and the argument lists golangci-lint got.
+// reply(its arguments, beginning with "run"). It returns the result and the argument lists
+// golangci-lint got.
 func lintCase(t *testing.T, l *ledger.Ledger, files map[string]string, tags repo.TagPlan, reply func(args []string) tools.Output) (checks.Result, [][]string, string) {
 	t.Helper()
 	files["go.mod"] = "module example.com/m\n\ngo 1.26.0\n"

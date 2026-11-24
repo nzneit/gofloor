@@ -63,7 +63,8 @@ var tidyFiles = []string{"go.mod", "go.sum"}
 // it changed, by their bytes before and after; an absent go.sum is empty. When
 // go.mod, or go.sum where it exists, is not a regular file, go mod tidy is not
 // run, since it writes through a go.mod that is a symbolic link (J33), and the
-// note names the first such file. An exit code other than 0 could not run; a
+// note names the first such file; a hard link is not detected (J29), and go mod
+// tidy would write through it. An exit code other than 0 could not run; a
 // successful run's standard error is not shown (J15). A file that cannot be
 // examined or read is error, with the system's error as Text.
 func tidyFix(ctx context.Context, in Input) Result {

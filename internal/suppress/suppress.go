@@ -43,7 +43,7 @@ type Finding struct {
 
 // Fault is which rule a Finding breaks, in the order a suppression is judged:
 // Slashes, Space, Every, Names, NamesNolintlint, NotARule, NoReason, OwnLine,
-// NextLine; then Silencer, LineDirective and GeneratedLine for comments that
+// NextLine; then Silencer, LineDirective and GeneratedLine for findings that
 // are not suppressions. Its words are lint's (Fixed texts), not this package's.
 type Fault int
 

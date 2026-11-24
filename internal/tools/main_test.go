@@ -75,7 +75,8 @@ func standInGo(log string) int {
 	return 1
 }
 
-// builtTools gives the folder of the pinned tools for the toolchain under test, built once.
+// builtTools gives the folder of the pinned tools for the toolchain under test,
+// built once.
 func builtTools(t *testing.T) string {
 	t.Helper()
 	return floortest.Tools(t, func(dir string, env []string) error {
@@ -89,8 +90,8 @@ func builtTools(t *testing.T) string {
 	})
 }
 
-// moduleGo gives the Go command of a new module whose go.mod names the toolchain under test as
-// floortest.Fixture writes it.
+// moduleGo gives the Go command of a new module whose go.mod names the
+// toolchain under test as floortest.Fixture writes it.
 func moduleGo(t *testing.T, env []string) tools.Go {
 	t.Helper()
 	tc := floortest.Toolchain(t)

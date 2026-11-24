@@ -2,10 +2,10 @@
 // code of 4.4, made from the results of a run, and the output of the command
 // fix (W25). Knows each check only by its name and its result, and writes
 // nothing until it has the whole run. Every line is escaped as it is written,
-// a tab kept (7, rule 11). Every module
-// path, skipped folder, skipped folder's reason, finding path and suppression
-// name it writes itself goes through checks.Printable first, which escapes a
-// tab too, since a folder's name comes from the repository (P12).
+// a tab kept (7, rule 11). Every module path, skipped folder, skipped
+// folder's reason, finding path and suppression name it writes itself goes
+// through checks.Printable first, which escapes a tab too, since a folder's
+// name comes from the repository (P12).
 package report
 
 import (

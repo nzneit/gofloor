@@ -32,8 +32,9 @@ type silencer struct {
 }
 
 // newJudge compiles the silencers of l's lint rows. It gives nil when l has no
-// row nolintlint: with that row switched off no comment is judged. The error
-// names the row and the pattern that is not a regular expression (J35).
+// row nolintlint and every silencer compiles, since with that row switched off
+// no comment is judged. The error names the row and the pattern that is not a
+// regular expression (J35).
 func newJudge(l *ledger.Ledger) (*judge, error) {
 	j := &judge{rules: map[string]bool{}}
 	on := false
@@ -82,7 +83,7 @@ func (j *judge) file(fset *token.FileSet, name string, content []byte, comments 
 		at := placeOf(fset, c.pos)
 		// A comment that starts a generated-code line gets only the line's
 		// GeneratedLine finding below, even when a silencer matches it too,
-		// because that finding's text names the linters that skip the file.
+		// because that finding's message names the linters that skip the file.
 		if at.col == 1 && generatedLine(lines[at.line-1]) {
 			continue
 		}
