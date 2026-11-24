@@ -520,13 +520,14 @@ discovery already computes, and the ledger trades two row fields for a table of 
 
 ## Fixed texts
 
-Every text this plan adds or changes, once; the two texts the final fix wave adds are marked. `<n>`,
-`<m>`, `<k>` are numbers; a word in the plural is written
-in the singular for 1 (`1 finding`, `1 generated file not linted`, `1 file left as it is (generated,
-or not a regular file)`). A text built from a value of the repository or the machine passes through
-`checks.Printable` where it is built (7, rule 11); `report` escapes every line again as it writes it.
-The texts under a check are `Result.Text` lines; the report puts two spaces before each, and four
-before each line of a group.
+Every text this plan adds or changes, once. `<n>`,
+`<m>`, `<k>` are numbers; a word in the plural is written in the singular for 1 (`1 finding`,
+`1 generated file not linted`, ``1 file left as it is (generated, not a regular file, or named with `...`)``).
+A text built from a value of the repository or the machine is escaped through `checks.Printable`
+where it is built, or, for the lines a command printed, by `checks.GoCommandText` before they are
+written, which makes a tab at the start of an indented line two spaces (7, rule 11); `report`
+escapes every line again as it writes it. The texts under a check are `Result.Text` lines; the
+report puts two spaces before each, and four before each line of a group.
 
 **The tools** (`internal/tools`, Tasks 3 and 4; each an error's first line, the Go command's printed
 lines or the system's error after it with two spaces before each):
@@ -536,9 +537,24 @@ lines or the system's error after it with two spaces before each):
 | No build toolchain | `<name> <version> could not be built: no build toolchain for <g's> and <t's>` |
 | The build fails | `<name> <version> could not be built with <toolchain>` |
 | The rename fails, no final file | `<name> <version> could not be put in place` |
+| The built file cannot be made mode 0755 | `<name> <version> could not be put in place`, then the system's error |
 | No cache folder | `<name> could not be had: gofloor has no cache folder: <cause>` |
 | The tools' folder is not absolute | `<name> could not be had: the tools' folder "<dir>" is not an absolute path`, the folder quoted as Go quotes a string |
+| The tools' folder or a tool's file is not gofloor's own (Unix) | `<name> <version> could not be had: <path> is not gofloor's own (its owner, its mode or its kind)` |
 | No folder for the toolchain | `<name> could not be run: the toolchain <toolchain> gave no folder of its own` |
+
+**gofloor's own reads** (Tasks 1 and 2): `<n>` is a line's number and `<verb>` a go.mod verb.
+
+| Case | Text |
+| --- | --- |
+| `settings.Load`, a `floor.json` that is there and is not a regular file | `floor.json: cannot read: <path>: not a regular file` |
+| `repo.ParseGoMod`, a `)` with no open block | `line <n>: a ) with no open block` |
+| `repo.ParseGoMod`, a block opened by a verb that does not open one | `line <n>: the verb <verb> does not open a block` |
+| `ledger.Parse`, text after the JSON object | `text after the JSON object` |
+
+A go.mod that `ParseGoMod` refuses stops its module, and the runner prints the error after
+`go.mod cannot be read: `; `Embedded` stops with `ledger: the embedded ledger.json does not parse: `
+and the ledger's error after it.
 
 **`lint`** (Task 10):
 
@@ -554,6 +570,7 @@ lines or the system's error after it with two spaces before each):
 | Text, a run's exit code | `golangci-lint run[ --build-tags <a,b>] exited with <code>:`, then what it printed |
 | Text, a run's document | `golangci-lint run[ --build-tags <a,b>] printed what gofloor cannot read:`, then what it printed |
 | Text, an issue that is not a rule | `golangci-lint run[ --build-tags <a,b>] reported what is not a finding of a rule of this floor:`, then `  <linter>: <text>` for each |
+| Text, a file outside the module | `golangci-lint run[ --build-tags <a,b>] reported a file outside the module:`, then `  <file>` for each file, sorted, each once |
 | Text, a run killed | `golangci-lint run[ --build-tags <a,b>] could not start or was stopped: <error>` |
 | Text, last line after a run that could not run (G7) | `The tool is in <folder>; removing that folder makes the next run build it again.` |
 
@@ -579,10 +596,11 @@ The messages of `suppressionMessage`, `<c>` the comment's text, `<t>` the tail
 with one or more, sorted (plan 1's form); the stop:
 `Result: ERROR (suppressions could not be counted: <error>)`.
 
-**The scan's error for a silencer** (Task 7; J35):
+**The scan's errors** (Tasks 7 and 8):
 `row <rule>: silencer <pattern> is not a regular expression: <error>`, `<error>` being Go's `regexp`
-error; `lint` prints it under the note `the suppressions could not be read`, and the count's stop
-prints it as its `<error>`.
+error (J35), and, for a build file of the module that the Go command may build and that is not a
+regular file, `<path>: not a regular file`; `lint` prints either under the note `the suppressions
+could not be read`, and the count's stop prints it as its `<error>`.
 
 **`vulnerabilities`** (Tasks 15 to 17; `<date>` is `YYYY-MM-DD` in UTC; `<fixed>` is govulncheck's
 own text of the fixed version, through `Printable`, `<x.y.z>` the standard library's without its
@@ -620,14 +638,19 @@ version are on the advisory's first line (W33).
 | `tidy`'s note | `nothing to change`; `changed go.mod`; `changed go.sum`; `changed go.mod and go.sum`; `<name> left as it is (not a regular file)`, `<name>` being `go.mod` or `go.sum` |
 | `tidy` fails | note `go mod tidy could not run`; text `go mod tidy exited with <code>:` and what it printed |
 | `tidy`, a file cannot be examined or read before the run | note `go mod tidy could not run`; text the system's error through `Printable` |
-| `tidy`, a file cannot be read after the run | note `go mod tidy ran, but go.mod or go.sum could not be read afterwards` (to be built by the final fix wave) |
-| `lint`'s note | `nothing to format`; `formatted <n> files`; then `; <k> files left as they are (generated, or not regular files)` when `k` is not 0 |
+| `tidy`, a file cannot be read after the run | note `go mod tidy ran, but go.mod or go.sum could not be read afterwards`; text the system's error through `Printable` |
+| `lint`'s note | `nothing to format`; `formatted <n> files`; then ``; 1 file left as it is (generated, not a regular file, or named with `...`)`` when one file is left, or ``; <k> files left as they are (generated, not regular files, or named with `...`)`` for more |
 | `lint`'s warnings | `golangci-lint fmt left these warnings:`, then each line of its standard error with two spaces before it |
 | `lint` fails | note `golangci-lint fmt could not run`; text `golangci-lint fmt exited with <code>:`, what it printed, and the line that names the tool's folder |
 | `lint`'s fix, the steps it shares with `lint` | they keep `lint`'s notes and texts; an error of `Pinned.Run` is noted `golangci-lint could not be had` |
 | `lint`, a file cannot be examined or read before the calls | note `golangci-lint fmt could not run`; text the system's error through `Printable` |
-| `lint`, a file cannot be read after the calls | note `golangci-lint fmt ran, but a file could not be read afterwards` (to be built by the final fix wave) |
+| `lint`, a file cannot be read after the calls | note `golangci-lint fmt ran, but a file could not be read afterwards`; text the system's error through `Printable` |
 | The last line | `Result: DONE` when every fix ran; `Result: ERROR (<checks>)` otherwise |
+
+**A panic's text** (Tasks 8 and 18), which the Go runtime prints: `report: check <check> has the
+outcome <outcome> in a fix` and `report: check <check> has the outcome <outcome>, which is none of
+the six`; a run of several modules adds ` in module <module>` after the check's name, and an
+outcome outside the six is named by its number. gofloor stops before it writes a line.
 
 The output of `fix` for a module whose two fixes changed something:
 
@@ -722,15 +745,16 @@ entry gained were confirmed by the maintainer on 2026-11-24, as the entry says.
   folder is on another file system, a killed write leaves a cut-short file under the final name, and
   the next `go install` keeps it; the rename never showed a partial file in 160 installs and 104
   kills. Alternative: a lock, which the standard library lacks on Windows. Costs: a killed build
-  leaves its `build-*` folder (up to 58 MB) until a later build in that tool's folder, which comes
-  only when the tool's file is missing, so in practice until someone removes the folder; Go's own
-  work folders stay in the temporary folder; builds for older toolchains are never removed; on
-  Windows a rename over a running tool fails and the run uses the file there (read, not tried).
-  Spec 14, point 13.
+  leaves its `build-*` folder (up to 58 MB) until a later build or run of that tool in that folder,
+  more than an hour after the folder was last written, which removes it whether the tool's file is
+  there or not; Go's own work folders stay in the temporary folder; builds for older toolchains are
+  never removed; on Windows a rename over a running tool fails and the run uses the file there
+  (read, not tried). Spec 14, point 13.
 - **W5. A tool's run environment** (G5). Built: the target's variables; `GOROOT` set to the module's
   toolchain's folder and `PWD` set to the module's folder, both confirmed by the maintainer on
-  2026-11-24; the `bin` folder of the module's toolchain first on `PATH`, read with `go env GOROOT`;
-  `GOPACKAGESDRIVER=off`; no `GOVERSION`; for golangci-lint its cache beside the tool's file, and
+  2026-11-24; the `bin` folder of the module's toolchain first on `PATH`, read with `go env GOROOT`
+  with `GOROOT=` in place of an inherited one, since the command prints an inherited `GOROOT` as it
+  is; `GOPACKAGESDRIVER=off`; no `GOVERSION`; for golangci-lint its cache beside the tool's file, and
   neither `GOLANGCI_DIFF_PROCESSOR_PATCH` nor `GOLANGCI_LINT_CACHEPROG`. Why: go/packages asks the
   Go version with `GO111MODULE=off`, which ignores `GOTOOLCHAIN`, and a govulncheck built by
   go1.26.0 failed on every module with the host's go1.27.3 first (H5, section 5); each removed
@@ -990,7 +1014,8 @@ Each changes nothing the spec fixes. Tasks cite them as J1 to J37.
   (`golangci-lint fmt ./-x.go` formats the file: tried, H8, point 1).
 - **J15.** `fix` reports what changed by comparing each file's bytes before and after; `tidy`'s
   successful standard error is not shown.
-- **J16.** `fix` stops where `check` stops before its checks, and prints the same header.
+- **J16.** `fix` stops where `check` stops before its checks, but for the count of suppressions, which
+  is `check`'s, and prints the same header.
 - **J17.** `fix`'s last line on success is `Result: DONE`.
 - **J18.** An advisory below the policy's level is neither printed nor counted.
 - **J19.** The note says `inside grace` when nothing is past grace, and `inside it` after
@@ -1015,7 +1040,9 @@ Each changes nothing the spec fixes. Tasks cite them as J1 to J37.
   could not run.
 - **J29.** `fix` does not detect a hard link among the module's `.go` files, which `fmt` writes
   through (H4, section 7), nor a `go.mod` or `go.sum` that is a hard link, which `go mod tidy` would
-  write through (not tried; H9, item 1 tried a symbolic link).
+  write through (not tried; H9, item 1 tried a symbolic link). A guard asks about the name when the
+  module's files are listed, not about the object a tool opens when it writes, so a name that
+  changes after the listing is not seen.
 - **J30.** How the suite gets a built tool: each test package that needs the real tools builds each
   tool once for the test process by `tools.Build`, from the machine's module cache used as a file
   proxy (`floortest.ToolProxy`; T1c; H8, point 6), never inside a run of gofloor under test; a
@@ -1044,11 +1071,11 @@ Each changes nothing the spec fixes. Tasks cite them as J1 to J37.
 
 ## Changes made while the plan is executed
 
-The controller ruled on Y1 to Y22 while the tasks were built, and on Y23 and Y24 after them. Each is
-built, and each names the task it belongs to. The task files are as they were approved; where they
-differ from this section, this section says what the code does. This README cites them as Y1 to Y24.
-They were not put to the maintainer one by one: the final report lists them for the maintainer's
-word.
+The controller ruled on Y1 to Y22 while the tasks were built, on Y23 and Y24 after them, and on Y25
+to Y36 in the final fix wave. Each is built, and each names the task it belongs to. The task files
+are as they were approved; where they differ from this section, this section says what the code
+does. This README cites them as Y1 to Y36. They were not put to the maintainer one by one: the final
+report lists them for the maintainer's word.
 
 - **Y1. An `osv` message that comes twice reads as one** (Task 14). The real run printed six
   advisories twice, as equal copies. Equal copies read as one; two copies of one ID with different
@@ -1076,7 +1103,9 @@ word.
   failing stays untested: no test provokes it in a way that holds on the three systems.
 - **Y4. A tool's run sets `GOROOT`** (Task 4). A `GOROOT` inherited from the environment can name
   another toolchain, and the module's own `go` then reads that toolchain's standard library;
-  setting it also gives golangci-lint, which reads `GOROOT` itself, the right value. It changes the
+  setting it also gives golangci-lint, which reads `GOROOT` itself, the right value. The
+  `go env GOROOT` that names the folder runs with `GOROOT=` in place of an inherited one, since the
+  command prints an inherited `GOROOT` as it is, even another toolchain's. It changes the
   section 8 sentence, the Global Constraint's sentence on a tool's run and W5; the third sentence of
   `Run`'s comment in Task 4's Interfaces block is superseded by the code's comment
   (`internal/tools/pinned.go`, `Pinned.Run`). The maintainer confirmed the two variables on
@@ -1139,7 +1168,8 @@ word.
   0, the module's paths and contents unchanged, and exactly one `config-<hex>.json` under
   `<cache>/lint`; the mutation `CacheDir: inv.dir` is shown to fail it. The two comments on what the
   command writes are corrected in `main.go` and `run.go`. Minor 2, the join of the tools' folder,
-  stays deferred. Why: the test guards section 8's "Where gofloor writes" for every check at once.
+  is built in the final fix wave by `toolsFolder` in `main`, with a test of the join. Why: the test
+  guards section 8's "Where gofloor writes" for every check at once.
 - **Y15. The embedded silencers are checked both ways** (Task 13, taking Task 12's minor 1).
   `TestTheEmbeddedSilencers` gains the reverse check that every embedded row with silencers is in
   its helper's list, with a mutation shown. Why: a silencer on a row outside the helper's list
@@ -1201,8 +1231,97 @@ word.
   Tasks 10 and 19, reads as built "Its Run writes only gofloor's cache folder." and names the
   comments that silence a rule, so that Interfaces sentence is superseded on those two points. Its
   six checks are the hygiene pass's checklist.
+- **Y25. A name that holds `...` is left out of `lint`'s fix** (Task 19). `lintFix` leaves out of
+  the calls, and counts with the generated and non-regular files, every build-file slash path that
+  holds `...`, before it asks what the entry is: golangci-lint drops every `...` from an argument,
+  so the name it opens can be another file, and that file can be a link out of the module, which
+  the tool would write through. The note counts each such file with its reason ("Fixed texts"). A
+  read of a file after the calls that fails gives `error`, noted `golangci-lint fmt ran, but a file
+  could not be read afterwards`, with the system's error after it, since the run may have changed
+  the files. A test of the stand-in shows that the call's arguments hold no path with `...` and
+  that the note counts the file; a real `fix` on a module of `a....go` and a link `a.go` to a file
+  outside it leaves both byte for byte as they were and counts the file. No test provokes a file
+  that cannot be examined or read before the calls: `lint` reads every build file in its scan
+  before the fix, so the fix cannot reach such a file, and the note `golangci-lint fmt could not
+  run` with the system's error after it is built by no test.
+- **Y26. `go env GOROOT` runs with `GOROOT=` in place of an inherited one** (Task 4). `goRoot` runs
+  `go env GOROOT` with `GOROOT=` in place of the environment's value, since the command prints an
+  inherited `GOROOT` as it is, even another toolchain's, and the `GOROOT` and the `bin` folder a
+  tool's run gets would then name that toolchain (8, mechanic 2). A test with the real Go command
+  gives the same folder with an inherited `GOROOT` that is no Go root as it does without it, and
+  that folder holds `src`; the suite's real build-and-run test also asserts that govulncheck's line
+  names its toolchain.
+- **Y27. The tools' folder and a tool's file must be gofloor's own** (Tasks 3 and 4). On Unix,
+  `Build` refuses a tools' folder that is there and is not a folder gofloor made (one that is no
+  link, is the current user's, and that group or others may not write), and a tool's file that is
+  there and is not a regular file of that owner and mode; the error's first line is
+  `<name> <version> could not be had: <path> is not gofloor's own (its owner, its mode or its kind)`,
+  and nothing is built or run. Why: another account's folder, one that group or others may write, or
+  an entry of another kind could hold a tool that gofloor did not build (8, "Where gofloor writes").
+  On Windows neither is checked, and an entry at the tool's name is used only when it is a regular
+  file. A built tool is made mode 0755 before it is put in place, since a umask of 002 leaves the Go
+  command's 0775, which the rule would refuse. A test hands the tools a folder made 0700 by
+  `floortest.ToolsDir(t)`; the mode's refusal is provoked and the owner's is not tested.
+- **Y28. A tool that could not be had after a set ran or a finding was read fails the check**
+  (Tasks 10 and 15). In `lint`, when `Pinned.Run` gives an error after a tag set's run was read or a
+  finding exists, the scan's included, the error's lines are kept, through `GoCommandText`, as the
+  lines of a run that could not run are, and the result is the one with the findings: `FAIL`, the
+  error's lines beside the findings and the line that names the tool's folder after them (5, rule
+  10). With a set read and no finding, the result is `error`, noted `golangci-lint could not run`;
+  before either, it stays `error`, noted `golangci-lint could not be had`. `vulnerabilities` has the
+  same shape: after a run was read, an error is shown beside the advisories, and an advisory past
+  grace makes the check `FAIL`; with none past grace it is `error`, noted `govulncheck could not
+  run`, and before any run was read, `error`, noted `govulncheck could not be had`. Why: a finding
+  or an advisory is not lost in silence to a tool that could not be had.
+- **Y29. A file that is not a regular file where gofloor reads** (Tasks 2 and 8). `settings.Load`
+  refuses a `floor.json` that is there and is not a regular file, as it refuses a link to a missing
+  file; the first gives `floor.json: cannot read: <path>: not a regular file`, so a named pipe is
+  never opened, and a link to a regular file is still read. `suppress.Scan` asks what each build
+  file is before it reads it: a folder, a named pipe or a socket gives `<path>: not a regular
+  file`, which `lint` prints under the note `the suppressions could not be read`, and the count's
+  stop prints it as its error, with exit code 2. A symbolic link is followed, since the Go command
+  may build the regular file it names, and a link whose target cannot be examined gives the read's
+  own error, as before. `repo`'s read of the module's Go files refuses such an entry too, and such
+  a file is judged as one Go cannot judge, which the Go command reports.
+- **Y30. An outcome that is none of the six stops `report`** (Tasks 8 and 18). `judge`, which
+  `Write` and `ExitCode` call first, panics with `report: check <check> has the outcome <outcome>,
+  which is none of the six` before a line is written; the module's path is added when the run has
+  more than one module, and a value that is none of the six words is named by its number. `Write`
+  and `ExitCode` give the same text. Why: such a value would otherwise let `ExitCode` return 0 for a
+  result that `Write` cannot print.
+- **Y31. A report that names a file outside the module is printed once for each file** (Task 10).
+  `readLintRun` collects the names in a set, sorts them and prints each once under the heading
+  `<command> reported a file outside the module:`; such a report cannot be matched with the tag
+  sets that compile its file, so the run is one that could not run and the finding does not pass in
+  silence (5, rule 10). A test with three reports for two files, one of them named twice, holds it.
+- **Y32. `Pinned.Folder` names no folder when there is none** (Task 4). `Folder` returns "" when the
+  `Pinned` has an error or a folder that is not absolute, since no such folder was made; the zero
+  `Pinned` gives none too. G7's line names a folder for the author to remove, and with no folder
+  there is none to name. Three values, an error, a relative folder and the zero `Pinned`, give no
+  folder.
+- **Y33. Old build folders are removed when the tool's file is there** (Task 3). `Build` removes the
+  tool's folder's `build-*` folders that are more than an hour old before it returns on a tool's
+  file that is there, since no other build would come for a stale folder (W4, 14, point 13). A
+  test with a tool's file and an old `build-old` folder gets the file, no call to the Go command,
+  and no folder.
+- **Y34. `lint`'s fix keeps a hash of each file's bytes** (Task 19). `lintFix` keeps
+  `sha256.Sum256` of each file in place of the bytes and compares the hash after the calls, so a
+  file whose bytes the tool changed is counted; no text changes. Why: the whole bytes of every file
+  need not be held for the comparison.
+- **Y35. `floortest.VulnDB` refuses an index that could hide an advisory** (Task 16). `VulnDB` fails
+  the test when any range's type is not `SEMVER`, and when a module has a fix beside a range that
+  ends with an `introduced`, since the index's one `fixed` version cannot hold both; its comment
+  and its failure say that a fixed version in this suite's advisories must be dot-separated whole
+  numbers and that the helper refuses a prerelease. Two rows hold it, and the suite's own
+  advisories still pass.
+- **Y36. One helper for a fixture's go.mod lines, and one for the name of a built tool** (the final
+  fix wave). `floortest.GoLines(t, version)` gives the go line and, unless it names the toolchain
+  under test, the toolchain line, and `floortest.ExeSuffix()` gives the suffix a built tool's name
+  takes; every copy of either rule in the suite uses them, and the only other writer is
+  `internal/tools/choice_test.go`, which writes the rule of `tools.ReleaseToolchain` and not this
+  one. Why: a copy of either rule would drift from the others.
 
-Two more sentences of the task files are superseded where the plan was wrong or silent, and the
+Further sentences of the task files are superseded where the plan was wrong or silent, and the
 code decides: `TestFixCountsNoSuppressions`, Task 18's own test, has the shape Task 19's dispatch
 ruled; and the reading's error form of govulncheck's stream is `message <n>: <what>` (Y18), not the
 `<n>th message: <what>` of Task 14's brief.
@@ -1262,7 +1381,9 @@ says something else than an item's words, because the code differs, the item say
    with one or more: each suppression outside a generated file counts once for each name, as
    golangci-lint reads it, and once under `all` when it suppresses every rule. A Go file of a module
    that the Go command may build, and that cannot be read, stops the run with exit code 2 before the
-   checks." (W16)
+   checks." (W16) The spec's text differs here from what the code prints: the code prints two spaces
+   before each name, `  <name> <count>`, as "The count" above gives it, where the spec's text has
+   none; the correction waits for the maintainer's word.
 7. Section 14, point 6, as a record: "Built: a suppression matches nothing only when every tag set
    that compiles its file reports it unused." (W13)
 8. Section 14, point 7, as a record: "Built: golangci-lint's path mode is set to absolute paths,
@@ -1355,7 +1476,11 @@ says something else than an item's words, because the code differs, the item say
 27. Section 7, rule 11, its list of texts escaped where they are built, gains: "the comment of a
     suppression finding and the name it gives, the paths of a call site and of a require line, a
     pinned tool's folder, and the errors of the lint configuration and of the count of
-    suppressions".
+    suppressions". The spec's text differs here from what the code prints: the list lacks the name of
+    each suppression in the count and the system's error when a fix cannot examine or read a file,
+    and the sentence that counts the forms says two where the code has three, since a tab at the
+    start of a line a pinned tool printed is made two spaces before the line is escaped; the
+    correction waits for the maintainer's word.
 28. Section 6.2, rule 4: "For a fixed version that is not a stable toolchain the message names no
     command: it says that the toolchain line is to be raised to a stable Go release that holds the
     fix." (W32)
