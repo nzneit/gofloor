@@ -33,20 +33,21 @@ arm64 host; no test and no run has reached the real archive or its server. On 20
 of section 7, rule 11 was built into the one place that writes every line, as the maintainer chose
 on 2026-11-21 (end of section 2); its tests have run on linux/amd64 under go1.27.3 and go1.26.0.
 On 2026-11-22 and 2026-11-23 the pinned tools, the checks `lint` and `vulnerabilities`, the
-suppressions with their count, and the command `fix` were built. The build needed decisions that
-the text did not hold; the maintainer confirmed them on 2026-11-22, and the text states them (end
-of section 2). Their tests have run on linux/amd64 under go1.27.3 and go1.26.0, with the two tools
-built from the machine's module cache and no network, and not on macOS, Windows or an arm64 host;
-no test reaches the real archive or the real database. `init` and the release are not built, and
-the repository is not public.
+suppressions with their count, and the command `fix` were built. The build needed decisions that the
+text did not hold; the maintainer confirmed them on 2026-11-22, and two variables of a tool's run on
+2026-11-24, and the text states them (end of section 2). Their tests have run on linux/amd64 under
+go1.27.3 and go1.26.0, with the two tools built from the machine's module cache and no network, and
+not on macOS, Windows or an arm64 host; no test reaches the real archive or the real database. A
+row's evidence and the readable ledger document (section 9.2) are not built yet. `init` and the
+release are not built, and the repository is not public.
 
 `gofloor` is a working name for the repository and the module. `floor` is the working name of the
 command. Until version 1 only the maintainer's own projects pin it, so a rename stays cheap.
 
 Every measurement in this document was made on 2026-11-18 on one Linux machine with 16 cores, with
-the tool versions that section 3 names, and, for the trials of section 16, on the dates and with the
-Go toolchains named there. The raw outputs were in a session scratch folder and are not kept.
-Measure again before relying on one.
+the tool versions that section 3 names, and, for the trials recorded in sections 14 and 16, on the
+dates and with the Go toolchains named there. The raw outputs were in a session scratch folder and
+are not kept. Measure again before relying on one.
 
 ## 1. Purpose
 
@@ -280,26 +281,27 @@ and the text did not hold: a table of tools, and a row that names its tool (sect
 tool lives, and its build beside its final name, renamed into
 place with no lock (section 8, mechanic 1, and section 14, point 13); the environment of a tool's
 build and of its run (section 8); `nolintlint` at its defaults for a suppression that matches
-nothing (section 9.5), and the texts of the 33 rows (section 9.1, point 5); a part of its own,
-`suppress`, for the comments that silence a rule (section 8); the one form of a suppression, what a
-suppression is, a suppression on a line of its own, a suppression that reaches the next line, the
-comments that silence a rule, and what a suppression under several tag sets matches (section 7,
-rules 6 and 7, and section 14, point 6); generated files left out of `lint` and counted on its line
-(section 7, rule 1, and section 14, point 18); golangci-lint's path mode (section 14, point 7); the
-count on every run, which a file it cannot read stops (section 7, rule 7); the Go database's gap
-told by its address and its message, an advisory whose publication date gofloor cannot read,
-advisories against the Go command, the call that only a test file of the package itself makes, and
-no time limit on govulncheck (section 6.2); a standard-library fix that is not a stable release
-(section 6.2, rules 2 and 4); the failing advisories as one group of the row `vulnerabilities`, and
-that row's location line (section 7, rules 5 and 11); the gap provoked with the database's real
-address made unreachable through a local proxy (section 9.3); a run with no cache folder, and where
-the configuration and golangci-lint's cache are written (sections 4.4, 5.1 and 8); the rows that
-report almost the same case as another, each alone on a narrow one (section 9.1, point 3); the
-tool's build without `-trimpath` (section 14, point 22); and `fix`'s repair, which is a tidy module
-file and formatting and no lint rule's own fix, and its output (sections 4.2 and 10). The smaller
-rulings of the build are written in where they apply. On 2026-11-24 the maintainer confirmed the two
-variables that a tool's run gets beyond the first form of its sentence, `GOROOT` and `PWD`, with
-section 8 as the place that states them.
+nothing (section 9.5), and the texts of the 33 rows the build added, held in the ledger file
+(section 9.2) as section 9.1, point 5 asks; a part of its own, `suppress`, for the comments that
+silence a rule (section 8); the one form of a suppression, what a suppression is, a suppression on a
+line of its own, a suppression that reaches the next line, the comments that silence a rule, and
+what a suppression under several tag sets matches (section 7, rules 6 and 7, and section 14, point
+6); generated files left out of `lint` and counted on its line (section 7, rule 1, and section 14,
+point 18); golangci-lint's path mode (section 14, point 7); the count on every run, which a file it
+cannot read stops (section 7, rule 7); the Go database's gap told by its address and its message, an
+advisory whose publication date gofloor cannot read, advisories against the Go command, the call
+that only a test file of the package itself makes, and no time limit on govulncheck (section 6.2); a
+standard-library fix that is not a stable release (section 6.2, rules 2 and 4); the failing
+advisories as one group of the row `vulnerabilities`, and that row's location line (section 7, rules
+5 and 11); the gap provoked with the database's real address made unreachable through a local proxy
+(section 9.3); a run with no cache folder, and where the configuration and golangci-lint's cache are
+written (sections 4.4 and 8); the rows that report almost the same case as another, each alone on a
+narrow one (section 9.1, point 3); the tool's build without `-trimpath` (section 8, mechanic 2); and
+`fix`'s repair, which is a tidy module file and formatting and no lint rule's own fix, and its
+output (section 4.2; section 10 gives the instruction file's sentence). The smaller rulings of the
+build are written in where they apply. On 2026-11-24 the maintainer confirmed two more variables of
+a tool's run, `GOROOT`, set to the module's toolchain's folder, and `PWD`, set to the module's
+folder; section 8 is the place that states them.
 
 A limit stated plainly: "loosening needs a written reason" makes a bypass visible, not
 impossible. An agent can always write a reason. Judging the reason stays with review.
@@ -540,12 +542,12 @@ Rules across the checks:
     finding when the Go command prints it at a file position, as a malformed build line, as an
     import cycle or as two packages in one folder; any other output of a failed build is a check
     that could not run, unless another tag set gave a finding; that output is then shown beside
-    the findings. So for `lint` and `vulnerabilities`: a run of one tag set that could not run,
-    beside a finding of another, is shown beside the findings, and the check fails. An import cycle
-    that a test file closes is one of those findings. A position
-    line that reports an internal compiler error, or that says only that there were too many
-    errors, is not a finding. `tidy` fails only when the Go command exits with 1 and prints a diff
-    of `go.mod` or of `go.sum`. `test` fails only for a failure that the Go command names: a test,
+    the findings. An import cycle that a test file closes is one of those findings. So for `lint`
+    and `vulnerabilities`: a run of one tag set that could not run, beside a finding of another,
+    is shown beside the findings, and the check fails. A position line that reports an internal
+    compiler error, or that says only that there were too many errors, is not a finding. `tidy`
+    fails only when the Go command exits with 1 and prints a diff of `go.mod` or of `go.sum`.
+    `test` fails only for a failure that the Go command names: a test,
     a package, or, on the target, a build of one of the module's own packages; rule 6 says what
     such a build is on another host. When the Go command cannot build a package whose import path
     is neither the module's nor below it, such as the standard library's cgo support with a C
@@ -702,10 +704,10 @@ build). These are the three levels at which govulncheck reports.
    module that only such a file imports is not reported at any level (section 16).
 6. **When the vulnerability database cannot be reached, the check is a named gap**, which in CI
    gives exit code 2. The database counts as not reached when govulncheck, given the address
-   `https://vuln.go.dev`, reports that its request got no answer: a line of its standard error
-   begins `govulncheck: fetching vulnerabilities: Get "`. No time limit is set on govulncheck. A
-   database that answers with an error, or with data the tool cannot read, is not a gap; it is a
-   check that could not run (section 4.4).
+   `https://vuln.go.dev`, reports that its request got no answer: a line of its standard error holds
+   `govulncheck: fetching vulnerabilities: Get "`. No time limit is set on govulncheck. A database
+   that answers with an error, or with data the tool cannot read, is not a gap; it is a check that
+   could not run (section 4.4).
 
 Not built yet: an exception for one advisory, with a reason and an end date. It is the precise
 tool for a fix that cannot be taken. Until it exists, the only relief is a longer grace period
@@ -1119,15 +1121,15 @@ Rerun one check: go tool floor check lint
 
 The example uses the findings of section 3, whose lint totals count one rule set that is not a
 candidate (section 9.5). Its fixable count is that of gofumpt's findings (section 9.5), because
-`fix` applies formatting only (section 4.2); golangci-lint itself could fix 111 (section 3). Its
-two dates are worked from the advisories' publication dates alone;
-the dates of the fixed versions were not read. Its seed is made up, and its `build` line leaves
-out the number of files that no tag set compiles, which was not measured. Its `compromised` time
-is that of osv-scanner, which the check no longer runs (section 16). The call site of its second
-advisory was not kept, so that line is missing too. It is drawn as one block, as for a single
-module; with rollproof's two modules the summary would have two (rule 3). Its `test` line also
-leaves out the skipped tests and the packages tested without the race detector and cgo (section 5,
-rule 13), which were not checked on rollproof.
+`fix` applies formatting only (section 4.2); golangci-lint itself could fix 111 (section 3). Its two
+dates are worked from the advisories' publication dates alone; the dates of the fixed versions were
+not read, so a real run would print each advisory's clock line (section 6.2, rule 2), which the
+example leaves out. Its seed is made up, and its `build` line leaves out the number of files that no
+tag set compiles, which was not measured. Its `compromised` time is that of osv-scanner, which the
+check no longer runs (section 16). The call site of its second advisory was not kept, so that line
+is missing too. It is drawn as one block, as for a single module; with rollproof's two modules the
+summary would have two (rule 3). Its `test` line also leaves out the skipped tests and the packages
+tested without the race detector and cgo (section 5, rule 13), which were not checked on rollproof.
 
 A second example, made up to show the other outcomes: a run outside CI on a Windows host with no
 C compiler, with one finding that has no published fix. It exits with code 0.
@@ -1276,16 +1278,17 @@ Rules:
    - `build` prints the compiler's or vet's position and message, an import cycle and two packages
      in one folder as the Go command's own lines, and a malformed build line as the file and the
      message;
-   - `vulnerabilities` prints, for each advisory, the module and version, its status, the call
-     site when it is `called` and has one or, for a module that is not the standard library, the
-     `go.mod` require line, and the fix of section 6.2, rule 4; the advisories past grace as one
-     group of the row `vulnerabilities`, the warnings and those with no published fix after it;
+   - `vulnerabilities` prints, for each advisory, the module and version, its status, the call site
+     when it is `called` and has one or, for a module that is not the standard library, the `go.mod`
+     require line, and the `Fix:` line, `go get <module>@<fixed>` or, for the standard library, the
+     fix of section 6.2, rule 4; the advisories past grace as one group of the row
+     `vulnerabilities`, the warnings and those with no published fix after it;
    - `test` follows rule 9.
 6. **One form of suppression:** `//nolint:<rule>[,<rule>...] // <reason>` at the end of the line
    it is for. Each rule is a lint rule of this floor, in lower case, other than nolintlint; the
    reason has a character one can see. Every other suppression outside a generated file is a
    finding of nolintlint. So is a suppression that golangci-lint would also apply to the next
-   line, because code or a comment there starts in the column where the suppression's comment
+   line, because code or a comment there starts in the column where the suppression's comment group
    begins; an empty line after the suppressed line ends that. So is a suppression that matches
    nothing in every tag set that compiles its file, and a comment that silences a rule outside
    `//nolint`: a linter's own directive, a `//line` or `/*line` comment, and a generated-code line
@@ -2790,9 +2793,20 @@ Tried on 2026-11-22 and 2026-11-23 on linux/amd64, for sections 4.2, 5, 6.2, 7, 
   (end of section 2). Their tests pass on linux/amd64 under go1.27.3 and go1.26.0, with the two
   tools built from the machine's module cache and no network. Nothing of them has run on macOS,
   Windows or an arm64 host, and no test reaches the real archive or the real database.
-- Not tried: the two commands of the fetch hint, which need the network; `-trimpath` with the two
-  tools; macOS, Windows and arm64; an old `build-*` folder that cannot be removed; and a rename of
-  the lint configuration that fails while its file exists.
+- Not tried: the two commands the test harness names when the tools cannot be built, which fill the
+  machine's module cache with the tools' modules and need the network; `-trimpath` at a tool's
+  build; macOS, Windows and arm64; the removal of the folder of a killed build when it cannot be
+  removed; and the writing of the lint configuration by a rename that fails while the file is there.
+- Tried on 2026-11-24 on linux/amd64 with go1.27.3, with golangci-lint 2.15.0 built by gofloor: 18
+  shapes, 36 formatted modules; every suppression that silenced a finding on a later line was itself
+  reported (section 7, rule 6), because a suppression that is a trailing comment is always the last
+  comment of its group, so the line the scan tests is the line the tool stretches from. Not tried:
+  the same shapes under go1.26.0.
+- Not built: the findings for seven comments of golangci-lint's linters that silence a rule (section
+  7, rule 6). The scan reports such a comment by the patterns its row carries, and no row carries a
+  pattern for these; each is accepted for now, with a visible line and no written reason, and the
+  plan's README (`docs/plans/2026-11-22-plan-3-tools/README.md`) lists the seven beside its decision
+  W15.
 
 ## 17. Alternatives considered
 
