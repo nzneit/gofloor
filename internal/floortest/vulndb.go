@@ -29,8 +29,8 @@ func VulnDB(t testing.TB, set string, names ...string) string {
 // and the cause: a module whose fixed events, in file order, do not ascend
 // (each compared as dot-separated whole numbers, which a fixed version in this
 // suite's advisories must be; the helper refuses a prerelease), a range whose
-// type is not SEMVER, and a fix in one range with an introduced at the end of
-// any range that would hide the advisory from later versions.
+// type is not SEMVER, and any fix given beside a range that ends with an
+// introduced, whatever the introduced's version.
 func vulnDB(t testing.TB, src string, names ...string) string {
 	t.Helper()
 	if len(names) == 0 {
@@ -137,7 +137,7 @@ func vulnDB(t testing.TB, src string, names ...string) string {
 			// every later one affected, which an index that keeps a fix from
 			// any of the module's ranges cannot say.
 			if open != "" && fixed[path] != "" {
-				t.Fatalf("%s: a range of %s is introduced again at %q after its fix %s, so the index's fixed would hide the advisory from later versions", name, path, open, fixed[path])
+				t.Fatalf("%s: a range of %s ends with the introduced %q and the module has a fix %s, so the index's one fixed version cannot hold both", name, path, open, fixed[path])
 			}
 		}
 		for _, path := range order {

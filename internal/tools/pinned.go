@@ -97,9 +97,9 @@ func (p Pinned) Folder(g Go, t ledger.Tool) string {
 }
 
 // Build returns the path of tool t's file built for the module of g, in the
-// tools' folder dir; a file already there is used, and a build never leaves a
-// partial file at that path. The error says why the tool could not be had,
-// with the Go command's output.
+// tools' folder dir; a file already there that is gofloor's own is used, and a
+// build never leaves a partial file at that path. The error says why the tool
+// could not be had, with the Go command's output.
 func Build(ctx context.Context, g Go, dir string, t ledger.Tool) (string, error) {
 	toolchain, folder, ok := place(dir, g, t)
 	if !ok {
@@ -113,7 +113,7 @@ func Build(ctx context.Context, g Go, dir string, t ledger.Tool) (string, error)
 	// (8, "Where gofloor writes").
 	if fi, err := os.Lstat(dir); err == nil && runtime.GOOS != "windows" &&
 		(!fi.IsDir() || fi.Mode().Perm()&0o022 != 0 || !ownedByCurrentUser(fi)) {
-		return "", notGofoorsOwn(t, dir)
+		return "", notGofloorsOwn(t, dir)
 	}
 	suffix := ""
 	if runtime.GOOS == "windows" {
@@ -162,6 +162,15 @@ func Build(ctx context.Context, g Go, dir string, t ledger.Tool) (string, error)
 		out.Code, out.Err = -1, err
 		return "", failure(notBuilt, out)
 	}
+	// The Go command writes the tool with 0777 & ^umask, as 0775 under a umask
+	// of 002, so it is made 0755, the mode the rule asks of a tool's file,
+	// before it is put in place; Windows has no such mode (8, "Where gofloor
+	// writes").
+	if runtime.GOOS != "windows" {
+		if err := os.Chmod(built, 0o755); err != nil {
+			return "", failure(t.Name+" "+t.Version+" could not be put in place", Output{Code: -1, Err: err})
+		}
+	}
 	if err := rename(built, final); err != nil {
 		// Another run's rename won, or on Windows the file there is in use
 		// (W4): the file at the final name is used when it is gofloor's own.
@@ -180,32 +189,38 @@ func Build(ctx context.Context, g Go, dir string, t ledger.Tool) (string, error)
 // an entry that is not gofloor's own. On Unix, t's file must be a regular file
 // owned by the current user and without a write bit for group or others; on
 // Windows it must be a regular file, and its owner and mode are not checked (8,
-// "Where gofloor writes").
+// "Where gofloor writes"). On Windows the entry is looked at as it resolves, so
+// a link to a regular file is used, as before; on Unix the entry itself must be
+// a regular file.
 func existingToolFile(path string, t ledger.Tool) (file string, ok bool, err error) {
-	fi, err := os.Lstat(path)
+	look := os.Lstat
+	if runtime.GOOS == "windows" {
+		look = os.Stat
+	}
+	fi, err := look(path)
 	if err != nil {
 		return "", false, nil
 	}
 	if !fi.Mode().IsRegular() {
 		// On Unix an entry at a tool's name that is no regular file is not one
-		// that gofloor made, and it is refused; on Windows it is passed over,
-		// as before.
+		// that gofloor made, and it is refused; on Windows a file that is not
+		// regular is passed over, as before.
 		if runtime.GOOS != "windows" {
-			return "", false, notGofoorsOwn(t, path)
+			return "", false, notGofloorsOwn(t, path)
 		}
 		return "", false, nil
 	}
 	if runtime.GOOS != "windows" && (fi.Mode().Perm()&0o022 != 0 || !ownedByCurrentUser(fi)) {
-		return "", false, notGofoorsOwn(t, path)
+		return "", false, notGofloorsOwn(t, path)
 	}
 	return path, true, nil
 }
 
-// notGofoorsOwn is the refusal of a tools' folder or a tool's file that gofloor
+// notGofloorsOwn is the refusal of a tools' folder or a tool's file that gofloor
 // did not make: another user's, one that group or others may write, or an entry
 // that is not of the kind gofloor writes there.
-func notGofoorsOwn(t ledger.Tool, path string) error {
-	return errors.New(t.Name + " " + t.Version + " could not be had: " + path + " is not gofloor's own (its owner or its mode)")
+func notGofloorsOwn(t ledger.Tool, path string) error {
+	return errors.New(t.Name + " " + t.Version + " could not be had: " + path + " is not gofloor's own (its owner, its mode or its kind)")
 }
 
 // place returns the build toolchain of t for g's module and the folder in dir

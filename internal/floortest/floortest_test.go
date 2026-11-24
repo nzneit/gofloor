@@ -371,11 +371,11 @@ func TestVulnDBRefusesAnIndexThatCouldHideAnAdvisory(t *testing.T) {
 		{`[{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.27.50"}, {"introduced": "1.26.0"}, {"fixed": "1.26.50"}]}]`,
 			"do not ascend (1.26.50 after 1.27.50)"},
 		{`[{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.4.1"}, {"introduced": "1.5.0"}]}]`,
-			`is introduced again at "1.5.0" after its fix 1.4.1`},
+			`ends with the introduced "1.5.0" and the module has a fix 1.4.1`},
 		// A fix in one range and an introduced at the end of another: the index would keep the fix and
 		// hide the advisory from the versions the second range says are affected.
 		{`[{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.4.1"}]}, {"type": "SEMVER", "events": [{"introduced": "1.5.0"}]}]`,
-			`is introduced again at "1.5.0" after its fix 1.4.1`},
+			`ends with the introduced "1.5.0" and the module has a fix 1.4.1`},
 		{`[{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.4.1-rc.1"}]}]`,
 			`the fixed version "1.4.1-rc.1" of example.com/parser is not dot-separated whole numbers`},
 		// The index gives govulncheck a version, so only SEMVER ranges can be read.

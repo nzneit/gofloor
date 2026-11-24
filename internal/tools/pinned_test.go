@@ -132,6 +132,44 @@ func TestAFailedBuildLeavesNoFile(t *testing.T) {
 	}
 }
 
+// TestABuiltToolIsMadeGofloorsOwn: the Go command writes the tool with 0777 & ^umask, as 0775 under
+// a umask of 002, so Build makes the file 0755 before it is put in place, and the next Build uses it
+// (8, "Where gofloor writes").
+func TestABuiltToolIsMadeGofloorsOwn(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no mode of this kind, and Build makes no chmod there")
+	}
+	dir := t.TempDir()
+	exec := func(_ context.Context, _ string, env []string, _ []string) Output {
+		gobin, _ := lookup(env, "GOBIN")
+		file := filepath.Join(gobin, "golangci-lint"+exe())
+		if err := os.WriteFile(file, []byte("built"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(file, 0o775); err != nil {
+			t.Fatal(err)
+		}
+		return Output{}
+	}
+	g := Go{Dir: "/m", Toolchain: "go1.27.3", Exec: exec}
+	path, err := Build(context.Background(), g, dir, golangci)
+	if err != nil {
+		t.Fatalf("Build of a tool that the umask left 0775: %v", err)
+	}
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("the built file: %v", err)
+	}
+	if fi.Mode().Perm() != 0o755 {
+		t.Fatalf("the built file's mode: %v, want 0755", fi.Mode())
+	}
+	var calls []call
+	again, err := Build(context.Background(), Go{Dir: "/m", Toolchain: "go1.27.3", Exec: fake(&calls, nil)}, dir, golangci)
+	if err != nil || again != path || len(calls) != 0 {
+		t.Fatalf("the next Build: path %s, err %v, calls %v", again, err, calls)
+	}
+}
+
 func TestOldBuildFoldersAreRemoved(t *testing.T) {
 	dir := t.TempDir()
 	final := filepath.Join(dir, "golangci-lint@v2.15.0", "go1.27.3-"+runtime.GOOS+"-"+runtime.GOARCH)
@@ -235,9 +273,9 @@ func skipUnlessOwnerAndModeAreChecked(t *testing.T) {
 	}
 }
 
-// TestBuildRefusesAToolsFolderThatIsNotGofoorsOwn: on Unix, a tools' folder that group or others may
+// TestBuildRefusesAToolsFolderThatIsNotGofloorsOwn: on Unix, a tools' folder that group or others may
 // write is not gofloor's own, and Build names it rather than use it (8, "Where gofloor writes").
-func TestBuildRefusesAToolsFolderThatIsNotGofoorsOwn(t *testing.T) {
+func TestBuildRefusesAToolsFolderThatIsNotGofloorsOwn(t *testing.T) {
 	skipUnlessOwnerAndModeAreChecked(t)
 	dir := t.TempDir()
 	if err := os.Chmod(dir, 0o777); err != nil {
@@ -245,15 +283,15 @@ func TestBuildRefusesAToolsFolderThatIsNotGofoorsOwn(t *testing.T) {
 	}
 	var calls []call
 	_, err := Build(context.Background(), Go{Dir: "/m", Toolchain: "go1.27.3", Exec: fake(&calls, nil)}, dir, golangci)
-	want := "golangci-lint v2.15.0 could not be had: " + dir + " is not gofloor's own (its owner or its mode)"
+	want := "golangci-lint v2.15.0 could not be had: " + dir + " is not gofloor's own (its owner, its mode or its kind)"
 	if err == nil || err.Error() != want || len(calls) != 0 {
 		t.Fatalf("err %v, calls %v; want %q", err, calls, want)
 	}
 }
 
-// TestBuildRefusesAToolFileThatIsNotGofoorsOwn: on Unix, a tool's file that group or others may write
+// TestBuildRefusesAToolFileThatIsNotGofloorsOwn: on Unix, a tool's file that group or others may write
 // is not gofloor's own, and Build names it rather than run it (8, "Where gofloor writes").
-func TestBuildRefusesAToolFileThatIsNotGofoorsOwn(t *testing.T) {
+func TestBuildRefusesAToolFileThatIsNotGofloorsOwn(t *testing.T) {
 	skipUnlessOwnerAndModeAreChecked(t)
 	dir := t.TempDir()
 	final := filepath.Join(dir, "golangci-lint@v2.15.0", "go1.27.3-"+runtime.GOOS+"-"+runtime.GOARCH)
@@ -269,7 +307,7 @@ func TestBuildRefusesAToolFileThatIsNotGofoorsOwn(t *testing.T) {
 	}
 	var calls []call
 	_, err := Build(context.Background(), Go{Dir: "/m", Toolchain: "go1.27.3", Exec: fake(&calls, nil)}, dir, golangci)
-	want := "golangci-lint v2.15.0 could not be had: " + file + " is not gofloor's own (its owner or its mode)"
+	want := "golangci-lint v2.15.0 could not be had: " + file + " is not gofloor's own (its owner, its mode or its kind)"
 	if err == nil || err.Error() != want || len(calls) != 0 {
 		t.Fatalf("err %v, calls %v; want %q", err, calls, want)
 	}
