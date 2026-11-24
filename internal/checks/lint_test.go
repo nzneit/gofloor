@@ -93,15 +93,12 @@ func TestLintNoFinding(t *testing.T) {
 
 // TestLintAFinding: a relative file name is joined to the module's folder.
 func TestLintAFinding(t *testing.T) {
-	res, _, _ := lintCase(t, lintRows(), map[string]string{"errcheck.go": "package p\n"}, oneSet,
-		func([]string) tools.Output { return tools.Output{Code: 1, Stdout: recorded(t, "errcheck")} })
+	res, dir, _ := lintAt(t, lintRows(), map[string]string{"errcheck.go": "package p\n"}, oneSet,
+		func(string, []string) tools.Output { return tools.Output{Code: 1, Stdout: recorded(t, "errcheck")} })
 	want := checks.Result{Outcome: checks.Fail, Note: "1 finding", Groups: []checks.Group{{Rule: "errcheck", Count: 1,
-		Findings: []checks.Finding{{Line: 7, Col: 14, Message: "Error return value of `os.WriteFile` is not checked"}}}}}
-	if len(res.Groups) == 1 && len(res.Groups[0].Findings) == 1 {
-		want.Groups[0].Findings[0].File = res.Groups[0].Findings[0].File
-	}
-	if !reflect.DeepEqual(res, want) || filepath.Base(res.Groups[0].Findings[0].File) != "errcheck.go" || !filepath.IsAbs(res.Groups[0].Findings[0].File) {
-		t.Fatalf("%+v", res)
+		Findings: []checks.Finding{{File: filepath.Join(dir, "errcheck.go"), Line: 7, Col: 14, Message: "Error return value of `os.WriteFile` is not checked"}}}}}
+	if !reflect.DeepEqual(res, want) {
+		t.Fatalf("%+v; want %+v", res, want)
 	}
 }
 
@@ -372,6 +369,63 @@ func TestACandidateOutsideTheModule(t *testing.T) {
 	want := []string{"golangci-lint run reported a file outside the module:", "  " + checks.Printable(outside), folderLine(folder)}
 	if res.Outcome != checks.Error || res.Note != "golangci-lint could not run" || len(res.Groups) != 0 || !slices.Equal(res.Text, want) {
 		t.Fatalf("%+v; module in %s", res, dir)
+	}
+}
+
+// TestAToolThatCannotBeHadAfterAFindingIsFail: a later tag set whose tool cannot be had is shown
+// beside a finding of an earlier set, and the check fails (5, rule 10).
+func TestAToolThatCannotBeHadAfterAFindingIsFail(t *testing.T) {
+	r, err := repo.Load(floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/m\n\ngo 1.26.0\n", "a.go": "package p\n"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var runs int
+	g := tools.Go{Dir: r.Modules[0].Dir, Toolchain: "go1.27.3", Exec: func(_ context.Context, _ string, _ []string, argv []string) tools.Output {
+		if argv[0] == "go" {
+			if slices.Contains(argv, "env") {
+				return tools.Output{Stdout: t.TempDir() + "\n"}
+			}
+			return tools.Output{}
+		}
+		runs++
+		if runs == 1 {
+			// The first set's run succeeds; the tool's file is removed so that the
+			// second set's run builds it, and the stand-in go install makes nothing.
+			if err := os.Remove(argv[0]); err != nil {
+				t.Error(err)
+			}
+			return tools.Output{Code: 1, Stdout: recorded(t, "errcheck")}
+		}
+		return tools.Output{}
+	}}
+	p := tools.Pinned{Dir: t.TempDir()}
+	l := lintRows()
+	tool, _ := l.Tool("golangci-lint")
+	folder := p.Folder(g, tool)
+	placeFile(t, filepath.Join(folder, tool.Name+exeSuffix()))
+	res := checks.Lint.Run(context.Background(), checks.Input{
+		Shared: checks.Shared{Ledger: l, Tools: p, CacheDir: t.TempDir()}, Module: r.Modules[0], Go: g,
+		Tags: repo.TagPlan{Sets: [][]string{{}, {"x"}}}})
+	first := "golangci-lint v2.15.0 could not be built with go1.27.3"
+	if runs != 1 || res.Outcome != checks.Fail || res.Note != "1 finding" || len(res.Groups) != 1 || res.Groups[0].Rule != "errcheck" ||
+		res.Groups[0].Count != 1 || len(res.Text) != 3 || res.Text[0] != first || !strings.HasPrefix(res.Text[1], "  stat ") || res.Text[2] != folderLine(folder) {
+		t.Fatalf("%+v, %d runs; want a FAIL with the finding and the error's lines", res, runs)
+	}
+}
+
+// TestACandidateOutsideTheModuleIsPrintedOnce: two reports for one file outside the module give its
+// path once, and the paths are sorted.
+func TestACandidateOutsideTheModuleIsPrintedOnce(t *testing.T) {
+	base := t.TempDir()
+	outside := filepath.Join(base, "b", "y.go")
+	other := filepath.Join(base, "a", "x.go")
+	res, _, folder := lintAt(t, lintRows(), map[string]string{"a.go": "package p\n"}, oneSet, func(string, []string) tools.Output {
+		return tools.Output{Code: 1, Stdout: document(t, unused(outside, 3), unused(outside, 5), unused(other, 3))}
+	})
+	want := []string{"golangci-lint run reported a file outside the module:",
+		"  " + checks.Printable(other), "  " + checks.Printable(outside), folderLine(folder)}
+	if res.Outcome != checks.Error || res.Note != "golangci-lint could not run" || len(res.Groups) != 0 || !slices.Equal(res.Text, want) {
+		t.Fatalf("%+v", res)
 	}
 }
 

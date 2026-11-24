@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 
@@ -128,6 +129,53 @@ func TestTidyNamesTheFilesOfItsDiff(t *testing.T) {
 	}
 }
 
+// TestTidyFixWhenAFileCannotBeReadAfterTheRun: go mod tidy ran and may have changed the files, so
+// the note says that rather than that it could not run.
+func TestTidyFixWhenAFileCannotBeReadAfterTheRun(t *testing.T) {
+	dir := floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/m\n\ngo 1.26.0\n"})
+	var want string
+	g := tools.Go{Dir: dir, Toolchain: "go1.27.3", Exec: func(context.Context, string, []string, []string) tools.Output {
+		// The run replaces go.sum by a folder, which the read after it cannot read.
+		if err := os.Mkdir(filepath.Join(dir, "go.sum"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		_, err := os.ReadFile(filepath.Join(dir, "go.sum"))
+		want = checks.Printable(err.Error())
+		return tools.Output{}
+	}}
+	res := checks.Tidy.Fix(context.Background(), checks.Input{Module: &repo.Module{Path: ".", Dir: dir}, Go: g})
+	if res.Outcome != checks.Error || res.Note != "go mod tidy ran, but go.mod or go.sum could not be read afterwards" || !slices.Equal(res.Text, []string{want}) {
+		t.Fatalf("%+v; want the note of a run that happened and the text %q", res, want)
+	}
+}
+
+// TestTidyFixWhenAFileCannotBeRead: the note says go mod tidy could not run, with the system's error,
+// and the command never runs. A mode of 000 makes the read fail on Linux as a user who is not root;
+// root reads it, and Windows ignores the mode.
+func TestTidyFixWhenAFileCannotBeRead(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("a file with mode 000 can be opened by root, and Windows ignores the mode, so a file that cannot be opened cannot be made here")
+	}
+	dir := floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/m\n\ngo 1.26.0\n"})
+	name := filepath.Join(dir, "go.mod")
+	if err := os.Chmod(name, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(name, 0o644) })
+	_, readErr := os.ReadFile(name)
+	if readErr == nil {
+		t.Fatalf("%s could be read with mode 000", name)
+	}
+	g := tools.Go{Dir: dir, Toolchain: "go1.27.3", Exec: func(context.Context, string, []string, []string) tools.Output {
+		t.Fatal("go mod tidy ran although go.mod cannot be read")
+		return tools.Output{}
+	}}
+	res := checks.Tidy.Fix(context.Background(), checks.Input{Module: &repo.Module{Path: ".", Dir: dir}, Go: g})
+	if want := []string{checks.Printable(readErr.Error())}; res.Outcome != checks.Error || res.Note != "go mod tidy could not run" || !slices.Equal(res.Text, want) {
+		t.Fatalf("%+v; want the note of a run that did not happen and the text %q", res, want)
+	}
+}
+
 func TestTidyFix(t *testing.T) {
 	tests := []struct {
 		name          string
@@ -175,5 +223,33 @@ func TestTidyFix(t *testing.T) {
 	res := checks.Tidy.Fix(context.Background(), checks.Input{Module: &repo.Module{Path: ".", Dir: dir}, Go: g})
 	if res.Outcome != checks.OK || res.Note != "go.mod left as it is (not a regular file)" || len(res.Text) != 0 {
 		t.Fatalf("a go.mod that is a symbolic link: %+v", res)
+	}
+	// A go.sum that is a symbolic link is left as it is too, and go mod tidy does not run.
+	dir = floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/m\n\ngo 1.26.0\n", "real.sum": "example.com/x v1.0.0/go.mod h1:x=\n"})
+	if err := os.Symlink("real.sum", filepath.Join(dir, "go.sum")); err != nil {
+		t.Skipf("this system refuses a symbolic link: %v", err)
+	}
+	g = tools.Go{Dir: dir, Toolchain: "go1.27.3", Exec: func(context.Context, string, []string, []string) tools.Output {
+		t.Fatal("go mod tidy ran on a go.sum that is a symbolic link")
+		return tools.Output{}
+	}}
+	res = checks.Tidy.Fix(context.Background(), checks.Input{Module: &repo.Module{Path: ".", Dir: dir}, Go: g})
+	if res.Outcome != checks.OK || res.Note != "go.sum left as it is (not a regular file)" || len(res.Text) != 0 {
+		t.Fatalf("a go.sum that is a symbolic link: %+v", res)
+	}
+	// When neither is regular, the note names the first of the two.
+	dir = floortest.WriteModule(t, map[string]string{"real.mod": "module example.com/m\n\ngo 1.26.0\n", "real.sum": "example.com/x v1.0.0/go.mod h1:x=\n"})
+	for _, link := range [][2]string{{"real.mod", "go.mod"}, {"real.sum", "go.sum"}} {
+		if err := os.Symlink(link[0], filepath.Join(dir, link[1])); err != nil {
+			t.Skipf("this system refuses a symbolic link: %v", err)
+		}
+	}
+	g = tools.Go{Dir: dir, Toolchain: "go1.27.3", Exec: func(context.Context, string, []string, []string) tools.Output {
+		t.Fatal("go mod tidy ran with no regular file of go.mod and go.sum")
+		return tools.Output{}
+	}}
+	res = checks.Tidy.Fix(context.Background(), checks.Input{Module: &repo.Module{Path: ".", Dir: dir}, Go: g})
+	if res.Outcome != checks.OK || res.Note != "go.mod left as it is (not a regular file)" || len(res.Text) != 0 {
+		t.Fatalf("a go.mod and a go.sum that are symbolic links: %+v", res)
 	}
 }

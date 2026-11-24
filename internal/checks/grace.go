@@ -59,8 +59,11 @@ var stableRelease = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
 // starts at the later of the publication and the fixed version's date from
 // in.Dates, or at the publication alone, with the clock line, when that date
 // cannot be read, lies after now, or is not asked: for a fix of the standard
-// library that is not v<x>.<y>.<z>. The advisory fails from 00:00 UTC
-// on the UTC day the clock starts plus in.Policy.GraceDays days.
+// library that is not v<x>.<y>.<z>. A standard library fix's date is that of
+// the toolchain module at v0.0.1-go<x>.<y>.<z>.linux-amd64, the same name on
+// every host: the date is the Go release's, not the host's (6.2, rule 2). The
+// advisory fails from 00:00 UTC on the UTC day the clock starts plus
+// in.Policy.GraceDays days.
 func judge(ctx context.Context, in Input, now time.Time, a advisory, published string) judgement {
 	if a.fixed == "" {
 		return judgement{state: noFix}
@@ -76,7 +79,7 @@ func judge(ctx context.Context, in Input, now time.Time, a advisory, published s
 	} else {
 		module, version, name := a.module, a.fixed, Printable(a.module)+"@"+Printable(a.fixed)
 		if a.module == "stdlib" {
-			module, version, name = "golang.org/toolchain", "v0.0.1-go"+a.fixed[1:]+".linux-amd64", "go"+a.fixed[1:]
+			module, version, name = "golang.org/toolchain", "v0.0.1-go"+a.fixed[1:]+".linux-amd64", "go"+Printable(a.fixed[1:])
 		}
 		fixedAt, ok := in.Dates(ctx, in.Go, module, version)
 		switch {

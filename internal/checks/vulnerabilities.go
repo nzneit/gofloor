@@ -42,7 +42,9 @@ const (
 // order; else a run that could not run, or an advisory whose date cannot be
 // read, is error; else a run that was the gap is the gap; else ok. A run that
 // was the gap sets Gap whatever the outcome. A tool that could not be had ends
-// the check with error.
+// the check with error, but for one that could not be had after a run was read:
+// its lines are shown beside the advisories, which make the check fail (5, rule
+// 10).
 func vulnerabilities(ctx context.Context, in Input) Result {
 	tool, ok := in.Ledger.Tool("govulncheck")
 	if !ok {
@@ -58,6 +60,7 @@ func vulnerabilities(ctx context.Context, in Input) Result {
 	var runText []string // the texts of the runs that could not run or were the gap, in tag-set order
 	var gaps [][]string  // each different text of a run that was the gap
 	notRun := false
+	read := false // whether a run was read
 	for _, set := range in.Tags.Sets {
 		command := "govulncheck"
 		args := []string{"-format", "json", "-db", in.VulnDB, "-test"}
@@ -68,7 +71,13 @@ func vulnerabilities(ctx context.Context, in Input) Result {
 		}
 		out, err := in.Tools.Run(ctx, in.Go, tool, append(args, "./...")...)
 		if err != nil {
-			return Result{Outcome: Error, Note: vulnNotHad, Text: GoCommandText(strings.Split(err.Error(), "\n"))}
+			if !read {
+				return Result{Outcome: Error, Note: vulnNotHad, Text: GoCommandText(strings.Split(err.Error(), "\n"))}
+			}
+			notRun = true
+			runText = append(append(runText, GoCommandText(strings.Split(err.Error(), "\n"))...),
+				"The tool is in "+Printable(in.Tools.Folder(in.Go, tool))+"; removing that folder makes the next run build it again.")
+			break
 		}
 		var text []string
 		switch {
@@ -76,6 +85,7 @@ func vulnerabilities(ctx context.Context, in Input) Result {
 			r, err := readVulnRun(out.Stdout, in.Module.GoMod.Module)
 			if err == nil {
 				merged.merge(r)
+				read = true
 				continue
 			}
 			text = append([]string{command + " printed what gofloor cannot read: " + err.Error()}, indented(out.Printed())...)
@@ -214,7 +224,7 @@ func advisoryLines(in Input, gomod string, data []byte, a advisory, j judgement)
 	switch {
 	case a.fixed == "":
 	case a.module == "stdlib" && stableRelease.MatchString(a.fixed):
-		lines = append(lines, "  Fix: go get toolchain@go"+a.fixed[1:])
+		lines = append(lines, "  Fix: go get toolchain@go"+Printable(a.fixed[1:]))
 	case a.module == "stdlib":
 		lines = append(lines, "  Fix: raise the toolchain line to a stable Go release that holds the fix (govulncheck names "+Printable(a.fixed)+")")
 	default:

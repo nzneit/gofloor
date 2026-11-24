@@ -1,7 +1,6 @@
 package checks
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -21,7 +20,8 @@ import (
 // the count of generated files that are not linted. Its Run writes only
 // gofloor's cache folder. Its Fix is golangci-lint fmt on the module's own
 // files, named one by one: formatting only, no lint rule's own fix (W24). A
-// file that is generated or not a regular file is left as it is, and counted.
+// file that is generated, not a regular file, or named with "...", whose name
+// the tool would shorten to another file's, is left as it is, and counted.
 var Lint = Check{Name: "lint", NeedsPackages: true, NeedsDependencies: true, After: []string{"build"}, Run: lint, Fix: lintFix}
 
 // The notes of lint that are not counts ("Fixed texts", "lint").
@@ -89,7 +89,9 @@ func lintPrepare(in Input) (setup lintSetup, res Result, ok bool) {
 
 // lint writes the configuration of in.Ledger's lint rows, scans the module's
 // suppressions and runs golangci-lint once for each tag set of in.Tags. Each
-// step that cannot be done ends the check with error. A finding of any run, or
+// step that cannot be done ends the check with error, but for a tool that could
+// not be had after a set ran or a finding was read: its lines are shown beside
+// the findings, which make the check fail (5, rule 10). A finding of any run, or
 // of the scan, is FAIL, with the runs that could not run shown beside the
 // groups (5, rule 10); else a run that could not run is error; else ok.
 func lint(ctx context.Context, in Input) Result {
@@ -140,7 +142,14 @@ func lint(ctx context.Context, in Input) Result {
 		}
 		out, err := in.Tools.Run(ctx, in.Go, setup.tool, append(args, "./...")...)
 		if err != nil {
-			return Result{Outcome: Error, Note: note(lintNotHad), Text: GoCommandText(strings.Split(err.Error(), "\n"))}
+			// A tool that could not be had after a set ran or a finding was read is
+			// shown beside the findings, as a run that could not run is (5, rule
+			// 10); with neither, no finding is lost, and it ends the check.
+			if !slices.Contains(read, true) && len(setup.scan.Findings) == 0 {
+				return Result{Outcome: Error, Note: note(lintNotHad), Text: GoCommandText(strings.Split(err.Error(), "\n"))}
+			}
+			failed = append(failed, GoCommandText(strings.Split(err.Error(), "\n")))
+			break
 		}
 		issues, text := readLintRun(command, out, rules, in.Module.Dir)
 		if text != nil {
@@ -190,10 +199,7 @@ func lint(ctx context.Context, in Input) Result {
 			continue
 		}
 		delete(found, r.Rule)
-		slices.SortFunc(fs, func(a, b Finding) int {
-			return cmp.Or(cmp.Compare(a.File, b.File), cmp.Compare(a.Line, b.Line), cmp.Compare(a.Col, b.Col),
-				cmp.Compare(a.Message, b.Message))
-		})
+		slices.SortFunc(fs, compareFindings)
 		groups = append(groups, Group{Rule: r.Rule, Count: len(fs), Findings: fs})
 		count += len(fs)
 		if r.Formatter {
@@ -250,18 +256,26 @@ func readLintRun(command string, out tools.Output, rules map[string]bool, dir st
 		return nil, append([]string{command + " reported what is not a finding of a rule of this floor:"}, others...)
 	}
 	// Such a report could not be matched with the tag sets that compile its
-	// file, and taking every set for it would let it pass in silence.
+	// file, and taking every set for it would let it pass in silence. A file
+	// that several reports name is printed once.
 	var outside []string
+	seen := map[string]bool{}
 	for _, is := range issues {
 		if is.FromLinter != "nolintlint" || !is.ExpectNoLint {
 			continue
 		}
-		if _, ok := moduleSlashPath(dir, abs(dir, is.Pos.Filename)); !ok {
-			outside = append(outside, "  "+is.Pos.Filename)
+		if _, ok := moduleSlashPath(dir, abs(dir, is.Pos.Filename)); !ok && !seen[is.Pos.Filename] {
+			seen[is.Pos.Filename] = true
+			outside = append(outside, is.Pos.Filename)
 		}
 	}
 	if outside != nil {
-		return nil, append([]string{command + " reported a file outside the module:"}, outside...)
+		slices.Sort(outside)
+		lines := make([]string, len(outside))
+		for i, file := range outside {
+			lines[i] = "  " + file
+		}
+		return nil, append([]string{command + " reported a file outside the module:"}, lines...)
 	}
 	return issues, nil
 }

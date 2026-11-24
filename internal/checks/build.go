@@ -1,7 +1,6 @@
 package checks
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -84,10 +83,7 @@ func build(ctx context.Context, in Input) Result {
 	tail := "tag sets: " + strings.Join(names, "; ") + uncompiled
 
 	if count := len(r.findings) + r.failures; count != 0 {
-		slices.SortFunc(r.findings, func(a, b Finding) int {
-			return cmp.Or(cmp.Compare(a.File, b.File), cmp.Compare(a.Line, b.Line), cmp.Compare(a.Col, b.Col),
-				cmp.Compare(a.Message, b.Message))
-		})
+		slices.SortFunc(r.findings, compareFindings)
 		return Result{
 			Outcome: Fail,
 			Note:    fmt.Sprintf("%d %s; %s", count, plural(count, "finding", "findings"), tail),

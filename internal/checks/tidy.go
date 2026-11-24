@@ -66,7 +66,9 @@ var tidyFiles = []string{"go.mod", "go.sum"}
 // note names the first such file; a hard link is not detected (J29), and go mod
 // tidy would write through it. An exit code other than 0 could not run; a
 // successful run's standard error is not shown (J15). A file that cannot be
-// examined or read is error, with the system's error as Text.
+// examined or read before the run is error, with the system's error as Text;
+// one that cannot be read after a successful run is error too, with a note that
+// says the command ran and may have changed the files.
 func tidyFix(ctx context.Context, in Input) Result {
 	for _, name := range tidyFiles {
 		info, err := os.Lstat(filepath.Join(in.Module.Dir, name))
@@ -88,7 +90,7 @@ func tidyFix(ctx context.Context, in Input) Result {
 	}
 	after, err := readTidyFiles(in.Module.Dir)
 	if err != nil {
-		return tidyFixError(err)
+		return tidyFixRanError(err)
 	}
 	var changed []string
 	for i, name := range tidyFiles {
@@ -117,8 +119,16 @@ func readTidyFiles(dir string) ([][]byte, error) {
 }
 
 // tidyFixError is the result of tidyFix for a file it could not examine or
-// read: error, noted as go mod tidy that could not run, with the system's
-// error, which names the module's folder, through Printable.
+// read before the run: error, noted as go mod tidy that could not run, with the
+// system's error, which names the module's folder, through Printable.
 func tidyFixError(err error) Result {
 	return Result{Outcome: Error, Note: "go mod tidy could not run", Text: []string{Printable(err.Error())}}
+}
+
+// tidyFixRanError is the result of tidyFix for a file it could not read after a
+// successful run: error, noted that go mod tidy ran and may have changed the
+// files, with the system's error, which names the module's folder, through
+// Printable.
+func tidyFixRanError(err error) Result {
+	return Result{Outcome: Error, Note: "go mod tidy ran, but go.mod or go.sum could not be read afterwards", Text: []string{Printable(err.Error())}}
 }

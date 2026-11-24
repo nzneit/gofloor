@@ -15,33 +15,49 @@ import (
 	"github.com/nzneit/gofloor/internal/tools"
 )
 
-// fixCase runs Lint.Fix on a module of files, golangci-lint answering every call with reply after
-// change(args) has edited the files as fmt would; it returns the result and the argument lists.
-func fixCase(t *testing.T, files map[string]string, change func(dir string, args []string), reply tools.Output) (checks.Result, [][]string, string) {
+// fixOn runs Lint.Fix on the module whose folder is dir, with golangci-lint placed unless place
+// is false, answering the call numbered call (from 1) with the output reply gives for the module's
+// folder, that number and the call's arguments. It returns the result, the argument lists and the
+// tool's folder.
+func fixOn(t *testing.T, dir string, place bool, reply func(dir string, call int, args []string) tools.Output) (checks.Result, [][]string, string) {
 	t.Helper()
-	files["go.mod"] = "module example.com/m\n\ngo 1.26.0\n"
-	r, err := repo.Load(floortest.WriteModule(t, files))
+	r, err := repo.Load(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := r.Modules[0].Dir
+	dir = r.Modules[0].Dir
 	var calls [][]string
 	g := tools.Go{Dir: dir, Toolchain: "go1.27.3", Exec: func(_ context.Context, _ string, _ []string, argv []string) tools.Output {
 		if argv[0] == "go" {
-			return tools.Output{Stdout: t.TempDir() + "\n"}
+			if len(argv) > 1 && argv[1] == "env" {
+				return tools.Output{Stdout: t.TempDir() + "\n"}
+			}
+			return tools.Output{}
 		}
-		change(dir, argv[1:])
 		calls = append(calls, argv[1:])
-		return reply
+		return reply(dir, len(calls), argv[1:])
 	}}
 	l := lintRows()
 	p := tools.Pinned{Dir: t.TempDir()}
 	tool, _ := l.Tool("golangci-lint")
 	folder := p.Folder(g, tool)
-	placeFile(t, filepath.Join(folder, tool.Name+exeSuffix()))
+	if place {
+		placeFile(t, filepath.Join(folder, tool.Name+exeSuffix()))
+	}
 	res := checks.Lint.Fix(context.Background(), checks.Input{
 		Shared: checks.Shared{Ledger: l, Tools: p, CacheDir: t.TempDir()}, Module: r.Modules[0], Go: g})
 	return res, calls, folder
+}
+
+// fixCase runs Lint.Fix on a module of files, golangci-lint answering every call with reply after
+// change(args) has edited the files as fmt would; it returns the result and the argument lists.
+func fixCase(t *testing.T, files map[string]string, change func(dir string, args []string), reply tools.Output) (checks.Result, [][]string, string) {
+	t.Helper()
+	files["go.mod"] = "module example.com/m\n\ngo 1.26.0\n"
+	return fixOn(t, floortest.WriteModule(t, files), true, func(dir string, _ int, args []string) tools.Output {
+		change(dir, args)
+		return reply
+	})
 }
 
 func TestFixFormatsTheModulesOwnFiles(t *testing.T) {
@@ -60,8 +76,84 @@ func TestFixFormatsTheModulesOwnFiles(t *testing.T) {
 		!slices.Equal(calls[0][3:], []string{"." + sep + "-x.go", "." + sep + "a.go", "." + sep + filepath.Join("sub", "b.go")}) {
 		t.Fatalf("calls %q", calls)
 	}
-	if res.Outcome != checks.OK || res.Note != "formatted 1 file; 1 file left as it is (generated, or not a regular file)" || len(res.Text) != 0 {
+	if res.Outcome != checks.OK || res.Note != "formatted 1 file; 1 file left as it is (generated, not a regular file, or named with `...`)" || len(res.Text) != 0 {
 		t.Fatalf("%+v", res)
+	}
+}
+
+// TestFixLeavesANameThatHoldsThreeDots: golangci-lint drops every "..." from an
+// argument, so the name it opens can be another file, and that file can be a link
+// out of the module; such a name is not handed to the tool and is counted in the
+// note.
+func TestFixLeavesANameThatHoldsThreeDots(t *testing.T) {
+	res, calls, _ := fixCase(t, map[string]string{"a....go": "package p\nvar   x = 1\n"}, func(string, []string) {}, tools.Output{})
+	for _, c := range calls {
+		for _, arg := range c {
+			if strings.Contains(arg, "...") {
+				t.Errorf("the call names %q", arg)
+			}
+		}
+	}
+	note := "nothing to format; 1 file left as it is (generated, not a regular file, or named with `...`)"
+	if res.Outcome != checks.OK || res.Note != note || len(calls) != 0 {
+		t.Fatalf("%+v, %d calls", res, len(calls))
+	}
+}
+
+// TestFixShowsTheEarlierWarningsWhenALaterCallFails: the warnings of a call that
+// exited 0 are shown before a later call's failure.
+func TestFixShowsTheEarlierWarningsWhenALaterCallFails(t *testing.T) {
+	files := map[string]string{"go.mod": "module example.com/m\n\ngo 1.26.0\n"}
+	long := strings.Repeat("n", 200)
+	for i := range 145 {
+		files[fmt.Sprintf("%s%03d.go", long, i)] = "package p\n"
+	}
+	warn := "level=warning msg=\"(gofumpt) formatting file b.go: 6:3: expected '}', found 'EOF'\"\n"
+	res, calls, folder := fixOn(t, floortest.WriteModule(t, files), true, func(_ string, call int, _ []string) tools.Output {
+		if call == 1 {
+			return tools.Output{Stderr: warn}
+		}
+		return tools.Output{Code: 3, Stderr: "boom\n"}
+	})
+	want := []string{"golangci-lint fmt left these warnings:", "  " + strings.TrimSuffix(warn, "\n"),
+		"golangci-lint fmt exited with 3:", "  boom", folderLine(folder)}
+	if len(calls) != 2 || res.Outcome != checks.Error || res.Note != "golangci-lint fmt could not run" || !slices.Equal(res.Text, want) {
+		t.Fatalf("%+v, %d calls", res, len(calls))
+	}
+}
+
+// TestFixWhenAFileCannotBeReadAfterTheCalls: golangci-lint fmt ran and may have
+// changed the files, so the note says that rather than that it could not run.
+func TestFixWhenAFileCannotBeReadAfterTheCalls(t *testing.T) {
+	var want string
+	res, _, _ := fixCase(t, map[string]string{"a.go": "package p\n"}, func(dir string, _ []string) {
+		// The call replaces a.go by a folder, which the read after it cannot read.
+		if err := os.Remove(filepath.Join(dir, "a.go")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(filepath.Join(dir, "a.go"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		_, err := os.ReadFile(filepath.Join(dir, "a.go"))
+		want = checks.Printable(err.Error())
+	}, tools.Output{})
+	if res.Outcome != checks.Error || res.Note != "golangci-lint fmt ran, but a file could not be read afterwards" || !slices.Equal(res.Text, []string{want}) {
+		t.Fatalf("%+v; want the note of a run that happened and the text %q", res, want)
+	}
+}
+
+// TestFixStopsWhenTheToolCannotBeHad: an error of Pinned.Run ends the fix as a
+// tool that could not be had, with the error's lines, and golangci-lint never
+// runs. The tool's file is not placed, so Run builds it, and the stand-in go
+// install exits 0 and makes nothing.
+func TestFixStopsWhenTheToolCannotBeHad(t *testing.T) {
+	res, calls, _ := fixOn(t, floortest.WriteModule(t, map[string]string{
+		"go.mod": "module example.com/m\n\ngo 1.26.0\n", "a.go": "package p\n"}), false,
+		func(string, int, []string) tools.Output { return tools.Output{Stdout: recorded(t, "none")} })
+	first := "golangci-lint v2.15.0 could not be built with go1.27.3"
+	if len(calls) != 0 || res.Outcome != checks.Error || res.Note != "golangci-lint could not be had" || len(res.Text) != 2 ||
+		res.Text[0] != first || !strings.HasPrefix(res.Text[1], "  stat ") {
+		t.Fatalf("%+v, %d calls", res, len(calls))
 	}
 }
 
@@ -165,11 +257,11 @@ func TestTheNotesOfFix(t *testing.T) {
 		{"two formatted", map[string]string{"a.go": "package p\nvar x=1\n", "b.go": "package p\nvar y=2\n"},
 			write("a.go", "b.go"), 1, "formatted 2 files"},
 		{"two left out", map[string]string{"a.go": "package p\nvar x=1\n", "g1.go": generated, "g2.go": generated},
-			write("a.go"), 1, "formatted 1 file; 2 files left as they are (generated, or not regular files)"},
+			write("a.go"), 1, "formatted 1 file; 2 files left as they are (generated, not regular files, or named with `...`)"},
 		{"nothing formatted", map[string]string{"a.go": "package p\n", "g1.go": generated},
-			func(string, []string) {}, 1, "nothing to format; 1 file left as it is (generated, or not a regular file)"},
+			func(string, []string) {}, 1, "nothing to format; 1 file left as it is (generated, not a regular file, or named with `...`)"},
 		{"nothing handed over", map[string]string{"g1.go": generated},
-			func(string, []string) {}, 0, "nothing to format; 1 file left as it is (generated, or not a regular file)"},
+			func(string, []string) {}, 0, "nothing to format; 1 file left as it is (generated, not a regular file, or named with `...`)"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

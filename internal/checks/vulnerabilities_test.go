@@ -188,6 +188,9 @@ func TestTheGraceClock(t *testing.T) {
 		{"imported counts under a policy that counts imported", importedCounts, on("example.com/parser", "v1.4.1", jan4), parser("2026-01-05T00:00:00Z", "imported"), checks.Fail, "1 past grace",
 			[]string{"GO-2026-0201  example.com/parser v1.4.0  FAIL  past grace since 2026-01-19", "  Required at go.mod:5", fix}},
 		{"required does not count under a policy that counts imported", importedCounts, on("example.com/parser", "v1.4.1", jan4), parser("2026-01-05T00:00:00Z", "required"), checks.OK, "", nil},
+		{"the standard library at imported", importedCounts, on("golang.org/toolchain", "v0.0.1-go1.27.4.linux-amd64", jan4),
+			adv{"GO-2026-0205", "stdlib", "v1.27.3", "v1.27.4", "2026-01-05T00:00:00Z", "imported", "", 0}, checks.Fail, "1 past grace",
+			[]string{"GO-2026-0205  stdlib v1.27.3  FAIL  past grace since 2026-01-19", "  Fix: go get toolchain@go1.27.4"}},
 		{"the standard library", standard, on("golang.org/toolchain", "v0.0.1-go1.27.4.linux-amd64", time.Date(2026, 5, 28, 0, 0, 0, 0, time.UTC)),
 			adv{"GO-2026-0205", "stdlib", "v1.27.3", "v1.27.4", "2026-06-01T00:00:00Z", "called", "load.go", 9}, checks.Fail, "1 past grace",
 			[]string{"GO-2026-0205  stdlib v1.27.3  FAIL  past grace since 2026-06-15", called, "  Fix: go get toolchain@go1.27.4"}},
@@ -231,9 +234,32 @@ func TestTheNoteCountsEachState(t *testing.T) {
 		{"GO-2026-0202", "example.com/parser", "v1.4.0", "v1.4.1", "2026-11-10T00:00:00Z", "called", "load.go", 9},
 		{"GO-2026-0203", "example.com/parser", "v1.4.0", "", "2026-11-01T00:00:00Z", "called", "load.go", 9},
 	}
+	warning := []string{"GO-2026-0202  example.com/parser v1.4.0  warning  fails from 2026-11-24",
+		"  Called from load.go:9", "  Fix: go get example.com/parser@v1.4.1"}
+	unfixed := []string{"GO-2026-0203  example.com/parser v1.4.0  no published fix", "  Called from load.go:9"}
 	res := vulnCase(t, standard, noon, on("example.com/parser", "v1.4.1", jan4), tools.Output{Stdout: vulnStream(advs...)})
-	if res.Outcome != checks.Fail || res.Note != "1 past grace, 1 inside it, 1 with no published fix" || res.Groups[0].Count != 1 {
-		t.Fatalf("%+v", res)
+	if res.Outcome != checks.Fail || res.Note != "1 past grace, 1 inside it, 1 with no published fix" || res.Groups[0].Count != 1 ||
+		!slices.Equal(res.Text, slices.Concat(warning, unfixed)) {
+		t.Fatalf("%+v; want the warning's lines then the no-fix advisory's %q", res, slices.Concat(warning, unfixed))
+	}
+}
+
+// TestAFailingRunBesideAFinding: a tag set that exits 3 beside a tag set with an advisory past grace is
+// FAIL, with the run's lines in Text (5, rule 10).
+func TestAFailingRunBesideAFinding(t *testing.T) {
+	jan4 := time.Date(2026, 1, 4, 0, 0, 0, 0, time.UTC)
+	failing := adv{"GO-2026-0201", "example.com/parser", "v1.4.0", "v1.4.1", "2026-01-05T00:00:00Z", "called", "load.go", 9}
+	res, _, folder := vulnCheck(t, standard, noon, on("example.com/parser", "v1.4.1", jan4), "file:///db", repo.TagPlan{Sets: [][]string{{}, {"x"}}},
+		func(args []string) tools.Output {
+			if slices.Contains(args, "-tags") {
+				return tools.Output{Code: 3, Stderr: "boom\n"}
+			}
+			return tools.Output{Stdout: vulnStream(failing)}
+		})
+	want := []string{"govulncheck -tags x exited with 3:", "  boom", folderLine(folder)}
+	if res.Outcome != checks.Fail || res.Note != "1 past grace" || len(res.Groups) != 1 || res.Groups[0].Count != 1 ||
+		!slices.Equal(res.Text, want) {
+		t.Fatalf("%+v; want the run's lines %q", res, want)
 	}
 }
 
@@ -393,6 +419,54 @@ func TestAGapBesideAFailure(t *testing.T) {
 	}
 }
 
+// TestAToolThatCannotBeHadAfterAnAdvisoryIsFail: a later tag set whose tool cannot be had is shown
+// beside an advisory of an earlier set, and the check fails (5, rule 10).
+func TestAToolThatCannotBeHadAfterAnAdvisoryIsFail(t *testing.T) {
+	jan4 := time.Date(2026, 1, 4, 0, 0, 0, 0, time.UTC)
+	failing := adv{"GO-2026-0201", "example.com/parser", "v1.4.0", "v1.4.1", "2026-01-05T00:00:00Z", "called", "load.go", 9}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.com/m\n\ngo 1.26.0\n\nrequire example.com/parser v1.4.0\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := &repo.Module{Path: ".", Dir: dir, GoMod: repo.GoMod{Module: "example.com/m", Go: "1.26.0"}}
+	var runs int
+	g := tools.Go{Dir: dir, Toolchain: "go1.27.3", Exec: func(_ context.Context, _ string, _ []string, argv []string) tools.Output {
+		if argv[0] == "go" {
+			if slices.Contains(argv, "env") {
+				return tools.Output{Stdout: t.TempDir() + "\n"}
+			}
+			return tools.Output{}
+		}
+		runs++
+		if runs == 1 {
+			// The first set's run succeeds; the tool's file is removed so that the
+			// second set's run builds it, and the stand-in go install makes nothing.
+			if err := os.Remove(argv[0]); err != nil {
+				t.Error(err)
+			}
+			return tools.Output{Stdout: vulnStream(failing)}
+		}
+		return tools.Output{}
+	}}
+	p := tools.Pinned{Dir: t.TempDir()}
+	l := vulnLedger()
+	tool, _ := l.Tool("govulncheck")
+	folder := p.Folder(g, tool)
+	placeFile(t, filepath.Join(folder, tool.Name+exeSuffix()))
+	res := checks.Vulnerabilities.Run(context.Background(), checks.Input{
+		Shared: checks.Shared{Dir: dir, Policy: standard, Ledger: l, Tools: p, CacheDir: t.TempDir(), VulnDB: "file:///db",
+			Now: func() time.Time { return noon }, Dates: on("example.com/parser", "v1.4.1", jan4)},
+		Module: m, Go: g, Tags: repo.TagPlan{Sets: [][]string{{}, {"x"}}}})
+	lines := []string{"GO-2026-0201  example.com/parser v1.4.0  FAIL  past grace since 2026-01-19",
+		"  Called from load.go:9", "  Fix: go get example.com/parser@v1.4.1"}
+	first := "govulncheck v1.10.0 could not be built with go1.27.3"
+	if runs != 1 || res.Outcome != checks.Fail || res.Note != "1 past grace" || len(res.Groups) != 1 ||
+		!slices.Equal(res.Groups[0].Lines, lines) || len(res.Text) != 3 || res.Text[0] != first ||
+		!strings.HasPrefix(res.Text[1], "  stat ") || res.Text[2] != folderLine(folder) {
+		t.Fatalf("%+v, %d runs; want a FAIL with the advisory and the error's lines", res, runs)
+	}
+}
+
 // TestTheSameGapFromTwoTagSets: two tag sets that are the gap with the same words show its text once.
 func TestTheSameGapFromTwoTagSets(t *testing.T) {
 	res, runs, _ := vulnCheck(t, standard, noon, noLookup(t), checks.GoVulnDB, repo.TagPlan{Sets: [][]string{{}, {"x"}}},
@@ -434,22 +508,34 @@ func vulnCaseAt(t *testing.T, address string, out tools.Output) checks.Result {
 // run. Each text ends with the tool's folder (5, rule 10).
 func TestVulnerabilitiesRunsThatCouldNotRun(t *testing.T) {
 	refused := "govulncheck: fetching vulnerabilities: Get \"" + checks.GoVulnDB + "/index/modules.json.gz\": dial tcp: connection refused\n"
+	// The words after gofloor's "not JSON: " are Go's own decoder's; a later Go may reword them.
+	_, tokenErr := json.NewDecoder(strings.NewReader("not JSON\n")).Token()
+	if tokenErr == nil {
+		t.Fatal("the decoder read not JSON")
+	}
+	notJSON := "govulncheck -tags a,b printed what gofloor cannot read: message 1: not JSON: " + tokenErr.Error()
 	tests := []struct {
 		name  string
 		tags  []string
 		out   tools.Output
 		first string
+		whole bool
 	}{
 		{"could not start", nil, tools.Output{Code: -1, Err: errors.New("fork/exec govulncheck: permission denied"), Stdout: vulnStream(), Stderr: refused},
-			"govulncheck could not start or was stopped: fork/exec govulncheck: permission denied"},
-		{"not JSON", []string{"a", "b"}, tools.Output{Stdout: "not JSON\n"}, "govulncheck -tags a,b printed what gofloor cannot read: message 1: not JSON: invalid character 'o' in literal null (expecting 'u')"},
-		{"no message", nil, tools.Output{}, "govulncheck printed what gofloor cannot read: no message"},
+			"govulncheck could not start or was stopped: fork/exec govulncheck: permission denied", false},
+		{"not JSON", []string{"a", "b"}, tools.Output{Stdout: "not JSON\n"}, notJSON, true},
+		{"no message", nil, tools.Output{}, "govulncheck printed what gofloor cannot read: no message", false},
 	}
 	for _, tt := range tests {
 		res, _, folder := vulnCheck(t, standard, noon, noLookup(t), checks.GoVulnDB, repo.TagPlan{Sets: [][]string{tt.tags}}, func([]string) tools.Output { return tt.out })
 		last := "The tool is in " + checks.Printable(folder) + "; removing that folder makes the next run build it again."
 		if res.Outcome != checks.Error || res.Note != "govulncheck could not run" || res.Gap != "" || len(res.Text) < 2 || res.Text[0] != tt.first || res.Text[len(res.Text)-1] != last {
 			t.Errorf("%s: %+v", tt.name, res)
+		}
+		if tt.whole {
+			if want := []string{tt.first, "  not JSON", last}; !slices.Equal(res.Text, want) {
+				t.Errorf("%s: Text %q, want %q", tt.name, res.Text, want)
+			}
 		}
 	}
 }

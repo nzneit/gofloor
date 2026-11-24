@@ -77,21 +77,46 @@ func TestWriteLintConfig(t *testing.T) {
 	if entries, _ := os.ReadDir(filepath.Join(cache, "lint")); len(entries) != 2 {
 		t.Errorf("the folder holds %v, want the two configurations alone", entries)
 	}
-	if fi, err := os.Stat(filepath.Join(cache, "lint")); runtime.GOOS != "windows" && (err != nil || fi.Mode().Perm() != 0o700) {
-		t.Errorf("the folder's mode: %v, %v", fi.Mode(), err)
+	fi, err := os.Stat(filepath.Join(cache, "lint"))
+	switch {
+	case err != nil:
+		t.Errorf("the folder could not be examined: %v", err)
+	case runtime.GOOS != "windows" && fi.Mode().Perm() != 0o700:
+		t.Errorf("the folder's mode: %v", fi.Mode())
 	}
 	file := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(file, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := writeLintConfig(file, config); err == nil {
-		t.Error("a cache folder that is a file gave no error")
-	}
-	if _, err := writeLintConfig("", config); err == nil {
-		t.Error("an empty cache folder gave no error")
+	// The refusal cases run in a folder of their own, so that a regression shows as lint/
+	// written there (J34).
+	t.Chdir(t.TempDir())
+	for _, cache := range []string{file, "", "cache", filepath.Join("cache", "nested")} {
+		if _, err := writeLintConfig(cache, config); err == nil {
+			t.Errorf("writeLintConfig(%q) gave no error", cache)
+		}
 	}
 	if _, err := os.Stat("lint"); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("writeLintConfig wrote the folder lint in the working folder: %v", err)
+	}
+	// A folder at the final path makes the rename fail, and is not taken for the file.
+	blocked := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(blocked, "lint", "config-"+hex.EncodeToString(sum[:])+".json"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := writeLintConfig(blocked, config); err == nil {
+		t.Error("a folder at the configuration's path gave no error")
+	}
+}
+
+// TestNoFormatterRowCarriesSettings: golangci-lint reads a formatter's settings from
+// formatters.settings, which this configuration has no key for, so a formatter row with settings
+// would drop them in silence.
+func TestNoFormatterRowCarriesSettings(t *testing.T) {
+	for _, r := range ledger.Embedded().Rows {
+		if r.Formatter && len(r.Settings) != 0 {
+			t.Errorf("the formatter row %s carries settings", r.Rule)
+		}
 	}
 }
 

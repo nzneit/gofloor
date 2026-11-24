@@ -1,9 +1,11 @@
 // Package checks holds the checks of the floor, one value each, run on one
-// module at a time: what each verifies, what keeps it from running, and what it
-// found. Plan 3 adds lint and vulnerabilities as more values.
+// module at a time: what each verifies, what keeps it from running, what it
+// found, and what `fix` runs for it. Plan 3 adds lint and vulnerabilities as
+// more values.
 package checks
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"time"
@@ -45,6 +47,13 @@ type Finding struct {
 	File      string
 	Line, Col int
 	Message   string
+}
+
+// compareFindings returns the order in which a group prints its findings, by
+// file, then line, then column, then message (5, rule 3).
+func compareFindings(a, b Finding) int {
+	return cmp.Or(cmp.Compare(a.File, b.File), cmp.Compare(a.Line, b.Line), cmp.Compare(a.Col, b.Col),
+		cmp.Compare(a.Message, b.Message))
 }
 
 // Group is what one rule found: Count findings or failures, printed under the

@@ -1,8 +1,8 @@
 package checks
 
 import (
-	"bytes"
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -24,11 +24,14 @@ const lintFixBytes = 30000
 // named as ".", the host's separator and its path, so that a name that begins
 // with "-" is not a flag. A file that is generated or not a regular file is not
 // handed to the tool, which would write through a symbolic link, and is counted
-// in the note; a hard link is not detected (J29): it is handed to the tool,
-// which writes through it. The note also counts the files whose bytes the calls
-// changed. A call's standard error holds its warnings, which are shown and do
-// not make the fix fail; a call that exited other than 0, or a file that cannot
-// be examined or read, is error, and the calls after a failed one are not made.
+// in the note; so is a file whose path holds "...", since golangci-lint drops
+// every "..." from an argument, so the name it opens can be another file, and
+// that file can be a link out of the module; a hard link is not detected (J29):
+// it is handed to the tool, which writes through it. The note also counts the
+// files whose bytes the calls changed. A call's standard error holds its
+// warnings, which are shown and do not make the fix fail; a call that exited
+// other than 0, or a file that cannot be examined or read, is error, and the
+// calls after a failed one are not made.
 func lintFix(ctx context.Context, in Input) Result {
 	setup, res, ok := lintPrepare(in)
 	if !ok {
@@ -39,10 +42,14 @@ func lintFix(ctx context.Context, in Input) Result {
 		generated[p] = true
 	}
 	var files []string
-	var before [][]byte
+	var before [][sha256.Size]byte
 	left := 0
 	for _, p := range in.Module.BuildFiles() {
 		if generated[p] {
+			left++
+			continue
+		}
+		if strings.Contains(p, "...") {
 			left++
 			continue
 		}
@@ -60,7 +67,7 @@ func lintFix(ctx context.Context, in Input) Result {
 			return lintFixError(err)
 		}
 		files = append(files, p)
-		before = append(before, b)
+		before = append(before, sha256.Sum256(b))
 	}
 	var warnings []string
 	for _, batch := range lintFixBatches(files) {
@@ -71,6 +78,10 @@ func lintFix(ctx context.Context, in Input) Result {
 		}
 		if out.Code != 0 {
 			res := couldNotRun(lintFixCommand, out)
+			if len(warnings) != 0 {
+				res.Text = append(append([]string{"golangci-lint fmt left these warnings:"},
+					GoCommandText(indented(warnings))...), res.Text...)
+			}
 			res.Text = append(res.Text, "The tool is in "+Printable(in.Tools.Folder(in.Go, setup.tool))+"; removing that folder makes the next run build it again.")
 			return res
 		}
@@ -80,9 +91,9 @@ func lintFix(ctx context.Context, in Input) Result {
 	for i, p := range files {
 		b, err := os.ReadFile(filepath.Join(in.Module.Dir, filepath.FromSlash(p)))
 		if err != nil {
-			return lintFixError(err)
+			return lintFixRanError(err)
 		}
-		if !bytes.Equal(before[i], b) {
+		if sha256.Sum256(b) != before[i] {
 			changed++
 		}
 	}
@@ -92,9 +103,9 @@ func lintFix(ctx context.Context, in Input) Result {
 	}
 	switch {
 	case left == 1:
-		note += "; 1 file left as it is (generated, or not a regular file)"
+		note += "; 1 file left as it is (generated, not a regular file, or named with `...`)"
 	case left > 1:
-		note += fmt.Sprintf("; %d files left as they are (generated, or not regular files)", left)
+		note += fmt.Sprintf("; %d files left as they are (generated, not regular files, or named with `...`)", left)
 	}
 	var text []string
 	if len(warnings) != 0 {
@@ -131,8 +142,16 @@ func lintFixBatches(files []string) [][]string {
 }
 
 // lintFixError is the result of lintFix for a file it could not examine or
-// read: error, noted as golangci-lint fmt that could not run, with the
-// system's error, which names the module's folder, through Printable.
+// read before the calls: error, noted as golangci-lint fmt that could not run,
+// with the system's error, which names the module's folder, through Printable.
 func lintFixError(err error) Result {
 	return Result{Outcome: Error, Note: lintFixCommand + " could not run", Text: []string{Printable(err.Error())}}
+}
+
+// lintFixRanError is the result of lintFix for a file it could not read after
+// the calls: error, noted that golangci-lint fmt ran and may have changed the
+// files, with the system's error, which names the module's folder, through
+// Printable.
+func lintFixRanError(err error) Result {
+	return Result{Outcome: Error, Note: lintFixCommand + " ran, but a file could not be read afterwards", Text: []string{Printable(err.Error())}}
 }
