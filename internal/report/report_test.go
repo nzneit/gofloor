@@ -98,7 +98,7 @@ func TestExitCodeAndResult(t *testing.T) {
 }
 
 // TestTheFirstExampleOfTheSpec: section 7's first example, as this plan assumes it (W19), from
-// stand-ins; the real runs of the proofs hold each part to its form (G56).
+// stand-ins; the real runs of the proofs hold each part to its form.
 func TestTheFirstExampleOfTheSpec(t *testing.T) {
 	s := time.Second / 10
 	run := one([]string{"tidy", "compromised", "build", "lint", "vulnerabilities", "test"}, []checks.Result{

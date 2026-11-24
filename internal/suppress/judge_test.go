@@ -66,7 +66,7 @@ func findingOn(t *testing.T, l *ledger.Ledger, form string) *Finding {
 	return nil
 }
 
-// TestTheOneForm takes each form of H3, section 1, as a trailing comment (G18).
+// TestTheOneForm takes each form of a suppression, as a trailing comment (W10).
 func TestTheOneForm(t *testing.T) {
 	l := floor("errcheck", "unused", "gofumpt", "goimports", "nolintlint")
 	tests := []struct {
@@ -126,8 +126,8 @@ func TestTheOneForm(t *testing.T) {
 	}
 }
 
-// TestAWholeLineAndASignature: a suppression on a line of its own is a finding (G18); one at the
-// end of a function's first line is a trailing comment and in the one form (H3, section 2, p_sig).
+// TestAWholeLineAndASignature: a suppression on a line of its own is a finding (W11); one at the
+// end of a function's first line is a trailing comment and in the one form (7, rule 6).
 // The function is named GG so that the suppression begins in column 13, where no node of the next
 // line starts (NextLine; the literal "y" is in column 12).
 func TestAWholeLineAndASignature(t *testing.T) {
@@ -142,10 +142,10 @@ func TestAWholeLineAndASignature(t *testing.T) {
 }
 
 // TestOnlyACommentBeforeASuppression: a comment before a suppression on its line is no code,
-// wherever that comment begins, so the suppression is OwnLine (G18; H3, section 2; H8, finding 1).
-// The last two are H8's shapes after a closing and after an opening parenthesis. The three
+// wherever that comment begins, so the suppression is OwnLine (W11). The last two are the shapes
+// after a closing and after an opening parenthesis (tried on go1.26.0 and go1.27.3). The three
 // positions are the ones a program gives that reads these sources with Go's parser and scanner
-// (H9, item 3).
+// (tried on go1.27.3).
 func TestOnlyACommentBeforeASuppression(t *testing.T) {
 	tests := []struct {
 		file      string
@@ -164,16 +164,16 @@ func TestOnlyACommentBeforeASuppression(t *testing.T) {
 }
 
 // TestARuleThatIsSwitchedOff: a name of a row that this ledger switched off is not a rule of this
-// floor (G18).
+// floor (W10).
 func TestARuleThatIsSwitchedOff(t *testing.T) {
 	if f := findingOn(t, floor("errcheck", "unused", "nolintlint").Without("unused"), "//nolint:unused // reason"); f == nil || f.Fault != NotARule || f.Name != "unused" {
 		t.Fatalf("finding %+v", f)
 	}
 }
 
-// TestOtherCommentsThatSilenceARule takes the comments of H3, section 5 (G21), and the forms with
-// U+00A0 or a vertical tab that the linters honour (H8, finding 2). The rows with the escape of
-// U+00A0 are written from a script and their bytes checked, as "Escapes" says.
+// TestOtherCommentsThatSilenceARule takes the comments that silence a rule (W15), and the forms
+// with U+00A0 or a vertical tab that the linters honour (tried on go1.26.0 and go1.27.3). The rows
+// with the escape of U+00A0 are written from a script and their bytes checked, as "Escapes" says.
 func TestOtherCommentsThatSilenceARule(t *testing.T) {
 	all := floor("errcheck", "unused", "nilerr", "exhaustive", "makezero", "bodyclose", "unparam", "nolintlint")
 	tests := []struct {
@@ -213,7 +213,7 @@ func TestOtherCommentsThatSilenceARule(t *testing.T) {
 			t.Errorf("%q: findings %+v, %v; want fault %d, name %q, line %d", tt.file, res.Findings, err, tt.fault, tt.name, tt.line)
 		}
 	}
-	// A pattern of a row that is switched off is not used (G21).
+	// A pattern of a row that is switched off is not used.
 	res, err := Scan(load(t, map[string]string{"f.go": tests[4].file}), all.Without("makezero"))
 	if err != nil || len(res.Findings) != 0 {
 		t.Errorf("without makezero: findings %+v, %v", res.Findings, err)
@@ -229,7 +229,7 @@ func TestOtherCommentsThatSilenceARule(t *testing.T) {
 	}
 }
 
-// TestPositionsAreTheFilesOwn: a //line comment moves no position of the scan (G16).
+// TestPositionsAreTheFilesOwn: a //line comment moves no position of the scan.
 func TestPositionsAreTheFilesOwn(t *testing.T) {
 	m := load(t, map[string]string{"p.go": "package p\n\nimport \"os\"\n\nfunc F() {\n//line other.go:100\n\tos.Remove(\"x\") //nolint:errcheck\n}\n"})
 	res, err := Scan(m, floor("errcheck", "nolintlint"))
@@ -257,7 +257,7 @@ func TestASilencerThatIsNotARegularExpression(t *testing.T) {
 }
 
 // TestNoJudgementWithoutTheRowNolintlint: with the row switched off nothing is reported, and the
-// count stands (G21, G22).
+// count stands (W15, W16).
 func TestNoJudgementWithoutTheRowNolintlint(t *testing.T) {
 	m := load(t, map[string]string{"f.go": "package p\n\nimport \"os\"\n\nfunc F() {\n\tos.Remove(\"x\") ///nolint\n}\n//line x.go:1\n"})
 	res, err := Scan(m, floor("errcheck"))
@@ -267,7 +267,7 @@ func TestNoJudgementWithoutTheRowNolintlint(t *testing.T) {
 }
 
 // TestAGeneratedFileIsNeitherJudgedNorCounted is Review Focus 1: golangci-lint leaves a generated
-// file out, so a //nolint in it with no reason is not a finding and not counted (G20, G22).
+// file out, so a //nolint in it with no reason is not a finding and not counted (W14, W16).
 func TestAGeneratedFileIsNeitherJudgedNorCounted(t *testing.T) {
 	m := load(t, map[string]string{"api.pb.go": "// Code generated by protoc-gen-go. DO NOT EDIT.\n\npackage p\n\nimport \"os\"\n\nfunc F() {\n\tos.Remove(\"x\") //nolint\n}\n"})
 	res, err := Scan(m, floor("errcheck", "nolintlint"))
@@ -278,7 +278,7 @@ func TestAGeneratedFileIsNeitherJudgedNorCounted(t *testing.T) {
 
 // TestASuppressionThatReachesTheNextLine: a suppression that golangci-lint would also apply to a
 // node of the next line, which starts in the column where the suppression's comment group begins,
-// is NextLine (G18; H8, finding 1). The controls (fields.go 9 and 19, stmt.go 13, twocomments.go 13
+// is NextLine (W34). The controls (fields.go 9 and 19, stmt.go 13, twocomments.go 13
 // and 19) and gap.go give none.
 func TestASuppressionThatReachesTheNextLine(t *testing.T) {
 	files := map[string]string{}

@@ -28,7 +28,7 @@ type Ledger struct {
 
 // Tool is one tool that gofloor builds with the Go command: the name rows give
 // it, its module, the package go install builds, the version, and the toolchain
-// the go line of its module file names, such as "go1.26.0" (9.2; G1).
+// the go line of its module file names, such as "go1.26.0" (9.2; W1).
 type Tool struct {
 	Name      string `json:"name"`
 	Module    string `json:"module"`
@@ -40,7 +40,7 @@ type Tool struct {
 // Row is one rule. Tool is "go", "gofloor" or the Name of a Tool. Formatter: a
 // lint rule that formats. Settings: its golangci-lint settings, as JSON.
 // Silencers: regular expressions for comments other than //nolint that silence
-// it (G21). Fixture is a slash path from gofloor's root; Expect, text its proof
+// it (W15). Fixture is a slash path from gofloor's root; Expect, text its proof
 // 1 shows.
 type Row struct {
 	Rule        string          `json:"rule"`

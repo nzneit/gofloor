@@ -90,7 +90,7 @@ func TestLintNoFinding(t *testing.T) {
 	}
 }
 
-// TestLintAFinding: a relative file name is joined to the module's folder (G14).
+// TestLintAFinding: a relative file name is joined to the module's folder.
 func TestLintAFinding(t *testing.T) {
 	res, _, _ := lintCase(t, lintRows(), map[string]string{"errcheck.go": "package p\n"}, oneSet,
 		func([]string) tools.Output { return tools.Output{Code: 1, Stdout: recorded(t, "errcheck")} })
@@ -104,7 +104,7 @@ func TestLintAFinding(t *testing.T) {
 	}
 }
 
-// TestTheFixableCount: m counts the findings of formatter rows (G15, G40).
+// TestTheFixableCount: m counts the findings of formatter rows (W24).
 func TestTheFixableCount(t *testing.T) {
 	res, _, _ := lintCase(t, lintRows(), map[string]string{"a.go": "package p\n"}, oneSet,
 		func([]string) tools.Output { return tools.Output{Code: 1, Stdout: recorded(t, "formatters")} })
@@ -126,8 +126,7 @@ func TestAFindingOfTwoTagSetsIsKeptOnce(t *testing.T) {
 }
 
 // TestLintRunsThatCouldNotRun: anything but exit 0 with no issue or exit 1 with issues is a run
-// that could not run, shown with how it ended, what it printed and the tool's folder (5, rule 10;
-// G7; G13).
+// that could not run, shown with how it ended, what it printed and the tool's folder (5, rule 10).
 func TestLintRunsThatCouldNotRun(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -154,7 +153,7 @@ func TestLintRunsThatCouldNotRun(t *testing.T) {
 }
 
 // TestAnIssueThatIsNotARuleOfThisFloor: a type error, or a linter that is not a row, makes the run
-// one that could not run, with the issue's text shown (G13; H2, item 2).
+// one that could not run, with the issue's text shown (5, rule 10; tried on go1.26.0 and go1.27.3).
 func TestAnIssueThatIsNotARuleOfThisFloor(t *testing.T) {
 	for name, wantLine := range map[string]string{"typecheck": "  typecheck: : # example.com/tc", "govet": "  govet: Error return value of `os.WriteFile` is not checked"} {
 		res, _, _ := lintCase(t, lintRows(), map[string]string{"a.go": "package p\n"}, oneSet, func([]string) tools.Output { return tools.Output{Code: 1, Stdout: recorded(t, name)} })
@@ -176,8 +175,8 @@ func TestAFailureWinsOverARunThatCouldNotRun(t *testing.T) {
 	}
 }
 
-// TestASuppressionThatMatchesNothing is H3, section 7: a report is a finding only when every set
-// that compiles the file reports it (G19).
+// TestASuppressionThatMatchesNothing: a report is a finding only when every set
+// that compiles the file reports it (W13).
 func TestASuppressionThatMatchesNothing(t *testing.T) {
 	tags := repo.TagPlan{Sets: [][]string{{}, {"x"}}, Compiles: map[string][]int{"a.go": {0, 1}, "b.go": {0, 1}, "c.go": {0, 1}, "xonly.go": {1}}}
 	res, _, _ := lintCase(t, lintRows(), map[string]string{"a.go": "package p\n", "b.go": "package p\n", "c.go": "package p\n", "xonly.go": "//go:build x\n\npackage p\n"}, tags,
@@ -197,7 +196,7 @@ func TestASuppressionThatMatchesNothing(t *testing.T) {
 }
 
 // TestTheScansFindingsAndTheGeneratedCount: a suppression with no reason is gofloor's own finding of
-// nolintlint, and generated files are counted on the line (G18, G20, G21).
+// nolintlint, and generated files are counted on the line (W10, W14).
 func TestTheScansFindingsAndTheGeneratedCount(t *testing.T) {
 	files := map[string]string{
 		"x.go":   "package p\n\nimport \"os\"\n\nfunc F() {\n\tos.Remove(\"x\") //nolint:errcheck\n}\n",
@@ -216,7 +215,7 @@ func TestTheScansFindingsAndTheGeneratedCount(t *testing.T) {
 	}
 }
 
-// TestLintWithNoCacheFolder is G6: error, with the cause, and nothing run or written.
+// TestLintWithNoCacheFolder: error, with the cause, and nothing run or written (W6).
 func TestLintWithNoCacheFolder(t *testing.T) {
 	ran := false
 	res := checks.Lint.Run(context.Background(), checks.Input{

@@ -28,9 +28,9 @@ import (
 // periods of vulnerabilities, never nil, since vulnerabilities calls it with
 // no check; and toolsDir: the folder of the pinned tools, a field of its own
 // beside cacheDir so that a test's cache folder and the tools that the whole
-// test process shares are apart (G8); empty when cacheDirErr is set; and
+// test process shares are apart; empty when cacheDirErr is set; and
 // vulnDB and dates: the vulnerability database's address and the lookup of a
-// module version's date (G8), neither empty nor nil, since vulnerabilities
+// module version's date, neither empty nor nil, since vulnerabilities
 // uses both with no check; main gives checks.GoVulnDB and checks.GoListDate,
 // the tests a local database and fixed dates. These are the test seams; no
 // setting (K5).

@@ -675,7 +675,7 @@ func TestTheFetchErrorCannotHideALine(t *testing.T) {
 	noForgedLine(t, out, "\n    "+pe.Op+" "+filepath.Join(root, escaped, "go.sum")+": "+pe.Err.Error()+"\n")
 }
 
-// TestTheCountOnEveryRun: the count is printed whatever checks are named (7, rule 7; G22).
+// TestTheCountOnEveryRun: the count is printed whatever checks are named (7, rule 7; W16).
 func TestTheCountOnEveryRun(t *testing.T) {
 	dir := floortest.Fixture(t, "clean")
 	if err := os.WriteFile(filepath.Join(dir, "count.go"), []byte("package main\n\n// count is counted.\nvar count = 1 //nolint:unused // the count's own test\n\nvar _ = count\n"), 0o644); err != nil {
@@ -688,7 +688,7 @@ func TestTheCountOnEveryRun(t *testing.T) {
 }
 
 // TestACountThatCannotReadAFileStopsTheRun: a file the scan cannot read stops the run before the
-// checks, with exit code 2 and the file escaped (G22).
+// checks, with exit code 2 and the file escaped (W16; 7, rule 11).
 func TestACountThatCannotReadAFileStopsTheRun(t *testing.T) {
 	root := floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/r\n\n" + goLines(t), "r.go": "package r\n"})
 	link := filepath.Join(root, "a.go")

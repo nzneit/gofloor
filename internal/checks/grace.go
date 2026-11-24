@@ -14,7 +14,7 @@ import (
 type DateLookup func(ctx context.Context, g tools.Go, module, version string) (time.Time, bool)
 
 // GoListDate is the DateLookup of a real run: go list -m -json <module>@<version> in Plain,
-// which needs no module and writes nothing in its folder (H5, section 10). The
+// which needs no module and writes nothing in its folder (tried on go1.27.3). The
 // Time it prints; false for another exit code than 0, output it cannot read or
 // the zero time.
 func GoListDate(ctx context.Context, g tools.Go, module, version string) (time.Time, bool) {

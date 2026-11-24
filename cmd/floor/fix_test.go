@@ -11,7 +11,7 @@ import (
 )
 
 // TestFixTidiesAModule: fix drops the requirement the fixture's code does not need, with no network
-// (H4, section 8, case C2), and check tidy then passes.
+// (tried on go1.26.0 and go1.27.3), and check tidy then passes.
 func TestFixTidiesAModule(t *testing.T) {
 	dir := floortest.Fixture(t, "tidy")
 	code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "fix")
@@ -23,7 +23,7 @@ func TestFixTidiesAModule(t *testing.T) {
 	}
 }
 
-// TestFixInARefusedModule: a module gofloor refuses gets error, exit code 2 (4.2; G41).
+// TestFixInARefusedModule: a module gofloor refuses gets error, exit code 2 (4.2; 8, mechanic 2).
 func TestFixInARefusedModule(t *testing.T) {
 	dir := floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/r\n\ngo 1.25.0\n", "main.go": "package main\n\nfunc main() {}\n"})
 	code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "fix")
@@ -70,8 +70,9 @@ func TestFixFormatsAModule(t *testing.T) {
 	}
 }
 
-// TestFixLeavesASymbolicLink is Review Focus 5: fmt writes through a link (H4, section 7), so a link
-// among the module's .go files is not handed to it, and the file it names stays as it was.
+// TestFixLeavesASymbolicLink is Review Focus 5: fmt writes through a link (tried on go1.26.0 and
+// go1.27.3), so a link among the module's .go files is not handed to it, and the file it names stays
+// as it was.
 func TestFixLeavesASymbolicLink(t *testing.T) {
 	dir := floortest.Fixture(t, "gofumpt")
 	victim := filepath.Join(t.TempDir(), "victim.go")

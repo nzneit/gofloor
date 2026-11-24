@@ -30,7 +30,7 @@ func TestEmbeddedParses(t *testing.T) {
 }
 
 // TestTheToolsArePinned holds the pins of section 3 and the go line of each tool's module file
-// (4.1; 9.2; T1).
+// (4.1; 9.2; tried on go1.26.0 and go1.27.3).
 func TestTheToolsArePinned(t *testing.T) {
 	want := []Tool{
 		{Name: "golangci-lint", Module: "github.com/golangci/golangci-lint/v2", Package: "github.com/golangci/golangci-lint/v2/cmd/golangci-lint", Version: "v2.15.0", Toolchain: "go1.26.0"},
@@ -48,7 +48,7 @@ func TestTheToolsArePinned(t *testing.T) {
 }
 
 // TestEveryRowNamesAKnownTool: a row's tool is the Go command, gofloor itself or a pinned tool
-// (9.2; G1), and the rows of tidy, build and test name the Go command, compromised gofloor.
+// (9.2; W1), and the rows of tidy, build and test name the Go command, compromised gofloor.
 func TestEveryRowNamesAKnownTool(t *testing.T) {
 	l := Embedded()
 	fixed := map[string]string{"tidy": "go", "compromised": "gofloor", "build": "go", "test": "go"}
@@ -65,7 +65,7 @@ func TestEveryRowNamesAKnownTool(t *testing.T) {
 	}
 }
 
-// TestEverySilencerCompiles: a row's patterns are Go regular expressions (G21).
+// TestEverySilencerCompiles: a row's patterns are Go regular expressions.
 func TestEverySilencerCompiles(t *testing.T) {
 	for _, r := range Embedded().Rows {
 		for _, p := range r.Silencers {

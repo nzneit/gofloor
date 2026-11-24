@@ -160,7 +160,7 @@ func TestUnixIsJudgedNotDiscovered(t *testing.T) {
 	}
 }
 
-// TestCompilesKnowsTheSetsOfEachFile: G19 needs, for a file, the tag sets whose run compiles it.
+// TestCompilesKnowsTheSetsOfEachFile: W13 needs, for a file, the tag sets whose run compiles it.
 func TestCompilesKnowsTheSetsOfEachFile(t *testing.T) {
 	m := loadModule(t, map[string]string{
 		"a.go":           "package p\n",

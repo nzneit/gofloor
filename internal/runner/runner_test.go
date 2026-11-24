@@ -504,7 +504,7 @@ func TestNoFetchWithoutACheckThatNeedsDependencies(t *testing.T) {
 }
 
 // TestFixRunsEachFixInOrder: only checks with a Fix run, in order, in each module; a refused module
-// gives error for each, with the cause in the first; nothing is fetched (G41).
+// gives error for each, with the cause in the first (8, mechanic 2); nothing is fetched.
 func TestFixRunsEachFixInOrder(t *testing.T) {
 	var log []string
 	var ran []string

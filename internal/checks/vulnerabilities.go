@@ -19,7 +19,7 @@ import (
 )
 
 // Vulnerabilities is the check that no advisory that counts is past its grace period, once for
-// each tag set (6; G23): govulncheck's findings, the profile's two dials, the
+// each tag set (6; 5, rule 3): govulncheck's findings, the profile's two dials, the
 // grace clock, and the named gap when the Go database cannot be reached.
 var Vulnerabilities = Check{Name: "vulnerabilities", NeedsPackages: true, NeedsDependencies: true, After: []string{"build"}, Run: vulnerabilities}
 
@@ -225,7 +225,7 @@ func advisoryLines(in Input, gomod string, data []byte, a advisory, j judgement)
 
 // GoVulnDB is the Go vulnerability database, the address main gives every run: the one
 // address for which govulncheck tells a database it could not reach from one
-// that answered with an error (H5, section 6; G24, J23).
+// that answered with an error (W17, J23).
 const GoVulnDB = "https://vuln.go.dev"
 
 // advisory is one advisory for one module as runs of govulncheck found it: its ID, the
@@ -240,7 +240,7 @@ type advisory struct {
 
 // level is how far an advisory reaches the code, narrowest last: levelRequired (only its
 // module is in the build), levelImported (its package is), levelCalled (its
-// code is reached) (6.1; H5, section 3).
+// code is reached) (6.1).
 type level int
 
 // The levels, each higher than the one before it.
@@ -286,7 +286,7 @@ type vulnFrame struct {
 
 // readVulnRun reads the output of a govulncheck run that exited with 0, for the module
 // whose path is checked. The error says what gofloor cannot read; with it the
-// run is one that could not run (G24).
+// run is one that could not run (4.4).
 func readVulnRun(stdout, checked string) (vulnRun, error) {
 	r := vulnRun{published: map[string]string{}}
 	dec := json.NewDecoder(strings.NewReader(stdout))
@@ -396,7 +396,7 @@ func findingAdvisory(f vulnFinding, checked string) advisory {
 
 // unreachable reports whether a run that did not exit with 0 is the database that could not be
 // reached: address is GoVulnDB and a line of standard error holds
-// `govulncheck: fetching vulnerabilities: Get "` (G24).
+// `govulncheck: fetching vulnerabilities: Get "` (W17).
 func unreachable(out tools.Output, address string) bool {
 	return address == GoVulnDB && strings.Contains(out.Stderr, `govulncheck: fetching vulnerabilities: Get "`)
 }

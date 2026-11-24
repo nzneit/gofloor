@@ -152,7 +152,7 @@ func TestOldBuildFoldersAreRemoved(t *testing.T) {
 }
 
 // TestALostRenameUsesTheFileThatWon: when the rename fails and another run's file is at the final
-// name, that file is the result (G4).
+// name, that file is the result (W4).
 func TestALostRenameUsesTheFileThatWon(t *testing.T) {
 	defer func(r func(string, string) error) { rename = r }(rename)
 	rename = func(_, to string) error {
@@ -273,8 +273,7 @@ func TestTheToolsEnvironment(t *testing.T) {
 }
 
 // TestTheToolsPATHBeginsWithTheModulesToolchain is Review Focus 2: the bin folder comes from go env
-// GOROOT run under the module's own toolchain, so that go/packages finds that go first (H5, section
-// 5; G5).
+// GOROOT run under the module's own toolchain, so that go/packages finds that go first (W5).
 func TestTheToolsPATHBeginsWithTheModulesToolchain(t *testing.T) {
 	var calls []call
 	root := filepath.Join(t.TempDir(), "toolchain@v0.0.1-go1.26.0.linux-amd64")

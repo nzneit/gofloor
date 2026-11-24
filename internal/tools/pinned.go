@@ -22,7 +22,7 @@ var rename = os.Rename
 
 // Pinned is the pinned tools of one run. Dir is the tools' folder in gofloor's
 // cache folder, an absolute path; with Err set, Dir is empty and Err says why
-// there is none (G6). Run and Build refuse a Dir that is not absolute.
+// there is none. Run and Build refuse a Dir that is not absolute.
 type Pinned struct {
 	Dir string
 	Err error
@@ -78,7 +78,7 @@ func (p Pinned) Run(ctx context.Context, g Go, t ledger.Tool, args ...string) (O
 }
 
 // Folder returns the folder that holds t as built for g's module; removing it
-// makes the next run build t again (G7). Empty when the toolchains do not
+// makes the next run build t again (J12). Empty when the toolchains do not
 // compare.
 func (p Pinned) Folder(g Go, t ledger.Tool) string {
 	_, folder, _ := place(p.Dir, g, t)

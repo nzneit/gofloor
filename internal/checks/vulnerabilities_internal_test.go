@@ -66,10 +66,10 @@ func TestAStreamGofloorCannotRead(t *testing.T) {
 	}
 }
 
-// TestUnreachable takes each distinct line of H5's table of section 6 that ends with exit code 1:
-// only the words that net/http gives a failed request, with the real address, are the database that
-// could not be reached (G24); a 404, 500 or 403 status, unreadable data and a missing file could
-// not run.
+// TestUnreachable takes each distinct line of a failed fetch that ends with exit code 1 (tried on
+// go1.26.0 and go1.27.3): only the words that net/http gives a failed request, with the real
+// address, are the database that could not be reached (W17); a 404, 500 or 403 status, unreadable
+// data and a missing file could not run.
 func TestUnreachable(t *testing.T) {
 	gap := map[string]bool{"unreachable.txt": true, "proxy-refused.txt": true, "proxy-forbidden.txt": true, "proxy-bad-gateway.txt": true}
 	entries, err := os.ReadDir(filepath.Join("testdata", "govulncheck", "stderr"))

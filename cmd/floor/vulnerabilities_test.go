@@ -22,7 +22,7 @@ func vulnFixture(t *testing.T) (string, []string) {
 	return floortest.Fixture(t, "vulnerabilities"), floortest.Env(t, floortest.ModuleProxy(t)...)
 }
 
-// TestTheVariantsOfTheDatabase are the variants of G29, each with a database of its own.
+// TestTheVariantsOfTheDatabase are the variants of 9.3, each with a database of its own.
 func TestTheVariantsOfTheDatabase(t *testing.T) {
 	tests := []struct {
 		name, record string
@@ -123,7 +123,7 @@ func TestACallInAnExternalTestPackage(t *testing.T) {
 	}
 }
 
-// TestTheDatabasesGapIsNamed is the gap's proof of 9.3 (G30): the real address, which the test takes
+// TestTheDatabasesGapIsNamed is the gap's proof of 9.3 (W23): the real address, which the test takes
 // from checks.GoVulnDB, made unreachable by a local proxy address that refuses.
 func TestTheDatabasesGapIsNamed(t *testing.T) {
 	proxy := floortest.RefusingAddress(t)

@@ -18,8 +18,8 @@ import (
 
 // TestBothToolsBuildAndRun: built with no network under the toolchain under test, each tool runs;
 // golangci-lint names the Go that built it, and debug/buildinfo.ReadFile of each tool's file gives
-// GoVersion equal to the toolchain under test (T1; H8, finding 7: govulncheck's Go: line names the
-// Go on its PATH).
+// GoVersion equal to the toolchain under test (tried on go1.26.0 and go1.27.3); govulncheck's Go:
+// line names the Go on its PATH (tried on go1.26.0).
 func TestBothToolsBuildAndRun(t *testing.T) {
 	tc := floortest.Toolchain(t)
 	p := tools.Pinned{Dir: builtTools(t)}
@@ -44,8 +44,8 @@ func TestBothToolsBuildAndRun(t *testing.T) {
 }
 
 // TestABuildWithNoProxyFails: with GOPROXY=off a tool that is not built cannot be had, though its
-// modules are cached: go install asks whether the module is deprecated (T1c). This is the case that
-// G7 names.
+// modules are cached: go install asks whether the module is deprecated (tried on go1.27.3). This is
+// the case that 4.4 names.
 func TestABuildWithNoProxyFails(t *testing.T) {
 	golangci, _ := ledger.Embedded().Tool("golangci-lint")
 	g := moduleGo(t, floortest.Env(t))
@@ -56,7 +56,7 @@ func TestABuildWithNoProxyFails(t *testing.T) {
 }
 
 // TestEachToolsToolchainIsItsModuleFilesGoLine is the test of 9.2: a row's toolchain is the go line
-// of its tool's module file (H6, item 9; G55).
+// of its tool's module file (tried on go1.26.0 and go1.27.3).
 func TestEachToolsToolchainIsItsModuleFilesGoLine(t *testing.T) {
 	for _, tool := range ledger.Embedded().Tools {
 		g := tools.Go{Dir: t.TempDir(), Toolchain: floortest.Toolchain(t), Env: floortest.Env(t, floortest.ToolProxy(t)...)}
@@ -68,12 +68,12 @@ func TestEachToolsToolchainIsItsModuleFilesGoLine(t *testing.T) {
 	}
 }
 
-// TestGolangciLintsTargetIsTheToolchain is the test of 8, mechanic 2 (G54): for each go.mod form
+// TestGolangciLintsTargetIsTheToolchain is the test of 8, mechanic 2: for each go.mod form
 // gofloor accepts and this machine can run, the target golangci-lint takes equals the toolchain
 // gofloor sets. The target is seen as GOSECGOVERSION in the environment of the go commands
-// golangci-lint starts after its first (H2, item 8), recorded by a stand-in go: this test binary,
-// put first on PATH through a fake answer to go env GOROOT. The Go command's own choice is plan 1's
-// TestChoiceMatchesTheGoCommand.
+// golangci-lint starts after its first (tried on go1.26.0 and go1.27.3), recorded by a stand-in
+// go: this test binary, put first on PATH through a fake answer to go env GOROOT. The Go command's
+// own choice is plan 1's TestChoiceMatchesTheGoCommand.
 func TestGolangciLintsTargetIsTheToolchain(t *testing.T) {
 	tc := floortest.Toolchain(t)
 	p := tools.Pinned{Dir: builtTools(t)}

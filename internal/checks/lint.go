@@ -16,11 +16,11 @@ import (
 )
 
 // Lint is the check that the module passes the lint rows, once for each tag
-// set (5; G11): golangci-lint's findings, the suppressions that break the one
+// set (5, rule 3): golangci-lint's findings, the suppressions that break the one
 // form or match nothing, and the count of generated files that are not linted.
 // Writes only gofloor's cache folder. Its Fix is golangci-lint fmt on the
 // module's own files, named one by one: formatting only, no lint rule's own fix
-// (G40, W24). A file that is generated or not a regular file is left as it is,
+// (W24). A file that is generated or not a regular file is left as it is,
 // and counted.
 var Lint = Check{Name: "lint", NeedsPackages: true, NeedsDependencies: true, After: []string{"build"}, Run: lint, Fix: lintFix}
 

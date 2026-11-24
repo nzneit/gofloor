@@ -11,7 +11,7 @@ import (
 )
 
 // FetchHint is the two commands that fetch the pinned tools' modules into the
-// machine's module cache, with a network (not tried; G9). A second copy of the
+// machine's module cache, with a network (not tried). A second copy of the
 // ledger's pins, kept because floortest imports nothing of gofloor.
 const FetchHint = `The machine's module cache may lack a module of the pinned tools. With a network, these commands fetch them:
   go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 version
@@ -32,7 +32,7 @@ var (
 
 // ToolProxy returns NAME=value entries for Env that let a Go command build
 // gofloor's pinned tools with no network: GOPROXY names the download folder of
-// the machine's module cache as one file proxy (T1c), and when the toolchain
+// the machine's module cache as one file proxy (tried on go1.27.3), and when the toolchain
 // under test is not the running Go, PATH begins with a link to it, as
 // ModuleProxy's does.
 func ToolProxy(t testing.TB) []string {
@@ -45,7 +45,7 @@ func ToolProxy(t testing.TB) []string {
 // Tools returns a folder holding the pinned tools for the toolchain under
 // test, made and filled by build once for the test process, with Env and
 // ToolProxy's variables; later calls return it. A failed build fails each
-// caller with its error and FetchHint (G9). RunTests removes the folder at
+// caller with its error and FetchHint. RunTests removes the folder at
 // the end; in a test process whose TestMain did not call RunTests, Tools
 // fails each caller.
 func Tools(t testing.TB, build func(dir string, env []string) error) string {

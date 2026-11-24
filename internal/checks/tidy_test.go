@@ -162,8 +162,8 @@ func TestTidyFix(t *testing.T) {
 			t.Errorf("%s: ran %q, %+v", tt.name, argv, res)
 		}
 	}
-	// A go.mod that is a symbolic link is left as it is: go mod tidy would write through it (H9,
-	// item 1).
+	// A go.mod that is a symbolic link is left as it is: go mod tidy would write through it (tried
+	// on go1.26.0 and go1.27.3).
 	dir := floortest.WriteModule(t, map[string]string{"real.mod": "module example.com/m\n\ngo 1.26.0\n"})
 	if err := os.Symlink("real.mod", filepath.Join(dir, "go.mod")); err != nil {
 		t.Skipf("this system refuses a symbolic link: %v", err)

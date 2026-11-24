@@ -66,7 +66,7 @@ const (
 // Scan reads each of m's BuildFiles and judges its comments against l's lint
 // rows. It also fills Findings, when l has a row nolintlint: each suppression
 // not in the one form, by its first fault, and each comment or line that
-// silences a rule outside //nolint (G18, G21). The error names a file that
+// silences a rule outside //nolint (W10, W15). The error names a file that
 // could not be read or a silencer that is not a regular expression; nothing
 // else stops it, and a file that does not parse is still read for its comments.
 func Scan(m *repo.Module, l *ledger.Ledger) (Result, error) {

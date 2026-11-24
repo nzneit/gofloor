@@ -356,7 +356,7 @@ func TestToolProxy(t *testing.T) {
 		t.Fatalf("GOPROXY = %q, %v", values["GOPROXY"], err)
 	}
 	if _, ok := values["GOSUMDB"]; ok {
-		t.Error("ToolProxy sets GOSUMDB; the default works with the machine's module cache (T1c)")
+		t.Error("ToolProxy sets GOSUMDB; the default works with the machine's module cache (tried on go1.27.3)")
 	}
 }
 

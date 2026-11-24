@@ -13,7 +13,7 @@ import (
 )
 
 // VulnDB returns the file:// address of a new folder laid out as a Go vulnerability database
-// (H5, section 1), holding the advisories of testdata/vulndb/<set>, all or the
+// (tried on go1.26.0 and go1.27.3), holding the advisories of testdata/vulndb/<set>, all or the
 // files named, with the index and db.json that govulncheck reads.
 func VulnDB(t testing.TB, set string, names ...string) string {
 	t.Helper()

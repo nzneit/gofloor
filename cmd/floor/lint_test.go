@@ -26,7 +26,7 @@ func golangciOf(t *testing.T) ledger.Tool {
 }
 
 // TestTheAssembledConfigurationIsValid: run ignores a key it does not know, so config verify checks
-// the configuration of the ledger in use (H2, item 2; G12).
+// the configuration of the ledger in use (8, mechanic 3; tried on go1.26.0 and go1.27.3).
 func TestTheAssembledConfigurationIsValid(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.json")
 	if err := os.WriteFile(path, checks.LintConfig(ledger.Embedded()), 0o644); err != nil {
@@ -40,7 +40,7 @@ func TestTheAssembledConfigurationIsValid(t *testing.T) {
 }
 
 // TestAnAdoptersGolangciFileChangesNothing is Review Focus 3: with gofloor's own configuration no
-// file of the module is read (H2, item 6).
+// file of the module is read (tried on go1.26.0 and go1.27.3).
 func TestAnAdoptersGolangciFileChangesNothing(t *testing.T) {
 	dir := floortest.Fixture(t, "errcheck")
 	if err := os.WriteFile(filepath.Join(dir, ".golangci.yml"), []byte("version: \"2\"\nlinters:\n  default: none\n  enable:\n    - govet\n"), 0o644); err != nil {
@@ -52,7 +52,7 @@ func TestAnAdoptersGolangciFileChangesNothing(t *testing.T) {
 	}
 }
 
-// TestNoUserCacheFolderStopsLint is G6 at the command: lint is error with the cause, exit code 2.
+// TestNoUserCacheFolderStopsLint: lint is error with the cause, exit code 2 (W6).
 func TestNoUserCacheFolderStopsLint(t *testing.T) {
 	var out strings.Builder
 	inv := testInvocation(t, "", floortest.Fixture(t, "clean"), ledger.Embedded(), floortest.Env(t), &out, "check", "lint")
@@ -66,8 +66,8 @@ func TestNoUserCacheFolderStopsLint(t *testing.T) {
 	}
 }
 
-// TestAToolThatCannotBeBuilt is G7: with no tool built and the module proxy off, lint is error with
-// the Go command's output (T1c).
+// TestAToolThatCannotBeBuilt: with no tool built and the module proxy off, lint is error with
+// the Go command's output (4.4; tried on go1.27.3).
 func TestAToolThatCannotBeBuilt(t *testing.T) {
 	var out strings.Builder
 	inv := testInvocation(t, floortest.CacheFolder(t, floortest.Records(t, "fixed"), testNow), floortest.Fixture(t, "clean"), ledger.Embedded(),
@@ -91,7 +91,8 @@ func TestTheFetchHintNamesThePins(t *testing.T) {
 }
 
 // TestOneSuppressionForTwoRulesOnOneLine is Review Focus 4: one suppression names both formatters
-// that report one line; the run passes and counts it under each name (H3, section 1, f30 and f31).
+// that report one line; the run passes and counts it under each name
+// (tried on go1.26.0 and go1.27.3).
 func TestOneSuppressionForTwoRulesOnOneLine(t *testing.T) {
 	spaced := "package main\n\nvar   spaced = 1%s\n\nvar _ = spaced\n"
 	dir := floortest.Fixture(t, "clean")

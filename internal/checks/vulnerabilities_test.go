@@ -29,7 +29,8 @@ type adv struct {
 
 // vulnStream gives govulncheck's output for advs, one message to a line: for each an osv message,
 // whose published is 0001-01-01T00:00:00Z when adv's published is empty, as govulncheck writes a
-// missing one (H8, finding 6), and left out when it is the word absent; then its finding.
+// missing one (tried on go1.26.0 and go1.27.3), and left out when it is the word absent; then its
+// finding.
 // It begins with a config message, as govulncheck's stream does, so that a run with no advisory is a
 // stream of one message.
 func vulnStream(advs ...adv) string {
@@ -147,7 +148,7 @@ func noLookup(t *testing.T) checks.DateLookup {
 	}
 }
 
-// TestTheGraceClock: each row is one advisory under one policy (6.1, 6.2; G26, G27).
+// TestTheGraceClock: each row is one advisory under one policy (6.1, 6.2; 7, rule 5).
 func TestTheGraceClock(t *testing.T) {
 	jan4 := time.Date(2026, 1, 4, 0, 0, 0, 0, time.UTC)
 	parser := func(published, level string) adv {
@@ -237,7 +238,7 @@ func TestTheNoteCountsEachState(t *testing.T) {
 }
 
 // TestTheGapAndTheRunsThatCouldNotRun: with the real address the words of net/http are the gap;
-// any other failure could not run (5.1; 6.2, rule 6; G24).
+// any other failure could not run (5.1; 6.2, rule 6; W17).
 func TestTheGapAndTheRunsThatCouldNotRun(t *testing.T) {
 	refused := "govulncheck: fetching vulnerabilities: Get \"" + checks.GoVulnDB + "/index/modules.json.gz\": proxyconnect tcp: dial tcp 127.0.0.1:1: connect: connection refused\n"
 	res := vulnCaseAt(t, checks.GoVulnDB, tools.Output{Code: 1, Stdout: "{\"config\":{}}\n", Stderr: refused})
@@ -492,7 +493,7 @@ func vulnRuns(t *testing.T, tags repo.TagPlan) [][]string {
 }
 
 // TestVulnerabilitiesRunsOncePerTagSet: one run of govulncheck for each tag set, with the test files
-// and the set's tags before ./... (5, rule 3; 6.2, rule 5; G23).
+// and the set's tags before ./... (5, rule 3; 6.2, rule 5).
 func TestVulnerabilitiesRunsOncePerTagSet(t *testing.T) {
 	runs := vulnRuns(t, repo.TagPlan{Sets: [][]string{{}, {"e2e"}, {"a", "b"}}})
 	base := []string{"-format", "json", "-db", "file:///db", "-test"}

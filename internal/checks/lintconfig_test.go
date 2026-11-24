@@ -130,7 +130,7 @@ func TestTheLintConfigurationLeavesOutWhatNoRowGives(t *testing.T) {
 }
 
 // TestTheEmbeddedLedgersConfiguration: the configuration of the ledger this version ships with is
-// the reference that the trials ran (G12).
+// the reference golangci-lint was run with (tried on go1.26.0 and go1.27.3).
 func TestTheEmbeddedLedgersConfiguration(t *testing.T) {
 	want, err := os.ReadFile(filepath.Join("testdata", "lint-config.json"))
 	if err != nil {

@@ -83,7 +83,7 @@ type Result struct {
 // pinned tools, gofloor's cache folder, empty when there is none (Tools.Err
 // says why), VulnDB: the vulnerability database's address, as govulncheck's
 // -db takes it, which the runner passes on unread, and Now and Dates: the
-// run's clock and the lookup of a module version's date (8, mechanic 4; G26),
+// run's clock and the lookup of a module version's date (8, mechanic 4),
 // which the command fills and the suite fixes.
 type Shared struct {
 	Env       []string
