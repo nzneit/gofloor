@@ -524,12 +524,13 @@ Every text this plan adds or changes, once. `<n>`,
 `<m>`, `<k>` are numbers; a word in the plural is written in the singular for 1 (`1 finding`,
 `1 generated file not linted`, ``1 file left as it is (generated, not a regular file, or named with `...`)``).
 A text built from a value of the repository or the machine is escaped through `checks.Printable`
-where the code builds it, or, for the lines a command printed, by `checks.GoCommandText` before they
-are written, which makes a tab at the start of an indented line two spaces (7, rule 11); a text
-built with neither, such as the header's values, is escaped by `report` alone, since `report`
-escapes every line as it writes it, and text already escaped is not changed by a second pass
-(section 16). The texts under a check are `Result.Text` lines; the report puts two spaces before
-each, and four before each line of a group.
+where the code builds it. Lines a command printed are escaped by `checks.GoCommandText` before they
+are written only where the code passes them through it (the lines of `go mod edit -json`, the
+fetch's own error and a pinned tool's run), which makes a tab at the start of an indented line two
+spaces (7, rule 11); every other line, such as the header's values, a Go command's own failure lines
+and `tidy`'s diff, is escaped by `report` alone as it writes it, and a tab there is kept. Text
+already escaped is not changed by a second pass (section 16). The texts under a check are
+`Result.Text` lines; the report puts two spaces before each, and four before each line of a group.
 
 **The tools** (`internal/tools`, Tasks 3 and 4; each an error's first line, the Go command's printed
 lines or the system's error after it with two spaces before each):
@@ -1074,10 +1075,10 @@ Each changes nothing the spec fixes. Tasks cite them as J1 to J37.
 ## Changes made while the plan is executed
 
 The controller ruled on Y1 to Y22 while the tasks were built, on Y23 and Y24 after them, and on Y25
-to Y38 in the final fix wave. Each is built, and each names its task, or the part of the wave that
-made it. The task files are as they were approved; where they differ from this section, this
-section says what the code does. This README cites them as Y1 to Y38. They were not put to the
-maintainer one by one: the final report lists them for the maintainer's word.
+to Y38 in the final fix wave. Each is built, and each names what made it: its task, the sweep, the
+hygiene pass, or the part of the wave. The task files are as they were approved; where they differ
+from this section, this section says what the code does. This README cites them as Y1 to Y38. They
+were not put to the maintainer one by one: the final report lists them for the maintainer's word.
 
 - **Y1. An `osv` message that comes twice reads as one** (Task 14). The real run printed six
   advisories twice, as equal copies. Equal copies read as one; two copies of one ID with different
@@ -1281,14 +1282,16 @@ maintainer one by one: the final report lists them for the maintainer's word.
   refuses a `floor.json` that is there and is not a regular file, as it refuses a link to a missing
   file; the first gives `floor.json: cannot read: <path>: not a regular file`, so a named pipe is
   never opened, and a link to a regular file is still read. `suppress.Scan` asks what each build
-  file is before it reads it: a folder, a named pipe or a socket gives `<path>: not a regular
-  file`, which `lint` prints under the note `the suppressions could not be read`, and the count's
-  stop prints it as its error, with exit code 2. A symbolic link is followed, since the Go command
-  may build the regular file it names, and a link whose target cannot be examined gives the read's
-  own error, as before. `repo`'s read of the module's Go files refuses the entry too, so it is not
-  read, and judges it as one Go cannot judge; the Go command reports no such entry, a folder it
-  ignores and a named pipe it waits on, so under `check` the count's stop, which reads every build
-  file before the checks, is what ends a run on it.
+  file is before it reads it: a named pipe or a socket listed as a Go file gives `<path>: not a
+  regular file`, which `lint` prints under the note `the suppressions could not be read`, and the
+  count's stop prints it as its error, with exit code 2. A folder named as a Go file is no
+  build-file entry: the loader reads it as a folder, so it is never listed as one, and the Go
+  command ignores it. A symbolic link is followed, since the Go command may build the regular file
+  it names, and a link whose target cannot be examined gives the read's own error, as before.
+  `repo`'s read of the module's Go files refuses a build-file entry that is not regular too, so it
+  is not read, and judges it as one Go cannot judge; the Go command reports no such entry and waits
+  on a named pipe, so under `check` the count's stop, which reads every build file before the
+  checks, is what ends a run on it.
 - **Y30. An outcome that is none of the six stops `report`** (Tasks 8 and 18). `judge`, which
   `Write` and `ExitCode` call first, panics with `report: check <check> has the outcome <outcome>,
   which is none of the six` before a line is written; the module's path is added when the run has
@@ -1503,7 +1506,7 @@ says something else than an item's words, because the code differs, the item say
     suppressions". The spec's text differs here from what the code prints: the list lacks the name of
     each suppression in the count and the system's error when a fix cannot examine or read a file,
     and the sentence that counts the forms says two where the code has three, since a tab at the
-    start of a line a pinned tool printed is made two spaces before the line is escaped; the
+    start of a line of a pinned tool's run is made two spaces before the line is escaped; the
     correction waits for the maintainer's word.
 28. Section 6.2, rule 4: "For a fixed version that is not a stable toolchain the message names no
     command: it says that the toolchain line is to be raised to a stable Go release that holds the
