@@ -242,7 +242,7 @@ Third design: C is the third; it saves one argument per call at the cost of one 
 | Generality | `lint`, `vulnerabilities`, `fix` and the suite's helpers (`Build`) | Every caller re-derives the order of G4 and the variables of G5 | As A |
 | Information hidden | The folder layout, the build protocol, the variables, the toolchain's `PATH` | All of it leaks into `checks` | As A |
 | Implementation simplicity | One file in `tools` | The same code, spread | As A, plus a type |
-| Efficiency | One `go env GOROOT` and one `stat` per run of a tool | The same if every caller is right | As A |
+| Efficiency | One `go env GOROOT` and two `stat`s per run of a tool | The same if every caller is right | As A |
 
 Pick: A.
 
@@ -524,10 +524,12 @@ Every text this plan adds or changes, once. `<n>`,
 `<m>`, `<k>` are numbers; a word in the plural is written in the singular for 1 (`1 finding`,
 `1 generated file not linted`, ``1 file left as it is (generated, not a regular file, or named with `...`)``).
 A text built from a value of the repository or the machine is escaped through `checks.Printable`
-where it is built, or, for the lines a command printed, by `checks.GoCommandText` before they are
-written, which makes a tab at the start of an indented line two spaces (7, rule 11); `report`
-escapes every line again as it writes it. The texts under a check are `Result.Text` lines; the
-report puts two spaces before each, and four before each line of a group.
+where the code builds it, or, for the lines a command printed, by `checks.GoCommandText` before they
+are written, which makes a tab at the start of an indented line two spaces (7, rule 11); a text
+built with neither, such as the header's values, is escaped by `report` alone, since `report`
+escapes every line as it writes it, and text already escaped is not changed by a second pass
+(section 16). The texts under a check are `Result.Text` lines; the report puts two spaces before
+each, and four before each line of a group.
 
 **The tools** (`internal/tools`, Tasks 3 and 4; each an error's first line, the Go command's printed
 lines or the system's error after it with two spaces before each):
@@ -641,7 +643,7 @@ version are on the advisory's first line (W33).
 | `tidy`, a file cannot be read after the run | note `go mod tidy ran, but go.mod or go.sum could not be read afterwards`; text the system's error through `Printable` |
 | `lint`'s note | `nothing to format`; `formatted <n> files`; then ``; 1 file left as it is (generated, not a regular file, or named with `...`)`` when one file is left, or ``; <k> files left as they are (generated, not regular files, or named with `...`)`` for more |
 | `lint`'s warnings | `golangci-lint fmt left these warnings:`, then each line of its standard error with two spaces before it |
-| `lint` fails | note `golangci-lint fmt could not run`; text `golangci-lint fmt exited with <code>:`, what it printed, and the line that names the tool's folder |
+| `lint` fails | note `golangci-lint fmt could not run`; text, when an earlier call warned, `golangci-lint fmt left these warnings:` and those lines first, then `golangci-lint fmt exited with <code>:`, what it printed, and the line that names the tool's folder |
 | `lint`'s fix, the steps it shares with `lint` | they keep `lint`'s notes and texts; an error of `Pinned.Run` is noted `golangci-lint could not be had` |
 | `lint`, a file cannot be examined or read before the calls | note `golangci-lint fmt could not run`; text the system's error through `Printable` |
 | `lint`, a file cannot be read after the calls | note `golangci-lint fmt ran, but a file could not be read afterwards`; text the system's error through `Printable` |
@@ -1012,8 +1014,8 @@ Each changes nothing the spec fixes. Tasks cite them as J1 to J37.
   not removed.
 - **J14.** `fix` passes at most 30000 bytes of file arguments per call, each file as `./<path>`
   (`golangci-lint fmt ./-x.go` formats the file: tried, H8, point 1).
-- **J15.** `fix` reports what changed by comparing each file's bytes before and after; `tidy`'s
-  successful standard error is not shown.
+- **J15.** `fix` reports what changed by comparing each file's bytes before and after, or, for
+  `lint`'s fix, a hash of them; `tidy`'s successful standard error is not shown.
 - **J16.** `fix` stops where `check` stops before its checks, but for the count of suppressions, which
   is `check`'s, and prints the same header.
 - **J17.** `fix`'s last line on success is `Result: DONE`.
@@ -1072,10 +1074,10 @@ Each changes nothing the spec fixes. Tasks cite them as J1 to J37.
 ## Changes made while the plan is executed
 
 The controller ruled on Y1 to Y22 while the tasks were built, on Y23 and Y24 after them, and on Y25
-to Y36 in the final fix wave. Each is built, and each names the task it belongs to. The task files
-are as they were approved; where they differ from this section, this section says what the code
-does. This README cites them as Y1 to Y36. They were not put to the maintainer one by one: the final
-report lists them for the maintainer's word.
+to Y38 in the final fix wave. Each is built, and each names its task, or the part of the wave that
+made it. The task files are as they were approved; where they differ from this section, this
+section says what the code does. This README cites them as Y1 to Y38. They were not put to the
+maintainer one by one: the final report lists them for the maintainer's word.
 
 - **Y1. An `osv` message that comes twice reads as one** (Task 14). The real run printed six
   advisories twice, as equal copies. Equal copies read as one; two copies of one ID with different
@@ -1238,12 +1240,14 @@ report lists them for the maintainer's word.
   the tool would write through. The note counts each such file with its reason ("Fixed texts"). A
   read of a file after the calls that fails gives `error`, noted `golangci-lint fmt ran, but a file
   could not be read afterwards`, with the system's error after it, since the run may have changed
-  the files. A test of the stand-in shows that the call's arguments hold no path with `...` and
-  that the note counts the file; a real `fix` on a module of `a....go` and a link `a.go` to a file
-  outside it leaves both byte for byte as they were and counts the file. No test provokes a file
-  that cannot be examined or read before the calls: `lint` reads every build file in its scan
-  before the fix, so the fix cannot reach such a file, and the note `golangci-lint fmt could not
-  run` with the system's error after it is built by no test.
+  the files. When a later call fails, the warnings of the calls that exited 0 are shown before the
+  failure's lines, under the heading `golangci-lint fmt left these warnings:`. A test of the
+  stand-in shows that the call's arguments hold no path with `...` and that the note counts the
+  file; a real `fix` on a module of `a....go` and a link `a.go` to a file outside it leaves both
+  byte for byte as they were and counts the file. No test provokes a file that cannot be examined
+  or read before the calls: `lint` reads every build file in its scan before the fix, so the fix
+  cannot reach such a file, and the note `golangci-lint fmt could not run` with the system's error
+  after it is built by no test.
 - **Y26. `go env GOROOT` runs with `GOROOT=` in place of an inherited one** (Task 4). `goRoot` runs
   `go env GOROOT` with `GOROOT=` in place of the environment's value, since the command prints an
   inherited `GOROOT` as it is, even another toolchain's, and the `GOROOT` and the `bin` folder a
@@ -1262,17 +1266,17 @@ report lists them for the maintainer's word.
   file. A built tool is made mode 0755 before it is put in place, since a umask of 002 leaves the Go
   command's 0775, which the rule would refuse. A test hands the tools a folder made 0700 by
   `floortest.ToolsDir(t)`; the mode's refusal is provoked and the owner's is not tested.
-- **Y28. A tool that could not be had after a set ran or a finding was read fails the check**
-  (Tasks 10 and 15). In `lint`, when `Pinned.Run` gives an error after a tag set's run was read or a
-  finding exists, the scan's included, the error's lines are kept, through `GoCommandText`, as the
-  lines of a run that could not run are, and the result is the one with the findings: `FAIL`, the
-  error's lines beside the findings and the line that names the tool's folder after them (5, rule
-  10). With a set read and no finding, the result is `error`, noted `golangci-lint could not run`;
-  before either, it stays `error`, noted `golangci-lint could not be had`. `vulnerabilities` has the
-  same shape: after a run was read, an error is shown beside the advisories, and an advisory past
-  grace makes the check `FAIL`; with none past grace it is `error`, noted `govulncheck could not
-  run`, and before any run was read, `error`, noted `govulncheck could not be had`. Why: a finding
-  or an advisory is not lost in silence to a tool that could not be had.
+- **Y28. A tool that could not be had beside a finding fails the check**
+  (Tasks 10 and 15). In `lint`, when `Pinned.Run` gives an error beside a finding, the scan's
+  included, the error's lines are kept, through `GoCommandText`, as the lines of a run that could
+  not run are, and the result is `FAIL`, the error's lines beside the findings and the line that
+  names the tool's folder after them (5, rule 10). With a set read and no finding, the result is
+  `error`, noted `golangci-lint could not run`; before either, it stays `error`, noted
+  `golangci-lint could not be had`. `vulnerabilities` has the same shape: after a run was read, an
+  error is shown beside the advisories, and an advisory past grace makes the check `FAIL`; with
+  none past grace it is `error`, noted `govulncheck could not run`, and before any run was read,
+  `error`, noted `govulncheck could not be had`. Why: a finding or an advisory is not lost in
+  silence to a tool that could not be had.
 - **Y29. A file that is not a regular file where gofloor reads** (Tasks 2 and 8). `settings.Load`
   refuses a `floor.json` that is there and is not a regular file, as it refuses a link to a missing
   file; the first gives `floor.json: cannot read: <path>: not a regular file`, so a named pipe is
@@ -1281,8 +1285,10 @@ report lists them for the maintainer's word.
   file`, which `lint` prints under the note `the suppressions could not be read`, and the count's
   stop prints it as its error, with exit code 2. A symbolic link is followed, since the Go command
   may build the regular file it names, and a link whose target cannot be examined gives the read's
-  own error, as before. `repo`'s read of the module's Go files refuses such an entry too, and such
-  a file is judged as one Go cannot judge, which the Go command reports.
+  own error, as before. `repo`'s read of the module's Go files refuses the entry too, so it is not
+  read, and judges it as one Go cannot judge; the Go command reports no such entry, a folder it
+  ignores and a named pipe it waits on, so under `check` the count's stop, which reads every build
+  file before the checks, is what ends a run on it.
 - **Y30. An outcome that is none of the six stops `report`** (Tasks 8 and 18). `judge`, which
   `Write` and `ExitCode` call first, panics with `report: check <check> has the outcome <outcome>,
   which is none of the six` before a line is written; the module's path is added when the run has
@@ -1312,14 +1318,32 @@ report lists them for the maintainer's word.
   the test when any range's type is not `SEMVER`, and when a module has a fix beside a range that
   ends with an `introduced`, since the index's one `fixed` version cannot hold both; its comment
   and its failure say that a fixed version in this suite's advisories must be dot-separated whole
-  numbers and that the helper refuses a prerelease. Two rows hold it, and the suite's own
+  numbers and that the helper refuses a prerelease. The test's rows hold it, and the suite's own
   advisories still pass.
 - **Y36. One helper for a fixture's go.mod lines, and one for the name of a built tool** (the final
   fix wave). `floortest.GoLines(t, version)` gives the go line and, unless it names the toolchain
   under test, the toolchain line, and `floortest.ExeSuffix()` gives the suffix a built tool's name
-  takes; every copy of either rule in the suite uses them, and the only other writer is
-  `internal/tools/choice_test.go`, which writes the rule of `tools.ReleaseToolchain` and not this
-  one. Why: a copy of either rule would drift from the others.
+  takes; every writer of either rule in the suite uses them, but for `internal/tools/choice_test.go`,
+  which writes the rule of `tools.ReleaseToolchain`, not the fixture's, and for one literal in
+  `internal/tools/main_test.go` that strips the suffix from the stand-in `go`'s own name and writes
+  none. Why: a copy of either rule would drift from the others.
+- **Y37. A fix result that is neither ok nor error stops `report`** (Task 18). `WriteFix` calls
+  `refuseNotFixes` before it builds any part, and a fix result whose outcome is neither ok nor
+  error panics there, with `report: check <check> has the outcome <outcome> in a fix`, the module
+  named when the run has more than one and the outcome as `judge` names it (Y30); nothing is
+  written. Why: a check's Fix gives those two outcomes, so another is a mistake in gofloor, and
+  printing it would end the run `Result: DONE` for a fix that did not run.
+- **Y38. A lone carriage return at a file's end is not a line end** (Task 7). The judge of a
+  file's comments trims a final `\r` only where a `\n` follows it, as staticcheck's detector of
+  generated files strips only `\r\n`, so a generated-code line at the very end of a file with a
+  lone `\r` and no line break is no generated-code line: its comment gets the finding of a silencer
+  that matches it, and none of a generated line whose text would be false. Why: a lone `\r` is not
+  a line end, so the line is no generated-code line, and a finding that called it one would print
+  text that is false.
+
+**The wave's own comment pass** (comments only, one commit). Read in two groups against the six
+checks of diff hygiene and the seventh, it corrects nine comments in five files and one skip
+reason, and changes nothing else.
 
 Further sentences of the task files are superseded where the plan was wrong or silent, and the
 code decides: `TestFixCountsNoSuppressions`, Task 18's own test, has the shape Task 19's dispatch
