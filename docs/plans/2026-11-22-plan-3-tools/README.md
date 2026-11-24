@@ -1293,9 +1293,9 @@ were not put to the maintainer one by one: the final report lists them for the m
   command ignores it. A symbolic link is followed, since the Go command may build the regular file
   it names, and a link whose target cannot be examined gives the read's own error, as before.
   `repo`'s read of the module's Go files refuses a build-file entry that is not regular too, so it
-  is not read, and judges it as one Go cannot judge; the Go command reports no such entry and waits
-  on a named pipe, so under `check` the count's stop, which reads every build file before the
-  checks, is what ends a run on it.
+  is not read, and judges it as one Go cannot judge; the Go command waits on a named pipe and fails
+  on a socket with an error of its own, so under `check` the count's stop, which reads every build
+  file before the checks, is what ends a run on it.
 - **Y30. An outcome that is none of the six stops `report`** (Tasks 8 and 18). `judge`, which
   `Write` and `ExitCode` call first, panics with `report: check <check> has the outcome <outcome>,
   which is none of the six` before a line is written; the module's path is added when the run has
@@ -1510,8 +1510,9 @@ says something else than an item's words, because the code differs, the item say
     suppressions". The spec's text differs here from what the code prints: the list lacks the name of
     each suppression in the count and the system's error when a fix cannot examine or read a file,
     and the sentence that counts the forms says two where the code has three, since a tab at the
-    start of a line of a pinned tool's run is made two spaces before the line is escaped; the
-    correction waits for the maintainer's word.
+    start of an indented line of a pinned tool's run that the code passes through
+    `checks.GoCommandText` is made two spaces before the line is escaped; the correction waits
+    for the maintainer's word.
 28. Section 6.2, rule 4: "For a fixed version that is not a stable toolchain the message names no
     command: it says that the toolchain line is to be raised to a stable Go release that holds the
     fix." (W32)
