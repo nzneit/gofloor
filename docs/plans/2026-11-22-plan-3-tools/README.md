@@ -803,31 +803,32 @@ entry gained were confirmed by the maintainer on 2026-11-24, as the entry says.
   rune for which `unicode.IsSpace` holds, as those linters do (H8, finding 2: a corpus of 12,825
   comment forms against each linter's own parse; these three patterns miss none and take none).
   `unused`'s pattern reads `//lint:` exactly, as staticcheck does, and `makezero`'s misses no form
-  that makezero honours (H8, finding 2 and its table of facts, read). `unparam`'s pattern, `Code
-  generated|DO NOT EDIT`, is unanchored: a hand-written comment that is not itself a suppression and
-  holds either phrase is a finding, and a generated-code line at the file's first column keeps its
-  `GeneratedLine` finding and text (Y16). A pattern may also match a comment its linter would not
-  honour where it stands (`//exhaustive:ignore` at the end of a `switch` line; two forms of
-  makezero's `nozero`); the finding then asks for a deletion that changes nothing. Alternative:
-  leave the linters' own directives alone, a silent bypass; or switch each linter's directive off by
-  a setting, which only some linters have (not tried). Cost: a repository that uses `//line` or
-  `//lint:ignore` by hand has findings to clear. With the row switched off none is reported, and the
-  row's fixture is gofloor's own finding. Spec 2, point 2; 7, rule 6.
+  that makezero honours (H8, finding 2 and its table of facts, read).
+  `unparam`'s pattern, `Code generated|DO NOT EDIT`, is unanchored: a hand-written comment that is
+  not itself a suppression and holds either phrase is a finding, and a generated-code line at the
+  file's first column keeps its `GeneratedLine` finding and text (Y16). A pattern may also match a
+  comment its linter would not honour where it stands (`//exhaustive:ignore` at the end of a
+  `switch` line; two forms of makezero's `nozero`); the finding then asks for a deletion that
+  changes nothing. Alternative: leave the linters' own directives alone, a silent bypass; or switch
+  each linter's directive off by a setting, which only some linters have (not tried). Cost: a
+  repository that uses `//line` or `//lint:ignore` by hand has findings to clear. With the row
+  switched off none is reported, and the row's fixture is gofloor's own finding. Spec 2, point 2; 7,
+  rule 6.
 
-**The skips left unpatterned** (Y17, and Y16 for the last). Seven comment-reading skips of
-golangci-lint's linters are accepted, not patterned, because no pattern can single them out, or a
-pattern would make legitimate code fail the floor, where a silencer finding cannot be suppressed:
-A1, unparam's twin declaration in a file that no tag set compiles, which is what its check is for,
-and the twin shows in the diff with the `build` line's count; A2, unused's `//go:linkname`, which
-has a real effect and shows `import _ "unsafe"` in the diff, and to which `unparam`'s accepted
-linkname skip joins (Y16); A3, modernize's version gate, where the `//go:build` line changes the
-file's semantics; A4, modernize's `omitzero`, where a `+kubebuilder:` marker means something to
-controller-gen, so a pattern would fail every kubebuilder project; A5 and A7, modernize's `embedlit`
-and staticcheck's S1008, which trigger on any comment, so no pattern can single them out, and they
-protect a comment from a fix; and A6, dupword's skip of an `// Output:` group in a test file, which
-`go test` reads in examples and no pattern can tell from another file. Each leaves a bypass an
-author can take with a visible line and no written reason (spec 2, point 2), and each is listed here
-for the maintainer. Placed with W14 and W15.
+**The skips left unpatterned** (Y17, and Y16 for the last).
+Seven skips of golangci-lint's linters are accepted, not patterned, six of them read from a comment,
+because no pattern can single them out, or a pattern would make legitimate code fail the floor,
+where a silencer finding cannot be suppressed: A1, unparam's twin declaration in a file that no tag
+set compiles, which is what its check is for, and the twin shows in the diff with the `build` line's
+count; A2, unused's `//go:linkname`, which has a real effect and shows `import _ "unsafe"` in the
+diff, and to which `unparam`'s accepted linkname skip joins (Y16); A3, modernize's version gate,
+where the `//go:build` line changes the file's semantics; A4, modernize's `omitzero`, where a
+`+kubebuilder:` marker means something to controller-gen, so a pattern would fail every kubebuilder
+project; A5 and A7, modernize's `embedlit` and staticcheck's S1008, which trigger on any comment, so
+no pattern can single them out, and they protect a comment from a fix; and A6, dupword's skip of an
+`// Output:` group in a test file, which `go test` reads in examples and no pattern can tell from
+another file. Each leaves a bypass an author can take with a visible line and no written reason
+(spec 2, point 2), and each is listed here for the maintainer. Placed with W14 and W15.
 
 - **W16. The count on every run, and a file it cannot read** (G22). Built: every run of `check` that
   reaches the checks scans every module first; a suppression counts once for each distinct name as
