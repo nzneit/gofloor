@@ -1342,7 +1342,7 @@ maintainer one by one: the final report lists them for the maintainer's word.
   text that is false.
 
 **The wave's own comment pass** (comments only, one commit). Read in two groups against the six
-checks of diff hygiene and the seventh, it corrects nine comments in five files and one skip
+checks of diff hygiene and the seventh, it corrects eight comments in seven files and one skip
 reason, and changes nothing else.
 
 Further sentences of the task files are superseded where the plan was wrong or silent, and the
