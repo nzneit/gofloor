@@ -527,13 +527,14 @@ A text built from a value of the repository or the machine is escaped through `c
 where the code builds it. Lines a command printed are escaped by `checks.GoCommandText` before they
 are written only where the code passes them through it, which makes a tab at the start of an
 indented line two spaces (7, rule 11): the lines of `go mod edit -json`, the fetch's own error,
-what `lint` and `vulnerabilities` show of a pinned tool that could not be had, could not reach its
-database or whose run could not run, and, under `fix`, the warnings of the calls and the error of a
-tool that could not be had. Every other line is escaped by `report` alone as it writes it, and a
-tab there is kept: the header's values, what `tidy`, `build` and `test` show of a run that failed,
-`tidy`'s diff, and, under `fix`, the lines of a call that could not run. Text already escaped is
-not changed by a second pass (section 16). The texts under a check are `Result.Text` lines; the
-report puts two spaces before each, and four before each line of a group.
+the error of a call that was to run a pinned tool and could not be had, what a run printed when it
+could not run or be read, as `lint` and `vulnerabilities` show them, the lines that say a run could
+not reach the vulnerability database, and, under `fix`, the warnings of the calls. A line built with
+neither, such as the header's values, what a failed run of `tidy`, `build` or `test` printed,
+`tidy`'s diff and, under `fix`, the lines of a call that could not run, is escaped by `report` alone
+as it writes it, since `report` escapes every line as it writes it. Text already escaped is not
+changed by a second pass (section 16). The texts under a check are `Result.Text` lines; the report
+puts two spaces before each, and four before each line of a group.
 
 **The tools** (`internal/tools`, Tasks 3 and 4; each an error's first line, the Go command's printed
 lines or the system's error after it with two spaces before each):
