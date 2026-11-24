@@ -38,7 +38,7 @@ func fixOn(t *testing.T, dir string, place bool, reply func(dir string, call int
 		return reply(dir, len(calls), argv[1:])
 	}}
 	l := lintRows()
-	p := tools.Pinned{Dir: t.TempDir()}
+	p := tools.Pinned{Dir: floortest.ToolsDir(t)}
 	tool, _ := l.Tool("golangci-lint")
 	folder := p.Folder(g, tool)
 	if place {

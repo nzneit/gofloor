@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/nzneit/gofloor/internal/checks"
+	"github.com/nzneit/gofloor/internal/floortest"
 	"github.com/nzneit/gofloor/internal/ledger"
 	"github.com/nzneit/gofloor/internal/repo"
 	"github.com/nzneit/gofloor/internal/settings"
@@ -104,7 +105,7 @@ func vulnCheck(t *testing.T, policy settings.Policy, now time.Time, dates checks
 		runs = append(runs, argv[1:])
 		return reply(argv[1:])
 	}}
-	p := tools.Pinned{Dir: t.TempDir()}
+	p := tools.Pinned{Dir: floortest.ToolsDir(t)}
 	l := vulnLedger()
 	tool, _ := l.Tool("govulncheck")
 	folder := p.Folder(g, tool)
@@ -448,7 +449,7 @@ func TestAToolThatCannotBeHadAfterAnAdvisoryIsFail(t *testing.T) {
 		}
 		return tools.Output{}
 	}}
-	p := tools.Pinned{Dir: t.TempDir()}
+	p := tools.Pinned{Dir: floortest.ToolsDir(t)}
 	l := vulnLedger()
 	tool, _ := l.Tool("govulncheck")
 	folder := p.Folder(g, tool)
@@ -550,7 +551,7 @@ func TestVulnerabilitiesWhenTheToolCannotBeHad(t *testing.T) {
 		tools  tools.Pinned
 		text   []string
 	}{
-		{"no govulncheck", &ledger.Ledger{}, tools.Pinned{Dir: t.TempDir()}, []string{"this ledger pins no govulncheck"}},
+		{"no govulncheck", &ledger.Ledger{}, tools.Pinned{Dir: floortest.ToolsDir(t)}, []string{"this ledger pins no govulncheck"}},
 		{"no cache folder", vulnLedger(), tools.Pinned{Err: errors.New("neither $XDG_CACHE_HOME nor $HOME are defined")},
 			[]string{"govulncheck could not be had: gofloor has no cache folder: neither $XDG_CACHE_HOME nor $HOME are defined"}},
 		{"a relative tools' folder", vulnLedger(), tools.Pinned{Dir: "tools"}, []string{"govulncheck could not be had: the tools' folder \"tools\" is not an absolute path"}},

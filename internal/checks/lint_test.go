@@ -58,7 +58,7 @@ func lintCase(t *testing.T, l *ledger.Ledger, files map[string]string, tags repo
 		runs = append(runs, argv[1:])
 		return reply(argv[1:])
 	}}
-	p := tools.Pinned{Dir: t.TempDir()}
+	p := tools.Pinned{Dir: floortest.ToolsDir(t)}
 	tool, _ := l.Tool("golangci-lint")
 	folder := p.Folder(g, tool)
 	placeFile(t, filepath.Join(folder, tool.Name+exeSuffix()))
@@ -266,7 +266,7 @@ func TestLintStopsWhenTheToolCannotBeHad(t *testing.T) {
 		return tools.Output{}
 	}}
 	res := checks.Lint.Run(context.Background(), checks.Input{
-		Shared: checks.Shared{Ledger: lintRows(), Tools: tools.Pinned{Dir: t.TempDir()}, CacheDir: t.TempDir()},
+		Shared: checks.Shared{Ledger: lintRows(), Tools: tools.Pinned{Dir: floortest.ToolsDir(t)}, CacheDir: t.TempDir()},
 		Module: r.Modules[0], Go: g, Tags: repo.TagPlan{Sets: [][]string{{}, {"x"}}}})
 	if res.Outcome != checks.Error || res.Note != "golangci-lint could not be had" || installs != 1 || runs != 0 || len(res.Text) != 2 ||
 		res.Text[0] != "golangci-lint v2.15.0 could not be built with go1.27.3" ||
@@ -321,7 +321,7 @@ func lintAt(t *testing.T, l *ledger.Ledger, files map[string]string, tags repo.T
 		}
 		return reply(dir, argv[1:])
 	}}
-	p := tools.Pinned{Dir: t.TempDir()}
+	p := tools.Pinned{Dir: floortest.ToolsDir(t)}
 	tool, _ := l.Tool("golangci-lint")
 	folder := p.Folder(g, tool)
 	placeFile(t, filepath.Join(folder, tool.Name+exeSuffix()))
@@ -398,7 +398,7 @@ func TestAToolThatCannotBeHadAfterAFindingIsFail(t *testing.T) {
 		}
 		return tools.Output{}
 	}}
-	p := tools.Pinned{Dir: t.TempDir()}
+	p := tools.Pinned{Dir: floortest.ToolsDir(t)}
 	l := lintRows()
 	tool, _ := l.Tool("golangci-lint")
 	folder := p.Folder(g, tool)
@@ -435,7 +435,7 @@ func TestLintWithNoGolangciLint(t *testing.T) {
 	l.Tools = nil
 	ran := false
 	res := checks.Lint.Run(context.Background(), checks.Input{
-		Shared: checks.Shared{Ledger: l, Tools: tools.Pinned{Dir: t.TempDir()}, CacheDir: t.TempDir()},
+		Shared: checks.Shared{Ledger: l, Tools: tools.Pinned{Dir: floortest.ToolsDir(t)}, CacheDir: t.TempDir()},
 		Module: &repo.Module{Path: ".", Dir: t.TempDir()}, Tags: oneSet,
 		Go: tools.Go{Toolchain: "go1.27.3", Exec: func(context.Context, string, []string, []string) tools.Output { ran = true; return tools.Output{} }}})
 	if res.Outcome != checks.Error || res.Note != "golangci-lint could not be had" || ran || !slices.Equal(res.Text, []string{"this ledger pins no golangci-lint"}) {
@@ -448,7 +448,7 @@ func TestLintWithNoGolangciLint(t *testing.T) {
 func TestTheConfigurationCannotBeWritten(t *testing.T) {
 	ran := false
 	res := checks.Lint.Run(context.Background(), checks.Input{
-		Shared: checks.Shared{Ledger: lintRows(), Tools: tools.Pinned{Dir: t.TempDir()}},
+		Shared: checks.Shared{Ledger: lintRows(), Tools: tools.Pinned{Dir: floortest.ToolsDir(t)}},
 		Module: &repo.Module{Path: ".", Dir: t.TempDir()}, Tags: oneSet,
 		Go: tools.Go{Toolchain: "go1.27.3", Exec: func(context.Context, string, []string, []string) tools.Output { ran = true; return tools.Output{} }}})
 	want := []string{`the lint configuration could not be written: gofloor's cache folder "" is not an absolute path`}
@@ -489,7 +489,7 @@ func TestTheGeneratedCountOnTheErrorNotes(t *testing.T) {
 	// The tool's file is not placed, and the stand-in go install makes nothing.
 	g := tools.Go{Dir: r.Modules[0].Dir, Toolchain: "go1.27.3", Exec: func(context.Context, string, []string, []string) tools.Output { return tools.Output{} }}
 	res = checks.Lint.Run(context.Background(), checks.Input{
-		Shared: checks.Shared{Ledger: lintRows(), Tools: tools.Pinned{Dir: t.TempDir()}, CacheDir: t.TempDir()},
+		Shared: checks.Shared{Ledger: lintRows(), Tools: tools.Pinned{Dir: floortest.ToolsDir(t)}, CacheDir: t.TempDir()},
 		Module: r.Modules[0], Go: g, Tags: oneSet})
 	if res.Outcome != checks.Error || res.Note != "golangci-lint could not be had; 1 generated file not linted" {
 		t.Errorf("a tool that could not be had: %+v", res)

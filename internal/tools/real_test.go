@@ -50,7 +50,7 @@ func TestBothToolsBuildAndRun(t *testing.T) {
 func TestABuildWithNoProxyFails(t *testing.T) {
 	golangci, _ := ledger.Embedded().Tool("golangci-lint")
 	g := moduleGo(t, floortest.Env(t))
-	_, err := tools.Build(context.Background(), g, t.TempDir(), golangci)
+	_, err := tools.Build(context.Background(), g, floortest.ToolsDir(t), golangci)
 	if err == nil || !strings.Contains(err.Error(), "module lookup disabled by GOPROXY=off") {
 		t.Fatalf("err %v", err)
 	}

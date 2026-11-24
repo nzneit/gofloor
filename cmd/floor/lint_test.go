@@ -72,7 +72,7 @@ func TestAToolThatCannotBeBuilt(t *testing.T) {
 	var out strings.Builder
 	inv := testInvocation(t, floortest.CacheFolder(t, floortest.Records(t, "fixed"), testNow), floortest.Fixture(t, "clean"), ledger.Embedded(),
 		floortest.Env(t), &out, "check", "lint")
-	inv.toolsDir = t.TempDir()
+	inv.toolsDir = floortest.ToolsDir(t)
 	code := run(context.Background(), inv)
 	got := out.String()
 	if code != 2 || !strings.Contains(got, "golangci-lint could not be had") || !strings.Contains(got, "could not be built with "+floortest.Toolchain(t)) ||

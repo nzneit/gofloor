@@ -38,7 +38,7 @@ func installer(calls *[]call, code int, stderr string) ExecFunc {
 }
 
 func TestBuildRunsGoInstallWithTheFixedSettings(t *testing.T) {
-	dir := t.TempDir()
+	dir := floortest.ToolsDir(t)
 	var calls []call
 	exec := func(ctx context.Context, d string, env []string, argv []string) Output {
 		calls = append(calls, call{dir: d, env: slices.Clone(env), argv: slices.Clone(argv)})
@@ -92,7 +92,7 @@ func TestTheBuildToolchainIsTheLaterOne(t *testing.T) {
 		tool := golangci
 		tool.Toolchain = tt.tool
 		g := Go{Dir: "/m", Toolchain: tt.module, Exec: installer(&calls, 1, "go: no\n")}
-		_, err := Build(context.Background(), g, t.TempDir(), tool)
+		_, err := Build(context.Background(), g, floortest.ToolsDir(t), tool)
 		if got, _ := lookup(calls[0].env, "GOTOOLCHAIN"); got != tt.want || err == nil ||
 			!strings.HasPrefix(err.Error(), "golangci-lint v2.15.0 could not be built with "+tt.want+"\n  go: no") {
 			t.Errorf("module %s, tool %s: GOTOOLCHAIN %q, err %v", tt.module, tt.tool, got, err)
@@ -101,7 +101,7 @@ func TestTheBuildToolchainIsTheLaterOne(t *testing.T) {
 }
 
 func TestAToolThatIsBuiltIsUsedAsItIs(t *testing.T) {
-	dir := t.TempDir()
+	dir := floortest.ToolsDir(t)
 	final := filepath.Join(dir, "govulncheck@v1.10.0", "go1.27.3-"+runtime.GOOS+"-"+runtime.GOARCH)
 	if err := os.MkdirAll(final, 0o700); err != nil {
 		t.Fatal(err)
@@ -117,7 +117,7 @@ func TestAToolThatIsBuiltIsUsedAsItIs(t *testing.T) {
 }
 
 func TestAFailedBuildLeavesNoFile(t *testing.T) {
-	dir := t.TempDir()
+	dir := floortest.ToolsDir(t)
 	var calls []call
 	g := Go{Dir: "/m", Toolchain: "go1.27.3", Exec: installer(&calls, 1,
 		"go: github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0: loading deprecation for github.com/golangci/golangci-lint/v2: module lookup disabled by GOPROXY=off\n")}
@@ -139,7 +139,7 @@ func TestABuiltToolIsMadeGofloorsOwn(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows has no mode of this kind, and Build makes no chmod there")
 	}
-	dir := t.TempDir()
+	dir := floortest.ToolsDir(t)
 	exec := func(_ context.Context, _ string, env []string, _ []string) Output {
 		gobin, _ := lookup(env, "GOBIN")
 		file := filepath.Join(gobin, "golangci-lint"+exe())
@@ -171,7 +171,7 @@ func TestABuiltToolIsMadeGofloorsOwn(t *testing.T) {
 }
 
 func TestOldBuildFoldersAreRemoved(t *testing.T) {
-	dir := t.TempDir()
+	dir := floortest.ToolsDir(t)
 	final := filepath.Join(dir, "golangci-lint@v2.15.0", "go1.27.3-"+runtime.GOOS+"-"+runtime.GOARCH)
 	for _, name := range []string{"build-old", "build-new"} {
 		if err := os.MkdirAll(filepath.Join(final, name), 0o700); err != nil {
@@ -196,7 +196,7 @@ func TestOldBuildFoldersAreRemoved(t *testing.T) {
 // removed by the next build even when the tool's file is there, since else it would stay for good
 // (14, point 13).
 func TestOldBuildFoldersAreRemovedWhenTheToolIsThere(t *testing.T) {
-	dir := t.TempDir()
+	dir := floortest.ToolsDir(t)
 	final := filepath.Join(dir, "golangci-lint@v2.15.0", "go1.27.3-"+runtime.GOOS+"-"+runtime.GOARCH)
 	if err := os.MkdirAll(filepath.Join(final, "build-old"), 0o700); err != nil {
 		t.Fatal(err)
@@ -228,7 +228,7 @@ func TestALostRenameUsesTheFileThatWon(t *testing.T) {
 		}
 		return errors.New("rename: access is denied")
 	}
-	dir := t.TempDir()
+	dir := floortest.ToolsDir(t)
 	exec := func(_ context.Context, _ string, env []string, _ []string) Output {
 		gobin, _ := lookup(env, "GOBIN")
 		_ = os.WriteFile(filepath.Join(gobin, "govulncheck"+exe()), []byte("mine"), 0o755)
@@ -277,7 +277,7 @@ func skipUnlessOwnerAndModeAreChecked(t *testing.T) {
 // write is not gofloor's own, and Build names it rather than use it (8, "Where gofloor writes").
 func TestBuildRefusesAToolsFolderThatIsNotGofloorsOwn(t *testing.T) {
 	skipUnlessOwnerAndModeAreChecked(t)
-	dir := t.TempDir()
+	dir := floortest.ToolsDir(t)
 	if err := os.Chmod(dir, 0o777); err != nil {
 		t.Fatal(err)
 	}
@@ -293,7 +293,7 @@ func TestBuildRefusesAToolsFolderThatIsNotGofloorsOwn(t *testing.T) {
 // is not gofloor's own, and Build names it rather than run it (8, "Where gofloor writes").
 func TestBuildRefusesAToolFileThatIsNotGofloorsOwn(t *testing.T) {
 	skipUnlessOwnerAndModeAreChecked(t)
-	dir := t.TempDir()
+	dir := floortest.ToolsDir(t)
 	final := filepath.Join(dir, "golangci-lint@v2.15.0", "go1.27.3-"+runtime.GOOS+"-"+runtime.GOARCH)
 	if err := os.MkdirAll(final, 0o700); err != nil {
 		t.Fatal(err)
@@ -316,7 +316,7 @@ func TestBuildRefusesAToolFileThatIsNotGofloorsOwn(t *testing.T) {
 // TestAFolderThatCannotBeMade: the tool's folder under a file cannot be made; go install does not
 // run.
 func TestAFolderThatCannotBeMade(t *testing.T) {
-	dir := t.TempDir()
+	dir := floortest.ToolsDir(t)
 	if err := os.WriteFile(filepath.Join(dir, "golangci-lint@v2.15.0"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -352,7 +352,7 @@ func goroot(calls *[]call, root string, reply Output) ExecFunc {
 
 func TestTheToolsEnvironment(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "goroot")
-	p := Pinned{Dir: t.TempDir()}
+	p := Pinned{Dir: floortest.ToolsDir(t)}
 	base := []string{"PATH=/bin" + string(os.PathListSeparator) + "/usr/bin", "GOVERSION=go1.20.0", "GOPACKAGESDRIVER=/x/driver",
 		"GOLANGCI_DIFF_PROCESSOR_PATCH=p", "GOLANGCI_LINT_CACHEPROG=prog", "GOLANGCI_LINT_CACHE=/elsewhere",
 		"GOOS=windows", "CGO_ENABLED=1", "HTTPS_PROXY=http://proxy.example:3128"}
@@ -405,7 +405,7 @@ func TestTheToolsPATHBeginsWithTheModulesToolchain(t *testing.T) {
 		}
 		return Output{}
 	})}
-	p := Pinned{Dir: t.TempDir()}
+	p := Pinned{Dir: floortest.ToolsDir(t)}
 	placeTool(t, p, g, vuln)
 	if _, err := p.Run(context.Background(), g, vuln, "-version"); err != nil {
 		t.Fatal(err)
@@ -443,7 +443,7 @@ func TestRunWhenTheToolchainGivesNoFolder(t *testing.T) {
 	g := Go{Dir: "/m", Toolchain: "go1.27.3", Exec: fake(&calls, func([]string) Output {
 		return Output{Code: 1, Stderr: "go: download go1.27.3 for linux/amd64: toolchain not available\n"}
 	})}
-	p := Pinned{Dir: t.TempDir()}
+	p := Pinned{Dir: floortest.ToolsDir(t)}
 	placeTool(t, p, g, vuln)
 	_, err := p.Run(context.Background(), g, vuln, "-version")
 	if err == nil || !strings.HasPrefix(err.Error(), "govulncheck could not be run: the toolchain go1.27.3 gave no folder of its own\n  go: download") || len(calls) != 1 {
@@ -454,7 +454,7 @@ func TestRunWhenTheToolchainGivesNoFolder(t *testing.T) {
 func TestRunBuildsAToolThatIsMissing(t *testing.T) {
 	var calls []call
 	g := Go{Dir: "/m", Toolchain: "go1.27.3", Exec: fake(&calls, func([]string) Output { return Output{Code: 1, Stderr: "go: offline\n"} })}
-	_, err := Pinned{Dir: t.TempDir()}.Run(context.Background(), g, golangci, "run")
+	_, err := Pinned{Dir: floortest.ToolsDir(t)}.Run(context.Background(), g, golangci, "run")
 	if err == nil || !strings.HasPrefix(err.Error(), "golangci-lint v2.15.0 could not be built with go1.27.3\n  go: offline") ||
 		!slices.Equal(calls[0].argv, []string{"go", "install", "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0"}) {
 		t.Fatalf("err %v, calls %v", err, calls)
@@ -464,7 +464,7 @@ func TestRunBuildsAToolThatIsMissing(t *testing.T) {
 // TestBuildWithToolchainsThatDoNotCompare: with no build toolchain Build runs nothing and makes
 // nothing, and Folder names no folder.
 func TestBuildWithToolchainsThatDoNotCompare(t *testing.T) {
-	dir := t.TempDir()
+	dir := floortest.ToolsDir(t)
 	var calls []call
 	tool := golangci
 	tool.Toolchain = "devel"
@@ -495,7 +495,7 @@ func TestFolderWithNoToolsFolder(t *testing.T) {
 // TestTheFolderIsNamedByTheBuildToolchain: a tool whose own toolchain is later than the module's
 // is kept under that later toolchain (8, mechanic 1), and Folder names the same folder.
 func TestTheFolderIsNamedByTheBuildToolchain(t *testing.T) {
-	dir := t.TempDir()
+	dir := floortest.ToolsDir(t)
 	exec := func(_ context.Context, _ string, env []string, _ []string) Output {
 		gobin, _ := lookup(env, "GOBIN")
 		_ = os.WriteFile(filepath.Join(gobin, "golangci-lint"+exe()), []byte("built"), 0o755)
@@ -522,7 +522,7 @@ func TestAnInstallThatLeavesNoFile(t *testing.T) {
 	if !errors.As(missing, &pathErr) {
 		t.Fatalf("the system's error for a missing file: %v", missing)
 	}
-	dir := t.TempDir()
+	dir := floortest.ToolsDir(t)
 	var calls []call
 	g := Go{Dir: "/m", Toolchain: "go1.27.3", Exec: installer(&calls, 0, "go: a warning\n")}
 	_, err := Build(context.Background(), g, dir, golangci)
@@ -544,7 +544,7 @@ func TestAnInstallThatLeavesNoFile(t *testing.T) {
 // the working folder, the tool's PATH is the bin folder of the module's toolchain alone.
 func TestTheToolsPATHWithNoPATH(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "goroot")
-	p := Pinned{Dir: t.TempDir()}
+	p := Pinned{Dir: floortest.ToolsDir(t)}
 	for _, env := range [][]string{nil, {"PATH="}} {
 		var calls []call
 		g := Go{Dir: "/m", Toolchain: "go1.27.3", Env: env, Exec: goroot(&calls, root, Output{})}
@@ -563,7 +563,7 @@ func TestTheToolsPATHWithNoPATH(t *testing.T) {
 // that the go first on PATH reads that toolchain's standard library (8, mechanic 2).
 func TestTheToolsGOROOTIsTheModulesToolchain(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "goroot")
-	p := Pinned{Dir: t.TempDir()}
+	p := Pinned{Dir: floortest.ToolsDir(t)}
 	for _, tool := range []ledger.Tool{golangci, vuln} {
 		var calls []call
 		g := Go{Dir: "/m", Toolchain: "go1.27.3", Env: []string{"PATH=/bin", "GOROOT=/elsewhere"}, Exec: goroot(&calls, root, Output{})}
@@ -582,7 +582,7 @@ func TestTheToolsGOROOTIsTheModulesToolchain(t *testing.T) {
 // when a symbolic link is in its path.
 func TestTheToolsPWDIsTheModulesFolder(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "goroot")
-	p := Pinned{Dir: t.TempDir()}
+	p := Pinned{Dir: floortest.ToolsDir(t)}
 	for _, tool := range []ledger.Tool{golangci, vuln} {
 		var calls []call
 		g := Go{Dir: "/m", Toolchain: "go1.27.3", Env: []string{"PATH=/bin", "PWD=/elsewhere"}, Exec: goroot(&calls, root, Output{})}
@@ -629,7 +629,7 @@ func TestRunWhenGoEnvGOROOTGivesNotOneLine(t *testing.T) {
 	} {
 		var calls []call
 		g := Go{Dir: "/m", Toolchain: "go1.27.3", Exec: fake(&calls, func([]string) Output { return reply })}
-		p := Pinned{Dir: t.TempDir()}
+		p := Pinned{Dir: floortest.ToolsDir(t)}
 		placeTool(t, p, g, vuln)
 		_, err := p.Run(context.Background(), g, vuln, "-version")
 		if err == nil || !strings.HasPrefix(err.Error(), "govulncheck could not be run: the toolchain go1.27.3 gave no folder of its own") || len(calls) != 1 {
