@@ -697,11 +697,11 @@ Each was a place where the plan would build what the spec then did not say, or s
 what is built, why, the alternative, the cost if wrong, and the spec's place. Tasks cite them as W1
 to W34.
 
-**Confirmed by the maintainer on 2026-11-22: W1 to W34, as built.** The costs each names were put
-to the maintainer with the plan, and the confirmation covers them as named. The spec states the
-decisions since `014f1d1`, whose wording is under "Spec wording this plan assumes"; the two
-variables that W5's entry gained were confirmed by the maintainer on 2026-11-24, as the entry
-says.
+**Confirmed by the maintainer on 2026-11-22: W1 to W34, as built.** The costs each names were put to
+the maintainer with the plan; their answer was "Sure, seems all roughly as expected." The spec
+states the decisions since `014f1d1`, but for W30's texts, which are under "The rows" and in the
+ledger file; the wording is under "Spec wording this plan assumes"; the two variables that W5's
+entry gained were confirmed by the maintainer on 2026-11-24, as the entry says.
 
 - **W1. A table of tools; a row names its tool** (G1). Built: `ledger.json` has a list `tools`
   (name, module, package, version, toolchain); a row's `tool` names one, `go` or `gofloor`; a row
@@ -803,16 +803,16 @@ says.
   rune for which `unicode.IsSpace` holds, as those linters do (H8, finding 2: a corpus of 12,825
   comment forms against each linter's own parse; these three patterns miss none and take none).
   `unused`'s pattern reads `//lint:` exactly, as staticcheck does, and `makezero`'s misses no form
-  that makezero honours (H8, finding 2 and its table of facts, read). `unparam`'s pattern,
-  `Code generated|DO NOT EDIT`, is unanchored: a hand-written comment that holds either phrase is a
-  finding, and a generated-code line at the file's first column keeps its `GeneratedLine` finding
-  and text (Y16). A pattern may also match a comment its linter would not honour where it stands
-  (`//exhaustive:ignore` at the end of a `switch` line; two forms of makezero's `nozero`); the
-  finding then asks for a deletion that changes nothing. Alternative: leave the linters' own
-  directives alone, a silent bypass; or switch each linter's directive off by a setting, which only
-  some linters have (not tried). Cost: a repository that uses `//line` or `//lint:ignore` by hand
-  has findings to clear. With the row switched off none is reported, and the row's fixture is
-  gofloor's own finding. Spec 2, point 2; 7, rule 6.
+  that makezero honours (H8, finding 2 and its table of facts, read). `unparam`'s pattern, `Code
+  generated|DO NOT EDIT`, is unanchored: a hand-written comment that is not itself a suppression and
+  holds either phrase is a finding, and a generated-code line at the file's first column keeps its
+  `GeneratedLine` finding and text (Y16). A pattern may also match a comment its linter would not
+  honour where it stands (`//exhaustive:ignore` at the end of a `switch` line; two forms of
+  makezero's `nozero`); the finding then asks for a deletion that changes nothing. Alternative:
+  leave the linters' own directives alone, a silent bypass; or switch each linter's directive off by
+  a setting, which only some linters have (not tried). Cost: a repository that uses `//line` or
+  `//lint:ignore` by hand has findings to clear. With the row switched off none is reported, and the
+  row's fixture is gofloor's own finding. Spec 2, point 2; 7, rule 6.
 
 **The skips left unpatterned** (Y17, and Y16 for the last). Seven comment-reading skips of
 golangci-lint's linters are accepted, not patterned, because no pattern can single them out, or a
@@ -822,12 +822,12 @@ and the twin shows in the diff with the `build` line's count; A2, unused's `//go
 has a real effect and shows `import _ "unsafe"` in the diff, and to which `unparam`'s accepted
 linkname skip joins (Y16); A3, modernize's version gate, where the `//go:build` line changes the
 file's semantics; A4, modernize's `omitzero`, where a `+kubebuilder:` marker means something to
-controller-gen, so a pattern would fail every kubebuilder project; A5 and A7, modernize's
-`embedlit` and staticcheck's S1008, which trigger on any comment, so no pattern can single them
-out, and they protect a comment from a fix; and A6, dupword's skip of an `// Output:` group in a
-test file, which `go test` reads in examples and no pattern can tell from another file. Each leaves
-a bypass an author can take with a visible line and no written reason (spec 2, point 2), and each
-is listed here for the maintainer. Placed with W14 and W15.
+controller-gen, so a pattern would fail every kubebuilder project; A5 and A7, modernize's `embedlit`
+and staticcheck's S1008, which trigger on any comment, so no pattern can single them out, and they
+protect a comment from a fix; and A6, dupword's skip of an `// Output:` group in a test file, which
+`go test` reads in examples and no pattern can tell from another file. Each leaves a bypass an
+author can take with a visible line and no written reason (spec 2, point 2), and each is listed here
+for the maintainer. Placed with W14 and W15.
 
 - **W16. The count on every run, and a file it cannot read** (G22). Built: every run of `check` that
   reaches the checks scans every module first; a suppression counts once for each distinct name as
@@ -1043,29 +1043,29 @@ Each changes nothing the spec fixes. Tasks cite them as J1 to J37.
 
 ## Changes made while the plan is executed
 
-The controller ruled on Y1 to Y22 while the tasks were built, and on Y23 and Y24 after them. Each
-is built, and each names the task it belongs to. The task files are as they were approved; where
-they differ from this section, this section says what the code does. Code and tests cite these as
-Y1 to Y24. They were not put to the maintainer one by one: the final report lists them for the
-maintainer's word.
+The controller ruled on Y1 to Y22 while the tasks were built, and on Y23 and Y24 after them. Each is
+built, and each names the task it belongs to. The task files are as they were approved; where they
+differ from this section, this section says what the code does. This README cites them as Y1 to Y24.
+They were not put to the maintainer one by one: the final report lists them for the maintainer's
+word.
 
 - **Y1. An `osv` message that comes twice reads as one** (Task 14). The real run printed six
   advisories twice, as equal copies. Equal copies read as one; two copies of one ID with different
   `published` values are an error of `readVulnRun` in the form `message <n>: <what>`, `n` the second
   copy's number. Why: the grace clock counts from `published`, and a silent choice between two
   dates could pass an advisory past its grace; a loud failure is preferred.
-- **Y2. The citation sweep** (Task 2's review; the sweep after Task 20). (a) The briefs' code
-  blocks and the Interfaces comments stay byte for byte, so that a program keeps proving the
-  transcription. (b) From Task 3 on, a comment an implementer writes and its commit message cite
-  the spec or the README's own W and J items, never a G number or a trial; rule 4 of the build's
-  implementer rules says so. (c)
-  After Task 20 one sweep replaced every G, T and H citation in the Go files under `cmd` and
-  `internal` with the spec place, the README item or a plain statement, before the hygiene pass and
-  the whole-branch reviews; a program checked that the sweep changed comments only. Why: a citation
-  that no tracked file defines misleads a reader. With it, the sweep's round corrected three
-  comments of the plan's own test blocks: `TestAnAdoptersGolangciFileChangesNothing` (no
-  configuration file of the module is read), `TestScanCounts` (which files the scan does not read),
-  and `TestEachToolsToolchainIsItsModuleFilesGoLine` (a tool's toolchain).
+- **Y2. The citation sweep** (Task 2's review; the sweep after Task 20). (a) Through the tasks, the
+  briefs' code blocks and the Interfaces comments stay byte for byte, but for `gofmt`'s spacing
+  (Y8), so that a program keeps proving the transcription. (b) From Task 3 on, a comment an
+  implementer writes and its commit message cite the spec or the README's own W and J items, never a
+  G number or a trial; rule 4 of the build's implementer rules says so. (c) After Task 20 one sweep
+  replaced every G, T and H citation in the Go files under `cmd` and `internal` with the spec place,
+  the README item or a plain statement, before the hygiene pass and the whole-branch reviews; a
+  program checked that the sweep changed comments and one test message only. Why: a citation that no
+  tracked file defines misleads a reader. With it, the sweep's round corrected three comments of the
+  plan's own test blocks: `TestAnAdoptersGolangciFileChangesNothing` (no configuration file of the
+  module is read), `TestScanCounts` (which files the scan does not read), and
+  `TestEachToolsToolchainIsItsModuleFilesGoLine` (a tool's toolchain).
 - **Y3. Three tests of `Build`, and code -1 for a missing built file** (Task 4). Task 3's two minors
   pass to Task 4, which moves the folder's name into a function shared with `Folder`: three tests
   outside the brief's blocks (the refusal for toolchains that do not compare, with no call, nothing
@@ -1093,14 +1093,15 @@ maintainer's word.
   `FetchHint` to the ledger's pins: `TestTheFetchHintNamesThePins` replaced an earlier, weaker test,
   and `internal/tools/real_test.go` joined Task 11's files. Why: a copy of three pieces would drift,
   and two tests of one fact add nothing.
-- **Y8. `suppress.go` joins Task 6's files, and `gofmt` wins over a block's spacing** (Task 6, and
-  every later task). `Finding`'s fields `Text` and `Name` share one line as the Interfaces block
-  gives them, and two tests outside the brief's blocks pin that a file that does not parse is still
-  read and counted, and that a generated file with a syntax error after its package clause is still
-  generated. From Task 6 on, where `gofmt` moves the spaces before a trailing comment of a brief's
-  code block, `gofmt` wins and the block is no longer byte for byte in the file; the transcription
-  program searches each Go block as `gofmt` prints it and says which form it found. Why: the gate
-  wants `gofmt -l` empty, and a file that does not parse must not lose its comments.
+- **Y8. `suppress.go` joins Task 7's files, and `gofmt` wins over a block's spacing** (Task 7, which
+  also takes Task 6's three minors; the spacing from Task 6 on, in every later task). `Finding`'s
+  fields `Text` and `Name` share one line as the Interfaces block gives them, and two tests outside
+  the brief's blocks pin that a file that does not parse is still read and counted, and that a
+  generated file with a syntax error after its package clause is still generated. From Task 6 on,
+  where `gofmt` moves the spaces before a trailing comment of a brief's code block, `gofmt` wins and
+  the block is no longer byte for byte in the file; the transcription program searches each Go block
+  as `gofmt` prints it and says which form it found. Why: the gate wants `gofmt -l` empty, and a
+  file that does not parse must not lose its comments.
 - **Y9. The count's names are escaped where they are built** (Task 8). `report` passes each name
   through `checks.Printable` where it builds the line `<name> <count>`, and a test pins it with a
   name that holds a tab. Why: a name is the repository's own text (a suppression can give the name
@@ -1144,14 +1145,15 @@ maintainer's word.
   passed unseen, and Task 13 changes this very test.
 - **Y16. The `unparam` row's silencer, and `//go:linkname` accepted** (Task 13, fix round 1). The
   row gains one silencer, `Code generated|DO NOT EDIT`, unanchored, so the scan reports every
-  comment in a hand-written file that holds either phrase; a comment at the file's first column that
-  the generated rule takes keeps its `GeneratedLine` finding and text. `//go:linkname` is accepted
-  as no silencer: the directive changes what the program links, unparam is right that a linked
-  function's signature is fixed from outside, and a pattern would leave legitimate linkname code no
-  way through, since a suppression of `nolintlint` is refused. Why: a stale suppression must not
-  hide unparam's findings in silence. Cost: a hand-written comment that mentions either phrase is a
-  finding; an author can still silence unparam on a function with `//go:linkname f` and
-  `import _ "unsafe"`, visible in the diff and with no reason.
+  comment in a hand-written file that is not a suppression and holds either phrase; a comment at the
+  file's first column that the generated rule takes keeps its `GeneratedLine` finding and text.
+  `//go:linkname` is accepted as no silencer: the directive changes what the program links, unparam
+  is right that a linked function's signature is fixed from outside, and a pattern would leave
+  legitimate linkname code no way through, since a suppression of `nolintlint` is refused. Why: a
+  stale suppression must not hide unparam's findings in silence. Cost: a hand-written comment that
+  is not a suppression and mentions either phrase is a finding; an author can still silence unparam
+  on a function with `//go:linkname f` and `import _ "unsafe"`, visible in the diff and with no
+  reason.
 - **Y17. Seven skips accepted, not patterned** (Task 13's re-review). They are A1 to A7, recorded
   with W14 and W15, and `//go:linkname` (Y16) joins A2. Why: each is either what its linter is for,
   or triggers on any comment, or would make legitimate code fail the floor. Cost: an author under
@@ -1193,10 +1195,11 @@ maintainer's word.
   `GOTOOLCHAIN=go1.26.0`, 60.0 s (59.660 s). The plan expected about 60 to 90 s; the first form is a
   little under it.
 - **Y24. The hygiene pass** (after the sweep; six readers; comments only, one commit). It corrects
-  13 comments in 8 files and gives the reasons at the code for a few decisions. The doc comment of
-  `Lint`, which is the Interfaces sentence of Tasks 10 and 19, reads as built "Its Run writes only
-  gofloor's cache folder." and names the comments that silence a rule, so that Interfaces sentence
-  is superseded on those two points. Its six checks are the hygiene pass's checklist.
+  13 comments in 8 files, gives reasons at the code in two more files and rewraps comments in four
+  more: 22 comments in 14 files. The doc comment of `Lint`, which is the Interfaces sentence of
+  Tasks 10 and 19, reads as built "Its Run writes only gofloor's cache folder." and names the
+  comments that silence a rule, so that Interfaces sentence is superseded on those two points. Its
+  six checks are the hygiene pass's checklist.
 
 Two more sentences of the task files are superseded where the plan was wrong or silent, and the
 code decides: `TestFixCountsNoSuppressions`, Task 18's own test, has the shape Task 19's dispatch
@@ -1205,9 +1208,11 @@ ruled; and the reading's error form of govulncheck's stream is `message <n>: <wh
 
 ## Spec wording this plan assumes
 
-The sentences the spec needed, for the maintainer's yes. They were written into the spec on
-2026-11-24, in `014f1d1`; the items stay here as the record of what was asked. Where the spec says
-something else than an item's words, because the code differs, the item says so.
+The sentences the spec needed, for the maintainer's yes. The maintainer's answer to the hand-over
+was "Proceed with recommendation"; the controller read it as the yes to the items in the plan's
+words. They were written into the spec on 2026-11-24, in `014f1d1`, and a few words of items 5 and
+14 were corrected the same day; the items stay here as the record of what was asked. Where the spec
+says something else than an item's words, because the code differs, the item says so.
 
 1. Section 8, the paragraph on the environment, in place of "What a tool's build gets ... is chosen
    and not built (section 14, point 22).": "A tool's build gets the variables every Go command gets,
@@ -1249,7 +1254,9 @@ something else than an item's words, because the code differs, the item says so.
    begins; an empty line after the suppressed line ends that. So is a suppression that matches
    nothing in every tag set that compiles its file, and a comment that silences a rule outside
    `//nolint`: a linter's own directive, a `//line` or `/*line` comment, and a generated-code line
-   outside a comment before the package clause." (W8 to W15, W34)
+   outside a comment before the package clause." (W8 to W15, W34) The spec says "the column where
+   the suppression's comment group begins" in place of "the suppression's comment": golangci-lint
+   builds a directive's range from its whole comment group (W34), and the code tests that column.
 6. Section 7, rule 7: "... `Suppressions in this repo: <total>`, then `<name> <count>` for each name
    with one or more: each suppression outside a generated file counts once for each name, as
    golangci-lint reads it, and once under `all` when it suppresses every rule. A Go file of a module
@@ -1304,16 +1311,19 @@ something else than an item's words, because the code differs, the item says so.
     go1.27.4, is not reported." (W21) Rule 6: "... The database counts as not reached when
     govulncheck, given the address `https://vuln.go.dev`, reports that its request got no answer: a
     line of its standard error begins `govulncheck: fetching vulnerabilities: Get "`. No time limit
-    is set on govulncheck." (W17, W22)
+    is set on govulncheck." (W17, W22) The spec says "a line of its standard error holds" in place
+    of "begins": the plan's interface sentence for `unreachable` and the code say that a line of
+    standard error holds the text.
 15. Section 6.2, rule 2: "An advisory with a fixed version and no publication date that gofloor can
     read makes the check one that could not run, unless another advisory fails." (W18)
-16. Section 9.2: "Each row holds the rule's name and its check; the tool that finds it, by name;
-    ... The ledger also holds a table of the tools built through Go, each with its pinned version and
+16. Section 9.2: "Each row holds the rule's name and its check; the tool that finds it, by name; ...
+    The ledger also holds a table of the tools built through Go, each with its pinned version and
     the toolchain its module file names, and only those are compared with the tool's module file.
     ... Another test fails when a pinned tool's toolchain differs from the `go` line of its own
     module file." (W1) The spec keeps the rest of the paragraph, its list of what a row holds with
     the evidence (findings, run time, read sample, date) among it; the rows as built carry no
-    evidence fields yet, which a later plan adds.
+    evidence fields yet and the readable ledger document is not built, which a later plan adds; the
+    spec's status paragraph says so.
 17. Section 7, rule 1, and section 5, rule 9: "The `lint` line counts the findings that `fix`
     repairs (formatting) and the generated files that are not linted." (W14, W24)
 18. Section 9.3, the provoked gaps: "the Go database's gap with its real address made unreachable
@@ -1380,7 +1390,7 @@ built tools, `lint`, `vulnerabilities` or `fix` is a task here, or a row below.
 | 9.4 | The proofs on macOS and Windows; among them a module folder reached through a symbolic link (golangci-lint's absolute paths against `repo`'s, not tried) and a rename over a running tool on Windows (not tried) | Plan 4's jobs | Tests written portable |
 | 4.2 | A lint rule's own fix in `fix` | A later release | W24 |
 | 6.2; 12; 15 | An exception for one advisory; a whole local copy of the database; a setting for the database's address | Later, as the spec says | `invocation.vulnDB` |
-| 6.2 | A time limit on govulncheck, if the maintainer chooses one | The maintainer's word (W22) | |
+| 6.2 | A time limit on govulncheck, if the maintainer chooses one | the maintainer's later choice (W22 chose none for now) | |
 
 Plan 1's and plan 2's rows that plan 3 owns, each a task here:
 
