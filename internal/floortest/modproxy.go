@@ -112,10 +112,7 @@ func fileURL(dir string) string {
 // or the link cannot be made.
 func linkToolchain(t testing.TB, tc, modCache string) string {
 	t.Helper()
-	exe := ""
-	if runtime.GOOS == "windows" {
-		exe = ".exe"
-	}
+	exe := ExeSuffix()
 	bin := filepath.Join(modCache, "golang.org",
 		"toolchain@v0.0.1-"+tc+"."+runtime.GOOS+"-"+runtime.GOARCH, "bin", "go"+exe)
 	if _, err := os.Stat(bin); errors.Is(err, fs.ErrNotExist) {
