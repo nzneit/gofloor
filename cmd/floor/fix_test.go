@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -90,9 +91,9 @@ func TestFixLeavesASymbolicLink(t *testing.T) {
 	}
 }
 
-// TestFixDoesNotOpenAFileThroughAThreeDotsName is the case of the Critical: golangci-lint drops
-// every "..." from an argument, so a file a....go would name a.go, a link out of the module; fix
-// leaves both as they are, and the note counts them with their reasons (W25; 7, rule 11).
+// TestFixDoesNotOpenAFileThroughAThreeDotsName: golangci-lint drops every "..." from an argument,
+// so a file a....go would name a.go, a link out of the module; fix leaves both as they are, and the
+// note counts them with their reasons (W25; 7, rule 11).
 func TestFixDoesNotOpenAFileThroughAThreeDotsName(t *testing.T) {
 	dir := floortest.WriteModule(t, map[string]string{
 		"go.mod":  "module example.com/m\n\n" + floortest.GoLines(t, "1.26.0"),
@@ -144,37 +145,51 @@ func fixTree(t *testing.T) string {
 	})
 }
 
-// TestFixWritesOnlyTheAcceptedModulesGoFiles: a whole fix on a two-module fixture with a folder
-// gofloor does not search changes only go.mod, go.sum and .go files of the accepted module; a run
+// noDurations returns out with each summary line's duration replaced, so that two runs on the real
+// clock can be compared.
+func noDurations(out string) string {
+	return regexp.MustCompile(`\d+\.\d s`).ReplaceAllString(out, "T s")
+}
+
+// TestFixChangesOnlyTheAcceptedModulesFiles: a whole fix on a two-module fixture with a folder
+// gofloor does not search changes only go.mod, go.sum and .go files of the accepted modules; a run
 // from a subfolder of the root module gives the same result; and the module with no packages gets
 // its fix lines (4.2; 7, rule 3; W25; J37).
-func TestFixWritesOnlyTheAcceptedModulesGoFiles(t *testing.T) {
+func TestFixChangesOnlyTheAcceptedModulesFiles(t *testing.T) {
 	dir := fixTree(t)
 	before := floortest.Tree(t, dir)
 	code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "fix")
 	after := floortest.Tree(t, dir)
 	sep := string(filepath.Separator)
-	var changed []string
-	for path, content := range after {
-		if before[path] == content {
-			continue
+	changed := map[string]bool{}
+	for path, content := range before {
+		if now, ok := after[path]; !ok || now != content {
+			changed[path] = true
 		}
+	}
+	for path := range after {
+		if _, ok := before[path]; !ok {
+			changed[path] = true
+		}
+	}
+	var paths []string
+	for path := range changed {
 		rel, err := filepath.Rel(dir, path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		changed = append(changed, rel)
-		if strings.HasPrefix(rel, "empty"+sep) || strings.HasPrefix(rel, "_old"+sep) ||
-			rel != "go.mod" && rel != "go.sum" && !strings.HasSuffix(rel, ".go") {
-			t.Errorf("fix changed %q, which is not a go.mod, go.sum or .go file of the accepted module", rel)
+		paths = append(paths, rel)
+		base := filepath.Base(rel)
+		if strings.HasPrefix(rel, "_old"+sep) || base != "go.mod" && base != "go.sum" && !strings.HasSuffix(base, ".go") {
+			t.Errorf("fix changed %q, which is not a go.mod, go.sum or .go file of the accepted modules", rel)
 		}
 	}
 	mine := false
-	for _, rel := range changed {
+	for _, rel := range paths {
 		mine = mine || rel == "main.go"
 	}
 	if code != 0 || !mine || lastLine(out) != "Result: DONE" {
-		t.Fatalf("code %d, changed %q, output:\n%s", code, changed, out)
+		t.Fatalf("code %d, changed %q, output:\n%s", code, paths, out)
 	}
 	blocks := map[string]string{}
 	for _, b := range strings.Split(out, "\n\n") {
@@ -188,7 +203,7 @@ func TestFixWritesOnlyTheAcceptedModulesGoFiles(t *testing.T) {
 	}
 	second := fixTree(t)
 	code2, out2 := runFloor(t, filepath.Join(second, "sub"), ledger.Embedded(), floortest.Env(t), "fix")
-	if code2 != code || out2 != out {
+	if code2 != code || noDurations(out2) != noDurations(out) {
 		t.Errorf("a run from a subfolder: code %d and output\n%s\nwant code %d and\n%s", code2, out2, code, out)
 	}
 }

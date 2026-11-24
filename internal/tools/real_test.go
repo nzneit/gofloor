@@ -91,7 +91,7 @@ func TestGolangciLintsTargetIsTheToolchain(t *testing.T) {
 	minor, patch, _ := strings.Cut(strings.TrimPrefix(tc, "go1."), ".")
 	goMods := []string{"module m\n\ngo " + strings.TrimPrefix(tc, "go") + "\n"}
 	if tc != "go1.26.0" {
-		goMods = append(goMods, "module m\n\ngo 1.26.0\n\ntoolchain "+tc+"\n")
+		goMods = append(goMods, "module m\n\n"+floortest.GoLines(t, "1.26.0"))
 	}
 	if patch == "0" {
 		goMods = append(goMods, "module m\n\ngo 1."+minor+"\n")

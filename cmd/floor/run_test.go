@@ -684,23 +684,38 @@ func TestTheCountOnEveryRun(t *testing.T) {
 	}
 }
 
-// TestACountThatCannotReadAFileStopsTheRun: a build file that is not a regular file stops the run
-// before the checks, with exit code 2 and the file escaped (W16; 7, rules 7 and 11).
+// TestACountThatCannotReadAFileStopsTheRun: a build file that cannot be read, or that is not a
+// regular file, stops the run before the checks, with exit code 2 and the file escaped (W16;
+// 7, rules 7 and 11).
 func TestACountThatCannotReadAFileStopsTheRun(t *testing.T) {
-	root := floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/r\n\n" + floortest.GoLines(t, "1.26.0"), "r.go": "package r\n"})
-	path := filepath.Join(root, "a.go")
-	l, err := net.Listen("unix", path)
-	if err != nil {
-		t.Skipf("this system refuses a Unix socket at a Go file's path: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = l.Close()
-		_ = os.Remove(path)
+	t.Run("a dangling link gives the read's error", func(t *testing.T) {
+		root := floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/r\n\n" + floortest.GoLines(t, "1.26.0"), "r.go": "package r\n"})
+		link := filepath.Join(root, "a.go")
+		if err := os.Symlink("missing.go", link); err != nil {
+			t.Skipf("this system refuses a symbolic link: %v", err)
+		}
+		_, err := os.ReadFile(link)
+		code, out := runFloor(t, root, ledger.Embedded(), floortest.Env(t), "check")
+		if want := "\n\nResult: ERROR (suppressions could not be counted: " + checks.Printable(err.Error()) + ")\n"; code != 2 || !strings.HasSuffix(out, want) {
+			t.Fatalf("code %d, output:\n%s\nwant it to end %q", code, out, want)
+		}
 	})
-	code, out := runFloor(t, root, ledger.Embedded(), floortest.Env(t), "check")
-	if want := "\n\nResult: ERROR (suppressions could not be counted: " + checks.Printable(path+": not a regular file") + ")\n"; code != 2 || !strings.HasSuffix(out, want) {
-		t.Fatalf("code %d, output:\n%s\nwant it to end %q", code, out, want)
-	}
+	t.Run("an entry that is not a regular file", func(t *testing.T) {
+		root := floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/r\n\n" + floortest.GoLines(t, "1.26.0"), "r.go": "package r\n"})
+		path := filepath.Join(root, "a.go")
+		l, err := net.Listen("unix", path)
+		if err != nil {
+			t.Skipf("this system refuses a Unix socket at a Go file's path: %v", err)
+		}
+		t.Cleanup(func() {
+			_ = l.Close()
+			_ = os.Remove(path)
+		})
+		code, out := runFloor(t, root, ledger.Embedded(), floortest.Env(t), "check")
+		if want := "\n\nResult: ERROR (suppressions could not be counted: " + checks.Printable(path+": not a regular file") + ")\n"; code != 2 || !strings.HasSuffix(out, want) {
+			t.Fatalf("code %d, output:\n%s\nwant it to end %q", code, out, want)
+		}
+	})
 }
 
 // TestACountWithASilencerThatIsNotARegularExpressionStopsTheRun: a silencer of a lint row that does

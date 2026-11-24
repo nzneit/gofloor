@@ -355,11 +355,13 @@ func TestAGeneratedFileThatDoesNotParseAfterItsClause(t *testing.T) {
 	}
 }
 
-// TestTheReviewRowsOfTask7 holds the four rows Task 7's review found: two spaces before the
-// reason's //, a suppression in a file that does not parse, a raw string as the last code token
-// before a suppression, and a generated line whose column-1 comment already matched a silencer
-// (ledger 1039, item 4).
-func TestTheReviewRowsOfTask7(t *testing.T) {
+// TestSuppressionsAtALineEndAndGeneratedLines takes what a suppression at the end of its line
+// meets: the reason's " // " must follow the names at once, so two spaces before it give NoReason;
+// a file that does not parse gives no NextLine, since no partial tree is used; a raw string's last
+// line counts as code, so the suppression that follows it on that line is no OwnLine; and a
+// generated line at column 1 gets its own finding alone, though a silencer matches its comment
+// (7, rule 6; W15).
+func TestSuppressionsAtALineEndAndGeneratedLines(t *testing.T) {
 	stmt := "package p\n\nimport \"os\"\n\nfunc Stmt(di string) {\n\tos.Remove(\"x\") //nolint:errcheck // reason\n\tos.Remove(di + \"/y\")\n}\n"
 	l := floor("errcheck", "nolintlint")
 	tests := []struct {

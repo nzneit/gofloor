@@ -53,7 +53,7 @@ func TestTheFiltersGrammar(t *testing.T) {
 		{"//nolint:errcheck reason", true, false, []string{"errcheck reason"}},               // f20
 		{"//nolint errcheck // reason", true, true, nil},                                     // f21
 		{"//nolint:errcheck,all // reason", true, true, nil},                                 // f22
-		{"//nolint:all,errcheck // reason", true, true, nil},                                 // M-60: the prefix reads all first
+		{"//nolint:all,errcheck // reason", true, true, nil},                                 // the prefix reads all first
 		{"//nolint:allfoo // reason", true, true, nil},                                       // f23
 		{"//nolint:errcheck,nolintlint", true, false, []string{"errcheck", "nolintlint"}},    // f24
 		{"//nolint:errcheck, // reason", true, false, []string{"errcheck"}},                  // f25

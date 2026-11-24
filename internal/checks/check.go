@@ -131,7 +131,7 @@ const NoPackages = "no packages"
 // own FAIL gives the checks that list it. Fix: what the command fix runs for
 // this check, nil when the check repairs nothing (C14). It returns OK, with a
 // note of what it changed, or Error, with the cause in Text; it writes in the
-// module's folder.
+// module's folder. A Fix gets no TagPlan: neither fix loads packages.
 type Check struct {
 	Name                             string
 	NeedsPackages, NeedsDependencies bool

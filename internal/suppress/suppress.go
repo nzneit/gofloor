@@ -89,12 +89,17 @@ func Scan(m *repo.Module, l *ledger.Ledger) (Result, error) {
 			return Result{}, err
 		}
 		if info.Mode()&os.ModeSymlink != 0 {
-			info, err = os.Stat(name)
-			if err != nil {
-				return Result{}, err
+			if target, err := os.Stat(name); err == nil {
+				info = target
+			} else {
+				// A link whose target cannot be examined is not judged for its
+				// kind, as repo treats a file it cannot judge: the read below
+				// gives the system's own error for it, as it did before the
+				// scan asked what kind the entry is.
+				info = nil
 			}
 		}
-		if !info.Mode().IsRegular() {
+		if info != nil && !info.Mode().IsRegular() {
 			return Result{}, fmt.Errorf("%s: not a regular file", name)
 		}
 		content, err := os.ReadFile(name)
