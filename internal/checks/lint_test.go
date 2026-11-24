@@ -126,7 +126,8 @@ func TestAFindingOfTwoTagSetsIsKeptOnce(t *testing.T) {
 }
 
 // TestLintRunsThatCouldNotRun: anything but exit 0 with no issue or exit 1 with issues is a run
-// that could not run, shown with how it ended, what it printed and the tool's folder (5, rule 10).
+// that could not run, shown with how it ended, what it printed and the tool's folder
+// (5, rule 10; J12).
 func TestLintRunsThatCouldNotRun(t *testing.T) {
 	tests := []struct {
 		name  string

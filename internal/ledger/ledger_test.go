@@ -65,7 +65,7 @@ func TestEveryRowNamesAKnownTool(t *testing.T) {
 	}
 }
 
-// TestEverySilencerCompiles: a row's patterns are Go regular expressions.
+// TestEverySilencerCompiles: a row's patterns are Go regular expressions (J35).
 func TestEverySilencerCompiles(t *testing.T) {
 	for _, r := range Embedded().Rows {
 		for _, p := range r.Silencers {

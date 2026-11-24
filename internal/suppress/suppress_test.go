@@ -77,8 +77,8 @@ func TestTheFiltersGrammar(t *testing.T) {
 }
 
 // TestScanCounts: every suppression of a file that is not generated counts, whatever its build
-// constraint; text in a string or inside a block comment does not; a file the Go command never
-// builds is not read (W16).
+// constraint; text in a string or inside a block comment does not; a file under testdata or
+// with a name that begins _ or . is not read (J3; W16).
 func TestScanCounts(t *testing.T) {
 	m := load(t, map[string]string{
 		"a.go": "package p\n\nimport \"os\"\n\nfunc A() {\n\tos.Remove(\"a\") //nolint:errcheck // reason\n\t//nolint // reason\n\tos.Remove(\"b\")\n" +

@@ -55,8 +55,8 @@ func TestABuildWithNoProxyFails(t *testing.T) {
 	}
 }
 
-// TestEachToolsToolchainIsItsModuleFilesGoLine is the test of 9.2: a row's toolchain is the go line
-// of its tool's module file (tried on go1.26.0 and go1.27.3).
+// TestEachToolsToolchainIsItsModuleFilesGoLine is the test of 9.2: a tool's toolchain is the go
+// line of its module file (tried on go1.26.0 and go1.27.3).
 func TestEachToolsToolchainIsItsModuleFilesGoLine(t *testing.T) {
 	for _, tool := range ledger.Embedded().Tools {
 		g := tools.Go{Dir: t.TempDir(), Toolchain: floortest.Toolchain(t), Env: floortest.Env(t, floortest.ToolProxy(t)...)}

@@ -22,7 +22,8 @@ func vulnFixture(t *testing.T) (string, []string) {
 	return floortest.Fixture(t, "vulnerabilities"), floortest.Env(t, floortest.ModuleProxy(t)...)
 }
 
-// TestTheVariantsOfTheDatabase are the variants of 9.3, each with a database of its own.
+// TestTheVariantsOfTheDatabase are the variants of the fixed database (9.3), each with a
+// database of its own.
 func TestTheVariantsOfTheDatabase(t *testing.T) {
 	tests := []struct {
 		name, record string

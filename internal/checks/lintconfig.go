@@ -64,10 +64,10 @@ type lintIssues struct {
 	UniqByLine         bool `json:"uniq-by-line"`
 }
 
-// LintConfig returns the golangci-lint configuration that l's lint rows give,
-// as JSON (8, mechanic 3): those rules alone, every finding shown, one
-// JSON document on standard output with absolute paths, and generated files
-// left out by linters and formatters alike. Equal rows give equal bytes.
+// LintConfig returns the golangci-lint configuration that l's lint rows give
+// as JSON (8, mechanic 3). It holds those rules alone, every finding shown,
+// one JSON document on standard output with absolute paths, and generated
+// files left out by linters and formatters alike. Equal rows give equal bytes.
 func LintConfig(l *ledger.Ledger) []byte {
 	c := lintConfig{
 		Version: "2",

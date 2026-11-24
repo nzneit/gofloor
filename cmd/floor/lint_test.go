@@ -39,8 +39,8 @@ func TestTheAssembledConfigurationIsValid(t *testing.T) {
 	}
 }
 
-// TestAnAdoptersGolangciFileChangesNothing is Review Focus 3: with gofloor's own configuration no
-// file of the module is read (tried on go1.26.0 and go1.27.3).
+// TestAnAdoptersGolangciFileChangesNothing is Review Focus 3: with gofloor's own configuration
+// no configuration file of the module is read (tried on go1.26.0 and go1.27.3).
 func TestAnAdoptersGolangciFileChangesNothing(t *testing.T) {
 	dir := floortest.Fixture(t, "errcheck")
 	if err := os.WriteFile(filepath.Join(dir, ".golangci.yml"), []byte("version: \"2\"\nlinters:\n  default: none\n  enable:\n    - govet\n"), 0o644); err != nil {

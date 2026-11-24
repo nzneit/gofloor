@@ -213,7 +213,7 @@ func TestOtherCommentsThatSilenceARule(t *testing.T) {
 			t.Errorf("%q: findings %+v, %v; want fault %d, name %q, line %d", tt.file, res.Findings, err, tt.fault, tt.name, tt.line)
 		}
 	}
-	// A pattern of a row that is switched off is not used.
+	// A pattern of a row that is switched off is not used (W15).
 	res, err := Scan(load(t, map[string]string{"f.go": tests[4].file}), all.Without("makezero"))
 	if err != nil || len(res.Findings) != 0 {
 		t.Errorf("without makezero: findings %+v, %v", res.Findings, err)
