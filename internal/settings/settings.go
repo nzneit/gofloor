@@ -243,10 +243,12 @@ func refuse(format string, args ...any) error {
 
 // Load returns the policy for the module whose folder is dir:
 // ForProfile("standard") when dir holds no floor.json, else Parse of its
-// content. A floor.json that cannot be read is an error.
+// content. A floor.json that cannot be read is an error, and so is one that is
+// there and is not a regular file, as a link to a missing file is: reading a
+// named pipe would never return (7, rule 7).
 func Load(dir string) (Policy, error) {
 	path := filepath.Join(dir, "floor.json")
-	data, err := os.ReadFile(path)
+	fi, err := os.Stat(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		// A link to a missing file is a floor.json that cannot be read, not
 		// an absent one: only an absent entry gives the standard profile.
@@ -255,6 +257,10 @@ func Load(dir string) (Policy, error) {
 			return p, nil
 		}
 	}
+	if err == nil && !fi.Mode().IsRegular() {
+		return Policy{}, fmt.Errorf("floor.json: cannot read: %s: not a regular file", path)
+	}
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return Policy{}, fmt.Errorf("floor.json: cannot read: %w", err)
 	}

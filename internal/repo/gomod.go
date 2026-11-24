@@ -17,8 +17,9 @@ type GoMod struct {
 // ParseGoMod reads the module, go, toolchain and ignore lines, single or in
 // blocks, with comments, quoted values and CRLF; other lines are skipped.
 // Errors: a repeated module, go or toolchain line; such a line without exactly
-// one value; a block left open; a quote left open; a quoted value that cannot
-// be unquoted.
+// one value; a block left open; a ) with no open block; a block opened by a
+// verb other than one that opens one; a quote left open; a quoted value that
+// cannot be unquoted.
 func ParseGoMod(data []byte) (GoMod, error) {
 	var gm GoMod
 	seen := map[string]bool{}
@@ -41,8 +42,16 @@ func ParseGoMod(data []byte) (GoMod, error) {
 			verb, values = block, tokens
 		default:
 			if opened, ok := opensBlock(tokens); ok {
+				// Only these verbs open a block, as go mod edit -json reads
+				// them; the go command refuses "go (" and the like.
+				if !blockVerbs[opened] {
+					return GoMod{}, fmt.Errorf("line %d: the verb %s does not open a block", n, opened)
+				}
 				block, blockLine = opened, n
 				continue
+			}
+			if tokens[0] == ")" {
+				return GoMod{}, fmt.Errorf("line %d: a ) with no open block", n)
 			}
 		}
 		switch verb {
@@ -71,6 +80,11 @@ func ParseGoMod(data []byte) (GoMod, error) {
 	}
 	return gm, nil
 }
+
+// blockVerbs are the go.mod verbs that open a block, as go mod edit -json reads
+// them.
+var blockVerbs = map[string]bool{"require": true, "replace": true, "exclude": true,
+	"retract": true, "ignore": true, "tool": true, "godebug": true}
 
 // opensBlock reports whether the tokens of one go.mod line open a block,
 // "<verb> (" or "<verb>(" as the Go command reads both, and the block's verb.

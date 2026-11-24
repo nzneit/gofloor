@@ -85,4 +85,9 @@ func TestToolchainOfAndLaterToolchain(t *testing.T) {
 	if _, ok := LaterToolchain("go1.27.3", "default"); ok {
 		t.Error("LaterToolchain accepted default")
 	}
+	// A first toolchain of another form is refused too; without the check,
+	// LaterToolchain("default", "go1.27.3") would give go1.27.3.
+	if _, ok := LaterToolchain("default", "go1.27.3"); ok {
+		t.Error("LaterToolchain accepted default as the first toolchain")
+	}
 }

@@ -27,8 +27,10 @@ func VulnDB(t testing.TB, set string, names ...string) string {
 // version is below the index's fixed, or the index has none. So an advisory
 // whose last fixed event might not be its highest fix fails t, naming the file
 // and the cause: a module whose fixed events, in file order, do not ascend
-// (each compared as dot-separated whole numbers, which every fixed version
-// must be), and a range whose last event introduces it again after a fix.
+// (each compared as dot-separated whole numbers, which a fixed version in this
+// suite's advisories must be; the helper refuses a prerelease), a range whose
+// type is not SEMVER, and a fix in one range with an introduced at the end of
+// any range that would hide the advisory from later versions.
 func vulnDB(t testing.TB, src string, names ...string) string {
 	t.Helper()
 	if len(names) == 0 {
@@ -80,6 +82,7 @@ func vulnDB(t testing.TB, src string, names ...string) string {
 					Name string `json:"name"`
 				} `json:"package"`
 				Ranges []struct {
+					Type   string `json:"type"`
 					Events []struct {
 						Introduced string `json:"introduced"`
 						Fixed      string `json:"fixed"`
@@ -109,22 +112,32 @@ func vulnDB(t testing.TB, src string, names ...string) string {
 				order = append(order, path)
 				fixed[path] = ""
 			}
+			open := "" // the version a range ends with an introduced for
 			for _, r := range a.Ranges {
-				lastFix := ""
-				for i, e := range r.Events {
-					switch {
-					case e.Fixed != "":
-						if !wholeNumbers.MatchString(e.Fixed) {
-							t.Fatalf("%s: the fixed version %q of %s is not dot-separated whole numbers", name, e.Fixed, path)
-						}
-						if fixed[path] != "" && !versionBelow(fixed[path], e.Fixed) {
-							t.Fatalf("%s: the fixed versions of %s do not ascend (%s after %s), so the last of them may not be the highest fix", name, path, e.Fixed, fixed[path])
-						}
-						fixed[path], lastFix = e.Fixed, e.Fixed
-					case i == len(r.Events)-1 && lastFix != "" && e.Introduced != "":
-						t.Fatalf("%s: a range of %s is introduced again at %q after its fix %s, so the index's fixed would hide the advisory from later versions", name, path, e.Introduced, lastFix)
-					}
+				if r.Type != "SEMVER" {
+					t.Fatalf("%s: a range of %s is of type %q, and the index can be built from SEMVER ranges alone", name, path, r.Type)
 				}
+				for _, e := range r.Events {
+					if e.Fixed == "" {
+						continue
+					}
+					if !wholeNumbers.MatchString(e.Fixed) {
+						t.Fatalf("%s: the fixed version %q of %s is not dot-separated whole numbers, which a fixed version in this suite's advisories must be; the helper refuses a prerelease", name, e.Fixed, path)
+					}
+					if fixed[path] != "" && !versionBelow(fixed[path], e.Fixed) {
+						t.Fatalf("%s: the fixed versions of %s do not ascend (%s after %s), so the last of them may not be the highest fix", name, path, e.Fixed, fixed[path])
+					}
+					fixed[path] = e.Fixed
+				}
+				if n := len(r.Events); n > 0 && r.Events[n-1].Introduced != "" {
+					open = r.Events[n-1].Introduced
+				}
+			}
+			// A range that ends with an introduced leaves that version and
+			// every later one affected, which an index that keeps a fix from
+			// any of the module's ranges cannot say.
+			if open != "" && fixed[path] != "" {
+				t.Fatalf("%s: a range of %s is introduced again at %q after its fix %s, so the index's fixed would hide the advisory from later versions", name, path, open, fixed[path])
 			}
 		}
 		for _, path := range order {

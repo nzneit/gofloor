@@ -22,7 +22,10 @@ var rename = os.Rename
 
 // Pinned is the pinned tools of one run. Dir is the tools' folder in gofloor's
 // cache folder, an absolute path; with Err set, Dir is empty and Err says why
-// there is none. Run and Build refuse a Dir that is not absolute.
+// there is none. Run and Build refuse a Dir that is not absolute. On Unix, Dir
+// must be a folder that is not a link, owned by the current user and without a
+// write bit for group or others, and a tool's file must be a regular file of
+// that owner and mode; Build refuses any other (8, "Where gofloor writes").
 type Pinned struct {
 	Dir string
 	Err error
@@ -83,8 +86,12 @@ func (p Pinned) Run(ctx context.Context, g Go, t ledger.Tool, args ...string) (O
 
 // Folder returns the folder that holds t as built for g's module; removing it
 // makes the next run build t again (J12). Empty when the toolchains do not
-// compare.
+// compare, and when p has no tools' folder or one that is not absolute, since
+// no such folder was made.
 func (p Pinned) Folder(g Go, t ledger.Tool) string {
+	if p.Err != nil || !filepath.IsAbs(p.Dir) {
+		return ""
+	}
 	_, folder, _ := place(p.Dir, g, t)
 	return folder
 }
@@ -101,19 +108,31 @@ func Build(ctx context.Context, g Go, dir string, t ledger.Tool) (string, error)
 	if err := refuseRelative(dir, t); err != nil {
 		return "", err
 	}
+	// A tools' folder that is there must be gofloor's own: another account's
+	// folder, or one it may write, could hold a tool that gofloor did not build
+	// (8, "Where gofloor writes").
+	if fi, err := os.Lstat(dir); err == nil && runtime.GOOS != "windows" &&
+		(!fi.IsDir() || fi.Mode().Perm()&0o022 != 0 || !ownedByCurrentUser(fi)) {
+		return "", notGofoorsOwn(t, dir)
+	}
 	suffix := ""
 	if runtime.GOOS == "windows" {
 		suffix = ".exe"
 	}
 	final := filepath.Join(folder, t.Name+suffix)
-	if fi, err := os.Stat(final); err == nil && fi.Mode().IsRegular() {
-		return final, nil
+	// A build folder that a killed build left is removed here too, since the
+	// tool's file being there means no other build would come for it (W4, 14,
+	// point 13).
+	removeOldBuilds(folder)
+	if file, ok, err := existingToolFile(final, t); err != nil {
+		return "", err
+	} else if ok {
+		return file, nil
 	}
 	notBuilt := t.Name + " " + t.Version + " could not be built with " + toolchain
 	if err := os.MkdirAll(folder, 0o700); err != nil {
 		return "", failure(notBuilt, Output{Code: -1, Err: err})
 	}
-	removeOldBuilds(folder)
 	// The tool is built in a folder beside its final name and then renamed
 	// into place, so a killed build never leaves a partial file at the final
 	// name; there is no lock (W4).
@@ -145,13 +164,48 @@ func Build(ctx context.Context, g Go, dir string, t ledger.Tool) (string, error)
 	}
 	if err := rename(built, final); err != nil {
 		// Another run's rename won, or on Windows the file there is in use
-		// (W4): the file at the final name is used.
-		if fi, statErr := os.Stat(final); statErr == nil && fi.Mode().IsRegular() {
-			return final, nil
+		// (W4): the file at the final name is used when it is gofloor's own.
+		if file, ok, ownErr := existingToolFile(final, t); ownErr != nil {
+			return "", ownErr
+		} else if ok {
+			return file, nil
 		}
 		return "", failure(t.Name+" "+t.Version+" could not be put in place", Output{Code: -1, Err: err})
 	}
 	return final, nil
+}
+
+// existingToolFile returns the file at path, ok, when it is there and may be
+// used as t's file; ok is false when nothing is there, and err is the refusal of
+// an entry that is not gofloor's own. On Unix, t's file must be a regular file
+// owned by the current user and without a write bit for group or others; on
+// Windows it must be a regular file, and its owner and mode are not checked (8,
+// "Where gofloor writes").
+func existingToolFile(path string, t ledger.Tool) (file string, ok bool, err error) {
+	fi, err := os.Lstat(path)
+	if err != nil {
+		return "", false, nil
+	}
+	if !fi.Mode().IsRegular() {
+		// On Unix an entry at a tool's name that is no regular file is not one
+		// that gofloor made, and it is refused; on Windows it is passed over,
+		// as before.
+		if runtime.GOOS != "windows" {
+			return "", false, notGofoorsOwn(t, path)
+		}
+		return "", false, nil
+	}
+	if runtime.GOOS != "windows" && (fi.Mode().Perm()&0o022 != 0 || !ownedByCurrentUser(fi)) {
+		return "", false, notGofoorsOwn(t, path)
+	}
+	return path, true, nil
+}
+
+// notGofoorsOwn is the refusal of a tools' folder or a tool's file that gofloor
+// did not make: another user's, one that group or others may write, or an entry
+// that is not of the kind gofloor writes there.
+func notGofoorsOwn(t ledger.Tool, path string) error {
+	return errors.New(t.Name + " " + t.Version + " could not be had: " + path + " is not gofloor's own (its owner or its mode)")
 }
 
 // place returns the build toolchain of t for g's module and the folder in dir
@@ -181,11 +235,13 @@ func refuseRelative(dir string, t ledger.Tool) error {
 
 // goRoot returns the folder of g's toolchain, made absolute: the one line that
 // go env GOROOT prints, with exit code 0 and nothing on standard error. The
+// command prints a GOROOT that the environment holds as it is, even another
+// toolchain's, so the call sets GOROOT= in place of it (8, mechanic 2). The
 // error's first line says the toolchain gave no folder, and its other lines
 // are what go env printed, standard error first, then the system's error when
 // that line cannot be made absolute.
 func goRoot(ctx context.Context, g Go) (string, error) {
-	out := g.Plain(ctx, "env", "GOROOT")
+	out := g.run(ctx, g.env("GOROOT="), []string{"env", "GOROOT"})
 	cause := "the toolchain " + g.Toolchain + " gave no folder of its own"
 	lines := out.Printed()
 	if out.Code != 0 || out.Stderr != "" || len(lines) != 1 {

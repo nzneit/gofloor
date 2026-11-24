@@ -34,6 +34,10 @@ func TestParseGoMod(t *testing.T) {
 		"module m\nignore (\n\t./a\n",
 		"module \"example.com/m\n",
 		"module m\ngo\n",
+		// A ) outside a block, and a block that the go command does not let the go line open.
+		"module m\n)\n",
+		"module m\ngo (\n\t1.26.0\n)\n",
+		"module m\ngo(\n\t1.26.0\n)\n",
 	} {
 		if _, err := ParseGoMod([]byte(bad)); err == nil {
 			t.Errorf("ParseGoMod(%q) gave no error", bad)

@@ -48,16 +48,24 @@ func TestTheToolsArePinned(t *testing.T) {
 }
 
 // TestEveryRowNamesAKnownTool: a row's tool is the Go command, gofloor itself or a pinned tool
-// (9.2; W1), and the rows of tidy, build and test name the Go command, compromised gofloor.
+// (9.2; W1); the rows of tidy, build and test name the Go command, compromised gofloor; a lint row
+// names golangci-lint and the vulnerabilities row govulncheck; and each lint row holds its fix.
 func TestEveryRowNamesAKnownTool(t *testing.T) {
 	l := Embedded()
 	fixed := map[string]string{"tidy": "go", "compromised": "gofloor", "build": "go", "test": "go"}
+	byCheck := map[string]string{"lint": "golangci-lint", "vulnerabilities": "govulncheck"}
 	for _, r := range l.Rows {
 		if r.Check == "" || r.DefectClass == "" || r.Reason == "" || r.Fixture == "" || len(r.Expect) == 0 {
 			t.Errorf("row %q lacks a field: %+v", r.Rule, r)
 		}
 		if want, ok := fixed[r.Rule]; ok && r.Tool != want {
 			t.Errorf("row %q: tool %q, want %q", r.Rule, r.Tool, want)
+		}
+		if want, ok := byCheck[r.Check]; ok && r.Tool != want {
+			t.Errorf("row %q: tool %q, want %q", r.Rule, r.Tool, want)
+		}
+		if r.Check == "lint" && r.Fix == "" {
+			t.Errorf("row %q has no fix", r.Rule)
 		}
 		if _, pinned := l.Tool(r.Tool); !pinned && r.Tool != "go" && r.Tool != "gofloor" {
 			t.Errorf("row %q names the tool %q, which this ledger does not pin", r.Rule, r.Tool)
@@ -102,6 +110,15 @@ func TestRowAndWithout(t *testing.T) {
 	if l.Tools[0].Version != "v2.15.0" {
 		t.Fatalf("Without's copy shares its tools: l.Tools[0].Version = %q, want %q", l.Tools[0].Version, "v2.15.0")
 	}
+	releases, expect := slices.Clone(l.SupportedGoReleases), l.Rows[0].Expect[0]
+	off.SupportedGoReleases[0] = "9.99"
+	off.Rows[0].Expect[0] = "changed"
+	if !slices.Equal(l.SupportedGoReleases, releases) {
+		t.Errorf("Without's copy shares its releases: they became %v", l.SupportedGoReleases)
+	}
+	if l.Rows[0].Expect[0] != expect {
+		t.Errorf("Without's copy shares a row's expect: the first became %q", l.Rows[0].Expect[0])
+	}
 
 	p, err := Parse([]byte(`{"supported_go_releases":["1.26"],"tools":[],"rows":[{"rule":"x","check":"lint","settings":{"a":1},"silencers":["^//x"]}]}`))
 	if err != nil {
@@ -126,5 +143,13 @@ func TestParseRefusesUnknownFields(t *testing.T) {
 		if _, err := Parse([]byte(data)); err == nil {
 			t.Errorf("Parse accepted an unknown field: %s", data)
 		}
+	}
+}
+
+// TestParseRefusesTextAfterTheObject: a ledger file holds one JSON value; a tail left by an edit would
+// otherwise drop rows or tools in silence.
+func TestParseRefusesTextAfterTheObject(t *testing.T) {
+	if _, err := Parse([]byte(`{"supported_go_releases":["1.26"]} {"rows":[]}`)); err == nil {
+		t.Fatal("Parse accepted text after the object")
 	}
 }

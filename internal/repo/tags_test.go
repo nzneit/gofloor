@@ -1,6 +1,8 @@
 package repo
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -87,7 +89,7 @@ func TestANegatedTagNeedsNoSet(t *testing.T) {
 
 func TestNoSetWhenNoFileCompiles(t *testing.T) {
 	m := loadModule(t, map[string]string{"t.go": "//go:build tools\n\npackage tools\n"})
-	if got := DiscoverTags(m, "go1.27.3"); len(got.Sets) != 0 || got.Uncompiled != 1 {
+	if got := DiscoverTags(m, "go1.27.3"); len(got.Sets) != 0 || got.Uncompiled != 1 || got.Compiles != nil {
 		t.Errorf("a module of one tools file: %+v", got)
 	}
 	m = loadModule(t, map[string]string{"i.go": "//go:build integration\n\npackage p\n"})
@@ -141,6 +143,32 @@ func TestAFileGoCannotJudgeIsTakenToCompile(t *testing.T) {
 		if got := PlanHost(m, "go1.27.3", Platform{"darwin", "arm64"}, false, false); got.Packages != 1 || got.Left != nil {
 			t.Errorf("%s: PlanHost = %+v", name, got)
 		}
+	}
+}
+
+// TestAGoFileThatIsNotARegularFileIsNotRead: an entry named as a Go file that is not a regular file,
+// here a folder standing where the file should be, is not read; reading a named pipe would wait
+// forever (7, rule 7). go build reports such a file, as it does one it cannot read (M7).
+func TestAGoFileThatIsNotARegularFileIsNotRead(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "a.go")
+	if err := os.Mkdir(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m := &Module{Dir: dir, GoFiles: []string{"a.go"}}
+	files := readGoFiles(m)
+	if len(files) != 1 {
+		t.Fatalf("readGoFiles gave %d files", len(files))
+	}
+	if got := files[0].readErr; got == nil || got.Error() != path+": not a regular file" {
+		t.Fatalf("the error of reading a.go = %v, want %q", got, path+": not a regular file")
+	}
+	if files[0].content != nil {
+		t.Errorf("readGoFiles read %q", files[0].content)
+	}
+	want := TagPlan{Sets: [][]string{{}}, Compiles: map[string][]int{"a.go": {0}}}
+	if got := DiscoverTags(m, "go1.27.3"); !reflect.DeepEqual(got, want) {
+		t.Errorf("DiscoverTags = %+v, want %+v", got, want)
 	}
 }
 

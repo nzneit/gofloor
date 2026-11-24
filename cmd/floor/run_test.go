@@ -448,7 +448,7 @@ func TestErrorsThatStopTheRunEscapeTheirPaths(t *testing.T) {
 		if code != 2 {
 			t.Errorf("code %d", code)
 		}
-		noForgedLine(t, out, "floor.json: cannot read: read "+filepath.Join(filepath.Dir(dir), escapedName, "floor.json")+": ")
+		noForgedLine(t, out, "floor.json: cannot read: "+filepath.Join(filepath.Dir(dir), escapedName, "floor.json")+": not a regular file")
 	})
 	t.Run("a floor.json in a nested module", func(t *testing.T) {
 		root := t.TempDir()

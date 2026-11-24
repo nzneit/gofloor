@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nzneit/gofloor/internal/floortest"
 	"github.com/nzneit/gofloor/internal/ledger"
 )
 
@@ -75,8 +76,10 @@ func TestBuildRunsGoInstallWithTheFixedSettings(t *testing.T) {
 		t.Errorf("the final folder holds %v, want the tool alone", entries)
 	}
 	if runtime.GOOS != "windows" {
-		if fi, err := os.Stat(final); err != nil || fi.Mode().Perm() != 0o700 {
-			t.Errorf("the final folder's mode: %v, %v", fi.Mode(), err)
+		if fi, err := os.Stat(final); err != nil {
+			t.Errorf("the final folder: %v", err)
+		} else if fi.Mode().Perm() != 0o700 {
+			t.Errorf("the final folder's mode: %v", fi.Mode())
 		}
 	}
 }
@@ -151,6 +154,32 @@ func TestOldBuildFoldersAreRemoved(t *testing.T) {
 	}
 }
 
+// TestOldBuildFoldersAreRemovedWhenTheToolIsThere: a build folder that a killed build left is
+// removed by the next build even when the tool's file is there, since else it would stay for good
+// (14, point 13).
+func TestOldBuildFoldersAreRemovedWhenTheToolIsThere(t *testing.T) {
+	dir := t.TempDir()
+	final := filepath.Join(dir, "golangci-lint@v2.15.0", "go1.27.3-"+runtime.GOOS+"-"+runtime.GOARCH)
+	if err := os.MkdirAll(filepath.Join(final, "build-old"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(final, "golangci-lint"+exe()), []byte("built"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-2 * time.Hour)
+	if err := os.Chtimes(filepath.Join(final, "build-old"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	var calls []call
+	path, err := Build(context.Background(), Go{Dir: "/m", Toolchain: "go1.27.3", Exec: fake(&calls, nil)}, dir, golangci)
+	if err != nil || path != filepath.Join(final, "golangci-lint"+exe()) || len(calls) != 0 {
+		t.Fatalf("path %s, err %v, calls %v", path, err, calls)
+	}
+	if _, err := os.Stat(filepath.Join(final, "build-old")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("build-old is still there beside a tool that was: %v", err)
+	}
+}
+
 // TestALostRenameUsesTheFileThatWon: when the rename fails and another run's file is at the final
 // name, that file is the result (W4).
 func TestALostRenameUsesTheFileThatWon(t *testing.T) {
@@ -181,6 +210,9 @@ func TestALostRenameUsesTheFileThatWon(t *testing.T) {
 // TestBuildRefusesARelativeFolder: a tools' folder that is not absolute is refused, and nothing is
 // made in the working folder (J34).
 func TestBuildRefusesARelativeFolder(t *testing.T) {
+	// Nothing can be made in the working folder, so a regression is seen here
+	// and no folder is left in the source tree.
+	t.Chdir(t.TempDir())
 	var calls []call
 	_, err := Build(context.Background(), Go{Dir: "/m", Toolchain: "go1.27.3", Exec: fake(&calls, nil)}, "tools", golangci)
 	if err == nil || err.Error() != `golangci-lint could not be had: the tools' folder "tools" is not an absolute path` || len(calls) != 0 {
@@ -191,15 +223,67 @@ func TestBuildRefusesARelativeFolder(t *testing.T) {
 	}
 }
 
-// TestAFolderThatCannotBeMade: the tool's folder under a file cannot be made; go install does not
-// run.
-func TestAFolderThatCannotBeMade(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "file")
-	if err := os.WriteFile(file, nil, 0o644); err != nil {
+// skipUnlessOwnerAndModeAreChecked skips a test of the owner and mode checks: on Windows Build checks
+// neither, and as root every file is the user's own and may be written, so nothing can be refused.
+func skipUnlessOwnerAndModeAreChecked(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("on Windows Build checks neither the tools' folder's nor the tool's file's owner and mode")
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("this test runs as root, which owns every file and may write anything, so the owner and mode checks cannot refuse a folder or a file")
+	}
+}
+
+// TestBuildRefusesAToolsFolderThatIsNotGofoorsOwn: on Unix, a tools' folder that group or others may
+// write is not gofloor's own, and Build names it rather than use it (8, "Where gofloor writes").
+func TestBuildRefusesAToolsFolderThatIsNotGofoorsOwn(t *testing.T) {
+	skipUnlessOwnerAndModeAreChecked(t)
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o777); err != nil {
 		t.Fatal(err)
 	}
 	var calls []call
-	_, err := Build(context.Background(), Go{Dir: "/m", Toolchain: "go1.27.3", Exec: fake(&calls, nil)}, file, golangci)
+	_, err := Build(context.Background(), Go{Dir: "/m", Toolchain: "go1.27.3", Exec: fake(&calls, nil)}, dir, golangci)
+	want := "golangci-lint v2.15.0 could not be had: " + dir + " is not gofloor's own (its owner or its mode)"
+	if err == nil || err.Error() != want || len(calls) != 0 {
+		t.Fatalf("err %v, calls %v; want %q", err, calls, want)
+	}
+}
+
+// TestBuildRefusesAToolFileThatIsNotGofoorsOwn: on Unix, a tool's file that group or others may write
+// is not gofloor's own, and Build names it rather than run it (8, "Where gofloor writes").
+func TestBuildRefusesAToolFileThatIsNotGofoorsOwn(t *testing.T) {
+	skipUnlessOwnerAndModeAreChecked(t)
+	dir := t.TempDir()
+	final := filepath.Join(dir, "golangci-lint@v2.15.0", "go1.27.3-"+runtime.GOOS+"-"+runtime.GOARCH)
+	if err := os.MkdirAll(final, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(final, "golangci-lint"+exe())
+	if err := os.WriteFile(file, []byte("planted"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(file, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	var calls []call
+	_, err := Build(context.Background(), Go{Dir: "/m", Toolchain: "go1.27.3", Exec: fake(&calls, nil)}, dir, golangci)
+	want := "golangci-lint v2.15.0 could not be had: " + file + " is not gofloor's own (its owner or its mode)"
+	if err == nil || err.Error() != want || len(calls) != 0 {
+		t.Fatalf("err %v, calls %v; want %q", err, calls, want)
+	}
+}
+
+// TestAFolderThatCannotBeMade: the tool's folder under a file cannot be made; go install does not
+// run.
+func TestAFolderThatCannotBeMade(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "golangci-lint@v2.15.0"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var calls []call
+	_, err := Build(context.Background(), Go{Dir: "/m", Toolchain: "go1.27.3", Exec: fake(&calls, nil)}, dir, golangci)
 	if err == nil || !strings.HasPrefix(err.Error(), "golangci-lint v2.15.0 could not be built with go1.27.3\n  ") || len(calls) != 0 {
 		t.Fatalf("err %v, calls %v", err, calls)
 	}
@@ -359,6 +443,17 @@ func TestBuildWithToolchainsThatDoNotCompare(t *testing.T) {
 	}
 }
 
+// TestFolderWithNoToolsFolder: Folder names no folder when the Pinned has no cache folder, and when
+// its folder is not absolute, since neither is a folder that gofloor made (J34).
+func TestFolderWithNoToolsFolder(t *testing.T) {
+	g := Go{Dir: "/m", Toolchain: "go1.27.3"}
+	for _, p := range []Pinned{{Err: errors.New("neither $XDG_CACHE_HOME nor $HOME are defined")}, {Dir: "tools"}, {}} {
+		if folder := p.Folder(g, golangci); folder != "" {
+			t.Errorf("Folder with Dir %q and Err %v = %q, want none", p.Dir, p.Err, folder)
+		}
+	}
+}
+
 // TestTheFolderIsNamedByTheBuildToolchain: a tool whose own toolchain is later than the module's
 // is kept under that later toolchain (8, mechanic 1), and Folder names the same folder.
 func TestTheFolderIsNamedByTheBuildToolchain(t *testing.T) {
@@ -460,6 +555,29 @@ func TestTheToolsPWDIsTheModulesFolder(t *testing.T) {
 		if got, n := lookup(calls[len(calls)-1].env, "PWD"); got != "/m" || n != 1 {
 			t.Errorf("%s: PWD = %q in %d entries, want %q in 1", tool.Name, got, n, "/m")
 		}
+	}
+}
+
+// TestGoRootIgnoresAnInheritedGOROOT: go env GOROOT prints a GOROOT from the environment as it is,
+// even one that is no Go root, so goRoot asks with GOROOT= in place of it and gets the folder of the
+// module's own toolchain (8, mechanic 2). The test uses the real Go command.
+func TestGoRootIgnoresAnInheritedGOROOT(t *testing.T) {
+	g := Go{Dir: t.TempDir(), Toolchain: floortest.Toolchain(t), Env: floortest.Env(t)}
+	want, err := goRoot(context.Background(), g)
+	if err != nil {
+		t.Fatalf("goRoot without a GOROOT in the environment: %v", err)
+	}
+	if fi, err := os.Stat(filepath.Join(want, "src")); err != nil || !fi.IsDir() {
+		t.Fatalf("the folder go env GOROOT gave, %q, holds no src folder: %v", want, err)
+	}
+	inherited := t.TempDir() // a folder that is there and is no Go root
+	g.Env = floortest.Env(t, "GOROOT="+inherited)
+	got, err := goRoot(context.Background(), g)
+	if err != nil {
+		t.Fatalf("goRoot with GOROOT=%s in the environment: %v; it gives the folder that the environment names", inherited, err)
+	}
+	if got != want {
+		t.Errorf("goRoot with GOROOT=%s = %q, want %q, the folder it gives without it", inherited, got, want)
 	}
 }
 

@@ -32,7 +32,8 @@ func TestBothToolsBuildAndRun(t *testing.T) {
 		t.Errorf("golangci-lint version: %+v, %v", out, err)
 	}
 	out, err = p.Run(context.Background(), g, vuln, "-version")
-	if err != nil || out.Code != 0 || !strings.Contains(out.Stdout, "Scanner: govulncheck@v1.10.0") {
+	if err != nil || out.Code != 0 || !strings.Contains(out.Stdout, "Scanner: govulncheck@v1.10.0") ||
+		!strings.Contains(out.Stdout, "Go: "+tc+"\n") {
 		t.Errorf("govulncheck -version: %+v, %v", out, err)
 	}
 	for _, tool := range []ledger.Tool{golangci, vuln} {

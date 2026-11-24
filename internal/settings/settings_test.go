@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -114,6 +115,21 @@ func TestLoad(t *testing.T) {
 	}
 }
 
+// TestLoadRefusesAFloorJSONThatIsNotARegularFile: a floor.json that is there and is not a regular
+// file is one that cannot be read, as a link to a missing file is; reading one could wait forever, as
+// on a named pipe (7, rule 7).
+func TestLoadRefusesAFloorJSONThatIsNotARegularFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "floor.json")
+	if err := os.Mkdir(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	want := "floor.json: cannot read: " + path + ": not a regular file"
+	if _, err := Load(dir); err == nil || err.Error() != want {
+		t.Fatalf("Load of a floor.json that is a folder = %v, want %q", err, want)
+	}
+}
+
 func TestLoadRefusesLinkToMissingFile(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.Symlink(filepath.Join(dir, "missing.json"), filepath.Join(dir, "floor.json")); err != nil {
@@ -129,7 +145,7 @@ func TestLoadRefusesLinkToMissingFile(t *testing.T) {
 // the like) reads as "reason": "" in a diff, so it is refused as an empty one is; one letter beside
 // them is enough. The characters are written as escapes, so that this file holds none of them.
 func TestAReasonNeedsACharacterOneCanSee(t *testing.T) {
-	blanks := []string{"\u200b", "\u3164", "\u034f", "\u00a0", "\u115f", "\u1160", "\uffa0", "\u2800", "\ufeff", "\u2060"}
+	blanks := []string{"\t", "\u200b", "\u0301", "\u3164", "\u034f", "\u00a0", "\u115f", "\u1160", "\uffa0", "\u2800", "\ufeff", "\u2060"}
 	objects := []struct{ object, looser, refusal string }{
 		{"compromised", `"allow_unverified": true`,
 			"floor.json: compromised.reason is required, because allow_unverified true is looser than the standard profile's false"},
@@ -138,7 +154,11 @@ func TestAReasonNeedsACharacterOneCanSee(t *testing.T) {
 	}
 	for _, o := range objects {
 		file := func(reason string) []byte {
-			return []byte(`{"` + o.object + `": {` + o.looser + `, "reason": "` + reason + `"}}`)
+			quoted, err := json.Marshal(reason)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return []byte(`{"` + o.object + `": {` + o.looser + `, "reason": ` + string(quoted) + `}}`)
 		}
 		for _, blank := range blanks {
 			if _, err := Parse(file(blank)); err == nil || err.Error() != o.refusal {
@@ -155,7 +175,7 @@ func TestAReasonNeedsACharacterOneCanSee(t *testing.T) {
 // TestVisible: each blank of TestAReasonNeedsACharacterOneCanSee alone holds no character one can
 // see, and with x beside it the reason holds one.
 func TestVisible(t *testing.T) {
-	for _, blank := range []string{"\u200b", "\u3164", "\u034f", "\u00a0", "\u115f", "\u1160", "\uffa0", "\u2800", "\ufeff", "\u2060"} {
+	for _, blank := range []string{"\t", "\u200b", "\u0301", "\u3164", "\u034f", "\u00a0", "\u115f", "\u1160", "\uffa0", "\u2800", "\ufeff", "\u2060"} {
 		if Visible(blank) {
 			t.Errorf("Visible(%+q) = true, want false", blank)
 		}

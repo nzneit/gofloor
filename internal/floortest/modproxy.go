@@ -64,9 +64,11 @@ func toolchainFirst(t testing.TB, modCache func(testing.TB) string) []string {
 	return []string{"PATH=" + linkToolchain(t, tc, modCache(t)) + string(os.PathListSeparator) + os.Getenv("PATH")}
 }
 
-// machineModCache returns the machine's module cache folder, as go env
-// GOMODCACHE prints it. Fails t, with what the Go command wrote on standard
-// error, when that command fails.
+// machineModCache returns the machine's module cache folder, absolute, as go
+// env GOMODCACHE prints it, so that a relative answer still names the folder
+// that every Go command here reads. Fails t, with what the Go command wrote on
+// standard error, when that command fails or the folder cannot be made
+// absolute.
 func machineModCache(t testing.TB) string {
 	t.Helper()
 	cmd := exec.Command("go", "env", "GOMODCACHE")
@@ -81,7 +83,11 @@ func machineModCache(t testing.TB) string {
 		}
 		t.Fatalf("go env GOMODCACHE: %v\n%s", err, stderr)
 	}
-	return strings.TrimSpace(string(out))
+	abs, err := filepath.Abs(strings.TrimSpace(string(out)))
+	if err != nil {
+		t.Fatalf("go env GOMODCACHE = %q: %v", strings.TrimSpace(string(out)), err)
+	}
+	return abs
 }
 
 // fileURL returns the file address of the absolute folder dir, with three

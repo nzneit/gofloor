@@ -367,14 +367,24 @@ func TestVulnDBRefusesAnIndexThatCouldHideAnAdvisory(t *testing.T) {
 	// The suite's own advisories pass.
 	VulnDB(t, "default")
 	VulnDB(t, "variants")
-	tests := []struct{ events, cause string }{
-		{`{"introduced": "0"}, {"fixed": "1.27.50"}, {"introduced": "1.26.0"}, {"fixed": "1.26.50"}`, "do not ascend (1.26.50 after 1.27.50)"},
-		{`{"introduced": "0"}, {"fixed": "1.4.1"}, {"introduced": "1.5.0"}`, `is introduced again at "1.5.0" after its fix 1.4.1`},
-		{`{"introduced": "0"}, {"fixed": "1.4.1-rc.1"}`, `the fixed version "1.4.1-rc.1" of example.com/parser is not dot-separated whole numbers`},
+	tests := []struct{ ranges, cause string }{
+		{`[{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.27.50"}, {"introduced": "1.26.0"}, {"fixed": "1.26.50"}]}]`,
+			"do not ascend (1.26.50 after 1.27.50)"},
+		{`[{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.4.1"}, {"introduced": "1.5.0"}]}]`,
+			`is introduced again at "1.5.0" after its fix 1.4.1`},
+		// A fix in one range and an introduced at the end of another: the index would keep the fix and
+		// hide the advisory from the versions the second range says are affected.
+		{`[{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.4.1"}]}, {"type": "SEMVER", "events": [{"introduced": "1.5.0"}]}]`,
+			`is introduced again at "1.5.0" after its fix 1.4.1`},
+		{`[{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.4.1-rc.1"}]}]`,
+			`the fixed version "1.4.1-rc.1" of example.com/parser is not dot-separated whole numbers`},
+		// The index gives govulncheck a version, so only SEMVER ranges can be read.
+		{`[{"type": "ECOSYSTEM", "events": [{"introduced": "0"}]}]`,
+			`a range of example.com/parser is of type "ECOSYSTEM", and the index can be built from SEMVER ranges alone`},
 	}
 	for _, tt := range tests {
 		src := t.TempDir()
-		adv := `{"id": "GO-2026-0299", "modified": "2026-01-05T00:00:00Z", "affected": [{"package": {"name": "example.com/parser"}, "ranges": [{"type": "SEMVER", "events": [` + tt.events + `]}]}]}`
+		adv := `{"id": "GO-2026-0299", "modified": "2026-01-05T00:00:00Z", "affected": [{"package": {"name": "example.com/parser"}, "ranges": ` + tt.ranges + `}]}`
 		if err := os.WriteFile(filepath.Join(src, "GO-2026-0299.json"), []byte(adv), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -386,7 +396,7 @@ func TestVulnDBRefusesAnIndexThatCouldHideAnAdvisory(t *testing.T) {
 		}()
 		<-done
 		if !strings.HasPrefix(rec.msg, "GO-2026-0299.json: ") || !strings.Contains(rec.msg, tt.cause) {
-			t.Errorf("events %s: message %q, want the file and %q", tt.events, rec.msg, tt.cause)
+			t.Errorf("ranges %s: message %q, want the file and %q", tt.ranges, rec.msg, tt.cause)
 		}
 	}
 }
