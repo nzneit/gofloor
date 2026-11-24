@@ -2802,9 +2802,11 @@ Tried on 2026-11-22 and 2026-11-23 on linux/amd64, for sections 4.2, 5, 6.2, 7, 
   reported (section 7, rule 6), because a suppression that is a trailing comment is always the last
   comment of its group, so the line the scan tests is the line the tool stretches from. Not tried:
   the same shapes under go1.26.0.
-- Not built: the findings for seven comments of golangci-lint's linters that silence a rule (section
-  7, rule 6). The scan reports such a comment by the patterns its row carries, and no row carries a
-  pattern for these; each is accepted for now, with a visible line and no written reason, and the
+- Not built: the findings for seven ways in which a hand-written file can make one of
+  golangci-lint's linters skip a rule (section 7, rule 6). Six are read from a comment, and the scan
+  reports such a comment by the patterns its row carries; no row carries a pattern for any of the
+  seven, and the seventh, a function declared again in a file that no tag set compiles, no comment
+  pattern can report. Each is accepted for now, with a visible line and no written reason, and the
   plan's README (`docs/plans/2026-11-22-plan-3-tools/README.md`) lists the seven beside its decision
   W15.
 
