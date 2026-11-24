@@ -4,7 +4,8 @@
 // for compromised, the lint configuration for lint, and the pinned tools, built
 // there when a check first needs them, with golangci-lint's own cache beside
 // them; through fix, each module's go.mod and go.sum, which tidy's go mod tidy
-// rewrites; and, through the Go commands and the tools it runs, Go's own caches
+// rewrites, and the module's own Go files, which lint's golangci-lint fmt
+// formats; and, through the Go commands and the tools it runs, Go's own caches
 // (section 8, "Where gofloor writes").
 package main
 

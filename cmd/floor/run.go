@@ -71,7 +71,8 @@ func archiveSource(inv invocation) osv.Source {
 // and the lint configuration through lint; and, in inv.toolsDir, the pinned
 // tools, built there when a check first needs them, with golangci-lint's own
 // cache beside them; through fix, each module's go.mod and go.sum, which
-// tidy's go mod tidy rewrites; and, through the Go commands and the tools it
+// tidy's go mod tidy rewrites, and the module's own Go files, which lint's
+// golangci-lint fmt formats; and, through the Go commands and the tools it
 // runs, Go's own caches. Its commands are check and fix.
 func run(ctx context.Context, inv invocation) int {
 	w, l := inv.stdout, inv.ledger

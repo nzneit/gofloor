@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/nzneit/gofloor/internal/ledger"
 	"github.com/nzneit/gofloor/internal/suppress"
 	"github.com/nzneit/gofloor/internal/tools"
 )
@@ -17,8 +18,11 @@ import (
 // Lint is the check that the module passes the lint rows, once for each tag
 // set (5; G11): golangci-lint's findings, the suppressions that break the one
 // form or match nothing, and the count of generated files that are not linted.
-// Writes only gofloor's cache folder.
-var Lint = Check{Name: "lint", NeedsPackages: true, NeedsDependencies: true, After: []string{"build"}, Run: lint}
+// Writes only gofloor's cache folder. Its Fix is golangci-lint fmt on the
+// module's own files, named one by one: formatting only, no lint rule's own fix
+// (G40, W24). A file that is generated or not a regular file is left as it is,
+// and counted.
+var Lint = Check{Name: "lint", NeedsPackages: true, NeedsDependencies: true, After: []string{"build"}, Run: lint, Fix: lintFix}
 
 // The notes of lint that are not counts ("Fixed texts", "lint").
 const (
@@ -48,31 +52,53 @@ type unusedReport struct {
 	rule      string
 }
 
+// lintSetup is what lint and lintFix use after the steps they share: the
+// pinned golangci-lint, the path of the configuration written for this run,
+// and the scan of the module's suppressions.
+type lintSetup struct {
+	tool   ledger.Tool
+	config string
+	scan   suppress.Result
+}
+
+// lintPrepare takes the steps that lint and lintFix share, in order: the
+// pinned golangci-lint, the refusal of a run with no cache folder, the
+// configuration, and the scan of the module's suppressions. ok is false when a
+// step could not be done, and res is then its result, with the note and text
+// that "Fixed texts" gives it.
+func lintPrepare(in Input) (setup lintSetup, res Result, ok bool) {
+	tool, ok := in.Ledger.Tool("golangci-lint")
+	if !ok {
+		return lintSetup{}, Result{Outcome: Error, Note: lintNotHad, Text: []string{"this ledger pins no golangci-lint"}}, false
+	}
+	// Without a cache folder nothing is written (W6).
+	if in.Tools.Err != nil {
+		return lintSetup{}, Result{Outcome: Error, Note: lintNotHad,
+			Text: []string{Printable("golangci-lint could not be had: gofloor has no cache folder: " + in.Tools.Err.Error())}}, false
+	}
+	config, err := writeLintConfig(in.CacheDir, LintConfig(in.Ledger))
+	if err != nil {
+		return lintSetup{}, Result{Outcome: Error, Note: lintNotRun, Text: []string{Printable("the lint configuration could not be written: " + err.Error())}}, false
+	}
+	scan, err := suppress.Scan(in.Module, in.Ledger)
+	if err != nil {
+		return lintSetup{}, Result{Outcome: Error, Note: "the suppressions could not be read", Text: []string{Printable(err.Error())}}, false
+	}
+	return lintSetup{tool: tool, config: config, scan: scan}, Result{}, true
+}
+
 // lint writes the configuration of in.Ledger's lint rows, scans the module's
 // suppressions and runs golangci-lint once for each tag set of in.Tags. Each
 // step that cannot be done ends the check with error. A finding of any run, or
 // of the scan, is FAIL, with the runs that could not run shown beside the
 // groups (5, rule 10); else a run that could not run is error; else ok.
 func lint(ctx context.Context, in Input) Result {
-	tool, ok := in.Ledger.Tool("golangci-lint")
+	setup, res, ok := lintPrepare(in)
 	if !ok {
-		return Result{Outcome: Error, Note: lintNotHad, Text: []string{"this ledger pins no golangci-lint"}}
-	}
-	// Without a cache folder nothing is written (W6).
-	if in.Tools.Err != nil {
-		return Result{Outcome: Error, Note: lintNotHad,
-			Text: []string{Printable("golangci-lint could not be had: gofloor has no cache folder: " + in.Tools.Err.Error())}}
-	}
-	config, err := writeLintConfig(in.CacheDir, LintConfig(in.Ledger))
-	if err != nil {
-		return Result{Outcome: Error, Note: lintNotRun, Text: []string{Printable("the lint configuration could not be written: " + err.Error())}}
-	}
-	scan, err := suppress.Scan(in.Module, in.Ledger)
-	if err != nil {
-		return Result{Outcome: Error, Note: "the suppressions could not be read", Text: []string{Printable(err.Error())}}
+		return res
 	}
 	generated := ""
-	if k := len(scan.Generated); k != 0 {
+	if k := len(setup.scan.Generated); k != 0 {
 		generated = fmt.Sprintf("%d generated %s not linted", k, plural(k, "file", "files"))
 	}
 	note := func(first string) string {
@@ -106,13 +132,13 @@ func lint(ctx context.Context, in Input) Result {
 	var failed [][]string // the text of each run that could not run
 	for i, set := range in.Tags.Sets {
 		command := "golangci-lint run"
-		args := []string{"run", "--config", config}
+		args := []string{"run", "--config", setup.config}
 		if len(set) != 0 {
 			tags := strings.Join(set, ",")
 			command += " --build-tags " + tags
 			args = append(args, "--build-tags", tags)
 		}
-		out, err := in.Tools.Run(ctx, in.Go, tool, append(args, "./...")...)
+		out, err := in.Tools.Run(ctx, in.Go, setup.tool, append(args, "./...")...)
 		if err != nil {
 			return Result{Outcome: Error, Note: note(lintNotHad), Text: GoCommandText(strings.Split(err.Error(), "\n"))}
 		}
@@ -152,7 +178,7 @@ func lint(ctx context.Context, in Input) Result {
 			add("nolintlint", first[key])
 		}
 	}
-	for _, f := range scan.Findings {
+	for _, f := range setup.scan.Findings {
 		add("nolintlint", Finding{File: f.File, Line: f.Line, Col: f.Col, Message: suppressionMessage(f)})
 	}
 
@@ -176,7 +202,7 @@ func lint(ctx context.Context, in Input) Result {
 	}
 	var text []string
 	if len(failed) != 0 {
-		last := "The tool is in " + Printable(in.Tools.Folder(in.Go, tool)) + "; removing that folder makes the next run build it again."
+		last := "The tool is in " + Printable(in.Tools.Folder(in.Go, setup.tool)) + "; removing that folder makes the next run build it again."
 		for _, lines := range failed {
 			text = append(append(text, lines...), last)
 		}
