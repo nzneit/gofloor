@@ -502,3 +502,76 @@ func TestNoFetchWithoutACheckThatNeedsDependencies(t *testing.T) {
 		t.Errorf("Go commands %q, want %q; compromised ran %d times", log, want, *runs["compromised"])
 	}
 }
+
+// TestFixRunsEachFixInOrder: only checks with a Fix run, in order, in each module; a refused module
+// gives error for each, with the cause in the first (8, mechanic 2); nothing is fetched.
+func TestFixRunsEachFixInOrder(t *testing.T) {
+	var log []string
+	var ran []string
+	fixer := func(name string) checks.Check {
+		return checks.Check{Name: name, NeedsPackages: true, Run: func(context.Context, checks.Input) checks.Result {
+			t.Fatal("Run called by Fix")
+			return checks.Result{}
+		},
+			Fix: func(_ context.Context, in checks.Input) checks.Result {
+				ran = append(ran, name+" "+in.Module.Path)
+				return checks.Result{Note: "done"}
+			}}
+	}
+	plain := checks.Check{Name: "build", Run: func(context.Context, checks.Input) checks.Result { return checks.Result{} }}
+	r := &repo.Repo{Modules: []*repo.Module{
+		{Path: ".", Dir: "/r", GoMod: repo.GoMod{Module: "example.com/r", Go: "1.27.3"}},
+		{Path: "old", Dir: "/r/old", GoMod: repo.GoMod{Module: "example.com/old", Go: "1.25.0"}},
+	}}
+	res := runner.Fix(context.Background(), runner.Input{Repo: r, Checks: []checks.Check{fixer("tidy"), plain, fixer("lint")},
+		Shared: checks.Shared{Exec: goCmd(&log, "")}, Supported: []string{"1.26", "1.27"}})
+	if !slices.Equal(ran, []string{"tidy .", "lint ."}) {
+		t.Errorf("ran %q", ran)
+	}
+	if len(res.Modules) != 2 || len(res.Modules[0].Checks) != 2 ||
+		res.Modules[0].Checks[0].Name != "tidy" || res.Modules[0].Checks[1].Name != "lint" ||
+		len(res.Modules[1].Checks) != 2 || res.Modules[1].Checks[0].Name != "tidy" || res.Modules[1].Checks[1].Name != "lint" ||
+		res.Modules[1].Checks[0].Result.Outcome != checks.Error || res.Modules[1].Checks[0].Result.Note != "Go release not supported" ||
+		len(res.Modules[1].Checks[0].Result.Text) == 0 || len(res.Modules[1].Checks[1].Result.Text) != 0 {
+		t.Errorf("%+v", res)
+	}
+	for _, l := range log {
+		if strings.HasPrefix(l, "fetch ") {
+			t.Errorf("Fix fetched: %s", l)
+		}
+	}
+}
+
+// TestFixDurations: Fix times each fixer with the clock it is given.
+func TestFixDurations(t *testing.T) {
+	var log []string
+	ticks := []time.Duration{0, time.Second, 3 * time.Second, 6 * time.Second}
+	start := time.Unix(0, 0)
+	i := 0
+	fixer := func(name string) checks.Check {
+		return checks.Check{Name: name, Fix: func(context.Context, checks.Input) checks.Result { return checks.Result{} }}
+	}
+	r := runner.Fix(context.Background(), runner.Input{
+		Repo:   &repo.Repo{Modules: []*repo.Module{module(t, ".", "1.27.3", "main.go")}},
+		Checks: []checks.Check{fixer("tidy"), fixer("lint")}, Shared: checks.Shared{Exec: goCmd(&log, "")},
+		Supported: []string{"1.26", "1.27"},
+		Now:       func() time.Time { d := ticks[i]; i++; return start.Add(d) },
+	})
+	if got := []time.Duration{r.Modules[0].Checks[0].Took, r.Modules[0].Checks[1].Took}; !slices.Equal(got, []time.Duration{time.Second, 3 * time.Second}) {
+		t.Fatalf("Took = %v", got)
+	}
+}
+
+// TestFixFetchesNothing: in a module whose go.mod a fetch could read, and with a fixer that declares
+// NeedsDependencies, Fix starts the probe and no other Go command.
+func TestFixFetchesNothing(t *testing.T) {
+	var log []string
+	ran := 0
+	fixer := checks.Check{Name: "tidy", NeedsDependencies: true, Run: func(context.Context, checks.Input) checks.Result { return checks.Result{} },
+		Fix: func(context.Context, checks.Input) checks.Result { ran++; return checks.Result{} }}
+	runner.Fix(context.Background(), runner.Input{Repo: &repo.Repo{Modules: []*repo.Module{module(t, ".", "1.27.3", "main.go")}},
+		Checks: []checks.Check{fixer}, Shared: checks.Shared{Exec: goCmd(&log, "")}, Supported: []string{"1.26", "1.27"}})
+	if want := []string{"probe go1.27.3"}; !slices.Equal(log, want) || ran != 1 {
+		t.Errorf("Go commands %q, want %q; the fix ran %d times", log, want, ran)
+	}
+}

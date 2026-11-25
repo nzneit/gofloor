@@ -1,6 +1,8 @@
 package repo
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -39,6 +41,10 @@ func TestDiscoverTags(t *testing.T) {
 		Sets:       [][]string{{}, {"cluster"}, {"e2e"}, {"integration"}},
 		Uncompiled: 8, // f_windows, g, h, i, j, k, l, n
 		TestTags:   []string{"cluster"},
+		Compiles: map[string][]int{
+			"a.go": {0, 1, 2, 3}, "b_test.go": {1}, "c.go": {2}, "d.go": {1, 2}, "e.go": {3},
+			"m.go": {0}, // a build line Go cannot parse: the empty set alone (M7)
+		},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("DiscoverTags = %+v, want %+v", got, want)
@@ -83,7 +89,7 @@ func TestANegatedTagNeedsNoSet(t *testing.T) {
 
 func TestNoSetWhenNoFileCompiles(t *testing.T) {
 	m := loadModule(t, map[string]string{"t.go": "//go:build tools\n\npackage tools\n"})
-	if got := DiscoverTags(m, "go1.27.3"); len(got.Sets) != 0 || got.Uncompiled != 1 {
+	if got := DiscoverTags(m, "go1.27.3"); len(got.Sets) != 0 || got.Uncompiled != 1 || got.Compiles != nil {
 		t.Errorf("a module of one tools file: %+v", got)
 	}
 	m = loadModule(t, map[string]string{"i.go": "//go:build integration\n\npackage p\n"})
@@ -107,7 +113,8 @@ func TestPlusBuildLinesAndDottedNames(t *testing.T) {
 		// The name is cut at its first dot, so it excludes the target and its tag is not discovered.
 		"t_windows.pb_test.go": "//go:build special\n\npackage p\n",
 	})
-	want := TagPlan{Sets: [][]string{{}, {"legacy"}, {"old"}}, Uncompiled: 1}
+	want := TagPlan{Sets: [][]string{{}, {"legacy"}, {"old"}}, Uncompiled: 1,
+		Compiles: map[string][]int{"p.go": {1}, "q.go": {2}, "r.go": {0, 1, 2}, "s.go": {0, 1, 2}}}
 	if got := DiscoverTags(m, "go1.27.3"); !reflect.DeepEqual(got, want) {
 		t.Fatalf("DiscoverTags = %+v, want %+v", got, want)
 	}
@@ -119,14 +126,19 @@ func TestAFileGoCannotJudgeIsTakenToCompile(t *testing.T) {
 	// reports them (M7). go/build records no imports for a header that does not
 	// parse, so an import of "C" before the broken one does not make the file
 	// a cgo file.
-	for name, m := range map[string]*Module{
-		"gone":            {Dir: t.TempDir(), GoFiles: []string{"bad/gone.go"}},
-		"build line":      loadModule(t, map[string]string{"bad/x.go": "//go:build cluster &&\n\npackage bad\n"}),
-		"two build lines": loadModule(t, map[string]string{"bad/x.go": "//go:build a\n//go:build b\n\npackage bad\n"}),
-		"imports":         loadModule(t, map[string]string{"bad/x.go": "package bad\n\nimport \"C\"\nimport (\n"}),
+	for name, c := range map[string]struct {
+		m    *Module
+		file string
+	}{
+		"gone":            {&Module{Dir: t.TempDir(), GoFiles: []string{"bad/gone.go"}}, "bad/gone.go"},
+		"build line":      {loadModule(t, map[string]string{"bad/x.go": "//go:build cluster &&\n\npackage bad\n"}), "bad/x.go"},
+		"two build lines": {loadModule(t, map[string]string{"bad/x.go": "//go:build a\n//go:build b\n\npackage bad\n"}), "bad/x.go"},
+		"imports":         {loadModule(t, map[string]string{"bad/x.go": "package bad\n\nimport \"C\"\nimport (\n"}), "bad/x.go"},
 	} {
-		if got := DiscoverTags(m, "go1.27.3"); !reflect.DeepEqual(got, TagPlan{Sets: [][]string{{}}}) {
-			t.Errorf("%s: DiscoverTags = %+v", name, got)
+		m := c.m
+		want := TagPlan{Sets: [][]string{{}}, Compiles: map[string][]int{c.file: {0}}}
+		if got := DiscoverTags(m, "go1.27.3"); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: DiscoverTags = %+v, want %+v", name, got, want)
 		}
 		if got := PlanHost(m, "go1.27.3", Platform{"darwin", "arm64"}, false, false); got.Packages != 1 || got.Left != nil {
 			t.Errorf("%s: PlanHost = %+v", name, got)
@@ -134,9 +146,36 @@ func TestAFileGoCannotJudgeIsTakenToCompile(t *testing.T) {
 	}
 }
 
+// TestAGoFileThatIsNotARegularFileIsNotRead: an entry named as a Go file that is not a regular file,
+// here a folder standing where the file should be, is not read; reading a named pipe would wait
+// forever (7, rule 7). The entry is taken to compile under the empty set, as a file Go cannot
+// judge is, so that build runs.
+func TestAGoFileThatIsNotARegularFileIsNotRead(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "a.go")
+	if err := os.Mkdir(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m := &Module{Dir: dir, GoFiles: []string{"a.go"}}
+	files := readGoFiles(m)
+	if len(files) != 1 {
+		t.Fatalf("readGoFiles gave %d files", len(files))
+	}
+	if got := files[0].readErr; got == nil || got.Error() != path+": not a regular file" {
+		t.Fatalf("the error of reading a.go = %v, want %q", got, path+": not a regular file")
+	}
+	if files[0].content != nil {
+		t.Errorf("readGoFiles read %q", files[0].content)
+	}
+	want := TagPlan{Sets: [][]string{{}}, Compiles: map[string][]int{"a.go": {0}}}
+	if got := DiscoverTags(m, "go1.27.3"); !reflect.DeepEqual(got, want) {
+		t.Errorf("DiscoverTags = %+v, want %+v", got, want)
+	}
+}
+
 func TestAByteOrderMarkDoesNotHideTheConstraint(t *testing.T) {
 	m := loadModule(t, map[string]string{"a.go": "\xef\xbb\xbf//go:build foo\n\npackage p\n"})
-	want := TagPlan{Sets: [][]string{{"foo"}}}
+	want := TagPlan{Sets: [][]string{{"foo"}}, Compiles: map[string][]int{"a.go": {0}}}
 	if got := DiscoverTags(m, "go1.27.3"); !reflect.DeepEqual(got, want) {
 		t.Fatalf("DiscoverTags = %+v, want %+v", got, want)
 	}
@@ -144,9 +183,28 @@ func TestAByteOrderMarkDoesNotHideTheConstraint(t *testing.T) {
 
 func TestUnixIsJudgedNotDiscovered(t *testing.T) {
 	m := loadModule(t, map[string]string{"a_test.go": "//go:build unix && foo\n\npackage p\n"})
-	want := TagPlan{Sets: [][]string{{"foo"}}, TestTags: []string{"foo"}}
+	want := TagPlan{Sets: [][]string{{"foo"}}, TestTags: []string{"foo"}, Compiles: map[string][]int{"a_test.go": {0}}}
 	if got := DiscoverTags(m, "go1.27.3"); !reflect.DeepEqual(got, want) {
 		t.Fatalf("DiscoverTags = %+v, want %+v", got, want)
+	}
+}
+
+// TestCompilesKnowsTheSetsOfEachFile: W13 needs, for a file, the tag sets whose run compiles it.
+func TestCompilesKnowsTheSetsOfEachFile(t *testing.T) {
+	m := loadModule(t, map[string]string{
+		"a.go":           "package p\n",
+		"x.go":           "//go:build x\n\npackage p\n",
+		"either.go":      "//go:build e2e || x\n\npackage p\n",
+		"win_windows.go": "package p\n",
+		"_skip.go":       "package p\n",
+	})
+	got := DiscoverTags(m, "go1.27.3")
+	if !reflect.DeepEqual(got.Sets, [][]string{{}, {"e2e"}, {"x"}}) {
+		t.Fatalf("Sets = %v", got.Sets)
+	}
+	want := map[string][]int{"a.go": {0, 1, 2}, "x.go": {2}, "either.go": {1, 2}}
+	if !reflect.DeepEqual(got.Compiles, want) {
+		t.Fatalf("Compiles = %v, want %v", got.Compiles, want)
 	}
 }
 

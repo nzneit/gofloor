@@ -3,8 +3,12 @@
 // written in, and an environment that keeps every Go command offline; and, for
 // the OSV archive, zip archives of records, cache folders that hold one with a
 // state time, the records of testdata/osv, an address that refuses every
-// request, and a module proxy folder for the fixtures' dependency. Only tests
-// import it.
+// request, and a module proxy folder for the fixtures' dependencies. It also
+// holds the proxy that builds the pinned tools with no network (ToolProxy),
+// their one build for the test process (Tools, RunTests), a local Go
+// vulnerability database (VulnDB), the listing of a folder's paths and files
+// (Tree), the go lines of a hand-written go.mod (GoLines), and the suffix of an
+// executable's name on this host (ExeSuffix). Only tests import it.
 package floortest
 
 import (
@@ -60,12 +64,35 @@ func ModuleRoot(t testing.TB) string {
 	}
 }
 
+// ExeSuffix is the suffix of an executable's file name on this host: ".exe" on
+// Windows, else "".
+func ExeSuffix() string {
+	if runtime.GOOS == "windows" {
+		return ".exe"
+	}
+	return ""
+}
+
+// GoLines returns the lines of a hand-written go.mod after its module line, for
+// the toolchain under test: the go line "go <version>" and, unless that names
+// the toolchain under test, the toolchain line. go mod tidy removes a toolchain
+// line equal to the go line, and go1.26.0 refuses such a go.mod with "go:
+// updates to go.mod needed" (C15).
+func GoLines(t testing.TB, version string) string {
+	t.Helper()
+	tc := Toolchain(t)
+	lines := "go " + version + "\n"
+	if "go"+version != tc {
+		lines += "\ntoolchain " + tc + "\n"
+	}
+	return lines
+}
+
 // Fixture copies testdata/fixtures/<name> into a new temporary folder and
 // returns it, with "toolchain <Toolchain>" after the go line of every go.mod in
 // the copy, unless that go line names the same toolchain (C15).
 func Fixture(t testing.TB, name string) string {
 	t.Helper()
-	tc := Toolchain(t)
 	dir := t.TempDir()
 	if err := os.CopyFS(dir, os.DirFS(filepath.Join(ModuleRoot(t), "testdata", "fixtures", name))); err != nil {
 		t.Fatal(err)
@@ -79,12 +106,9 @@ func Fixture(t testing.TB, name string) string {
 			return err
 		}
 		lines := strings.SplitAfter(string(data), "\n")
-		// A toolchain line equal to the go line is one go mod tidy removes,
-		// and go1.26.0 refuses such a go.mod with "go: updates to go.mod
-		// needed".
 		for i, line := range lines {
-			if v, ok := strings.CutPrefix(strings.TrimSuffix(line, "\n"), "go "); ok && "go"+v != tc {
-				lines[i] = "go " + v + "\n\ntoolchain " + tc + "\n"
+			if v, ok := strings.CutPrefix(strings.TrimSuffix(line, "\n"), "go "); ok {
+				lines[i] = GoLines(t, v)
 			}
 		}
 		return os.WriteFile(path, []byte(strings.Join(lines, "")), 0o644)
@@ -110,6 +134,26 @@ func WriteModule(t testing.TB, files map[string]string) string {
 		}
 	}
 	return dir
+}
+
+// Tree returns each path under dir, dir itself included, mapped to "" for a
+// folder and, for any other entry, to the content os.ReadFile gives, which for
+// a symbolic link is the content of what it names. Fails t on an error.
+func Tree(t testing.TB, dir string) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	if err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			files[p] = ""
+			return err
+		}
+		data, err := os.ReadFile(p)
+		files[p] = string(data)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return files
 }
 
 // removed are the variables Env drops from this process's environment.

@@ -63,6 +63,7 @@ func TestExitCodeAndResult(t *testing.T) {
 	ok, fail, errr := checks.Result{}, checks.Result{Outcome: checks.Fail}, checks.Result{Outcome: checks.Error}
 	gap := checks.Result{Outcome: checks.Gap, Gap: "g"}
 	failGap := checks.Result{Outcome: checks.Fail, Gap: "g"}
+	errGap := checks.Result{Outcome: checks.Error, Gap: "g"}
 	unv := checks.Result{Outcome: checks.Unverified, Allowed: []string{"x"}}
 	notRun := checks.Result{Outcome: checks.NotRun, Note: "no packages"}
 	names := []string{"tidy", "compromised", "build", "test"}
@@ -79,6 +80,8 @@ func TestExitCodeAndResult(t *testing.T) {
 		{[]checks.Result{ok, ok, ok, gap}, true, 2, "Result: ERROR (test)\n"},
 		{[]checks.Result{errr, ok, fail, failGap}, false, 1, "Result: FAIL (build, test); gaps: test; could not run: tidy\nRerun one check: go tool floor check build\n"},
 		{[]checks.Result{ok, ok, fail, gap}, true, 1, "Result: FAIL (build); gaps: test\nRerun one check: go tool floor check build\n"},
+		{[]checks.Result{ok, ok, ok, errGap}, false, 2, "Result: ERROR (test)\n"},
+		{[]checks.Result{ok, ok, ok, errGap}, true, 2, "Result: ERROR (test)\n"},
 		{[]checks.Result{ok, unv, ok, ok}, true, 0, "Result: PASS; unverified: compromised\n"},
 		{[]checks.Result{errr, unv, ok, ok}, false, 2, "Result: ERROR (tidy); unverified: compromised\n"},
 		{[]checks.Result{ok, ok, notRun, notRun}, true, 0, "Result: PASS\n"},
@@ -91,6 +94,38 @@ func TestExitCodeAndResult(t *testing.T) {
 		if code != tt.code || ExitCode(run, tt.ci) != tt.code || !strings.HasSuffix(b.String(), "\n"+tt.end) {
 			t.Errorf("case %d: code %d, output ends\n%s\nwant %d and\n%s", i, code, b.String(), tt.code, tt.end)
 		}
+	}
+	// An outcome that is none of the six is refused before anything is written,
+	// and ExitCode and Write agree on its text (7, rule 1).
+	none := one(names[:1], []checks.Result{{Outcome: checks.Outcome(99)}}, []time.Duration{0})
+	var b strings.Builder
+	want := "report: check tidy has the outcome 99, which is none of the six"
+	if got := panicOf(func() { ExitCode(none, false) }); got != want {
+		t.Errorf("ExitCode panicked with %v, want %q", got, want)
+	}
+	if got := panicOf(func() { Write(&b, Input{Run: none, Ledger: ledger.Embedded()}) }); got != want || b.Len() != 0 {
+		t.Errorf("Write panicked with %v and wrote %q, want %q and nothing", got, b.String(), want)
+	}
+}
+
+// TestTheFirstExampleOfTheSpec: section 7's first example, as this plan assumes it (W19), from
+// stand-ins; the real runs of the proofs hold each part to its form.
+func TestTheFirstExampleOfTheSpec(t *testing.T) {
+	s := time.Second / 10
+	run := one([]string{"tidy", "compromised", "build", "lint", "vulnerabilities", "test"}, []checks.Result{
+		{}, {}, {Note: "tag sets: none; cluster; e2e"},
+		{Outcome: checks.Fail, Note: "265 findings, 60 fixable with: go tool floor fix", Groups: []checks.Group{{Rule: "errcheck", Count: 62,
+			Lines: []string{"internal/cluster/registry.go:40:16  Error return value of `ln.Close` is not checked", "..."}}}},
+		{Outcome: checks.Fail, Note: "5 past grace, 2 inside it", Groups: []checks.Group{{Rule: "vulnerabilities", Count: 5,
+			Lines: []string{"GO-2026-6603  golang.org/x/net v0.57.0  FAIL  past grace since 2026-10-22", "  Called from internal/cluster/cluster.go:407",
+				"  Fix: go get golang.org/x/net@v0.60.0", "..."}}},
+			Text: []string{"GO-2026-6865  github.com/klauspost/compress v1.19.2  warning  fails from 2026-11-19", "  Fix: go get github.com/klauspost/compress@v1.20.2", "..."}},
+		{Note: "host linux/amd64, seed 1846304985172261937; tests behind tags cluster, e2e compiled, not run"},
+	}, []time.Duration{1 * s, 3 * s, 32 * s, 51 * s, 60 * s, 304 * s})
+	var b strings.Builder
+	code := Write(&b, Input{Header: Header{"v0.1.0", "standard", "go1.27.3"}, Run: run, Ledger: ledger.Embedded(), Suppressions: map[string]int{}})
+	if want := golden(t, "example1.txt"); code != 1 || b.String() != want {
+		t.Fatalf("code %d, output:\n%s\nwant:\n%s", code, b.String(), want)
 	}
 }
 
@@ -121,7 +156,10 @@ func TestTwoModules(t *testing.T) {
 	}
 	run := runner.Results{Modules: []runner.ModuleRun{
 		mk(".", "go1.27.3", []time.Duration{1 * s, 10 * s, 20 * s},
-			checks.Result{}, checks.Result{Note: "tag sets: none"}, checks.Result{Note: "host linux/amd64, seed 42"}),
+			checks.Result{},
+			checks.Result{Outcome: checks.Fail, Note: "1 finding; tag sets: none", Groups: []checks.Group{{Rule: "build", Count: 1,
+				Findings: []checks.Finding{{File: filepath.Join(root, "main.go"), Line: 3, Col: 8, Message: "undefined: missing"}}}}},
+			checks.Result{Note: "host linux/amd64, seed 42"}),
 		mk("tools", "go1.26.0", []time.Duration{1 * s, 5 * s, 0},
 			checks.Result{},
 			checks.Result{Outcome: checks.Fail, Note: "1 finding; tag sets: none", Groups: []checks.Group{{Rule: "build", Count: 1,
@@ -182,15 +220,15 @@ func TestLeadingTabsOfLaterLines(t *testing.T) {
 }
 
 // TestAnOutcomeThatIsNoneStopsTheRun: Write panics on a result whose Outcome is
-// none of the outcomes, instead of printing fmt's %!s(PANIC=...).
+// none of the outcomes, before it writes anything, instead of printing fmt's
+// %!s(PANIC=...).
 func TestAnOutcomeThatIsNoneStopsTheRun(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("Write did not panic on an outcome that is none")
-		}
-	}()
+	var b strings.Builder
 	run := one([]string{"tidy"}, []checks.Result{{Outcome: checks.Outcome(99)}}, []time.Duration{0})
-	Write(&strings.Builder{}, Input{Run: run, Ledger: ledger.Embedded()})
+	v := panicOf(func() { Write(&b, Input{Run: run, Ledger: ledger.Embedded()}) })
+	if v == nil || b.Len() != 0 {
+		t.Errorf("Write panicked with %v and wrote %q, want a panic and nothing", v, b.String())
+	}
 }
 
 func TestHeadingsWithSeveralModules(t *testing.T) {
@@ -220,7 +258,7 @@ func TestHeadingsWithSeveralModules(t *testing.T) {
 	Write(&b, Input{Header: Header{Toolchain: "go1.27.3"}, Run: unv, Ledger: ledger.Embedded()})
 	if want := "\n\nNot verified on this host\n  .: test: g\n\nNot verified, allowed by floor.json\n" +
 		"  tools: compromised: the record x.json in the public OSV archive is not valid JSON\n    Reason: r\n    Left unchecked: u\n\n" +
-		"Result: PASS with gaps (test); unverified: compromised\n"; !strings.HasSuffix(b.String(), want) {
+		"Suppressions in this repo: 0\nResult: PASS with gaps (test); unverified: compromised\n"; !strings.HasSuffix(b.String(), want) {
 		t.Errorf("output:\n%s\nwant it to end\n%s", b.String(), want)
 	}
 }
@@ -234,8 +272,8 @@ func TestSuppressionsLine(t *testing.T) {
 	}
 	b.Reset()
 	Write(&b, Input{Run: run, Ledger: ledger.Embedded()})
-	if strings.Contains(b.String(), "Suppressions") {
-		t.Error("a run that counted nothing printed a suppressions line")
+	if !strings.HasSuffix(b.String(), "\nSuppressions in this repo: 0\nResult: PASS\n") {
+		t.Errorf("output:\n%s", b.String())
 	}
 }
 
@@ -246,8 +284,8 @@ func TestWriteErrorAndUsage(t *testing.T) {
 		t.Errorf("WriteError: %d\n%s", code, b.String())
 	}
 	b.Reset()
-	if code := WriteUsage(&b, true, []string{"tidy", "build", "test"}, `unknown command "fix"`); code != 2 ||
-		b.String() != "Usage: go tool floor check [check ...]\nValid checks: tidy, build, test\nResult: ERROR (unknown command \"fix\")\n" {
+	if code := WriteUsage(&b, true, []string{"tidy", "build", "test"}, `unknown command "fx"`); code != 2 ||
+		b.String() != "Usage: go tool floor check [check ...]\n       go tool floor fix\nValid checks: tidy, build, test\nResult: ERROR (unknown command \"fx\")\n" {
 		t.Errorf("WriteUsage: %d\n%s", code, b.String())
 	}
 	b.Reset()
@@ -264,7 +302,7 @@ func failedOutput(check, section string) string {
 	return "floor v0.0.0-test · target linux/amd64\n\n" +
 		fmt.Sprintf("%-18sFAIL    0.0 s\n\n", check) +
 		section +
-		"\nResult: FAIL (" + check + ")\nRerun one check: go tool floor check " + check + "\n"
+		"\nSuppressions in this repo: 0\nResult: FAIL (" + check + ")\nRerun one check: go tool floor check " + check + "\n"
 }
 
 // writeFailed writes the output of a run of one module, ".", whose one check,
@@ -350,6 +388,21 @@ func TestASuppressionRuleCountedZeroIsNotListed(t *testing.T) {
 		"Suppressions in this repo: 3\n  gosec 3\nResult: PASS\n"
 	if b.String() != want {
 		t.Errorf("output:\n%s\nwant:\n%s", b.String(), want)
+	}
+}
+
+// TestATabInTheNameOfACountIsEscaped: a count's name is the repository's own text, so a tab in it
+// prints as backslash-t and the count's line holds no tab, beside a name that needs no escape. The
+// names are sorted as they are read, before the escape: the tab sorts before the space (7, rule 11).
+func TestATabInTheNameOfACountIsEscaped(t *testing.T) {
+	run := one([]string{"tidy"}, []checks.Result{{}}, []time.Duration{0})
+	var b strings.Builder
+	Write(&b, Input{Header: Header{Version: "v0.0.0-test"}, Run: run, Ledger: ledger.Embedded(),
+		Suppressions: map[string]int{"errcheck reason": 2, "errcheck\treason": 1}})
+	want := "floor v0.0.0-test · target linux/amd64\n\ntidy              ok      0.0 s\n\n" +
+		"Suppressions in this repo: 3\n  errcheck" + `\t` + "reason 1\n  errcheck reason 2\nResult: PASS\n"
+	if b.String() != want {
+		t.Errorf("output:\n%q\nwant:\n%q", b.String(), want)
 	}
 }
 
@@ -498,13 +551,13 @@ func TestThePointerLine(t *testing.T) {
 	}{
 		{"error", one([]string{"compromised"}, []checks.Result{heldError}, []time.Duration{0}), false, "\n" + pointer + "Result: ERROR (compromised)\n"},
 		{"a gap in CI", one([]string{"compromised"}, []checks.Result{heldGap}, []time.Duration{0}), true, "\n" + pointer + "Result: ERROR (compromised)\n"},
-		{"a gap outside CI", one([]string{"compromised"}, []checks.Result{heldGap}, []time.Duration{0}), false, "\n\nResult: PASS with gaps (compromised)\n"},
-		{"unverified in CI", one([]string{"compromised"}, []checks.Result{heldUnverified}, []time.Duration{0}), true, "\n\nResult: PASS; unverified: compromised\n"},
-		{"an error of another cause", one([]string{"compromised"}, []checks.Result{{Outcome: checks.Error}}, []time.Duration{0}), false, "\n\nResult: ERROR (compromised)\n"},
-		{"a gap of another check in CI", one([]string{"test"}, []checks.Result{{Outcome: checks.Gap, Gap: "g"}}, []time.Duration{0}), true, "\n\nResult: ERROR (test)\n"},
-		{"two modules, once", two(heldError, heldError), false, "\n\n" + pointer + "Result: ERROR (compromised)\n"},
+		{"a gap outside CI", one([]string{"compromised"}, []checks.Result{heldGap}, []time.Duration{0}), false, "\n\nSuppressions in this repo: 0\nResult: PASS with gaps (compromised)\n"},
+		{"unverified in CI", one([]string{"compromised"}, []checks.Result{heldUnverified}, []time.Duration{0}), true, "\n\nSuppressions in this repo: 0\nResult: PASS; unverified: compromised\n"},
+		{"an error of another cause", one([]string{"compromised"}, []checks.Result{{Outcome: checks.Error}}, []time.Duration{0}), false, "\n\nSuppressions in this repo: 0\nResult: ERROR (compromised)\n"},
+		{"a gap of another check in CI", one([]string{"test"}, []checks.Result{{Outcome: checks.Gap, Gap: "g"}}, []time.Duration{0}), true, "\n\nSuppressions in this repo: 0\nResult: ERROR (test)\n"},
+		{"two modules, once", two(heldError, heldError), false, "\n\nSuppressions in this repo: 0\n" + pointer + "Result: ERROR (compromised)\n"},
 		{"one module fails, one is held up", two(checks.Result{Outcome: checks.Fail}, heldError), false,
-			"\n\n" + pointer + "Result: FAIL (compromised); could not run: compromised\nRerun one check: go tool floor check compromised\n"},
+			"\n\nSuppressions in this repo: 0\n" + pointer + "Result: FAIL (compromised); could not run: compromised\nRerun one check: go tool floor check compromised\n"},
 	}
 	for _, tt := range tests {
 		var b strings.Builder
@@ -717,7 +770,82 @@ func TestStopsAndUsageAreEscaped(t *testing.T) {
 		t.Errorf("WriteError: %d\n%q\nwant 2 and\n%q", code, b.String(), want)
 	}
 	b.Reset()
-	if code, want := WriteUsage(&b, true, []string{hostile}, hostile), "Usage: go tool floor check [check ...]\nValid checks: "+hostileEscaped+"\nResult: ERROR ("+hostileEscaped+")\n"; code != 2 || b.String() != want {
+	if code, want := WriteUsage(&b, true, []string{hostile}, hostile), "Usage: go tool floor check [check ...]\n       go tool floor fix\nValid checks: "+hostileEscaped+"\nResult: ERROR ("+hostileEscaped+")\n"; code != 2 || b.String() != want {
 		t.Errorf("WriteUsage: %d\n%q\nwant 2 and\n%q", code, b.String(), want)
+	}
+}
+
+func TestWriteFix(t *testing.T) {
+	s := time.Second / 10
+	run := one([]string{"tidy", "lint"}, []checks.Result{{Note: "changed go.mod"},
+		{Note: "formatted 1 file", Text: []string{"golangci-lint fmt left these warnings:", "  level=warning msg=\"(gofumpt) formatting file b.go: 6:3: expected '}', found 'EOF'\""}}},
+		[]time.Duration{4 * s, 6 * s})
+	var b strings.Builder
+	code := WriteFix(&b, Input{Header: Header{"v0.1.0", "standard", "go1.27.3"}, Run: run, Ledger: ledger.Embedded()})
+	want := "floor v0.1.0 · profile standard · go1.27.3 · target linux/amd64\n\n" +
+		"tidy              ok      0.4 s   changed go.mod\n" +
+		"lint              ok      0.6 s   formatted 1 file\n\n" +
+		"lint\n  golangci-lint fmt left these warnings:\n    level=warning msg=\"(gofumpt) formatting file b.go: 6:3: expected '}', found 'EOF'\"\n\n" +
+		"Result: DONE\n"
+	if code != 0 || b.String() != want {
+		t.Fatalf("code %d, output:\n%s\nwant:\n%s", code, b.String(), want)
+	}
+	run = one([]string{"tidy", "lint"}, []checks.Result{{Outcome: checks.Error, Note: "go mod tidy could not run", Text: []string{"go mod tidy exited with 1:"}}, {Note: "nothing to format"}},
+		[]time.Duration{0, 0})
+	b.Reset()
+	if code := WriteFix(&b, Input{Run: run, Ledger: ledger.Embedded()}); code != 2 || !strings.HasSuffix(b.String(), "\n\nResult: ERROR (tidy)\n") {
+		t.Fatalf("code %d, output:\n%s", code, b.String())
+	}
+	run = one([]string{"tidy"}, []checks.Result{{Note: "nothing to change"}}, []time.Duration{0})
+	b.Reset()
+	code = WriteFix(&b, Input{Header: Header{Version: "v0.0.0-test"}, Run: run, Ledger: ledger.Embedded(),
+		Skipped: []repo.Skip{{Path: "_old", Why: "the folder's name begins with an underscore"}}})
+	want = "floor v0.0.0-test · target linux/amd64\n\ntidy              ok      0.0 s   nothing to change\n\n" +
+		"Skipped folders\n  _old: Go files not checked; the folder's name begins with an underscore\n\nResult: DONE\n"
+	if code != 0 || b.String() != want {
+		t.Fatalf("with a skipped folder: code %d, output:\n%s\nwant:\n%s", code, b.String(), want)
+	}
+	run = one([]string{"tidy"}, []checks.Result{{Note: hostile, Text: []string{hostile}}}, []time.Duration{0})
+	b.Reset()
+	code = WriteFix(&b, Input{Header: Header{Version: "v0.0.0-test"}, Run: run, Ledger: ledger.Embedded()})
+	out := b.String()
+	onlyPrintable(t, out)
+	for _, want := range []string{
+		"\n" + fmt.Sprintf("%-18sok      0.0 s   ", "tidy") + hostileEscaped + "\n", // the fix summary's note
+		"\n  " + hostileEscaped + "\n", // the fix's Text
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("hostile text: output lacks %q:\n%q", want, out)
+		}
+	}
+}
+
+// TestAFixResultThatIsNotAFixStopsWrite: WriteFix refuses a fix result whose outcome is neither ok
+// nor error, before it writes anything, as Write refuses a gap with no reason (W25).
+func TestAFixResultThatIsNotAFixStopsWrite(t *testing.T) {
+	var b strings.Builder
+	run := one([]string{"tidy"}, []checks.Result{{Outcome: checks.Fail, Note: "not tidy"}}, []time.Duration{0})
+	v := panicOf(func() { WriteFix(&b, Input{Run: run, Ledger: ledger.Embedded()}) })
+	if want := "report: check tidy has the outcome FAIL in a fix"; v != want || b.Len() != 0 {
+		t.Errorf("WriteFix panicked with %v and wrote %q, want %q and nothing", v, b.String(), want)
+	}
+}
+
+// TestWriteFixNamesEachCheckOnce: with several modules each block is headed by its module's path,
+// and the Result line names a check with an error in two modules once, the checks in check order.
+func TestWriteFixNamesEachCheckOnce(t *testing.T) {
+	refused := checks.Result{Outcome: checks.Error, Note: "Go release not supported"}
+	run := runner.Results{Modules: []runner.ModuleRun{
+		{Module: &repo.Module{Path: "."}, Toolchain: "go1.27.3", Checks: []runner.CheckRun{{Name: "tidy", Result: refused}, {Name: "lint", Result: checks.Result{Note: "nothing to format"}}}},
+		{Module: &repo.Module{Path: "old"}, Checks: []runner.CheckRun{{Name: "tidy", Result: refused}, {Name: "lint", Result: refused}}},
+	}}
+	var b strings.Builder
+	code := WriteFix(&b, Input{Header: Header{Version: "v0.1.0", Toolchain: "go1.27.3"}, Run: run, Ledger: ledger.Embedded()})
+	want := "floor v0.1.0 · go1.27.3 · target linux/amd64\n\n" +
+		".\ntidy              error   0.0 s   Go release not supported\nlint              ok      0.0 s   nothing to format\n\n" +
+		"old\ntidy              error   0.0 s   Go release not supported\nlint              error   0.0 s   Go release not supported\n\n" +
+		"Result: ERROR (tidy, lint)\n"
+	if code != 2 || b.String() != want {
+		t.Fatalf("code %d, output:\n%s\nwant:\n%s", code, b.String(), want)
 	}
 }

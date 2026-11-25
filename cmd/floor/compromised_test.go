@@ -232,7 +232,7 @@ func TestTheSettingDoesNotTouchAFailure(t *testing.T) {
 
 func TestTheSettingWasNotNeeded(t *testing.T) {
 	code, out := runFloorIn(t, fresh(t, archiveOf(t, false, "MAL-2026-0009.json")), fixture(t, setting), ledger.Embedded(), floortest.Env(t), "check", "compromised")
-	want := "\n\ncompromised.allow_unverified in floor.json was not needed on this run. This repository's owners can remove the whole compromised object; a reason left without a looser value is refused.\n\nResult: PASS\n"
+	want := "\n\ncompromised.allow_unverified in floor.json was not needed on this run. This repository's owners can remove the whole compromised object; a reason left without a looser value is refused.\n\nSuppressions in this repo: 0\nResult: PASS\n"
 	if code != 0 || !strings.HasSuffix(out, want) {
 		t.Fatalf("code %d, output:\n%s", code, out)
 	}
@@ -266,7 +266,7 @@ func TestADamagedArchiveIsAnErrorWithTheSetting(t *testing.T) {
 func TestAGoLineBelow117WithTheSetting(t *testing.T) {
 	dir := floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/old\n\ngo 1.16\n", "floor.json": setting})
 	code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "check")
-	if o, note := outcome(t, out, "compromised"); code != 2 || o != "error" || note != "Go release not supported" || lastLine(out) != "Result: ERROR (tidy, compromised, build, test)" {
+	if o, note := outcome(t, out, "compromised"); code != 2 || o != "error" || note != "Go release not supported" || lastLine(out) != "Result: ERROR (tidy, compromised, build, lint, vulnerabilities, test)" {
 		t.Fatalf("code %d, output:\n%s", code, out)
 	}
 }
@@ -323,15 +323,17 @@ func TestTheWayOutOfTheSpec(t *testing.T) {
 	address := floortest.RefusingAddress(t)
 	runIn := func(dir string) (int, string) {
 		var out strings.Builder
-		code := run(t.Context(), invocation{args: []string{"check"}, dir: dir, env: full(t, "CI=true"),
-			stdout: &out, ledger: ledger.Embedded(), version: "v0.0.0-test", cacheDir: fresh(t, members), archive: address,
-			now: func() time.Time { return testNow }})
+		inv := testInvocation(t, fresh(t, members), dir, ledger.Embedded(), full(t, "CI=true"), &out, "check")
+		inv.archive = address
+		code := run(t.Context(), inv)
 		return code, out.String()
 	}
 	code, out := runIn(fixture(t, ""))
 	o, note := outcome(t, out, "compromised")
 	if code != 2 || o != "error" || note != "a record in the public OSV archive cannot be read" || !ranAndPassed(out, "test") ||
-		!strings.Contains(out, specPart(t, "example3.txt", "compromised", address)) || beforeLast(out) != heldUp || lastLine(out) != "Result: ERROR (compromised)" {
+		!strings.Contains(out, specPart(t, "example3.txt", "compromised", address)) || beforeLast(out) != heldUp || lastLine(out) != "Result: ERROR (compromised)" ||
+		!strings.Contains(out, "\nlint              ok ") || !strings.Contains(out, "\nvulnerabilities   ok ") ||
+		!strings.HasSuffix(out, "\n\nSuppressions in this repo: 0\n"+heldUp+"\nResult: ERROR (compromised)\n") {
 		t.Fatalf("without the setting: code %d, output:\n%s\nwant the part\n%s", code, out, specPart(t, "example3.txt", "compromised", address))
 	}
 	code, out = runIn(fixture(t, setting))

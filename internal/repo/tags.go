@@ -2,6 +2,7 @@ package repo
 
 import (
 	"bytes"
+	"fmt"
 	"go/build"
 	"go/build/constraint"
 	"go/parser"
@@ -20,11 +21,16 @@ import (
 // by size and sorted order; none means no packages (M6). Uncompiled: the files
 // no set compiles. TestTags: sorted, the tags of the smallest set of some
 // _test.go file's build line, so a tag a test file only negates is not one (5,
-// rule 4).
+// rule 4). Compiles: for each of BuildFiles that some set compiles for Target,
+// the indexes in Sets of the sets that compile it, in order; a file Go cannot
+// judge compiles under the empty set alone (M7). A file absent from Compiles is
+// compiled by no set, and lint treats that as every set (W13, J10). Nil with no
+// Sets.
 type TagPlan struct {
 	Sets       [][]string
 	Uncompiled int
 	TestTags   []string
+	Compiles   map[string][]int
 }
 
 // HostPlan is what the test runs on a host reach, judged from the files before
@@ -75,7 +81,8 @@ func setOf(names ...string) map[string]bool {
 // tags and experiments for toolchain (such as "go1.27.3"). A file that cannot
 // be read or whose constraint cannot be parsed is taken to compile with no
 // tags and is not counted, so that build runs and the Go command reports it
-// (M7).
+// (M7). An entry that is not a regular file is taken to compile with no tags
+// too, so that build runs; it is not read (7, rule 7).
 func DiscoverTags(m *Module, toolchain string) TagPlan {
 	files := readGoFiles(m)
 	j := newJudge(toolchain)
@@ -126,8 +133,9 @@ func DiscoverTags(m *Module, toolchain string) TagPlan {
 		}
 	}
 
-	// The sets under which a file compiles. A file Go cannot judge compiles
-	// under the empty set (M7).
+	// The sets under which a file compiles: by a candidate's key, whether each
+	// file compiles under it. A file Go cannot judge compiles under the empty
+	// set alone (M7).
 	compiled := make([]bool, len(files))
 	kept := map[string]bool{}
 	for i, f := range files {
@@ -153,6 +161,25 @@ func DiscoverTags(m *Module, toolchain string) TagPlan {
 		}
 		return slices.Compare(a, b)
 	})
+	// Compiles is filled in a second pass over the sets, in their order, so
+	// that the memberships are kept where a caller reads them and no matrix of
+	// every set and file is held.
+	for k, set := range plan.Sets {
+		for i, f := range files {
+			ok, err := j.match(Target, set, false, f)
+			if err != nil {
+				// A file Go cannot judge compiles under the empty set alone.
+				ok = len(set) == 0
+			}
+			if !ok {
+				continue
+			}
+			if plan.Compiles == nil {
+				plan.Compiles = map[string][]int{}
+			}
+			plan.Compiles[files[i].path] = append(plan.Compiles[files[i].path], k)
+		}
+	}
 	for _, c := range compiled {
 		if !c {
 			plan.Uncompiled++
@@ -266,17 +293,20 @@ type goFile struct {
 	cgo     bool            // whether it imports "C"
 }
 
-// readGoFiles reads the files of m.GoFiles whose name does not begin with _ or
-// ., which Go never builds.
+// readGoFiles reads the files of m.BuildFiles, in its order. An entry that is
+// not a regular file, such as a folder or a named pipe standing where a Go file
+// should be, is not read, and its error says so (7, rule 7).
 func readGoFiles(m *Module) []*goFile {
 	var files []*goFile
-	for _, p := range m.GoFiles {
+	for _, p := range m.BuildFiles() {
 		name := path.Base(p)
-		if strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".") {
-			continue
-		}
 		f := &goFile{path: p, dir: filepath.Join(m.Dir, filepath.FromSlash(path.Dir(p))), name: name}
-		f.content, f.readErr = os.ReadFile(filepath.Join(f.dir, name))
+		host := filepath.Join(f.dir, name)
+		if fi, err := os.Stat(host); err == nil && !fi.Mode().IsRegular() {
+			f.readErr = fmt.Errorf("%s: not a regular file", host)
+		} else {
+			f.content, f.readErr = os.ReadFile(host)
+		}
 		if f.readErr == nil {
 			f.expr = fileConstraint(f.content)
 			// As go/build does, a file whose imports do not parse imports

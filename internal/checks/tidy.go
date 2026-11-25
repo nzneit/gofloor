@@ -1,7 +1,12 @@
 package checks
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -10,8 +15,8 @@ import (
 
 // Tidy is the check that go.mod and go.sum hold exactly what the code needs
 // (go mod tidy -diff, 5). FAIL carries the diff; it runs in a module with no
-// packages too.
-var Tidy = Check{Name: "tidy", NeedsDependencies: true, Run: tidy}
+// packages too. Its Fix is go mod tidy.
+var Tidy = Check{Name: "tidy", NeedsDependencies: true, Run: tidy, Fix: tidyFix}
 
 // tidy runs go mod tidy -diff. Exit 0 with nothing printed is OK; exit 1 with
 // a diff of go.mod or go.sum is FAIL; anything else could not run (M7).
@@ -48,4 +53,82 @@ func tidy(ctx context.Context, in Input) Result {
 // file.
 func tidyHeader(file string) string {
 	return "diff current/" + file + " tidy/" + file
+}
+
+// tidyFiles are the files go mod tidy writes, in the order the notes of
+// tidyFix name them.
+var tidyFiles = []string{"go.mod", "go.sum"}
+
+// tidyFix runs go mod tidy in the module and notes which of go.mod and go.sum
+// it changed, by their bytes before and after; an absent go.sum is empty. When
+// go.mod, or go.sum where it exists, is not a regular file, go mod tidy is not
+// run, since it writes through a go.mod that is a symbolic link (J33), and the
+// note names the first such file; a hard link is not detected (J29), and go mod
+// tidy would write through it. An exit code other than 0 could not run; a
+// successful run's standard error is not shown (J15). A file that cannot be
+// examined or read before the run is error, with the system's error as Text;
+// one that cannot be read after a successful run is error too, with a note that
+// says the command ran and may have changed the files.
+func tidyFix(ctx context.Context, in Input) Result {
+	for _, name := range tidyFiles {
+		info, err := os.Lstat(filepath.Join(in.Module.Dir, name))
+		switch {
+		case name == "go.sum" && errors.Is(err, fs.ErrNotExist):
+		case err != nil:
+			return tidyFixError(err)
+		case !info.Mode().IsRegular():
+			return Result{Outcome: OK, Note: name + " left as it is (not a regular file)"}
+		}
+	}
+	before, err := readTidyFiles(in.Module.Dir)
+	if err != nil {
+		return tidyFixError(err)
+	}
+	out := in.Go.Plain(ctx, "mod", "tidy")
+	if out.Code != 0 {
+		return couldNotRun("go mod tidy", out)
+	}
+	after, err := readTidyFiles(in.Module.Dir)
+	if err != nil {
+		return tidyFixRanError(err)
+	}
+	var changed []string
+	for i, name := range tidyFiles {
+		if !bytes.Equal(before[i], after[i]) {
+			changed = append(changed, name)
+		}
+	}
+	if len(changed) == 0 {
+		return Result{Outcome: OK, Note: "nothing to change"}
+	}
+	return Result{Outcome: OK, Note: "changed " + strings.Join(changed, " and ")}
+}
+
+// readTidyFiles returns the bytes of the module dir's tidyFiles, in order; an
+// absent go.sum gives none.
+func readTidyFiles(dir string) ([][]byte, error) {
+	data := make([][]byte, len(tidyFiles))
+	for i, name := range tidyFiles {
+		b, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil && (name != "go.sum" || !errors.Is(err, fs.ErrNotExist)) {
+			return nil, err
+		}
+		data[i] = b
+	}
+	return data, nil
+}
+
+// tidyFixError is the result of tidyFix for a file it could not examine or
+// read before the run: error, noted as go mod tidy that could not run, with the
+// system's error, which names the module's folder, through Printable.
+func tidyFixError(err error) Result {
+	return Result{Outcome: Error, Note: "go mod tidy could not run", Text: []string{Printable(err.Error())}}
+}
+
+// tidyFixRanError is the result of tidyFix for a file it could not read after a
+// successful run: error, noted that go mod tidy ran and may have changed the
+// files, with the system's error, which names the module's folder, through
+// Printable.
+func tidyFixRanError(err error) Result {
+	return Result{Outcome: Error, Note: "go mod tidy ran, but go.mod or go.sum could not be read afterwards", Text: []string{Printable(err.Error())}}
 }

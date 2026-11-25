@@ -3,30 +3,57 @@ package main
 import (
 	"context"
 	"errors"
+	"io"
 	"io/fs"
+	"maps"
+	"net"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/nzneit/gofloor/internal/checks"
 	"github.com/nzneit/gofloor/internal/floortest"
 	"github.com/nzneit/gofloor/internal/ledger"
+	"github.com/nzneit/gofloor/internal/tools"
 )
 
 // testNow is the clock of every run in these tests; the state file that runFloor writes names it,
 // so that no run refreshes unless its test asks for one (9.3).
 var testNow = time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
 
+// testInvocation gives the invocation of a test run with every seam filled as the suite
+// needs it: the cache folder given, an archive address that refuses, the fixed clock, the built
+// tools, the suite's default vulnerability database and the fixed dates. A test that needs another
+// value changes that field of the result.
+func testInvocation(t *testing.T, cache, dir string, l *ledger.Ledger, env []string, out io.Writer, args ...string) invocation {
+	t.Helper()
+	return invocation{args: args, dir: dir, env: env, stdout: out, ledger: l, version: "v0.0.0-test", cacheDir: cache,
+		archive: floortest.RefusingAddress(t), now: func() time.Time { return testNow }, toolsDir: builtTools(t),
+		vulnDB: floortest.VulnDB(t, "default"), dates: testDates}
+}
+
+// testDates is the date lookup of every run in these tests: the dates of the fixed versions that the
+// suite's databases name, and false for any other.
+func testDates(_ context.Context, _ tools.Go, module, version string) (time.Time, bool) {
+	at, ok := map[string]time.Time{
+		"example.com/parser@v1.4.1":                         time.Date(2026, 1, 4, 0, 0, 0, 0, time.UTC),
+		"golang.org/toolchain@v0.0.1-go1.26.50.linux-amd64": time.Date(2026, 5, 28, 0, 0, 0, 0, time.UTC),
+		"golang.org/toolchain@v0.0.1-go1.27.50.linux-amd64": time.Date(2026, 5, 28, 0, 0, 0, 0, time.UTC),
+	}[module+"@"+version]
+	return at, ok
+}
+
 // runFloorIn runs floor in dir with the ledger l and the environment env, with cache as gofloor's
-// cache folder, an archive address that refuses (K11) and testNow as the clock.
+// cache folder and the other seams as testInvocation fills them.
 func runFloorIn(t *testing.T, cache, dir string, l *ledger.Ledger, env []string, args ...string) (int, string) {
 	t.Helper()
 	var out strings.Builder
-	code := run(context.Background(), invocation{args: args, dir: dir, env: env, stdout: &out, ledger: l, version: "v0.0.0-test",
-		cacheDir: cache, archive: floortest.RefusingAddress(t), now: func() time.Time { return testNow }})
+	code := run(context.Background(), testInvocation(t, cache, dir, l, env, &out, args...))
 	return code, out.String()
 }
 
@@ -35,6 +62,17 @@ func runFloorIn(t *testing.T, cache, dir string, l *ledger.Ledger, env []string,
 func runFloor(t *testing.T, dir string, l *ledger.Ledger, env []string, args ...string) (int, string) {
 	t.Helper()
 	return runFloorIn(t, floortest.CacheFolder(t, floortest.Records(t, "fixed"), testNow), dir, l, env, args...)
+}
+
+// runFloorDB runs floor as runFloor does, with db as the vulnerability database's address and dates
+// as the date lookup.
+func runFloorDB(t *testing.T, db string, dates checks.DateLookup, dir string, l *ledger.Ledger, env []string, args ...string) (int, string) {
+	t.Helper()
+	var out strings.Builder
+	inv := testInvocation(t, floortest.CacheFolder(t, floortest.Records(t, "fixed"), testNow), dir, l, env, &out, args...)
+	inv.vulnDB, inv.dates = db, dates
+	code := run(context.Background(), inv)
+	return code, out.String()
 }
 
 // lastLine gives the last line of out, without its newline.
@@ -50,7 +88,7 @@ func TestCheckOnTheCleanModule(t *testing.T) {
 	if code != 0 || !strings.HasPrefix(out, header) || !strings.HasPrefix(lastLine(out), "Result: PASS") {
 		t.Fatalf("code %d, output:\n%s", code, out)
 	}
-	for _, p := range []string{"\ntidy              ok", "\ncompromised       ok", "\nbuild             ok"} {
+	for _, p := range []string{"\ntidy              ok", "\ncompromised       ok", "\nbuild             ok", "\nlint              ok", "\nvulnerabilities   ok"} {
 		if !strings.Contains(out, p) {
 			t.Errorf("output lacks %q", p)
 		}
@@ -63,16 +101,45 @@ func TestCheckOnTheCleanModule(t *testing.T) {
 	}
 }
 
+// TestACheckWritesNothingInTheModule: a run of every check on the clean module leaves each path
+// under the module's folder and each file's content as they were, and writes the lint
+// configuration into the cache folder's lint folder, its one file (section 8, "Where gofloor
+// writes").
+func TestACheckWritesNothingInTheModule(t *testing.T) {
+	dir := floortest.Fixture(t, "clean")
+	before := floortest.Tree(t, dir)
+	cache := floortest.CacheFolder(t, floortest.Records(t, "fixed"), testNow)
+	code, out := runFloorIn(t, cache, dir, ledger.Embedded(), floortest.Env(t), "check")
+	if code != 0 {
+		t.Fatalf("code %d, output:\n%s", code, out)
+	}
+	if after := floortest.Tree(t, dir); !maps.Equal(before, after) {
+		t.Errorf("check changed the module's files:\nbefore %q\nafter  %q", before, after)
+	}
+	entries, err := os.ReadDir(filepath.Join(cache, "lint"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	if len(entries) != 1 || !entries[0].Type().IsRegular() || !regexp.MustCompile(`^config-[0-9a-f]{64}\.json$`).MatchString(entries[0].Name()) {
+		t.Errorf("the cache folder's lint folder holds %q; want one file config-<hex>.json", names)
+	}
+}
+
 func TestCommandLinesGofloorDoesNotAccept(t *testing.T) {
-	valid := "Valid checks: tidy, compromised, build, test\n"
-	usage := "Usage: go tool floor check [check ...]\n"
+	valid := "Valid checks: tidy, compromised, build, lint, vulnerabilities, test\n"
+	usage := "Usage: go tool floor check [check ...]\n       go tool floor fix\n"
 	tests := []struct {
 		args []string
 		want string
 	}{
 		{[]string{"check", "lnt"}, valid + "Result: ERROR (unknown check \"lnt\")\n"},
 		{[]string{"check", "-v"}, valid + "Result: ERROR (unknown flag \"-v\")\n"},
-		{[]string{"fix"}, usage + valid + "Result: ERROR (unknown command \"fix\")\n"},
+		{[]string{"fx"}, usage + valid + "Result: ERROR (unknown command \"fx\")\n"},
+		{[]string{"fix", "now"}, usage + valid + "Result: ERROR (fix takes no argument: \"now\")\n"},
 		{[]string{"-h"}, usage + valid + "Result: ERROR (unknown flag \"-h\")\n"},
 		{nil, usage + valid + "Result: ERROR (no command)\n"},
 		{[]string{"check", "lnt", "-v"}, valid + "Result: ERROR (unknown flag \"-v\")\n"},
@@ -90,6 +157,7 @@ func TestAnArgumentCannotForgeTheResultLine(t *testing.T) {
 	for _, args := range [][]string{
 		{"-x\nResult: PASS"},
 		{"fix\nResult: PASS"},
+		{"fix", "x\nResult: PASS"},
 		{"check", "-x\nResult: PASS"},
 		{"check", "lnt\nResult: PASS"},
 	} {
@@ -189,10 +257,9 @@ func TestUserAgent(t *testing.T) {
 // cause, and with no archive the check is the archive's gap (5.1).
 func TestNoUserCacheFolder(t *testing.T) {
 	var out strings.Builder
-	code := run(context.Background(), invocation{args: []string{"check", "compromised"}, dir: floortest.Fixture(t, "clean"),
-		env: floortest.Env(t), stdout: &out, ledger: ledger.Embedded(), version: "v0.0.0-test",
-		cacheDirErr: errors.New("neither $XDG_CACHE_HOME nor $HOME are defined"), archive: floortest.RefusingAddress(t),
-		now: func() time.Time { return testNow }})
+	inv := testInvocation(t, "", floortest.Fixture(t, "clean"), ledger.Embedded(), floortest.Env(t), &out, "check", "compromised")
+	inv.cacheDirErr, inv.toolsDir = errors.New("neither $XDG_CACHE_HOME nor $HOME are defined"), ""
+	code := run(context.Background(), inv)
 	got := out.String()
 	for _, want := range []string{"\ncompromised       gap ",
 		"\n    Cause: the user's cache folder could not be found: neither $XDG_CACHE_HOME nor $HOME are defined\n",
@@ -221,6 +288,15 @@ func TestTheUserCacheFolder(t *testing.T) {
 	cause := errors.New("neither $XDG_CACHE_HOME nor $HOME are defined")
 	if dir, err := cacheFolder("", cause); dir != "" || err != cause {
 		t.Errorf("no folder: %q, %v", dir, err)
+	}
+}
+
+// TestTheToolsFolder: main puts the pinned tools' folder inside gofloor's cache folder (8,
+// "Where gofloor writes").
+func TestTheToolsFolder(t *testing.T) {
+	cache := filepath.Join(t.TempDir(), "gofloor")
+	if got := toolsFolder(cache); got != filepath.Join(cache, "tools") {
+		t.Errorf("toolsFolder(%q) = %q, want %q", cache, got, filepath.Join(cache, "tools"))
 	}
 }
 
@@ -382,7 +458,7 @@ func TestErrorsThatStopTheRunEscapeTheirPaths(t *testing.T) {
 		if code != 2 {
 			t.Errorf("code %d", code)
 		}
-		noForgedLine(t, out, "floor.json: cannot read: read "+filepath.Join(filepath.Dir(dir), escapedName, "floor.json")+": ")
+		noForgedLine(t, out, "floor.json: cannot read: "+filepath.Join(filepath.Dir(dir), escapedName, "floor.json")+": not a regular file")
 	})
 	t.Run("a floor.json in a nested module", func(t *testing.T) {
 		root := t.TempDir()
@@ -431,10 +507,7 @@ func TestTheReproduceLineCannotForgeTheResultLine(t *testing.T) {
 		escEscaped       = `y\x1b[8m`
 	)
 	tc := floortest.Toolchain(t)
-	goLine := "go 1.26.0\n"
-	if tc != "go1.26.0" {
-		goLine += "\ntoolchain " + tc + "\n"
-	}
+	goLine := floortest.GoLines(t, "1.26.0")
 	tests := []struct {
 		name, folder, escaped string
 		args                  []string
@@ -499,7 +572,7 @@ func TestTheGoCommandsOwnOutputIsEscaped(t *testing.T) {
 		t.Skipf("this system refuses a folder named %q: %v", folder, err)
 	}
 	for path, data := range map[string]string{
-		filepath.Join(root, "go.mod"):   "module example.com/r\n\n" + goLines(t),
+		filepath.Join(root, "go.mod"):   "module example.com/r\n\n" + floortest.GoLines(t, "1.26.0"),
 		filepath.Join(sub, "p.go"):      "// Package p has one failing test.\npackage p\n\n// Two is two.\nconst Two = 2\n",
 		filepath.Join(sub, "p_test.go"): "package p\n\nimport \"testing\"\n\nfunc TestTwo(t *testing.T) { t.Fatal(\"Two is\", Two) }\n",
 	} {
@@ -529,16 +602,6 @@ func TestTheGoCommandsOwnOutputIsEscaped(t *testing.T) {
 	}
 }
 
-// goLines is the go line of a go.mod written by hand for the toolchain under test, with a
-// toolchain line when that toolchain is not go1.26.0, as floortest.Fixture writes it.
-func goLines(t *testing.T) string {
-	t.Helper()
-	if tc := floortest.Toolchain(t); tc != "go1.26.0" {
-		return "go 1.26.0\n\ntoolchain " + tc + "\n"
-	}
-	return "go 1.26.0\n"
-}
-
 // TestTheSeedErrorCannotForgeTheResultLine: a dangling symbolic link named as a Go file whose name
 // holds a line break and ESC counts as a Go file of the module, which the seed cannot read; the
 // seed's error names it escaped (X18).
@@ -549,7 +612,7 @@ func TestTheSeedErrorCannotForgeTheResultLine(t *testing.T) {
 	)
 	root := t.TempDir()
 	for path, data := range map[string]string{
-		filepath.Join(root, "go.mod"): "module example.com/r\n\n" + goLines(t),
+		filepath.Join(root, "go.mod"): "module example.com/r\n\n" + floortest.GoLines(t, "1.26.0"),
 		filepath.Join(root, "r.go"):   "// Package r is the root package.\npackage r\n",
 	} {
 		if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
@@ -585,9 +648,9 @@ func TestTheFetchErrorCannotHideALine(t *testing.T) {
 		t.Skipf("this system refuses a folder named %q: %v", name, err)
 	}
 	for path, data := range map[string]string{
-		filepath.Join(root, "go.mod"): "module example.com/r\n\n" + goLines(t),
+		filepath.Join(root, "go.mod"): "module example.com/r\n\n" + floortest.GoLines(t, "1.26.0"),
 		filepath.Join(root, "r.go"):   "// Package r is the root package.\npackage r\n",
-		filepath.Join(sub, "go.mod"):  "module example.com/sub\n\n" + goLines(t),
+		filepath.Join(sub, "go.mod"):  "module example.com/sub\n\n" + floortest.GoLines(t, "1.26.0"),
 		filepath.Join(sub, "sub.go"):  "// Package sub is the nested package.\npackage sub\n",
 	} {
 		if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
@@ -607,4 +670,85 @@ func TestTheFetchErrorCannotHideALine(t *testing.T) {
 		t.Errorf("code %d", code)
 	}
 	noForgedLine(t, out, "\n    "+pe.Op+" "+filepath.Join(root, escaped, "go.sum")+": "+pe.Err.Error()+"\n")
+}
+
+// TestTheCountOnEveryRun: the count is printed whatever checks are named (7, rule 7; W16).
+func TestTheCountOnEveryRun(t *testing.T) {
+	dir := floortest.Fixture(t, "clean")
+	if err := os.WriteFile(filepath.Join(dir, "count.go"), []byte("package main\n\n// count is counted.\nvar count = 1 //nolint:unused // the count's own test\n\nvar _ = count\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "check", "tidy")
+	if code != 0 || !strings.HasSuffix(out, "\nSuppressions in this repo: 1\n  unused 1\nResult: PASS\n") {
+		t.Fatalf("code %d, output:\n%s", code, out)
+	}
+}
+
+// TestACountThatCannotReadAFileStopsTheRun: a build file that cannot be read, or that is not a
+// regular file, stops the run before the checks, with exit code 2 and the file escaped (W16;
+// 7, rules 7 and 11).
+func TestACountThatCannotReadAFileStopsTheRun(t *testing.T) {
+	t.Run("a dangling link gives the read's error", func(t *testing.T) {
+		root := floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/r\n\n" + floortest.GoLines(t, "1.26.0"), "r.go": "package r\n"})
+		link := filepath.Join(root, "a.go")
+		if err := os.Symlink("missing.go", link); err != nil {
+			t.Skipf("this system refuses a symbolic link: %v", err)
+		}
+		_, err := os.ReadFile(link)
+		code, out := runFloor(t, root, ledger.Embedded(), floortest.Env(t), "check")
+		if want := "\n\nResult: ERROR (suppressions could not be counted: " + checks.Printable(err.Error()) + ")\n"; code != 2 || !strings.HasSuffix(out, want) {
+			t.Fatalf("code %d, output:\n%s\nwant it to end %q", code, out, want)
+		}
+	})
+	t.Run("an entry that is not a regular file", func(t *testing.T) {
+		root := floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/r\n\n" + floortest.GoLines(t, "1.26.0"), "r.go": "package r\n"})
+		path := filepath.Join(root, "a.go")
+		l, err := net.Listen("unix", path)
+		if err != nil {
+			t.Skipf("this system refuses a Unix socket at a Go file's path: %v", err)
+		}
+		t.Cleanup(func() {
+			_ = l.Close()
+			_ = os.Remove(path)
+		})
+		code, out := runFloor(t, root, ledger.Embedded(), floortest.Env(t), "check")
+		if want := "\n\nResult: ERROR (suppressions could not be counted: " + checks.Printable(path+": not a regular file") + ")\n"; code != 2 || !strings.HasSuffix(out, want) {
+			t.Fatalf("code %d, output:\n%s\nwant it to end %q", code, out, want)
+		}
+	})
+}
+
+// TestACountWithASilencerThatIsNotARegularExpressionStopsTheRun: a silencer of a lint row that does
+// not compile stops the run before the checks, with exit code 2, and the tab in its pattern is
+// escaped where the stop is built (7, rules 7 and 11).
+func TestACountWithASilencerThatIsNotARegularExpressionStopsTheRun(t *testing.T) {
+	const pattern = "^//(x\ty"
+	_, err := regexp.Compile(pattern)
+	if err == nil {
+		t.Fatalf("the pattern %q compiles", pattern)
+	}
+	root := floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/r\n\n" + floortest.GoLines(t, "1.26.0"), "r.go": "package r\n"})
+	// Embedded gives a new value on each call, so the added row is this test's alone.
+	l := ledger.Embedded()
+	l.Rows = append(l.Rows, ledger.Row{Rule: "badsilencer", Check: "lint", Tool: "golangci-lint", Silencers: []string{pattern}})
+	code, out := runFloor(t, root, l, floortest.Env(t), "check", "tidy")
+	cause := "row badsilencer: silencer " + pattern + " is not a regular expression: " + err.Error()
+	if want := "\n\nResult: ERROR (suppressions could not be counted: " + strings.ReplaceAll(cause, "\t", `\t`) + ")\n"; code != 2 || !strings.HasSuffix(out, want) {
+		t.Fatalf("code %d, output:\n%q\nwant it to end %q", code, out, want)
+	}
+}
+
+// TestTheCountIsTheSumOverEveryModule: the count adds the suppressions of the root module and of a
+// nested module (7, rule 7).
+func TestTheCountIsTheSumOverEveryModule(t *testing.T) {
+	root := floortest.WriteModule(t, map[string]string{
+		"go.mod":         "module example.com/r\n\n" + floortest.GoLines(t, "1.26.0"),
+		"r.go":           "package r\n\n// count is counted.\nvar count = 1 //nolint:unused // the root module's own\n\nvar _ = count\n",
+		"tools/go.mod":   "module example.com/r/tools\n\n" + floortest.GoLines(t, "1.26.0"),
+		"tools/tools.go": "package tools\n\n// count is counted.\nvar count = 1 //nolint:unused // the nested module's own\n\nvar _ = count\n",
+	})
+	code, out := runFloor(t, root, ledger.Embedded(), floortest.Env(t), "check", "tidy")
+	if code != 0 || !strings.HasSuffix(out, "\nSuppressions in this repo: 2\n  unused 2\nResult: PASS\n") {
+		t.Fatalf("code %d, output:\n%s", code, out)
+	}
 }

@@ -1,12 +1,16 @@
 // Package checks holds the checks of the floor, one value each, run on one
-// module at a time: what each verifies, what keeps it from running, and what it
-// found. Plan 3 adds lint and vulnerabilities as more values.
+// module at a time: what each verifies, what keeps it from running, what it
+// found, and what `fix` runs for it. Plan 3 adds lint and vulnerabilities as
+// more values.
 package checks
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"time"
 
+	"github.com/nzneit/gofloor/internal/ledger"
 	"github.com/nzneit/gofloor/internal/osv"
 	"github.com/nzneit/gofloor/internal/repo"
 	"github.com/nzneit/gofloor/internal/settings"
@@ -45,6 +49,13 @@ type Finding struct {
 	Message   string
 }
 
+// compareFindings returns the order in which a group prints its findings, by
+// file, then line, then column, then message (5, rule 3).
+func compareFindings(a, b Finding) int {
+	return cmp.Or(cmp.Compare(a.File, b.File), cmp.Compare(a.Line, b.Line), cmp.Compare(a.Col, b.Col),
+		cmp.Compare(a.Message, b.Message))
+}
+
 // Group is what one rule found: Count findings or failures, printed under the
 // rule's heading as Findings, then Lines as the tool wrote them, escaped (7,
 // rule 11). Fix, when set, takes the place of the ledger row's fix.
@@ -76,8 +87,13 @@ type Result struct {
 
 // Shared is what every check of one run shares: the environment, how
 // programs start, the host, the folder the command ran in, the policy, the one
-// loading of the OSV archive (K8), and whether the root module's folder holds a
-// floor.json (K6). The runner passes it on unread.
+// loading of the OSV archive (K8), whether the root module's folder holds a
+// floor.json (K6), the ledger in use (the lint rules and the tools), the
+// pinned tools, gofloor's cache folder, empty when there is none (Tools.Err
+// says why), VulnDB: the vulnerability database's address, as govulncheck's
+// -db takes it, which the runner passes on unread, and Now and Dates: the
+// run's clock and the lookup of a module version's date (8, mechanic 4),
+// which the command fills and the suite fixes.
 type Shared struct {
 	Env       []string
 	Exec      tools.ExecFunc
@@ -86,6 +102,12 @@ type Shared struct {
 	Policy    settings.Policy
 	OSV       *osv.Loader
 	FloorJSON bool
+	Ledger    *ledger.Ledger
+	Tools     tools.Pinned
+	CacheDir  string
+	VulnDB    string
+	Now       func() time.Time
+	Dates     DateLookup
 }
 
 // Input is what one check gets for one module: the shared values, the module,
@@ -106,13 +128,17 @@ const NoPackages = "no packages"
 // not run, and a named run adds those first. NeedsPackages: not run in a
 // module with no packages. NeedsDependencies: error, without running, in a
 // module whose dependencies could not be fetched (M2). StopNote: the note its
-// own FAIL gives the checks that list it.
+// own FAIL gives the checks that list it. Fix: what the command fix runs for
+// this check, nil when the check repairs nothing (C14). It returns OK, with a
+// note of what it changed, or Error, with the cause in Text; it writes in the
+// module's folder. A Fix gets no TagPlan: neither fix loads packages.
 type Check struct {
 	Name                             string
 	NeedsPackages, NeedsDependencies bool
 	After                            []string
 	StopNote                         string
 	Run                              func(ctx context.Context, in Input) Result
+	Fix                              func(ctx context.Context, in Input) Result
 }
 
 // couldNotRun is the result of a check whose command could not run (5, rule

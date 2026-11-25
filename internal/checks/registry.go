@@ -7,11 +7,10 @@ import (
 	"github.com/nzneit/gofloor/internal/ledger"
 )
 
-// All returns every check this version has, in the order of section 5:
-// tidy, compromised, build and test; plan 3 inserts lint and vulnerabilities in
-// place.
+// All returns tidy, compromised, build, lint, vulnerabilities and test, the order of
+// section 5.
 func All() []Check {
-	return []Check{Tidy, Compromised, Build, Test}
+	return []Check{Tidy, Compromised, Build, Lint, Vulnerabilities, Test}
 }
 
 // Enabled returns the checks of All with a row in l, in order; a check

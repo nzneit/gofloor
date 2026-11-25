@@ -3,7 +3,6 @@ package checks_test
 import (
 	"context"
 	"errors"
-	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -18,17 +17,13 @@ import (
 	"github.com/nzneit/gofloor/internal/tools"
 )
 
-// goMod returns the text of a go.mod for module with the go line go 1.26.0 and, as floortest.Fixture
+// goMod returns the text of a go.mod for module with the go line go 1.26.0 and, as floortest.GoLines
 // writes it (C15), the line toolchain <the toolchain under test> unless that toolchain is go1.26.0:
 // go mod tidy removes a toolchain line equal to the go line, and go1.26.0 refuses such a go.mod
 // with "go: updates to go.mod needed".
 func goMod(t *testing.T, module string) string {
 	t.Helper()
-	text := "module " + module + "\n\ngo 1.26.0\n"
-	if tc := floortest.Toolchain(t); tc != "go1.26.0" {
-		text += "\ntoolchain " + tc + "\n"
-	}
-	return text
+	return "module " + module + "\n\n" + floortest.GoLines(t, "1.26.0")
 }
 
 func TestBuildPassesOnTheCleanModule(t *testing.T) {
@@ -40,28 +35,12 @@ func TestBuildPassesOnTheCleanModule(t *testing.T) {
 
 func TestBuildWritesNothingInTheModule(t *testing.T) {
 	dir := floortest.Fixture(t, "clean")
-	// list gives each path under dir and, for a file, its content.
-	list := func() map[string]string {
-		files := map[string]string{}
-		if err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() {
-				files[p] = ""
-				return err
-			}
-			data, err := os.ReadFile(p)
-			files[p] = string(data)
-			return err
-		}); err != nil {
-			t.Fatal(err)
-		}
-		return files
-	}
-	before := list()
+	before := floortest.Tree(t, dir)
 	r := checks.Build.Run(context.Background(), input(t, dir, floortest.Env(t)))
 	if r.Outcome != checks.OK {
 		t.Fatalf("Build = %+v", r)
 	}
-	if after := list(); !maps.Equal(before, after) {
+	if after := floortest.Tree(t, dir); !maps.Equal(before, after) {
 		t.Fatalf("build changed the module's files:\nbefore %q\nafter  %q", before, after)
 	}
 }

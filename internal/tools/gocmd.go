@@ -1,7 +1,7 @@
 // Package tools runs programs for gofloor: the Go command under one exact
-// toolchain, in the environment a check needs, telling an exit code apart from
-// a program that could not start. Plan 3 adds the pinned tools it builds and
-// runs.
+// toolchain, in the environment a check needs, and the pinned tools that it
+// builds with the Go command; it tells an exit code apart from a program that
+// could not start or a tool that could not be had.
 package tools
 
 import (

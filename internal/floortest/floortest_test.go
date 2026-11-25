@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -13,7 +14,9 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"runtime"
 	"slices"
@@ -184,6 +187,72 @@ func TestTheFixtureGoSumMatchesTheModuleProxy(t *testing.T) {
 	}
 }
 
+// TestTheVulnerabilitiesFixtureGoSum: the go.sum of the fixture vulnerabilities holds the hashes of
+// example.com/parser v1.4.0 in the module proxy, so that a stale one fails here (K10).
+func TestTheVulnerabilitiesFixtureGoSum(t *testing.T) {
+	root := ModuleRoot(t)
+	src := filepath.Join(root, "testdata", "modproxy", "example.com", "parser", "v1.4.0")
+	read := func(name string) []byte {
+		b, err := os.ReadFile(filepath.Join(src, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	zipHash := hash1(map[string][]byte{
+		"example.com/parser@v1.4.0/go.mod":    read("go.mod"),
+		"example.com/parser@v1.4.0/parser.go": read("parser.go"),
+	})
+	mod := hash1(map[string][]byte{"go.mod": read("go.mod")})
+	want := "example.com/parser v1.4.0 " + zipHash + "\nexample.com/parser v1.4.0/go.mod " + mod + "\n"
+	got, err := os.ReadFile(filepath.Join(root, "testdata", "fixtures", "vulnerabilities", "go.sum"))
+	if err != nil || string(got) != want {
+		t.Fatalf("go.sum =\n%s\nwant\n%s", got, want)
+	}
+}
+
+// TestVulnDB: the database of one advisory of the standard library holds its file as it is, the
+// index of its one module with the last fixed version of its ranges, and db.json with its modified.
+func TestVulnDB(t *testing.T) {
+	address := VulnDB(t, "variants", "GO-2026-0205.json")
+	u, err := url.Parse(address)
+	if err != nil || u.Scheme != "file" {
+		t.Fatalf("VulnDB = %q, %v", address, err)
+	}
+	p := u.Path
+	if runtime.GOOS == "windows" {
+		p = strings.TrimPrefix(p, "/") // file:///C:/...
+	}
+	dir := filepath.FromSlash(p)
+	read := func(path string) []byte {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	src := read(filepath.Join(ModuleRoot(t), "testdata", "vulndb", "variants", "GO-2026-0205.json"))
+	if got := read(filepath.Join(dir, "ID", "GO-2026-0205.json")); !bytes.Equal(got, src) {
+		t.Errorf("ID/GO-2026-0205.json =\n%s\nwant the source\n%s", got, src)
+	}
+	for name, want := range map[string]string{
+		"modules.json": `[{"path":"stdlib","vulns":[{"id":"GO-2026-0205","modified":"2026-06-01T00:00:00Z","fixed":"1.27.50"}]}]`,
+		"db.json":      `{"modified":"2026-06-01T00:00:00Z"}`,
+	} {
+		raw := read(filepath.Join(dir, "index", name))
+		var got, wanted any
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatalf("index/%s: %v", name, err)
+		}
+		if err := json.Unmarshal([]byte(want), &wanted); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, wanted) {
+			t.Errorf("index/%s = %s, want %s", name, raw, want)
+		}
+	}
+}
+
 func TestModuleProxy(t *testing.T) {
 	env := ModuleProxy(t)
 	values := map[string]string{}
@@ -191,7 +260,7 @@ func TestModuleProxy(t *testing.T) {
 		name, value, _ := strings.Cut(kv, "=")
 		values[name] = value
 	}
-	if values["GONOSUMDB"] != "example.com/harmless" || values["GOMODCACHE"] == "" {
+	if values["GONOSUMDB"] != "example.com/harmless,example.com/parser" || values["GOMODCACHE"] == "" {
 		t.Fatalf("env = %q", env)
 	}
 	u, err := url.Parse(values["GOPROXY"])
@@ -225,6 +294,44 @@ func TestModuleProxy(t *testing.T) {
 	}
 }
 
+// TestAFolderWhoseNameSplitsGOPROXY: the proxy of a subtest whose name holds a comma, which
+// t.TempDir keeps in the folder's name, is still one GOPROXY entry, so a Go command fetches a
+// module from it with no network; and the address that fileURL gives parses back to its folder,
+// also for a bar, a space and a percent sign, which t.TempDir drops or keeps.
+func TestAFolderWhoseNameSplitsGOPROXY(t *testing.T) {
+	t.Run("a comma, and a bar |", func(t *testing.T) {
+		if tmp := t.TempDir(); !strings.Contains(tmp, ",") {
+			t.Fatalf("t.TempDir() = %q holds no comma, so this test proves nothing", tmp)
+		}
+		env := ModuleProxy(t)
+		dir := WriteModule(t, map[string]string{"go.mod": "module example.com/user\n\ngo 1.26.0\n"})
+		cmd := exec.Command("go", "mod", "download", "-json", "example.com/harmless@v1.0.0")
+		cmd.Dir = dir
+		// GOTOOLCHAIN=local, so that the Go command looks no toolchain up.
+		cmd.Env = Env(t, append(env, "GOTOOLCHAIN=local")...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("go mod download: %v\n%s", err, out)
+		}
+		for _, folder := range []string{t.TempDir(), filepath.Join(t.TempDir(), "a, b | c %41 d")} {
+			address := fileURL(folder)
+			u, err := url.Parse(address)
+			if err != nil || u.Scheme != "file" {
+				t.Fatalf("fileURL(%q) = %q, %v", folder, address, err)
+			}
+			p := u.Path
+			if runtime.GOOS == "windows" {
+				p = strings.TrimPrefix(p, "/") // file:///C:/...
+			}
+			if filepath.FromSlash(p) != folder {
+				t.Errorf("fileURL(%q) = %q, which parses to the path %q", folder, address, p)
+			}
+			if strings.ContainsAny(address, ",|") {
+				t.Errorf("fileURL(%q) = %q holds a character that splits GOPROXY", folder, address)
+			}
+		}
+	})
+}
+
 func TestRecords(t *testing.T) {
 	var names []string
 	for _, m := range Records(t, "fixed") {
@@ -235,5 +342,88 @@ func TestRecords(t *testing.T) {
 	}
 	if ms := Records(t, "fixed", "MAL-2026-0002.json", "MAL-2026-0001.json"); len(ms) != 2 || ms[0].Name != "MAL-2026-0002.json" || len(ms[1].Data) == 0 {
 		t.Errorf("Records(fixed, two names) = %+v", ms)
+	}
+}
+
+func TestToolProxy(t *testing.T) {
+	values := map[string]string{}
+	for _, kv := range ToolProxy(t) {
+		name, value, _ := strings.Cut(kv, "=")
+		values[name] = value
+	}
+	u, err := url.Parse(values["GOPROXY"])
+	if err != nil || u.Scheme != "file" || !strings.HasSuffix(u.Path, "/cache/download") {
+		t.Fatalf("GOPROXY = %q, %v", values["GOPROXY"], err)
+	}
+	if _, ok := values["GOSUMDB"]; ok {
+		t.Error("ToolProxy sets GOSUMDB; the default works with the machine's module cache (tried on go1.27.3)")
+	}
+}
+
+// TestVulnDBRefusesAnIndexThatCouldHideAnAdvisory: an advisory whose last fixed event might not be
+// its highest fix fails the caller, naming the file and the cause, before an index that hides it
+// from later versions is written.
+func TestVulnDBRefusesAnIndexThatCouldHideAnAdvisory(t *testing.T) {
+	// The suite's own advisories pass.
+	VulnDB(t, "default")
+	VulnDB(t, "variants")
+	tests := []struct{ ranges, cause string }{
+		{`[{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.27.50"}, {"introduced": "1.26.0"}, {"fixed": "1.26.50"}]}]`,
+			"do not ascend (1.26.50 after 1.27.50)"},
+		{`[{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.4.1"}, {"introduced": "1.5.0"}]}]`,
+			`ends with the introduced "1.5.0" and the module has a fix 1.4.1`},
+		// A fix in one range and an introduced at the end of another: the index would keep the fix and
+		// hide the advisory from the versions the second range says are affected.
+		{`[{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.4.1"}]}, {"type": "SEMVER", "events": [{"introduced": "1.5.0"}]}]`,
+			`ends with the introduced "1.5.0" and the module has a fix 1.4.1`},
+		{`[{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.4.1-rc.1"}]}]`,
+			`the fixed version "1.4.1-rc.1" of example.com/parser is not dot-separated whole numbers`},
+		// The index gives govulncheck a version, so only SEMVER ranges can be read.
+		{`[{"type": "ECOSYSTEM", "events": [{"introduced": "0"}]}]`,
+			`a range of example.com/parser is of type "ECOSYSTEM", and the index can be built from SEMVER ranges alone`},
+	}
+	for _, tt := range tests {
+		src := t.TempDir()
+		adv := `{"id": "GO-2026-0299", "modified": "2026-01-05T00:00:00Z", "affected": [{"package": {"name": "example.com/parser"}, "ranges": ` + tt.ranges + `}]}`
+		if err := os.WriteFile(filepath.Join(src, "GO-2026-0299.json"), []byte(adv), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		rec := &fatalRecorder{TB: t}
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			vulnDB(rec, src)
+		}()
+		<-done
+		if !strings.HasPrefix(rec.msg, "GO-2026-0299.json: ") || !strings.Contains(rec.msg, tt.cause) {
+			t.Errorf("ranges %s: message %q, want the file and %q", tt.ranges, rec.msg, tt.cause)
+		}
+	}
+}
+
+// fatalRecorder records the message of Fatalf and ends its goroutine, as Fatalf does.
+type fatalRecorder struct {
+	testing.TB
+	msg string
+}
+
+func (f *fatalRecorder) Fatalf(format string, args ...any) {
+	f.msg = fmt.Sprintf(format, args...)
+	runtime.Goexit()
+}
+
+// TestToolsNeedsRunTests: floortest's own tests have no TestMain, so RunTests has not run, and Tools
+// fails its caller, naming RunTests, before it builds anything.
+func TestToolsNeedsRunTests(t *testing.T) {
+	rec := &fatalRecorder{TB: t}
+	built := false
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		Tools(rec, func(string, []string) error { built = true; return nil })
+	}()
+	<-done
+	if built || !strings.Contains(rec.msg, "RunTests") {
+		t.Fatalf("built %v, message %q", built, rec.msg)
 	}
 }

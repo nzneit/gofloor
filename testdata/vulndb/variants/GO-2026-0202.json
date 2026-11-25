@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.3.1",
+  "id": "GO-2026-0202",
+  "modified": "2026-11-10T00:00:00Z",
+  "published": "2026-11-10T00:00:00Z",
+  "summary": "Made-up flaw in Parse of example.com/parser, published inside its grace period",
+  "details": "A made-up advisory of gofloor's tests, published so recently that it is inside its grace period: Parse is vulnerable before v1.4.1.",
+  "affected": [
+    {
+      "package": {"name": "example.com/parser", "ecosystem": "Go"},
+      "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.4.1"}]}],
+      "ecosystem_specific": {"imports": [{"path": "example.com/parser", "symbols": ["Parse"]}]}
+    }
+  ]
+}

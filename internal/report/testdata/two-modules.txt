@@ -2,13 +2,18 @@ floor v0.0.0-test · profile standard · go1.27.3 · target linux/amd64
 
 .
 tidy              ok      0.1 s
-build             ok      1.0 s   tag sets: none
+build             FAIL    1.0 s   1 finding; tag sets: none
 test              ok      2.0 s   host linux/amd64, seed 42
 
 tools · go1.26.0
 tidy              ok      0.1 s
 build             FAIL    0.5 s   1 finding; tag sets: none
 test              not run  0.0 s   the build failed
+
+build · .
+  build (1): the code does not compile or does not pass go vet
+    Why: code that does not compile cannot ship, and vet's findings are mistakes that compile.
+    main.go:3:8  undefined: missing
 
 build · tools
   build (1): the code does not compile or does not pass go vet
@@ -19,5 +24,6 @@ Skipped folders
   _old: Go files not checked; the folder's name begins with an underscore
   testdata/inner: module not checked; it is inside testdata, which is not searched
 
+Suppressions in this repo: 0
 Result: FAIL (build)
 Rerun one check: go tool floor check build

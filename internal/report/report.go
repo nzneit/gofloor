@@ -1,10 +1,11 @@
 // Package report gives the one plain-text output of section 7 and the exit
-// code of 4.4, made from the results of a run. Knows each check only by its
-// name and its result, and writes nothing until it has the whole run. Every
-// line is escaped as it is written, a tab kept (7, rule 11). Every module
-// path, skipped folder, skipped folder's reason and finding path it writes
-// itself goes through checks.Printable first, which escapes a tab too, since a
-// folder's name comes from the repository (P12).
+// code of 4.4, made from the results of a run, and the output of the command
+// fix (W25). Knows each check only by its name and its result, and writes
+// nothing until it has the whole run. Every line is escaped as it is written,
+// a tab kept (7, rule 11). Every module path, skipped folder, skipped
+// folder's reason, finding path and suppression name it writes itself goes
+// through checks.Printable first, which escapes a tab too, since a folder's
+// name comes from the repository (P12).
 package report
 
 import (
@@ -30,8 +31,9 @@ type Header struct {
 
 // Input is one report: the results, the skipped folders, whether the run is in
 // CI, the folder the command ran in (findings print relative to it), the
-// ledger for each rule's text, and suppressions per rule, nil when not
-// counted.
+// ledger for each rule's text, and Suppressions, the count of suppressions for
+// each name over the whole run (7, rule 7); nil is a count of none, and the
+// line "Suppressions in this repo: 0" is printed for it too.
 type Input struct {
 	Header       Header
 	Run          runner.Results
@@ -50,14 +52,7 @@ func Write(w io.Writer, in Input) int {
 	// written.
 	v := judge(in.Run)
 	several := len(in.Run.Modules) > 1
-	parts := [][]string{{headerLine(in.Header)}, summary(in, several)}
-	for _, mr := range in.Run.Modules {
-		for _, cr := range mr.Checks {
-			if len(cr.Result.Groups) > 0 || len(cr.Result.Text) > 0 {
-				parts = append(parts, section(in, mr, cr, several))
-			}
-		}
-	}
+	parts := append([][]string{{headerLine(in.Header)}, summary(in, several)}, sections(in, several)...)
 	parts = append(parts, skipped(in.Skipped), gaps(in.Run, several), allowed(in.Run, several), unneeded(in.Run, v), end(in, v))
 	writeParts(w, parts)
 	return exitCode(v, in.CI)
@@ -87,13 +82,50 @@ func WriteError(w io.Writer, h Header, cause string) int {
 	return 2
 }
 
+// WriteFix writes the output of fix (W25): the header, a line for each check
+// and module as the summary has them, each check's Text under its section, the
+// skipped folders, and the Result line. Returns 0 when every fix ran, else 2.
+// It panics, before it writes anything, for a fix result whose outcome is
+// neither ok nor error, which only a mistake in gofloor makes: a check's Fix
+// gives those two, and another would print "Result: DONE" for a fix that did
+// not run.
+func WriteFix(w io.Writer, in Input) int {
+	refuseNotFixes(in.Run)
+	several := len(in.Run.Modules) > 1
+	parts := append([][]string{{headerLine(in.Header)}, summary(in, several)}, sections(in, several)...)
+	// judge names each check with an error once, in check order.
+	errored := judge(in.Run).errors
+	result, code := "Result: DONE", 0
+	if len(errored) > 0 {
+		result, code = "Result: ERROR ("+strings.Join(errored, ", ")+")", 2
+	}
+	parts = append(parts, skipped(in.Skipped), []string{result})
+	writeParts(w, parts)
+	return code
+}
+
+// refuseNotFixes panics for a fix result whose outcome is neither ok nor error,
+// which only a mistake in gofloor makes (W25): another outcome would let the
+// run end "Result: DONE" though the fix did not run. The panic names the check
+// and the outcome, as judge names them.
+func refuseNotFixes(r runner.Results) {
+	for _, mr := range r.Modules {
+		for _, cr := range mr.Checks {
+			if cr.Result.Outcome == checks.OK || cr.Result.Outcome == checks.Error {
+				continue
+			}
+			panic("report: check " + cr.Name + moduleWhere(r, mr) + " has the outcome " + outcomeText(cr.Result.Outcome) + " in a fix")
+		}
+	}
+}
+
 // WriteUsage is for a command line gofloor does not accept: it writes the
-// usage line when usage is true, the valid check names, and
-// "Result: ERROR (<cause>)". Returns 2.
+// usage, two lines, one for check and one for fix, when usage is true, the
+// valid check names, and "Result: ERROR (<cause>)". Returns 2.
 func WriteUsage(w io.Writer, usage bool, valid []string, cause string) int {
 	var lines []string
 	if usage {
-		lines = append(lines, "Usage: go tool floor check [check ...]")
+		lines = append(lines, "Usage: go tool floor check [check ...]", "       go tool floor fix")
 	}
 	lines = append(lines, "Valid checks: "+strings.Join(valid, ", "), "Result: ERROR ("+cause+")")
 	writeParts(w, [][]string{lines})
@@ -218,6 +250,20 @@ func section(in Input, mr runner.ModuleRun, cr runner.CheckRun, several bool) []
 		lines = append(lines, indent("  ", line))
 	}
 	return lines
+}
+
+// sections is the section of each check of each module with Groups or Text,
+// in module order, then check order.
+func sections(in Input, several bool) [][]string {
+	var parts [][]string
+	for _, mr := range in.Run.Modules {
+		for _, cr := range mr.Checks {
+			if len(cr.Result.Groups) > 0 || len(cr.Result.Text) > 0 {
+				parts = append(parts, section(in, mr, cr, several))
+			}
+		}
+	}
+	return parts
 }
 
 // indent is line after prefix; an empty line stays empty.
@@ -348,26 +394,26 @@ func unneeded(r runner.Results, v verdict) []string {
 	return lines
 }
 
-// end is the last part: the suppressions when they were counted, the pointer
-// line of each check held up by the OSV archive, the Result line from v, and
-// the rerun line when a check failed.
+// end is the last part: the count of suppressions, the pointer line of each
+// check held up by the OSV archive, the Result line from v, and the rerun line
+// when a check failed.
 func end(in Input, v verdict) []string {
-	var lines []string
-	if in.Suppressions != nil {
-		total := 0
-		var rules []string
-		for rule, n := range in.Suppressions {
-			// Rule 7 of section 7 lists each rule with one or more.
-			if n > 0 {
-				total += n
-				rules = append(rules, rule)
-			}
+	total := 0
+	var rules []string
+	for rule, n := range in.Suppressions {
+		// Rule 7 of section 7 lists each rule with one or more.
+		if n > 0 {
+			total += n
+			rules = append(rules, rule)
 		}
-		slices.Sort(rules)
-		lines = append(lines, fmt.Sprintf("Suppressions in this repo: %d", total))
-		for _, rule := range rules {
-			lines = append(lines, fmt.Sprintf("  %s %d", rule, in.Suppressions[rule]))
-		}
+	}
+	slices.Sort(rules)
+	lines := []string{fmt.Sprintf("Suppressions in this repo: %d", total)}
+	for _, rule := range rules {
+		// A name is the repository's own text, which can hold a tab or a
+		// control character, so it is escaped here, a tab too; the names
+		// stay in the order they sort in as read (7, rule 11).
+		lines = append(lines, fmt.Sprintf("  %s %d", checks.Printable(rule), in.Suppressions[rule]))
 	}
 	for _, name := range v.order {
 		if heldUp(in.Run, name, in.CI) {
@@ -402,19 +448,38 @@ type verdict struct {
 	order, failed, gaps, errors, unverified []string
 }
 
+// moduleWhere is " in module <path>" when r has more than one module, else "";
+// the path is escaped because the Go runtime prints a panic's text as it is.
+func moduleWhere(r runner.Results, mr runner.ModuleRun) string {
+	if len(r.Modules) > 1 {
+		return " in module " + checks.Printable(mr.Module.Path)
+	}
+	return ""
+}
+
+// outcomeText names o for a panic's text: its word, or its number when it is
+// none of the outcomes.
+func outcomeText(o checks.Outcome) string {
+	if o >= checks.OK && o <= checks.Unverified {
+		return o.String()
+	}
+	return fmt.Sprintf("%d", int(o))
+}
+
 // judge sorts the checks of r into a verdict. Check order is the order in which
 // the modules first name each check. It panics for a result whose outcome is
-// gap and whose Gap is empty, or unverified and whose Allowed is empty, which
-// only a mistake in gofloor makes: such a result would otherwise list nothing
-// as not verified, or as allowed, and pass in CI. The panic's text holds the
-// module's path escaped, because the Go runtime prints a panic's text as it is.
+// none of the six, gap and whose Gap is empty, or unverified and whose Allowed
+// is empty, which only a mistake in gofloor makes: such a result would
+// otherwise list nothing as not verified, or as allowed, and pass in CI, or
+// report success for a run with no verdict. The panic's text holds the module's
+// path escaped, because the Go runtime prints a panic's text as it is.
 func judge(r runner.Results) verdict {
 	var v verdict
 	for _, mr := range r.Modules {
 		for _, cr := range mr.Checks {
-			where := ""
-			if len(r.Modules) > 1 {
-				where = " in module " + checks.Printable(mr.Module.Path)
+			where := moduleWhere(r, mr)
+			if cr.Result.Outcome < checks.OK || cr.Result.Outcome > checks.Unverified {
+				panic("report: check " + cr.Name + where + " has the outcome " + outcomeText(cr.Result.Outcome) + ", which is none of the six")
 			}
 			if cr.Result.Outcome == checks.Gap && cr.Result.Gap == "" {
 				panic("report: check " + cr.Name + where + " has the outcome gap and no Gap")

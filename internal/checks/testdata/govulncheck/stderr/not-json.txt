@@ -1,0 +1,1 @@
+govulncheck: fetching vulnerabilities: invalid character 'h' in literal true (expecting 'r')

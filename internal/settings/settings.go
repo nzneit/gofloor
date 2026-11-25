@@ -149,7 +149,7 @@ func Parse(data []byte) (Policy, error) {
 			return Policy{}, refuse("%s.reason must be a string", o.name)
 		}
 		switch {
-		case len(looser) > 0 && !visible(reason):
+		case len(looser) > 0 && !Visible(reason):
 			return Policy{}, refuse("%s.reason is required, because %s", o.name, strings.Join(looser, " and "))
 		case len(looser) == 0 && hasReason:
 			return Policy{}, refuse("%s.reason is set, but no value in %s is looser than the %s profile", o.name, o.name, base.Profile)
@@ -163,14 +163,14 @@ func Parse(data []byte) (Policy, error) {
 	return p, nil
 }
 
-// visible reports whether reason holds a character one can see: a letter, a
+// Visible reports whether reason holds a character one can see: a letter, a
 // number, a punctuation mark or a symbol that is not one of five characters
 // that print blank (the Hangul fillers and the Braille blank). Spaces, format
 // characters such as a zero-width space, and marks alone do not count, since a
 // reason made only of them reads as "reason": "" in a diff. The five are not
 // every character that prints blank: U+1D159, a symbol that usually prints
 // blank, is still accepted alone.
-func visible(reason string) bool {
+func Visible(reason string) bool {
 	return strings.ContainsFunc(reason, func(r rune) bool {
 		switch r {
 		case '\u115f', '\u1160', '\u3164', '\uffa0', '\u2800':
@@ -243,10 +243,12 @@ func refuse(format string, args ...any) error {
 
 // Load returns the policy for the module whose folder is dir:
 // ForProfile("standard") when dir holds no floor.json, else Parse of its
-// content. A floor.json that cannot be read is an error.
+// content. A floor.json that cannot be read is an error, and so is one that is
+// there and is not a regular file, as a link to a missing file is: reading a
+// named pipe would never return (7, rule 7).
 func Load(dir string) (Policy, error) {
 	path := filepath.Join(dir, "floor.json")
-	data, err := os.ReadFile(path)
+	fi, err := os.Stat(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		// A link to a missing file is a floor.json that cannot be read, not
 		// an absent one: only an absent entry gives the standard profile.
@@ -255,6 +257,10 @@ func Load(dir string) (Policy, error) {
 			return p, nil
 		}
 	}
+	if err == nil && !fi.Mode().IsRegular() {
+		return Policy{}, fmt.Errorf("floor.json: cannot read: %s: not a regular file", path)
+	}
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return Policy{}, fmt.Errorf("floor.json: cannot read: %w", err)
 	}
