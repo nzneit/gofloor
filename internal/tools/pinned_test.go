@@ -53,8 +53,10 @@ func TestBuildRunsGoInstallWithTheFixedSettings(t *testing.T) {
 	if len(calls) != 1 || calls[0].dir != final || !slices.Equal(calls[0].argv, []string{"go", "install", "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0"}) {
 		t.Fatalf("Build ran %v", calls)
 	}
-	want := map[string]string{"GOTOOLCHAIN": "go1.27.3", "GOOS": runtime.GOOS, "GOARCH": runtime.GOARCH, "CGO_ENABLED": "0",
-		"GOAMD64": "v1", "GOARM64": "v8.0", "GOWORK": "off", "GOFLAGS": "-buildvcs=false", "PATH": "/bin"}
+	want := map[string]string{
+		"GOTOOLCHAIN": "go1.27.3", "GOOS": runtime.GOOS, "GOARCH": runtime.GOARCH, "CGO_ENABLED": "0",
+		"GOAMD64": "v1", "GOARM64": "v8.0", "GOWORK": "off", "GOFLAGS": "-buildvcs=false", "PATH": "/bin",
+	}
 	for k, v := range want {
 		if got, n := lookup(calls[0].env, k); got != v || n != 1 {
 			t.Errorf("%s = %q in %d entries, want %q in 1", k, got, n, v)
@@ -346,9 +348,11 @@ func goroot(calls *[]call, root string, reply Output) ExecFunc {
 func TestTheToolsEnvironment(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "goroot")
 	p := Pinned{Dir: floortest.ToolsDir(t)}
-	base := []string{"PATH=/bin" + string(os.PathListSeparator) + "/usr/bin", "GOVERSION=go1.20.0", "GOPACKAGESDRIVER=/x/driver",
+	base := []string{
+		"PATH=/bin" + string(os.PathListSeparator) + "/usr/bin", "GOVERSION=go1.20.0", "GOPACKAGESDRIVER=/x/driver",
 		"GOLANGCI_DIFF_PROCESSOR_PATCH=p", "GOLANGCI_LINT_CACHEPROG=prog", "GOLANGCI_LINT_CACHE=/elsewhere",
-		"GOOS=windows", "CGO_ENABLED=1", "HTTPS_PROXY=http://proxy.example:3128"}
+		"GOOS=windows", "CGO_ENABLED=1", "HTTPS_PROXY=http://proxy.example:3128",
+	}
 	for _, tool := range []ledger.Tool{golangci, vuln} {
 		var calls []call
 		g := Go{Dir: "/m", Toolchain: "go1.27.3", Env: base, Exec: goroot(&calls, root, Output{Code: 3, Stderr: "boom\n"})}
@@ -361,9 +365,11 @@ func TestTheToolsEnvironment(t *testing.T) {
 		if run.dir != "/m" || !slices.Equal(run.argv, []string{file, "run", "./..."}) {
 			t.Errorf("%s ran %v in %s", tool.Name, run.argv, run.dir)
 		}
-		want := map[string]string{"PATH": filepath.Join(root, "bin") + string(os.PathListSeparator) + "/bin" + string(os.PathListSeparator) + "/usr/bin",
+		want := map[string]string{
+			"PATH": filepath.Join(root, "bin") + string(os.PathListSeparator) + "/bin" + string(os.PathListSeparator) + "/usr/bin",
 			"GOOS": "linux", "GOARCH": "amd64", "GOAMD64": "v1", "CGO_ENABLED": "0", "GOTOOLCHAIN": "go1.27.3",
-			"GOPACKAGESDRIVER": "off", "HTTPS_PROXY": "http://proxy.example:3128"}
+			"GOPACKAGESDRIVER": "off", "HTTPS_PROXY": "http://proxy.example:3128",
+		}
 		if tool.Name == "golangci-lint" {
 			want["GOLANGCI_LINT_CACHE"] = filepath.Join(p.Folder(g, tool), "cache")
 		} else {

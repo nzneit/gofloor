@@ -49,11 +49,13 @@ func TestChoiceMatchesTheGoCommand(t *testing.T) {
 // that the report and the build check name.
 func TestAnalyseSetsTheTarget(t *testing.T) {
 	var env []string
-	g := tools.Go{Dir: t.TempDir(), Toolchain: "go1.27.3", Env: []string{"GOOS=windows", "GOARCH=arm64"},
+	g := tools.Go{
+		Dir: t.TempDir(), Toolchain: "go1.27.3", Env: []string{"GOOS=windows", "GOARCH=arm64"},
 		Exec: func(_ context.Context, _ string, e []string, _ []string) tools.Output {
 			env = e
 			return tools.Output{}
-		}}
+		},
+	}
 	g.Analyse(context.Background(), "build", "./...")
 	if !slices.Contains(env, "GOOS="+repo.Target.OS) || !slices.Contains(env, "GOARCH="+repo.Target.Arch) ||
 		slices.Contains(env, "GOOS=windows") || slices.Contains(env, "GOARCH=arm64") {

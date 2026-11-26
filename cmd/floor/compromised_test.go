@@ -98,10 +98,12 @@ func TestTheCompromisedFixtureFailsCompromisedAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	finding := fmt.Sprintf("\n    go.mod:%d  require example.com/harmless v1.0.0\n", repo.RequireLine(data, "example.com/harmless"))
-	for _, want := range []string{finding,
+	for _, want := range []string{
+		finding,
 		"\n      MAL-2026-0001 reports example.com/harmless v1.0.0 as malicious and covers: introduced 0, fixed 1.1.0\n",
 		"\n      Move to a version that the report does not cover, or remove the dependency.\n",
-		"\n  If this code already ran on a machine, the secrets that machine could reach may be exposed.\n  Tell whoever handles security for this repository.\n"} {
+		"\n  If this code already ran on a machine, the secrets that machine could reach may be exposed.\n  Tell whoever handles security for this repository.\n",
+	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q", want)
 		}
@@ -139,19 +141,29 @@ func TestCopiesOfTheArchive(t *testing.T) {
 		outcome, note string
 		lines         []string // text the output holds
 	}{
-		{"a damaged record", damagedArchive(t), "", 2, "error", "the OSV archive in the cache folder fails the reading",
-			[]string{"\n    Error: MAL-2026-0001.json: zip: checksum error\n", "\n  The refresh that this run made to replace it failed:\n", "\n    Proxy: none\n"}},
-		{"an unknown range type for the dependency", archiveOf(t, false, "MAL-2026-0003.json"), "", 2, "error",
+		{
+			"a damaged record", damagedArchive(t), "", 2, "error", "the OSV archive in the cache folder fails the reading",
+			[]string{"\n    Error: MAL-2026-0001.json: zip: checksum error\n", "\n  The refresh that this run made to replace it failed:\n", "\n    Proxy: none\n"},
+		},
+		{
+			"an unknown range type for the dependency", archiveOf(t, false, "MAL-2026-0003.json"), "", 2, "error",
 			"a record in the public OSV archive holds a value this gofloor version does not know",
-			[]string{"\n  The record MAL-2026-0003.json in the public OSV archive holds a value this gofloor version does not know for example.com/harmless: a range of type \"GIT\".\n"}},
+			[]string{"\n  The record MAL-2026-0003.json in the public OSV archive holds a value this gofloor version does not know for example.com/harmless: a range of type \"GIT\".\n"},
+		},
 		{"an unknown range type for another module", archiveOf(t, false, "MAL-2026-0004.json"), "", 0, "ok", "", nil},
 		{"ranges not a list for another module", archiveOf(t, false, "MAL-2026-0005.json"), "", 0, "ok", "", nil},
-		{"not valid JSON", archiveOf(t, false, "MAL-2026-0000.json"), "", 2, "error", "a record in the public OSV archive cannot be read",
-			[]string{"\n  The record MAL-2026-0000.json in the public OSV archive is not valid JSON.\n"}},
-		{"affected not a list", archiveOf(t, false, "MAL-2026-0006.json"), "", 2, "error", "a record in the public OSV archive cannot be read",
-			[]string{"\n  The record MAL-2026-0006.json in the public OSV archive has an affected value that is not a list.\n"}},
-		{"a GO- record with a MAL- alias", archiveOf(t, false, "GO-2026-0007.json"), "", 1, "FAIL", "1 dependency reported as malicious",
-			[]string{"\n      MAL-2026-0007 reports example.com/harmless v1.0.0 as malicious and covers every version.\n"}},
+		{
+			"not valid JSON", archiveOf(t, false, "MAL-2026-0000.json"), "", 2, "error", "a record in the public OSV archive cannot be read",
+			[]string{"\n  The record MAL-2026-0000.json in the public OSV archive is not valid JSON.\n"},
+		},
+		{
+			"affected not a list", archiveOf(t, false, "MAL-2026-0006.json"), "", 2, "error", "a record in the public OSV archive cannot be read",
+			[]string{"\n  The record MAL-2026-0006.json in the public OSV archive has an affected value that is not a list.\n"},
+		},
+		{
+			"a GO- record with a MAL- alias", archiveOf(t, false, "GO-2026-0007.json"), "", 1, "FAIL", "1 dependency reported as malicious",
+			[]string{"\n      MAL-2026-0007 reports example.com/harmless v1.0.0 as malicious and covers every version.\n"},
+		},
 		{"MAL- under related only", archiveOf(t, false, "GO-2026-0008.json"), "", 0, "ok", "", nil},
 		{"withdrawn", archiveOf(t, false, "MAL-2026-0009.json"), "", 0, "ok", "", nil},
 		{"the later version", archiveOf(t, true), "v1.1.0", 0, "ok", "", nil},
@@ -273,10 +285,14 @@ func TestAGoLineBelow117WithTheSetting(t *testing.T) {
 
 func TestInvalidValuesOfTheSetting(t *testing.T) {
 	tests := []struct{ floorJSON, cause string }{
-		{`{"compromised": {"allow_unverified": true, "reason": ""}}`,
-			"floor.json: compromised.reason is required, because allow_unverified true is looser than the standard profile's false"},
-		{`{"compromised": {"allow_unverified": false, "reason": "x"}}`,
-			"floor.json: compromised.reason is set, but no value in compromised is looser than the standard profile"},
+		{
+			`{"compromised": {"allow_unverified": true, "reason": ""}}`,
+			"floor.json: compromised.reason is required, because allow_unverified true is looser than the standard profile's false",
+		},
+		{
+			`{"compromised": {"allow_unverified": false, "reason": "x"}}`,
+			"floor.json: compromised.reason is set, but no value in compromised is looser than the standard profile",
+		},
 	}
 	for _, tt := range tests {
 		for _, cache := range []string{fresh(t, archiveOf(t, true)), floortest.CacheFolder(t, nil, time.Time{})} {

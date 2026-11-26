@@ -75,8 +75,10 @@ func runCompromised(t *testing.T, r run) (checks.Result, string, string) {
 	if cache == "" {
 		cache = floortest.CacheFolder(t, r.members, r.last)
 	}
-	loader := osv.NewLoader(osv.Source{Dir: filepath.Join(cache, "osv"),
-		Address: address, UserAgent: "gofloor/test", Now: func() time.Time { return now }})
+	loader := osv.NewLoader(osv.Source{
+		Dir:     filepath.Join(cache, "osv"),
+		Address: address, UserAgent: "gofloor/test", Now: func() time.Time { return now },
+	})
 	policy, _ := settings.ForProfile("standard")
 	if r.setting != "" {
 		policy.AllowUnverified, policy.Reasons = true, map[string]string{"compromised": r.setting}
@@ -189,12 +191,14 @@ func TestCompromisedPassesWhenNoRecordCovers(t *testing.T) {
 func TestCompromisedFailsACoveredDependency(t *testing.T) {
 	goMod, edit := oneRequire("v1.0.0")
 	r, gomod, _ := runCompromised(t, run{goMod: goMod, edit: edit, members: []floortest.Member{madeUp}, last: now})
-	want := checks.Result{Outcome: checks.Fail, Note: "1 dependency reported as malicious",
+	want := checks.Result{
+		Outcome: checks.Fail, Note: "1 dependency reported as malicious",
 		Groups: []checks.Group{{Rule: "compromised", Count: 1, Findings: []checks.Finding{{File: gomod, Line: 5, Message: "require example.com/harmless v1.0.0\n" +
 			"MAL-2026-0001 reports example.com/harmless v1.0.0 as malicious and covers: introduced 0, fixed 1.1.0\n" +
 			"Move to a version that the report does not cover, or remove the dependency.\n" +
 			"Do not run the tests or the program before that."}}}},
-		Text: blockF}
+		Text: blockF,
+	}
 	if !reflect.DeepEqual(r, want) {
 		t.Fatalf("Compromised =\n%+v\nwant\n%+v", r, want)
 	}
@@ -211,18 +215,22 @@ func TestCompromisedReportsOfOneAndOfSeveralIdentifiers(t *testing.T) {
 	}{
 		{"every version", []floortest.Member{every}, []string{
 			"MAL-2026-0002 reports example.com/harmless v1.0.0 as malicious and covers every version.",
-			"Remove the dependency."}},
+			"Remove the dependency.",
+		}},
 		{"two records name one identifier (7, rule 5)", []floortest.Member{madeUp, alias}, []string{
 			"MAL-2026-0001 reports example.com/harmless v1.0.0 as malicious and covers: introduced 0, fixed 1.1.0 (in MAL-2026-0001.json); every version (in GO-2026-0007.json)",
-			"Remove the dependency."}},
+			"Remove the dependency.",
+		}},
 		{"two identifiers", []floortest.Member{madeUp, other}, []string{
 			"MAL-2026-0001 reports example.com/harmless v1.0.0 as malicious and covers: introduced 0, fixed 1.1.0",
 			"MAL-2026-0004 reports example.com/harmless v1.0.0 as malicious and covers: introduced 0, fixed 1.0.5",
-			"Move to a version that these reports do not cover, or remove the dependency."}},
+			"Move to a version that these reports do not cover, or remove the dependency.",
+		}},
 		{"two identifiers, one covering every version", []floortest.Member{madeUp, every}, []string{
 			"MAL-2026-0001 reports example.com/harmless v1.0.0 as malicious and covers: introduced 0, fixed 1.1.0",
 			"MAL-2026-0002 reports example.com/harmless v1.0.0 as malicious and covers every version.",
-			"Remove the dependency."}},
+			"Remove the dependency.",
+		}},
 	}
 	for _, tt := range tests {
 		r, _, _ := runCompromised(t, run{goMod: goMod, edit: edit, members: tt.members, last: now})
@@ -255,50 +263,81 @@ func TestCompromisedMatchesAReplacement(t *testing.T) {
 		messages                   []string // one per finding, "" for none
 		lines                      []int
 	}{
-		{"no version on the left", "replace example.com/harmless => example.com/fork v1.2.4\n",
+		{
+			"no version on the left", "replace example.com/harmless => example.com/fork v1.2.4\n",
 			`[{"Old":{"Path":"example.com/harmless"},"New":{"Path":"example.com/fork","Version":"v1.2.4"}}]`,
-			[]floortest.Member{fork}, []string{"replace example.com/harmless => example.com/fork v1.2.4\n" +
+			[]floortest.Member{fork},
+			[]string{"replace example.com/harmless => example.com/fork v1.2.4\n" +
 				"MAL-2026-0010 reports example.com/fork v1.2.4 as malicious and covers every version.\n" +
-				"Change or remove this replace line.\nDo not run the tests or the program before that."}, []int{7}},
-		{"the required version on the left", "replace example.com/harmless v1.0.0 => example.com/fork v1.2.4\n",
+				"Change or remove this replace line.\nDo not run the tests or the program before that."},
+			[]int{7},
+		},
+		{
+			"the required version on the left", "replace example.com/harmless v1.0.0 => example.com/fork v1.2.4\n",
 			`[{"Old":{"Path":"example.com/harmless","Version":"v1.0.0"},"New":{"Path":"example.com/fork","Version":"v1.2.4"}}]`,
-			[]floortest.Member{fork}, []string{"replace example.com/harmless v1.0.0 => example.com/fork v1.2.4\n" +
+			[]floortest.Member{fork},
+			[]string{"replace example.com/harmless v1.0.0 => example.com/fork v1.2.4\n" +
 				"MAL-2026-0010 reports example.com/fork v1.2.4 as malicious and covers every version.\n" +
-				"Change or remove this replace line.\nDo not run the tests or the program before that."}, []int{7}},
-		{"another version on the left", "replace example.com/harmless v1.9.9 => example.com/fork v1.2.4\n",
+				"Change or remove this replace line.\nDo not run the tests or the program before that."},
+			[]int{7},
+		},
+		{
+			"another version on the left", "replace example.com/harmless v1.9.9 => example.com/fork v1.2.4\n",
 			`[{"Old":{"Path":"example.com/harmless","Version":"v1.9.9"},"New":{"Path":"example.com/fork","Version":"v1.2.4"}}]`,
-			[]floortest.Member{fork}, nil, nil},
-		{"a folder", "replace example.com/harmless => ../harmless\n",
+			[]floortest.Member{fork},
+			nil, nil,
+		},
+		{
+			"a folder", "replace example.com/harmless => ../harmless\n",
 			`[{"Old":{"Path":"example.com/harmless"},"New":{"Path":"../harmless"}}]`,
-			[]floortest.Member{madeUp}, []string{"require example.com/harmless v1.0.0\n" +
+			[]floortest.Member{madeUp},
+			[]string{"require example.com/harmless v1.0.0\n" +
 				"A replace line applies to it (line 7): replace example.com/harmless => ../harmless\n" +
 				"MAL-2026-0001 reports example.com/harmless v1.0.0 as malicious and covers: introduced 0, fixed 1.1.0\n" +
 				"Move to a version that the report does not cover, or remove the dependency.\n" +
-				"Do not run the tests or the program before that."}, []int{5}},
-		{"a left side that no requirement names", "replace example.com/other => example.com/fork v1.2.4\n",
+				"Do not run the tests or the program before that."},
+			[]int{5},
+		},
+		{
+			"a left side that no requirement names", "replace example.com/other => example.com/fork v1.2.4\n",
 			`[{"Old":{"Path":"example.com/other"},"New":{"Path":"example.com/fork","Version":"v1.2.4"}}]`,
-			[]floortest.Member{fork}, nil, nil},
+			[]floortest.Member{fork},
+			nil, nil,
+		},
 		// The replace with no version comes first, so that taking the first match in file order fails.
-		{"the versioned replace wins (P14)", "replace example.com/harmless => example.com/fork v1.2.4\n\nreplace example.com/harmless v1.0.0 => example.com/safe v1.0.0\n",
+		{
+			"the versioned replace wins (P14)", "replace example.com/harmless => example.com/fork v1.2.4\n\nreplace example.com/harmless v1.0.0 => example.com/safe v1.0.0\n",
 			`[{"Old":{"Path":"example.com/harmless"},"New":{"Path":"example.com/fork","Version":"v1.2.4"}},{"Old":{"Path":"example.com/harmless","Version":"v1.0.0"},"New":{"Path":"example.com/safe","Version":"v1.0.0"}}]`,
-			[]floortest.Member{fork}, nil, nil},
-		{"a replace line the scan does not find", "",
+			[]floortest.Member{fork},
+			nil, nil,
+		},
+		{
+			"a replace line the scan does not find", "",
 			`[{"Old":{"Path":"example.com/harmless"},"New":{"Path":"../harmless"}}]`,
-			[]floortest.Member{madeUp}, []string{"require example.com/harmless v1.0.0\n" +
+			[]floortest.Member{madeUp},
+			[]string{"require example.com/harmless v1.0.0\n" +
 				"A replace line applies to it: replace example.com/harmless => ../harmless\n" +
 				"MAL-2026-0001 reports example.com/harmless v1.0.0 as malicious and covers: introduced 0, fixed 1.1.0\n" +
 				"Move to a version that the report does not cover, or remove the dependency.\n" +
-				"Do not run the tests or the program before that."}, []int{5}},
-		{"both versions covered", "replace example.com/harmless => example.com/fork v1.2.4\n",
+				"Do not run the tests or the program before that."},
+			[]int{5},
+		},
+		{
+			"both versions covered", "replace example.com/harmless => example.com/fork v1.2.4\n",
 			`[{"Old":{"Path":"example.com/harmless"},"New":{"Path":"example.com/fork","Version":"v1.2.4"}}]`,
-			[]floortest.Member{madeUp, fork}, []string{"require example.com/harmless v1.0.0\n" +
-				"A replace line applies to it (line 7): replace example.com/harmless => example.com/fork v1.2.4\n" +
-				"MAL-2026-0001 reports example.com/harmless v1.0.0 as malicious and covers: introduced 0, fixed 1.1.0\n" +
-				"Move to a version that the report does not cover, or remove the dependency.\n" +
-				"Do not run the tests or the program before that.",
+			[]floortest.Member{madeUp, fork},
+			[]string{
+				"require example.com/harmless v1.0.0\n" +
+					"A replace line applies to it (line 7): replace example.com/harmless => example.com/fork v1.2.4\n" +
+					"MAL-2026-0001 reports example.com/harmless v1.0.0 as malicious and covers: introduced 0, fixed 1.1.0\n" +
+					"Move to a version that the report does not cover, or remove the dependency.\n" +
+					"Do not run the tests or the program before that.",
 				"replace example.com/harmless => example.com/fork v1.2.4\n" +
 					"MAL-2026-0010 reports example.com/fork v1.2.4 as malicious and covers every version.\n" +
-					"Change or remove this replace line.\nDo not run the tests or the program before that."}, []int{5, 7}},
+					"Change or remove this replace line.\nDo not run the tests or the program before that.",
+			},
+			[]int{5, 7},
+		},
 	}
 	for _, tt := range tests {
 		edit := `{"Module":{"Path":"example.com/m"},"Go":"1.26.0",` + req + `,"Replace":` + tt.replaceJSON + `}`
@@ -365,8 +404,10 @@ func TestCompromisedPlaceholderReplacedByAFolder(t *testing.T) {
 func TestCompromisedHeldUpByARecord(t *testing.T) {
 	goMod, edit := oneRequire("v1.1.0")
 	r, _, address := runCompromised(t, run{goMod: goMod, edit: edit, members: []floortest.Member{madeUp, notJSON}, last: now})
-	want := checks.Result{Outcome: checks.Error, Note: "a record in the public OSV archive cannot be read",
-		Text: specPart(t, "example3.txt", "compromised", address), HeldUp: true}
+	want := checks.Result{
+		Outcome: checks.Error, Note: "a record in the public OSV archive cannot be read",
+		Text: specPart(t, "example3.txt", "compromised", address), HeldUp: true,
+	}
 	if !reflect.DeepEqual(r, want) {
 		t.Fatalf("Compromised =\n%q\nwant\n%q", r.Text, want.Text)
 	}
@@ -382,8 +423,10 @@ func TestCompromisedUnverifiedByARecord(t *testing.T) {
 	for _, line := range entry[1:] {
 		allowed = append(allowed, strings.TrimPrefix(line, "  "))
 	}
-	want := checks.Result{Outcome: checks.Unverified, Note: "a record in the public OSV archive cannot be read",
-		Text: specPart(t, "unverified.txt", "compromised", address), Allowed: allowed, HeldUp: true}
+	want := checks.Result{
+		Outcome: checks.Unverified, Note: "a record in the public OSV archive cannot be read",
+		Text: specPart(t, "unverified.txt", "compromised", address), Allowed: allowed, HeldUp: true,
+	}
 	if !reflect.DeepEqual(r, want) {
 		t.Fatalf("Compromised =\n%+v\nwant\n%+v", r, want)
 	}
@@ -393,18 +436,22 @@ func TestCompromisedHeldUpByAnUnknownValue(t *testing.T) {
 	goMod, edit := oneRequire("v1.0.0")
 	r, _, address := runCompromised(t, run{goMod: goMod, edit: edit, members: []floortest.Member{gitOnly}, last: now})
 	why := `The record MAL-2026-0003.json in the public OSV archive holds a value this gofloor version does not know for example.com/harmless: a range of type "GIT".`
-	text := append([]string{why, "  Archive: " + address,
+	text := append([]string{
+		why, "  Archive: " + address,
 		"The record may be valid, and this gofloor version may not read it. Do not change code to fix it.",
 		"Every other record was read and matched; none covers a dependency of this module.",
-		"Until the archive is corrected or a gofloor release reads it, this repository's owners can let this check pass"},
+		"Until the archive is corrected or a gofloor release reads it, this repository's owners can let this check pass",
+	},
 		append(append(slices.Clone(blockWFile), blockE...), blockD...)...)
 	want := checks.Result{Outcome: checks.Error, Note: "a record in the public OSV archive holds a value this gofloor version does not know", Text: text, HeldUp: true}
 	if !reflect.DeepEqual(r, want) {
 		t.Fatalf("Compromised =\n%q\nwant\n%q", r.Text, want.Text)
 	}
 	r, _, _ = runCompromised(t, run{goMod: goMod, edit: edit, members: []floortest.Member{gitOnly}, last: now, setting: "r"})
-	if r.Outcome != checks.Unverified || !slices.Equal(r.Allowed, []string{strings.TrimSuffix(strings.Replace(why, "The record", "the record", 1), "."),
-		"Reason: r", "Left unchecked: whether that record covers a dependency of this module."}) {
+	if r.Outcome != checks.Unverified || !slices.Equal(r.Allowed, []string{
+		strings.TrimSuffix(strings.Replace(why, "The record", "the record", 1), "."),
+		"Reason: r", "Left unchecked: whether that record covers a dependency of this module.",
+	}) {
 		t.Fatalf("with the setting: Compromised = %+v", r)
 	}
 	goMod, edit = "module example.com/m\n\ngo 1.26.0\n\nrequire example.com/clean v1.0.0\n",
@@ -424,16 +471,28 @@ func TestCompromisedHeldUpBySeveralRecords(t *testing.T) {
 		members          []floortest.Member
 		note, s, w, left string
 	}{
-		{"two it cannot read", []floortest.Member{notJSON, second}, "2 records in the public OSV archive cannot be read",
+		{
+			"two it cannot read",
+			[]floortest.Member{notJSON, second},
+			"2 records in the public OSV archive cannot be read",
 			"The problem is in the archive, not in this code. Do not change code to fix it.", corrected,
-			"Left unchecked: whether those records name or cover a dependency of this module."},
-		{"two unknown values", []floortest.Member{gitOnly, shorthand}, "2 records in the public OSV archive hold values this gofloor version does not know",
+			"Left unchecked: whether those records name or cover a dependency of this module.",
+		},
+		{
+			"two unknown values",
+			[]floortest.Member{gitOnly, shorthand},
+			"2 records in the public OSV archive hold values this gofloor version does not know",
 			"These records may be valid, and this gofloor version may not read them. Do not change code to fix it.",
 			"Until the archive is corrected or a gofloor release reads it, this repository's owners can let this check pass",
-			"Left unchecked: whether those records name or cover a dependency of this module."},
-		{"both kinds", []floortest.Member{notJSON, gitOnly}, "2 records in the public OSV archive cannot be read or hold values this gofloor version does not know",
+			"Left unchecked: whether those records name or cover a dependency of this module.",
+		},
+		{
+			"both kinds",
+			[]floortest.Member{notJSON, gitOnly},
+			"2 records in the public OSV archive cannot be read or hold values this gofloor version does not know",
 			"For a record that cannot be read, the problem is in the archive, not in this code; a record that holds a value this gofloor version does not know may be valid. Do not change code to fix it.",
-			corrected, "Left unchecked: whether those records name or cover a dependency of this module."},
+			corrected, "Left unchecked: whether those records name or cover a dependency of this module.",
+		},
 	}
 	for _, tt := range tests {
 		r, _, _ := runCompromised(t, run{goMod: goMod, edit: edit, members: tt.members, last: now})
@@ -472,9 +531,11 @@ func TestCompromisedGap(t *testing.T) {
 	}
 	head := []string{"gofloor has no copy of the public OSV archive, and the refresh that would download it failed.", "  Archive: " + address}
 	cause := r.Text[2]
-	tail := append(append([]string{"  Proxy: none",
+	tail := append(append([]string{
+		"  Proxy: none",
 		"The cause may be the server, or this machine's network, proxy or cache folder. Do not change code to fix it.",
-		"Until a download succeeds, this repository's owners can let this check pass"}, blockWFile...),
+		"Until a download succeeds, this repository's owners can let this check pass",
+	}, blockWFile...),
 		append(append([]string{"The setting is meant for the case where the server is at fault."}, blockE...), blockD...)...)
 	if !slices.Equal(r.Text[:2], head) || !strings.HasPrefix(cause, "  Cause: ") || !strings.Contains(cause, "127.0.0.1") || !slices.Equal(r.Text[3:], tail) {
 		t.Fatalf("Text = %q", r.Text)
@@ -585,8 +646,10 @@ func TestCompromisedStateFileThatCannotBeWritten(t *testing.T) {
 // one whose time is later than the run's clock, which counts as absent (6.4, The reading).
 func TestCompromisedUsesTheArchiveWhenItsRefreshFails(t *testing.T) {
 	goMod, edit := oneRequire("v1.1.0")
-	for last, when := range map[time.Time]string{now.Add(-25 * time.Hour): "2026-11-19 11:00 UTC", {}: "never, as far as this cache folder records",
-		now.Add(48 * time.Hour): "never, as far as this cache folder records"} {
+	for last, when := range map[time.Time]string{
+		now.Add(-25 * time.Hour): "2026-11-19 11:00 UTC", {}: "never, as far as this cache folder records",
+		now.Add(48 * time.Hour): "never, as far as this cache folder records",
+	} {
 		r, _, _ := runCompromised(t, run{goMod: goMod, edit: edit, members: []floortest.Member{madeUp}, last: last})
 		if r.Outcome != checks.OK || r.Note != "the archive's refresh failed, so the copy on disk was used" || len(r.Text) != 4 ||
 			r.Text[0] != "The OSV archive could not be refreshed, so the copy in the cache folder was used." ||
@@ -617,9 +680,11 @@ func TestCompromisedSettingNotNeeded(t *testing.T) {
 // K6), for a record and for the archive's gap.
 func TestCompromisedWayOutWithAFloorJSON(t *testing.T) {
 	goMod, edit := oneRequire("v1.1.0")
-	object := []string{"as unverified by setting this object in the floor.json in the root module's folder:",
+	object := []string{
+		"as unverified by setting this object in the floor.json in the root module's folder:",
 		`  "compromised": {`, `    "allow_unverified": true,`, `    "reason": ""`, "  }",
-		`Write why between the quotes of "reason"; an empty reason is refused.`}
+		`Write why between the quotes of "reason"; an empty reason is refused.`,
+	}
 	for name, tt := range map[string]struct {
 		members []floortest.Member
 		before  string // the line before the object
@@ -657,22 +722,34 @@ func TestCompromisedReadsGoMod(t *testing.T) {
 	}{
 		{"exit 1", "", 1, "go mod edit -json could not run", "go mod edit -json exited with 1:"},
 		{"not JSON", "go: something\n", 0, "go mod edit -json printed what gofloor cannot read", "go mod edit -json printed what gofloor cannot read: "},
-		{"a version that is not SemVer (P16)", `{"Module":{"Path":"example.com/m"},"Go":"1.26.0","Require":[{"Path":"example.com/harmless","Version":"1.0.0"}]}`, 0,
+		{
+			"a version that is not SemVer (P16)", `{"Module":{"Path":"example.com/m"},"Go":"1.26.0","Require":[{"Path":"example.com/harmless","Version":"1.0.0"}]}`, 0,
 			"go mod edit -json printed what gofloor cannot read",
-			`go mod edit -json printed what gofloor cannot read: the requirement example.com/harmless has the version "1.0.0", which is not v and SemVer 2.0.0`},
-		{"a replacement's version that is not SemVer (P16)", `{"Module":{"Path":"example.com/m"},"Go":"1.26.0","Require":[{"Path":"example.com/harmless","Version":"v1.0.0"}],` +
-			`"Replace":[{"Old":{"Path":"example.com/harmless"},"New":{"Path":"example.com/fork","Version":"1.2.4"}}]}`, 0,
+			`go mod edit -json printed what gofloor cannot read: the requirement example.com/harmless has the version "1.0.0", which is not v and SemVer 2.0.0`,
+		},
+		{
+			"a replacement's version that is not SemVer (P16)", `{"Module":{"Path":"example.com/m"},"Go":"1.26.0","Require":[{"Path":"example.com/harmless","Version":"v1.0.0"}],` +
+				`"Replace":[{"Old":{"Path":"example.com/harmless"},"New":{"Path":"example.com/fork","Version":"1.2.4"}}]}`, 0,
 			"go mod edit -json printed what gofloor cannot read",
-			`go mod edit -json printed what gofloor cannot read: the replacement example.com/fork has the version "1.2.4", which is not v and SemVer 2.0.0`},
-		{"a go value that is not a Go version", `{"Module":{"Path":"example.com/m"},"Go":"x1.21"}`, 0,
+			`go mod edit -json printed what gofloor cannot read: the replacement example.com/fork has the version "1.2.4", which is not v and SemVer 2.0.0`,
+		},
+		{
+			"a go value that is not a Go version", `{"Module":{"Path":"example.com/m"},"Go":"x1.21"}`, 0,
 			"go mod edit -json printed what gofloor cannot read",
-			`go mod edit -json printed what gofloor cannot read: the go line "x1.21" is not a Go version`},
-		{"no go line", `{"Module":{"Path":"example.com/m"}}`, 0, "go.mod has no go line or one below 1.17",
-			"go.mod has no go line. compromised reads only go.mod, which lists every dependency only from go 1.17."},
-		{"go 1.16", `{"Module":{"Path":"example.com/m"},"Go":"1.16"}`, 0, "go.mod has no go line or one below 1.17",
-			"The go line names Go 1.16, below 1.17. compromised reads only go.mod, which lists every dependency only from go 1.17."},
-		{"go 1.9, compared as numbers", `{"Module":{"Path":"example.com/m"},"Go":"1.9"}`, 0, "go.mod has no go line or one below 1.17",
-			"The go line names Go 1.9, below 1.17. compromised reads only go.mod, which lists every dependency only from go 1.17."},
+			`go mod edit -json printed what gofloor cannot read: the go line "x1.21" is not a Go version`,
+		},
+		{
+			"no go line", `{"Module":{"Path":"example.com/m"}}`, 0, "go.mod has no go line or one below 1.17",
+			"go.mod has no go line. compromised reads only go.mod, which lists every dependency only from go 1.17.",
+		},
+		{
+			"go 1.16", `{"Module":{"Path":"example.com/m"},"Go":"1.16"}`, 0, "go.mod has no go line or one below 1.17",
+			"The go line names Go 1.16, below 1.17. compromised reads only go.mod, which lists every dependency only from go 1.17.",
+		},
+		{
+			"go 1.9, compared as numbers", `{"Module":{"Path":"example.com/m"},"Go":"1.9"}`, 0, "go.mod has no go line or one below 1.17",
+			"The go line names Go 1.9, below 1.17. compromised reads only go.mod, which lists every dependency only from go 1.17.",
+		},
 	}
 	for _, tt := range tests {
 		r, _, _ := runCompromised(t, run{goMod: goMod, edit: tt.edit, code: tt.code, members: []floortest.Member{madeUp}, last: now})
@@ -716,11 +793,14 @@ func TestCompromisedReadsGoModWithTheGoCommand(t *testing.T) {
 		"v2.0.0 with no /v2": {"module example.invalid/probe\n\ngo 1.26.0\n\nrequire example.invalid/other v2.0.0\n", checks.Error, 0},
 	} {
 		dir := floortest.WriteModule(t, map[string]string{"go.mod": tt.goMod})
-		loader := osv.NewLoader(osv.Source{Dir: filepath.Join(floortest.CacheFolder(t, []floortest.Member{evil}, now), "osv"),
-			Address: floortest.RefusingAddress(t), UserAgent: "gofloor/test", Now: func() time.Time { return now }})
+		loader := osv.NewLoader(osv.Source{
+			Dir:     filepath.Join(floortest.CacheFolder(t, []floortest.Member{evil}, now), "osv"),
+			Address: floortest.RefusingAddress(t), UserAgent: "gofloor/test", Now: func() time.Time { return now },
+		})
 		r := checks.Compromised.Run(context.Background(), checks.Input{
 			Shared: checks.Shared{OSV: loader}, Module: &repo.Module{Path: ".", Dir: dir},
-			Go: tools.Go{Dir: dir, Toolchain: tc, Env: floortest.Env(t)}})
+			Go: tools.Go{Dir: dir, Toolchain: tc, Env: floortest.Env(t)},
+		})
 		if r.Outcome != tt.want || tt.line != 0 && r.Groups[0].Findings[0].Line != tt.line {
 			t.Errorf("%s: Compromised = %+v", name, r)
 		}
@@ -788,59 +868,123 @@ func TestCompromisedEscapesEveryCarrier(t *testing.T) {
 		r    run
 		want string // the carrier's escaped text, which the result must hold
 	}{
-		{"a requirement's path", run{goMod: goMod, edit: requireOf(badPath, false),
-			members: []floortest.Member{record("MAL-2026-0103.json", "MAL-2026-0103", "", badPath, `{"introduced":"0"},{"fixed":"1.1.0"}`)}, last: now},
-			"example.com/h" + escaped},
-		{"an indirect requirement's path", run{goMod: goMod, edit: requireOf(badPath, true),
-			members: []floortest.Member{record("MAL-2026-0103.json", "MAL-2026-0103", "", badPath, `{"introduced":"0"}`)}, last: now},
-			"go mod why -m example.com/h" + escaped},
-		{"a requirement's version", run{goMod: goMod, edit: strings.Replace(edit, `"v1.0.0"`, `"v1.0.0`+inJSON+`"`, 1),
-			members: []floortest.Member{madeUp}, last: now}, "v1.0.0" + escaped},
-		{"a replacement's paths", run{goMod: goMod, edit: `{"Module":{"Path":"example.com/m"},"Go":"1.26.0","Require":[{"Path":"` + badPath +
-			`","Version":"v1.0.0"}],"Replace":[{"Old":{"Path":"` + badPath + `"},"New":{"Path":"` + badFork + `","Version":"v1.2.4"}}]}`,
-			members: []floortest.Member{record("MAL-2026-0104.json", "MAL-2026-0104", "", badFork, `{"introduced":"0"}`)}, last: now},
-			"replace example.com/h" + escaped + " => example.com/f" + escaped + " v1.2.4"},
-		{"a replacement's version", run{goMod: goMod, edit: `{"Module":{"Path":"example.com/m"},"Go":"1.26.0","Require":[{"Path":"example.com/harmless",` +
-			`"Version":"v1.0.0"}],"Replace":[{"Old":{"Path":"example.com/harmless"},"New":{"Path":"example.com/fork","Version":"1.2.4` + inJSON + `"}}]}`,
-			members: []floortest.Member{madeUp}, last: now}, "1.2.4" + escaped},
-		{"a go line below 1.17", run{goMod: goMod, edit: `{"Module":{"Path":"example.com/m"},"Go":"1.16` + inJSON + `"}`,
-			members: []floortest.Member{madeUp}, last: now}, "Go 1.16" + escaped},
-		{"a go value that is not a Go version", run{goMod: goMod, edit: `{"Module":{"Path":"example.com/m"},"Go":"x` + inJSON + `"}`,
-			members: []floortest.Member{madeUp}, last: now}, `the go line "x` + escaped},
-		{"the lines of a failed run", run{goMod: goMod, edit: "go: " + raw + "\n", code: 1, members: []floortest.Member{madeUp}, last: now},
-			`  go: \x1b[8m`},
-		{"the lines of an output gofloor cannot read", run{goMod: goMod, edit: "go: " + raw + "\n", members: []floortest.Member{madeUp}, last: now},
-			`  go: \x1b[8m`},
-		{"a range type", run{goMod: goMod, edit: edit, members: []floortest.Member{floortest.Member{Name: "MAL-2026-0105.json",
+		{
+			"a requirement's path",
+			run{
+				goMod: goMod, edit: requireOf(badPath, false),
+				members: []floortest.Member{record("MAL-2026-0103.json", "MAL-2026-0103", "", badPath, `{"introduced":"0"},{"fixed":"1.1.0"}`)}, last: now,
+			},
+			"example.com/h" + escaped,
+		},
+		{
+			"an indirect requirement's path",
+			run{
+				goMod: goMod, edit: requireOf(badPath, true),
+				members: []floortest.Member{record("MAL-2026-0103.json", "MAL-2026-0103", "", badPath, `{"introduced":"0"}`)}, last: now,
+			},
+			"go mod why -m example.com/h" + escaped,
+		},
+		{"a requirement's version", run{
+			goMod: goMod, edit: strings.Replace(edit, `"v1.0.0"`, `"v1.0.0`+inJSON+`"`, 1),
+			members: []floortest.Member{madeUp}, last: now,
+		}, "v1.0.0" + escaped},
+		{
+			"a replacement's paths",
+			run{
+				goMod: goMod, edit: `{"Module":{"Path":"example.com/m"},"Go":"1.26.0","Require":[{"Path":"` + badPath +
+					`","Version":"v1.0.0"}],"Replace":[{"Old":{"Path":"` + badPath + `"},"New":{"Path":"` + badFork + `","Version":"v1.2.4"}}]}`,
+				members: []floortest.Member{record("MAL-2026-0104.json", "MAL-2026-0104", "", badFork, `{"introduced":"0"}`)}, last: now,
+			},
+			"replace example.com/h" + escaped + " => example.com/f" + escaped + " v1.2.4",
+		},
+		{"a replacement's version", run{
+			goMod: goMod, edit: `{"Module":{"Path":"example.com/m"},"Go":"1.26.0","Require":[{"Path":"example.com/harmless",` +
+				`"Version":"v1.0.0"}],"Replace":[{"Old":{"Path":"example.com/harmless"},"New":{"Path":"example.com/fork","Version":"1.2.4` + inJSON + `"}}]}`,
+			members: []floortest.Member{madeUp}, last: now,
+		}, "1.2.4" + escaped},
+		{"a go line below 1.17", run{
+			goMod: goMod, edit: `{"Module":{"Path":"example.com/m"},"Go":"1.16` + inJSON + `"}`,
+			members: []floortest.Member{madeUp}, last: now,
+		}, "Go 1.16" + escaped},
+		{"a go value that is not a Go version", run{
+			goMod: goMod, edit: `{"Module":{"Path":"example.com/m"},"Go":"x` + inJSON + `"}`,
+			members: []floortest.Member{madeUp}, last: now,
+		}, `the go line "x` + escaped},
+		{
+			"the lines of a failed run",
+			run{goMod: goMod, edit: "go: " + raw + "\n", code: 1, members: []floortest.Member{madeUp}, last: now},
+			`  go: \x1b[8m`,
+		},
+		{
+			"the lines of an output gofloor cannot read",
+			run{goMod: goMod, edit: "go: " + raw + "\n", members: []floortest.Member{madeUp}, last: now},
+			`  go: \x1b[8m`,
+		},
+		{"a range type", run{goMod: goMod, edit: edit, members: []floortest.Member{{
+			Name: "MAL-2026-0105.json",
 			Data: []byte(`{"id":"MAL-2026-0105","affected":[{"package":{"ecosystem":"Go","name":"example.com/harmless"},"ranges":[{"type":"GIT` + inJSON +
-				`","events":[{"introduced":"0"}]}]}]}`)}}, last: now}, `a range of type "GIT` + escaped},
-		{"a range type, with the setting", run{goMod: goMod, edit: edit, members: []floortest.Member{floortest.Member{Name: "MAL-2026-0105.json",
+				`","events":[{"introduced":"0"}]}]}]}`),
+		}}, last: now}, `a range of type "GIT` + escaped},
+		{"a range type, with the setting", run{goMod: goMod, edit: edit, members: []floortest.Member{{
+			Name: "MAL-2026-0105.json",
 			Data: []byte(`{"id":"MAL-2026-0105","affected":[{"package":{"ecosystem":"Go","name":"example.com/harmless"},"ranges":[{"type":"GIT` + inJSON +
-				`","events":[{"introduced":"0"}]}]}]}`)}}, last: now, setting: "r"}, `a range of type "GIT` + escaped},
-		{"an identifier", run{goMod: goMod, edit: edit,
-			members: []floortest.Member{record("MAL-2026-0106.json", "MAL-"+inJSON, "", "example.com/harmless", `{"introduced":"0"}`)}, last: now},
-			"MAL-" + escaped + " reports"},
+				`","events":[{"introduced":"0"}]}]}]}`),
+		}}, last: now, setting: "r"}, `a range of type "GIT` + escaped},
+		{
+			"an identifier",
+			run{
+				goMod: goMod, edit: edit,
+				members: []floortest.Member{record("MAL-2026-0106.json", "MAL-"+inJSON, "", "example.com/harmless", `{"introduced":"0"}`)}, last: now,
+			},
+			"MAL-" + escaped + " reports",
+		},
 		{"a listed version", run{goMod: goMod, edit: edit, members: []floortest.Member{listed}, last: now}, "versions x" + escaped + ", 1.0.0"},
-		{"two records of one identifier", run{goMod: goMod, edit: edit, members: []floortest.Member{twoRanges, aliasOf}, last: now},
-			"introduced x" + escaped + " (in a" + escaped + ".json)"},
-		{"a member name in a held record", run{goMod: goMod, edit: edit, members: []floortest.Member{heldName}, last: now},
-			"The record MAL-" + escaped + ".json"},
-		{"a member name in a held record, with the setting", run{goMod: goMod, edit: edit, members: []floortest.Member{heldName}, last: now, setting: "r"},
-			"the record MAL-" + escaped + ".json"},
-		{"a member name in an archive that fails the reading", run{goMod: goMod, edit: edit,
-			members: []floortest.Member{{Name: "MAL-" + raw + ".json", Data: madeUp.Data, Damaged: true}}, last: now},
-			"Error: MAL-" + escaped + ".json: zip: checksum error"},
-		{"the reason of one held record", run{goMod: goMod, edit: edit, members: []floortest.Member{notJSON}, last: now, setting: raw},
-			"Reason: " + escaped},
-		{"the reason and the member names of several held records", run{goMod: goMod, edit: edit,
-			members: []floortest.Member{heldName, {Name: "MAL-2026-0107" + raw + ".json", Data: []byte("{")}}, last: now, setting: raw},
-			"MAL-" + escaped + ".json, MAL-2026-0107" + escaped + ".json"},
+		{
+			"two records of one identifier",
+			run{goMod: goMod, edit: edit, members: []floortest.Member{twoRanges, aliasOf}, last: now},
+			"introduced x" + escaped + " (in a" + escaped + ".json)",
+		},
+		{
+			"a member name in a held record",
+			run{goMod: goMod, edit: edit, members: []floortest.Member{heldName}, last: now},
+			"The record MAL-" + escaped + ".json",
+		},
+		{
+			"a member name in a held record, with the setting",
+			run{goMod: goMod, edit: edit, members: []floortest.Member{heldName}, last: now, setting: "r"},
+			"the record MAL-" + escaped + ".json",
+		},
+		{
+			"a member name in an archive that fails the reading",
+			run{
+				goMod: goMod, edit: edit,
+				members: []floortest.Member{{Name: "MAL-" + raw + ".json", Data: madeUp.Data, Damaged: true}}, last: now,
+			},
+			"Error: MAL-" + escaped + ".json: zip: checksum error",
+		},
+		{
+			"the reason of one held record",
+			run{goMod: goMod, edit: edit, members: []floortest.Member{notJSON}, last: now, setting: raw},
+			"Reason: " + escaped,
+		},
+		{
+			"the reason and the member names of several held records",
+			run{
+				goMod: goMod, edit: edit,
+				members: []floortest.Member{heldName, {Name: "MAL-2026-0107" + raw + ".json", Data: []byte("{")}}, last: now, setting: raw,
+			},
+			"MAL-" + escaped + ".json, MAL-2026-0107" + escaped + ".json",
+		},
 		{"the reason of the gap", run{goMod: goMod, edit: edit, setting: raw}, "Reason: " + escaped},
 		{"a refresh's cause, in the gap", run{goMod: goMod, edit: edit, address: rawStatus()}, statusText},
-		{"a refresh's cause, beside an archive in use", run{goMod: goMod, edit: edit, members: []floortest.Member{madeUp},
-			last: now.Add(-25 * time.Hour), address: rawStatus()}, statusText},
-		{"a refresh's cause, beside an archive that fails the reading", run{goMod: goMod, edit: edit,
-			members: []floortest.Member{{Name: "MAL-2026-0001.json", Data: madeUp.Data, Damaged: true}}, last: now, address: rawStatus()}, statusText},
+		{"a refresh's cause, beside an archive in use", run{
+			goMod: goMod, edit: edit, members: []floortest.Member{madeUp},
+			last: now.Add(-25 * time.Hour), address: rawStatus(),
+		}, statusText},
+		{"a refresh's cause, beside an archive that fails the reading", run{
+			goMod: goMod, edit: edit,
+			members: []floortest.Member{{Name: "MAL-2026-0001.json", Data: madeUp.Data, Damaged: true}}, last: now, address: rawStatus(),
+		}, statusText},
 	}
 	for _, tt := range tests {
 		r, _, _ := runCompromised(t, tt.r)
@@ -889,10 +1033,14 @@ func TestCompromisedRefreshBesideHeldRecords(t *testing.T) {
 	goMod, edit := oneRequire("v1.1.0")
 	const note = "a record in the public OSV archive cannot be read; the archive's refresh failed, so the copy on disk was used"
 	for _, setting := range []string{"r", ""} {
-		r, _, address := runCompromised(t, run{goMod: goMod, edit: edit, members: []floortest.Member{madeUp, notJSON},
-			last: now.Add(-25 * time.Hour), setting: setting})
-		rs := []string{"The record MAL-2026-0000.json in the public OSV archive is not valid JSON.", "  Archive: " + address,
-			"The problem is in the archive, not in this code. Do not change code to fix it."}
+		r, _, address := runCompromised(t, run{
+			goMod: goMod, edit: edit, members: []floortest.Member{madeUp, notJSON},
+			last: now.Add(-25 * time.Hour), setting: setting,
+		})
+		rs := []string{
+			"The record MAL-2026-0000.json in the public OSV archive is not valid JSON.", "  Archive: " + address,
+			"The problem is in the archive, not in this code. Do not change code to fix it.",
+		}
 		n := len(r.Text) - 4
 		if r.Note != note || n < len(rs) || !slices.Equal(r.Text[:len(rs)], rs) ||
 			r.Text[n] != "The OSV archive could not be refreshed, so the copy in the cache folder was used." ||

@@ -104,13 +104,15 @@ func TestGolangciLintsTargetIsTheToolchain(t *testing.T) {
 		choice := repo.ChooseToolchain(gm, ledger.Embedded().SupportedGoReleases)
 		log := filepath.Join(t.TempDir(), "log")
 		dir := floortest.WriteModule(t, map[string]string{"go.mod": goMod, "main.go": "package main\n\nfunc main() {}\n"})
-		g := tools.Go{Dir: dir, Toolchain: choice.Toolchain, Env: floortest.Env(t, "FLOOR_TEST_STANDIN_LOG="+log, "FLOOR_TEST_REAL_GO="+realGo),
+		g := tools.Go{
+			Dir: dir, Toolchain: choice.Toolchain, Env: floortest.Env(t, "FLOOR_TEST_STANDIN_LOG="+log, "FLOOR_TEST_REAL_GO="+realGo),
 			Exec: func(ctx context.Context, d string, env []string, argv []string) tools.Output {
 				if slices.Equal(argv, []string{"go", "env", "GOROOT"}) {
 					return tools.Output{Stdout: fakeRoot + "\n"}
 				}
 				return tools.RealExec(ctx, d, env, argv)
-			}}
+			},
+		}
 		out, err := p.Run(context.Background(), g, golangci, "run", "--config", config, "./...")
 		if err != nil || out.Code != 0 {
 			t.Fatalf("%q: golangci-lint run: %+v, %v", goMod, out, err)

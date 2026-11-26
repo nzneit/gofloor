@@ -56,9 +56,11 @@ func ReleaseToolchain(t *testing.T) string {
 }
 
 func TestEnvironmentOfEachMode(t *testing.T) {
-	base := []string{"PATH=/bin", "GOOS=windows", "GOARCH=arm64", "GOAMD64=v3", "GOARM64=v9.0", "GORISCV64=rva22u64", "CGO_ENABLED=1",
+	base := []string{
+		"PATH=/bin", "GOOS=windows", "GOARCH=arm64", "GOAMD64=v3", "GOARM64=v9.0", "GORISCV64=rva22u64", "CGO_ENABLED=1",
 		"GOTOOLCHAIN=auto", "GOWORK=/w/go.work", "GOPROXY=https://proxy.example",
-		"GOFLAGS=-tags=x -mod=mod", "GOEXPERIMENT=jsonv2", "GOFIPS140=latest"}
+		"GOFLAGS=-tags=x -mod=mod", "GOEXPERIMENT=jsonv2", "GOFIPS140=latest",
+	}
 	var calls []call
 	g := Go{Dir: "/m", Toolchain: "go1.27.3", Env: base, Exec: fake(&calls, nil)}
 	ctx := context.Background()
@@ -66,8 +68,10 @@ func TestEnvironmentOfEachMode(t *testing.T) {
 	g.OnHost(ctx, true, "test", "./...")
 	g.OnHost(ctx, false, "test", "./...")
 	g.Plain(ctx, "mod", "tidy", "-diff")
-	common := map[string]string{"GOTOOLCHAIN": "go1.27.3", "GOWORK": "off", "GOFLAGS": "-buildvcs=false",
-		"GOEXPERIMENT": ",", "GOFIPS140": "off", "GOPROXY": "https://proxy.example", "PATH": "/bin", "GORISCV64": "rva22u64"}
+	common := map[string]string{
+		"GOTOOLCHAIN": "go1.27.3", "GOWORK": "off", "GOFLAGS": "-buildvcs=false",
+		"GOEXPERIMENT": ",", "GOFIPS140": "off", "GOPROXY": "https://proxy.example", "PATH": "/bin", "GORISCV64": "rva22u64",
+	}
 	want := []map[string]string{
 		{"GOOS": "linux", "GOARCH": "amd64", "GOAMD64": "v1", "GOARM64": "v9.0", "CGO_ENABLED": "0"},
 		{"GOOS": runtime.GOOS, "GOARCH": runtime.GOARCH, "GOAMD64": "v1", "GOARM64": "v8.0", "CGO_ENABLED": "1"},
@@ -209,13 +213,15 @@ func TestCCWorks(t *testing.T) {
 // cgo on, the CPU level pinned (R2).
 func TestTheCCProbeHasTheTestRunsEnvironment(t *testing.T) {
 	var calls []call
-	g := Go{Dir: "/m", Toolchain: "go1.27.3", Env: []string{"PATH=/bin", "GOAMD64=v3", "GOARM64=v9.0", "CGO_ENABLED=0"},
+	g := Go{
+		Dir: "/m", Toolchain: "go1.27.3", Env: []string{"PATH=/bin", "GOAMD64=v3", "GOARM64=v9.0", "CGO_ENABLED=0"},
 		Exec: fake(&calls, func(argv []string) Output {
 			if argv[0] == "go" {
 				return Output{Stdout: "gcc\n"}
 			}
 			return Output{}
-		})}
+		}),
+	}
 	if !g.CCWorks(context.Background()) || len(calls) != 2 {
 		t.Fatalf("CCWorks ran %v", calls)
 	}

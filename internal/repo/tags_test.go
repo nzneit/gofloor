@@ -185,8 +185,10 @@ func TestPlusBuildLinesAndDottedNames(t *testing.T) {
 		// The name is cut at its first dot, so it excludes the target and its tag is not discovered.
 		"t_windows.pb_test.go": "//go:build special\n\npackage p\n",
 	})
-	want := TagPlan{Sets: [][]string{{}, {"legacy"}, {"old"}}, Uncompiled: 1,
-		Compiles: map[string][]int{"p.go": {1}, "q.go": {2}, "r.go": {0, 1, 2}, "s.go": {0, 1, 2}}}
+	want := TagPlan{
+		Sets: [][]string{{}, {"legacy"}, {"old"}}, Uncompiled: 1,
+		Compiles: map[string][]int{"p.go": {1}, "q.go": {2}, "r.go": {0, 1, 2}, "s.go": {0, 1, 2}},
+	}
 	got, err := DiscoverTags(m, "go1.27.3")
 	if err != nil {
 		t.Fatal(err)

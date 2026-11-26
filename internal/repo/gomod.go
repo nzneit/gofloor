@@ -83,8 +83,10 @@ func ParseGoMod(data []byte) (GoMod, error) {
 
 // blockVerbs are the go.mod verbs that open a block, as go mod edit -json reads
 // them.
-var blockVerbs = map[string]bool{"require": true, "replace": true, "exclude": true,
-	"retract": true, "ignore": true, "tool": true, "godebug": true}
+var blockVerbs = map[string]bool{
+	"require": true, "replace": true, "exclude": true,
+	"retract": true, "ignore": true, "tool": true, "godebug": true,
+}
 
 // opensBlock reports whether the tokens of one go.mod line open a block,
 // "<verb> (" or "<verb>(" as the Go command reads both, and the block's verb.

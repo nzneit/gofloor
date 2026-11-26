@@ -89,10 +89,12 @@ func TestUnreachable(t *testing.T) {
 
 func TestMerge(t *testing.T) {
 	r := vulnRun{published: map[string]string{"GO-1": "2026-01-01T00:00:00Z"}, advisories: []advisory{
-		{id: "GO-1", module: "m", version: "v1.0.0", fixed: "v1.0.1", level: levelImported}}}
+		{id: "GO-1", module: "m", version: "v1.0.0", fixed: "v1.0.1", level: levelImported},
+	}}
 	r.merge(vulnRun{published: map[string]string{"GO-2": "2026-02-01T00:00:00Z"}, advisories: []advisory{
 		{id: "GO-1", module: "m", version: "v1.0.0", fixed: "v1.0.1", level: levelCalled, calls: []callSite{{"b.go", 3}, {"a.go", 9}}},
-		{id: "GO-2", module: "m", version: "v1.0.0", level: levelRequired}}})
+		{id: "GO-2", module: "m", version: "v1.0.0", level: levelRequired},
+	}})
 	r.merge(vulnRun{advisories: []advisory{{id: "GO-1", module: "m", version: "v1.0.0", fixed: "v1.0.1", level: levelRequired, calls: []callSite{{"a.go", 9}}}}})
 	want := []advisory{
 		{id: "GO-1", module: "m", version: "v1.0.0", fixed: "v1.0.1", level: levelCalled, calls: []callSite{{"a.go", 9}, {"b.go", 3}}},

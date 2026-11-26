@@ -157,8 +157,10 @@ func Tree(t testing.TB, dir string) map[string]string {
 }
 
 // removed are the variables Env drops from this process's environment.
-var removed = []string{"CI", "GOFLAGS", "GOTOOLCHAIN", "GOOS", "GOARCH", "GOAMD64", "CGO_ENABLED", "CC",
-	"GOWORK", "GOEXPERIMENT", "GOFIPS140", "GOPRIVATE", "GONOPROXY"}
+var removed = []string{
+	"CI", "GOFLAGS", "GOTOOLCHAIN", "GOOS", "GOARCH", "GOAMD64", "CGO_ENABLED", "CC",
+	"GOWORK", "GOEXPERIMENT", "GOFIPS140", "GOPRIVATE", "GONOPROXY",
+}
 
 // Env returns this process's environment without CI, GOFLAGS, GOTOOLCHAIN,
 // GOOS, GOARCH, GOAMD64, CGO_ENABLED, CC, GOWORK, GOEXPERIMENT and GOFIPS140,

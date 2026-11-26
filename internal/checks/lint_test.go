@@ -62,7 +62,8 @@ func lintCase(t *testing.T, l *ledger.Ledger, files map[string]string, tags repo
 	folder := p.Folder(g, tool)
 	placeFile(t, filepath.Join(folder, tool.Name+floortest.ExeSuffix()))
 	res := checks.Lint.Run(context.Background(), checks.Input{
-		Shared: checks.Shared{Ledger: l, Tools: p, CacheDir: t.TempDir()}, Module: r.Modules[0], Go: g, Tags: tags})
+		Shared: checks.Shared{Ledger: l, Tools: p, CacheDir: t.TempDir()}, Module: r.Modules[0], Go: g, Tags: tags,
+	})
 	return res, runs, folder
 }
 
@@ -76,8 +77,11 @@ func TestLintRunsOncePerTagSet(t *testing.T) {
 		t.Fatalf("runs %q", runs)
 	}
 	config := runs[0][2]
-	want := [][]string{{"run", "--config", config, "./..."}, {"run", "--config", config, "--build-tags", "e2e", "./..."},
-		{"run", "--config", config, "--build-tags", "a,b", "./..."}}
+	want := [][]string{
+		{"run", "--config", config, "./..."},
+		{"run", "--config", config, "--build-tags", "e2e", "./..."},
+		{"run", "--config", config, "--build-tags", "a,b", "./..."},
+	}
 	if !reflect.DeepEqual(runs, want) || !strings.HasPrefix(filepath.Base(config), "config-") {
 		t.Errorf("runs %q, want %q", runs, want)
 	}
@@ -94,8 +98,10 @@ func TestLintNoFinding(t *testing.T) {
 func TestLintAFinding(t *testing.T) {
 	res, dir, _ := lintAt(t, lintRows(), map[string]string{"errcheck.go": "package p\n"}, oneSet,
 		func(string, []string) tools.Output { return tools.Output{Code: 1, Stdout: recorded(t, "errcheck")} })
-	want := checks.Result{Outcome: checks.Fail, Note: "1 finding", Groups: []checks.Group{{Rule: "errcheck", Count: 1,
-		Findings: []checks.Finding{{File: filepath.Join(dir, "errcheck.go"), Line: 7, Col: 14, Message: "Error return value of `os.WriteFile` is not checked"}}}}}
+	want := checks.Result{Outcome: checks.Fail, Note: "1 finding", Groups: []checks.Group{{
+		Rule: "errcheck", Count: 1,
+		Findings: []checks.Finding{{File: filepath.Join(dir, "errcheck.go"), Line: 7, Col: 14, Message: "Error return value of `os.WriteFile` is not checked"}},
+	}}}
 	if !reflect.DeepEqual(res, want) {
 		t.Fatalf("%+v; want %+v", res, want)
 	}
@@ -219,7 +225,8 @@ func TestLintWithNoCacheFolder(t *testing.T) {
 	res := checks.Lint.Run(context.Background(), checks.Input{
 		Shared: checks.Shared{Ledger: lintRows(), Tools: tools.Pinned{Err: errors.New("neither $XDG_CACHE_HOME nor $HOME are defined")}},
 		Module: &repo.Module{Path: ".", Dir: t.TempDir()}, Tags: oneSet,
-		Go: tools.Go{Toolchain: "go1.27.3", Exec: func(context.Context, string, []string, []string) tools.Output { ran = true; return tools.Output{} }}})
+		Go: tools.Go{Toolchain: "go1.27.3", Exec: func(context.Context, string, []string, []string) tools.Output { ran = true; return tools.Output{} }},
+	})
 	if res.Outcome != checks.Error || res.Note != "golangci-lint could not be had" || ran ||
 		!slices.Equal(res.Text, []string{"golangci-lint could not be had: gofloor has no cache folder: neither $XDG_CACHE_HOME nor $HOME are defined"}) {
 		t.Fatalf("%+v, ran %v", res, ran)
@@ -258,7 +265,8 @@ func TestLintStopsWhenTheToolCannotBeHad(t *testing.T) {
 	}}
 	res := checks.Lint.Run(context.Background(), checks.Input{
 		Shared: checks.Shared{Ledger: lintRows(), Tools: tools.Pinned{Dir: floortest.ToolsDir(t)}, CacheDir: t.TempDir()},
-		Module: r.Modules[0], Go: g, Tags: repo.TagPlan{Sets: [][]string{{}, {"x"}}}})
+		Module: r.Modules[0], Go: g, Tags: repo.TagPlan{Sets: [][]string{{}, {"x"}}},
+	})
 	if res.Outcome != checks.Error || res.Note != "golangci-lint could not be had" || installs != 1 || runs != 0 || len(res.Text) != 2 ||
 		res.Text[0] != "golangci-lint v2.15.0 could not be built with go1.27.3" ||
 		!strings.HasPrefix(res.Text[1], "  ") || !strings.Contains(res.Text[1], "golangci-lint") {
@@ -317,7 +325,8 @@ func lintAt(t *testing.T, l *ledger.Ledger, files map[string]string, tags repo.T
 	folder := p.Folder(g, tool)
 	placeFile(t, filepath.Join(folder, tool.Name+floortest.ExeSuffix()))
 	res := checks.Lint.Run(context.Background(), checks.Input{
-		Shared: checks.Shared{Ledger: l, Tools: p, CacheDir: t.TempDir()}, Module: r.Modules[0], Go: g, Tags: tags})
+		Shared: checks.Shared{Ledger: l, Tools: p, CacheDir: t.TempDir()}, Module: r.Modules[0], Go: g, Tags: tags,
+	})
 	return res, dir, folder
 }
 
@@ -396,7 +405,8 @@ func TestAToolThatCannotBeHadAfterAFindingIsFail(t *testing.T) {
 	placeFile(t, filepath.Join(folder, tool.Name+floortest.ExeSuffix()))
 	res := checks.Lint.Run(context.Background(), checks.Input{
 		Shared: checks.Shared{Ledger: l, Tools: p, CacheDir: t.TempDir()}, Module: r.Modules[0], Go: g,
-		Tags: repo.TagPlan{Sets: [][]string{{}, {"x"}}}})
+		Tags: repo.TagPlan{Sets: [][]string{{}, {"x"}}},
+	})
 	first := "golangci-lint v2.15.0 could not be built with go1.27.3"
 	if runs != 1 || res.Outcome != checks.Fail || res.Note != "1 finding" || len(res.Groups) != 1 || res.Groups[0].Rule != "errcheck" ||
 		res.Groups[0].Count != 1 || len(res.Text) != 3 || res.Text[0] != first || !strings.HasPrefix(res.Text[1], "  stat ") || res.Text[2] != folderLine(folder) {
@@ -413,8 +423,10 @@ func TestACandidateOutsideTheModuleIsPrintedOnce(t *testing.T) {
 	res, _, folder := lintAt(t, lintRows(), map[string]string{"a.go": "package p\n"}, oneSet, func(string, []string) tools.Output {
 		return tools.Output{Code: 1, Stdout: document(t, unused(outside, 3), unused(outside, 5), unused(other, 3))}
 	})
-	want := []string{"golangci-lint run reported a file outside the module:",
-		"  " + checks.Printable(other), "  " + checks.Printable(outside), folderLine(folder)}
+	want := []string{
+		"golangci-lint run reported a file outside the module:",
+		"  " + checks.Printable(other), "  " + checks.Printable(outside), folderLine(folder),
+	}
 	if res.Outcome != checks.Error || res.Note != "golangci-lint could not run" || len(res.Groups) != 0 || !slices.Equal(res.Text, want) {
 		t.Fatalf("%+v", res)
 	}
@@ -428,7 +440,8 @@ func TestLintWithNoGolangciLint(t *testing.T) {
 	res := checks.Lint.Run(context.Background(), checks.Input{
 		Shared: checks.Shared{Ledger: l, Tools: tools.Pinned{Dir: floortest.ToolsDir(t)}, CacheDir: t.TempDir()},
 		Module: &repo.Module{Path: ".", Dir: t.TempDir()}, Tags: oneSet,
-		Go: tools.Go{Toolchain: "go1.27.3", Exec: func(context.Context, string, []string, []string) tools.Output { ran = true; return tools.Output{} }}})
+		Go: tools.Go{Toolchain: "go1.27.3", Exec: func(context.Context, string, []string, []string) tools.Output { ran = true; return tools.Output{} }},
+	})
 	if res.Outcome != checks.Error || res.Note != "golangci-lint could not be had" || ran || !slices.Equal(res.Text, []string{"this ledger pins no golangci-lint"}) {
 		t.Fatalf("%+v, ran %v", res, ran)
 	}
@@ -441,7 +454,8 @@ func TestTheConfigurationCannotBeWritten(t *testing.T) {
 	res := checks.Lint.Run(context.Background(), checks.Input{
 		Shared: checks.Shared{Ledger: lintRows(), Tools: tools.Pinned{Dir: floortest.ToolsDir(t)}},
 		Module: &repo.Module{Path: ".", Dir: t.TempDir()}, Tags: oneSet,
-		Go: tools.Go{Toolchain: "go1.27.3", Exec: func(context.Context, string, []string, []string) tools.Output { ran = true; return tools.Output{} }}})
+		Go: tools.Go{Toolchain: "go1.27.3", Exec: func(context.Context, string, []string, []string) tools.Output { ran = true; return tools.Output{} }},
+	})
 	want := []string{`the lint configuration could not be written: gofloor's cache folder "" is not an absolute path`}
 	if res.Outcome != checks.Error || res.Note != "golangci-lint could not run" || ran || !slices.Equal(res.Text, want) {
 		t.Fatalf("%+v, ran %v", res, ran)
@@ -481,7 +495,8 @@ func TestTheGeneratedCountOnTheErrorNotes(t *testing.T) {
 	g := tools.Go{Dir: r.Modules[0].Dir, Toolchain: "go1.27.3", Exec: func(context.Context, string, []string, []string) tools.Output { return tools.Output{} }}
 	res = checks.Lint.Run(context.Background(), checks.Input{
 		Shared: checks.Shared{Ledger: lintRows(), Tools: tools.Pinned{Dir: floortest.ToolsDir(t)}, CacheDir: t.TempDir()},
-		Module: r.Modules[0], Go: g, Tags: oneSet})
+		Module: r.Modules[0], Go: g, Tags: oneSet,
+	})
 	if res.Outcome != checks.Error || res.Note != "golangci-lint could not be had; 1 generated file not linted" {
 		t.Errorf("a tool that could not be had: %+v", res)
 	}
@@ -508,8 +523,10 @@ func TestARowIssueBesideAnIssueThatIsNotARule(t *testing.T) {
 func TestTheFolderLineAfterEachRunThatCouldNotRun(t *testing.T) {
 	res, _, folder := lintCase(t, lintRows(), map[string]string{"a.go": "package p\n"}, repo.TagPlan{Sets: [][]string{{}, {"x"}}},
 		func([]string) tools.Output { return tools.Output{Code: 3, Stderr: "boom\n"} })
-	want := []string{"golangci-lint run exited with 3:", "  boom", folderLine(folder),
-		"golangci-lint run --build-tags x exited with 3:", "  boom", folderLine(folder)}
+	want := []string{
+		"golangci-lint run exited with 3:", "  boom", folderLine(folder),
+		"golangci-lint run --build-tags x exited with 3:", "  boom", folderLine(folder),
+	}
 	if res.Outcome != checks.Error || res.Note != "golangci-lint could not run" || !slices.Equal(res.Text, want) {
 		t.Fatalf("%+v", res)
 	}

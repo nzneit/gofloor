@@ -18,8 +18,10 @@ import (
 // and a file that compiles without them and that run leaves out (rule 13). A
 // failure in either run fails; what the host lacks is a named gap (5.1),
 // whatever the outcome. After: compromised and build.
-var Test = Check{Name: "test", NeedsPackages: true, NeedsDependencies: true,
-	After: []string{"compromised", "build"}, Run: test}
+var Test = Check{
+	Name: "test", NeedsPackages: true, NeedsDependencies: true,
+	After: []string{"compromised", "build"}, Run: test,
+}
 
 // testCommand names the first test run in the results of a run that could not
 // run.
@@ -57,8 +59,10 @@ func test(ctx context.Context, in Input) Result {
 			name = secondCommand
 		}
 		// The error names a file of the repository (X18).
-		return Result{Outcome: Error, Note: name + " could not run",
-			Text: []string{"the shuffle seed could not be computed: " + Printable(err.Error())}}
+		return Result{
+			Outcome: Error, Note: name + " could not run",
+			Text: []string{"the shuffle seed could not be computed: " + Printable(err.Error())},
+		}
 	}
 	note := testNoteParts{host: in.Host, seed: seed, leftFiles: hp.LeftFiles, raceOrCgoFiles: hp.RaceOrCgoFiles}
 	if hp.Packages == 0 && len(hp.Plain) == 0 {
@@ -224,8 +228,10 @@ func judgeRun(name string, cgo, race bool, out tools.Output, module string, onTa
 	}
 	events, bad := decodeEvents(out.Stdout)
 	if bad != "" {
-		run.failed = &Result{Outcome: Error, Note: name + " could not run",
-			Text: []string{"go test printed a line that is not a test event:", "  " + bad}}
+		run.failed = &Result{
+			Outcome: Error, Note: name + " could not run",
+			Text: []string{"go test printed a line that is not a test event:", "  " + bad},
+		}
 		return run
 	}
 	// A toolchain that cannot build a package outside the module, such as
@@ -456,8 +462,10 @@ func (f failures) count(withBuilds bool) int {
 // package and test name (N5; R1, point 7; R4). Its group and lines are empty:
 // each run prints its own.
 func union(fs ...failures) failures {
-	u := failures{tests: byPackage{}, skipped: byPackage{}, reported: byPackage{},
-		packages: map[string]bool{}, builds: map[string]bool{}}
+	u := failures{
+		tests: byPackage{}, skipped: byPackage{}, reported: byPackage{},
+		packages: map[string]bool{}, builds: map[string]bool{},
+	}
 	for _, f := range fs {
 		u.tests.addAll(f.tests)
 		u.skipped.addAll(f.skipped)
@@ -480,8 +488,10 @@ func union(fs ...failures) failures {
 // fail event are recorded whatever failed.
 func readFailures(events []testEvent, withBuilds bool) failures {
 	type test struct{ pkg, name string }
-	f := failures{tests: byPackage{}, skipped: byPackage{}, reported: byPackage{},
-		packages: map[string]bool{}, builds: map[string]bool{}}
+	f := failures{
+		tests: byPackage{}, skipped: byPackage{}, reported: byPackage{},
+		packages: map[string]bool{}, builds: map[string]bool{},
+	}
 	var order []string
 	seen := map[string]bool{}
 	failedTests := byPackage{}

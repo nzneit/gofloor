@@ -130,14 +130,18 @@ func compromised(ctx context.Context, in Input) Result {
 		if len(v.Held) > 0 {
 			text = append(append(text, blockR(v.Held, a.Address)...), blockS(v.Held))
 		}
-		return Result{Outcome: Fail, Note: withRefresh(note, a),
-			Groups: []Group{{Rule: "compromised", Count: len(findings), Findings: findings}}, Text: append(text, tail...)}
+		return Result{
+			Outcome: Fail, Note: withRefresh(note, a),
+			Groups: []Group{{Rule: "compromised", Count: len(findings), Findings: findings}}, Text: append(text, tail...),
+		}
 	case len(v.Held) > 0:
 		note := heldNote(v.Held)
 		text := append(blockR(v.Held, a.Address), blockS(v.Held))
 		if setting {
-			return Result{Outcome: Unverified, Note: withRefresh(note, a), Text: append(text, tail...),
-				Allowed: heldEntry(v.Held, note, reason), HeldUp: true}
+			return Result{
+				Outcome: Unverified, Note: withRefresh(note, a), Text: append(text, tail...),
+				Allowed: heldEntry(v.Held, note, reason), HeldUp: true,
+			}
 		}
 		first := wayOutUnknown
 		for _, h := range v.Held {
@@ -171,8 +175,10 @@ func readGoMod(out tools.Output) (mod goModJSON, r Result, ok bool) {
 		return mod, cannotRead(`the go line "`+mod.Go+`" is not a Go version`, out), false
 	}
 	if c := compareNumbers(major, "1"); c < 0 || c == 0 && compareNumbers(minor, "17") < 0 {
-		return mod, Result{Outcome: Error, Note: goLineNote,
-			Text: []string{"The go line names Go " + Printable(mod.Go) + ", below 1.17." + goLineReason}}, false
+		return mod, Result{
+			Outcome: Error, Note: goLineNote,
+			Text: []string{"The go line names Go " + Printable(mod.Go) + ", below 1.17." + goLineReason},
+		}, false
 	}
 	for _, req := range mod.Require {
 		if !osv.ValidVersion(req.Version) {
@@ -342,12 +348,14 @@ func archiveMissing(a *osv.Archive, setting bool, reason string, floorJSON bool)
 		"The cause may be the server, or this machine's network, proxy or cache folder. Do not change code to fix it.",
 	}
 	if setting {
-		return Result{Outcome: Unverified, Note: missingNote, Text: append(text, blockT(a)...), HeldUp: true,
+		return Result{
+			Outcome: Unverified, Note: missingNote, Text: append(text, blockT(a)...), HeldUp: true,
 			Allowed: []string{
 				"gofloor has no copy of the public OSV archive, and its refresh failed: " + cause,
 				"Reason: " + Printable(reason),
 				"Left unchecked: every dependency of this module.",
-			}}
+			},
+		}
 	}
 	text = append(append(append(text, blockW(wayOutGap, floorJSON, true)...), blockED()...), blockT(a)...)
 	return Result{Outcome: Gap, Note: missingNote, Gap: gapText, Text: text, HeldUp: true}
@@ -516,13 +524,17 @@ func heldEntry(held []osv.Held, note, reason string) []string {
 		if held[0].Unreadable {
 			left = "Left unchecked: whether that record names a dependency of this module."
 		}
-		return []string{"the record " + Printable(held[0].Member) + " in the public OSV archive " + Printable(held[0].Why),
-			"Reason: " + Printable(reason), left}
+		return []string{
+			"the record " + Printable(held[0].Member) + " in the public OSV archive " + Printable(held[0].Why),
+			"Reason: " + Printable(reason), left,
+		}
 	}
 	members := make([]string, len(held))
 	for i, h := range held {
 		members[i] = Printable(h.Member)
 	}
-	return []string{note + ": " + strings.Join(members, ", "), "Reason: " + Printable(reason),
-		"Left unchecked: whether those records name or cover a dependency of this module."}
+	return []string{
+		note + ": " + strings.Join(members, ", "), "Reason: " + Printable(reason),
+		"Left unchecked: whether those records name or cover a dependency of this module.",
+	}
 }

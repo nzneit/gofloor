@@ -31,7 +31,8 @@ func tlsServer(t *testing.T, h http.HandlerFunc, limit time.Duration) (string, *
 	roots := x509.NewCertPool()
 	roots.AddCert(ts.Certificate())
 	return ts.URL + "/Go/all.zip", newClient("gofloor/test", clientOptions{
-		headerTimeout: limit, idleTimeout: limit, maxBody: 64, roots: roots})
+		headerTimeout: limit, idleTimeout: limit, maxBody: 64, roots: roots,
+	})
 }
 
 // TestTheDefaultLimits: the zero options give the limits the spec proposes (6.4, The requests;

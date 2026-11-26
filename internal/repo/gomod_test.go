@@ -11,15 +11,21 @@ func TestParseGoMod(t *testing.T) {
 		name, in string
 		want     GoMod
 	}{
-		{"canonical", "module example.com/m\n\ngo 1.26.0\n\ntoolchain go1.27.3\n",
-			GoMod{Module: "example.com/m", Go: "1.26.0", Toolchain: "go1.27.3"}},
-		{"written by hand",
+		{
+			"canonical", "module example.com/m\n\ngo 1.26.0\n\ntoolchain go1.27.3\n",
+			GoMod{Module: "example.com/m", Go: "1.26.0", Toolchain: "go1.27.3"},
+		},
+		{
+			"written by hand",
 			"module \"example.com/q\" // the path\r\n\r\n// a comment\r\ngo 1.27\r\nrequire (\r\n\texample.com/a v1.0.0 // indirect\r\n)\r\n" +
 				"ignore (\r\n\t./gen\r\n\t`node_modules` // any depth\r\n)\r\nignore ./tmp\r\n",
-			GoMod{Module: "example.com/q", Go: "1.27", Ignore: []string{"./gen", "node_modules", "./tmp"}}},
+			GoMod{Module: "example.com/q", Go: "1.27", Ignore: []string{"./gen", "node_modules", "./tmp"}},
+		},
 		{"default", "module m\ngo 1.26.0\ntoolchain default\n", GoMod{Module: "m", Go: "1.26.0", Toolchain: "default"}},
-		{"forms judged later", "module m\ngo 1.27rc2\ntoolchain go1.27.3-custom\n",
-			GoMod{Module: "m", Go: "1.27rc2", Toolchain: "go1.27.3-custom"}},
+		{
+			"forms judged later", "module m\ngo 1.27rc2\ntoolchain go1.27.3-custom\n",
+			GoMod{Module: "m", Go: "1.27rc2", Toolchain: "go1.27.3-custom"},
+		},
 		{"no go line", "module m\n", GoMod{Module: "m"}},
 		{"ignore( with no space", "module m\nignore(\n\t./node_modules\n)\n", GoMod{Module: "m", Ignore: []string{"./node_modules"}}},
 	}

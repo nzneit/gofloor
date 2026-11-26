@@ -176,10 +176,12 @@ func run(ctx context.Context, inv invocation) int {
 // that the two commands cannot give their checks different values; policy is
 // the root module's settings and root the root module.
 func shared(inv invocation, policy settings.Policy, root *repo.Module) checks.Shared {
-	return checks.Shared{Env: inv.env, Exec: inv.exec, Host: repo.Host(), Dir: inv.dir, Policy: policy,
+	return checks.Shared{
+		Env: inv.env, Exec: inv.exec, Host: repo.Host(), Dir: inv.dir, Policy: policy,
 		OSV: osv.NewLoader(archiveSource(inv)), FloorJSON: root.HasFloorJSON, Ledger: inv.ledger,
 		Tools: tools.Pinned{Dir: inv.toolsDir, Err: inv.cacheDirErr}, CacheDir: inv.cacheDir,
-		VulnDB: inv.vulnDB, Now: inv.now, Dates: inv.dates}
+		VulnDB: inv.vulnDB, Now: inv.now, Dates: inv.dates,
+	}
 }
 
 // inCI reports whether the last CI entry of env is exactly CI=true (C17).

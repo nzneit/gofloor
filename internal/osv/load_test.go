@@ -93,9 +93,11 @@ func serve(t *testing.T, o *origin) Source {
 	t.Cleanup(ts.Close)
 	roots := x509.NewCertPool()
 	roots.AddCert(ts.Certificate())
-	return Source{Dir: filepath.Join(t.TempDir(), "osv"), Address: ts.URL + "/Go/all.zip", UserAgent: "gofloor/test",
+	return Source{
+		Dir: filepath.Join(t.TempDir(), "osv"), Address: ts.URL + "/Go/all.zip", UserAgent: "gofloor/test",
 		Now:  func() time.Time { return clock },
-		opts: clientOptions{headerTimeout: 5 * time.Second, idleTimeout: 5 * time.Second, totalTimeout: 30 * time.Second, roots: roots}}
+		opts: clientOptions{headerTimeout: 5 * time.Second, idleTimeout: 5 * time.Second, totalTimeout: 30 * time.Second, roots: roots},
+	}
 }
 
 // put writes data as s.Dir/all.zip and, when last is not zero, a state file naming it.
@@ -415,8 +417,10 @@ func TestStaleTemporaryFilesAreRemoved(t *testing.T) {
 	s := serve(t, o)
 	s.opts.totalTimeout = 5 * time.Minute
 	put(t, s, good, clock.Add(-25*time.Hour))
-	ages := map[string]time.Duration{"all.zip.tmp-old": 6 * time.Minute, "state.json.tmp-old": 6 * time.Minute,
-		"all.zip.tmp-live": time.Minute, "keep.txt": time.Hour}
+	ages := map[string]time.Duration{
+		"all.zip.tmp-old": 6 * time.Minute, "state.json.tmp-old": 6 * time.Minute,
+		"all.zip.tmp-live": time.Minute, "keep.txt": time.Hour,
+	}
 	for name, age := range ages {
 		path := filepath.Join(s.Dir, name)
 		if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
@@ -474,8 +478,10 @@ func unusedProxy(t *testing.T) clientOptions {
 }
 
 func TestNoCacheFolder(t *testing.T) {
-	s := Source{DirErr: errors.New("$HOME is not defined"), Address: "https://osv.invalid/Go/all.zip", UserAgent: "gofloor/test",
-		Now: func() time.Time { return clock }, opts: unusedProxy(t)}
+	s := Source{
+		DirErr: errors.New("$HOME is not defined"), Address: "https://osv.invalid/Go/all.zip", UserAgent: "gofloor/test",
+		Now: func() time.Time { return clock }, opts: unusedProxy(t),
+	}
 	a := NewLoader(s).Load(context.Background())
 	if a.State != Missing || a.Refresh == nil || a.Refresh.Cause.Error() != "the user's cache folder could not be found: $HOME is not defined" ||
 		a.Refresh.Proxy != "" || a.Path != "" {
@@ -485,8 +491,10 @@ func TestNoCacheFolder(t *testing.T) {
 	if err := os.WriteFile(file, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	s = Source{Dir: filepath.Join(file, "osv"), Address: "https://osv.invalid/Go/all.zip", UserAgent: "gofloor/test",
-		Now: func() time.Time { return clock }, opts: unusedProxy(t)}
+	s = Source{
+		Dir: filepath.Join(file, "osv"), Address: "https://osv.invalid/Go/all.zip", UserAgent: "gofloor/test",
+		Now: func() time.Time { return clock }, opts: unusedProxy(t),
+	}
 	if a := NewLoader(s).Load(context.Background()); a.State != Missing || a.Refresh == nil ||
 		!strings.HasPrefix(a.Refresh.Cause.Error(), "the cache folder "+s.Dir+" cannot be made: ") || a.Refresh.Proxy != "" {
 		t.Fatalf("a cache folder under a file: Load = %+v, refresh %+v", a, a.Refresh)
@@ -541,8 +549,10 @@ func TestACacheFolderThatCannotBeWritten(t *testing.T) {
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 		t.Skip("root can write in a folder with mode 555, and Windows ignores the mode, so a folder that cannot be written cannot be made here")
 	}
-	s := Source{Dir: filepath.Join(t.TempDir(), "osv"), Address: "https://osv.invalid/Go/all.zip", UserAgent: "gofloor/test",
-		Now: func() time.Time { return clock }, opts: unusedProxy(t)}
+	s := Source{
+		Dir: filepath.Join(t.TempDir(), "osv"), Address: "https://osv.invalid/Go/all.zip", UserAgent: "gofloor/test",
+		Now: func() time.Time { return clock }, opts: unusedProxy(t),
+	}
 	if err := os.MkdirAll(s.Dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -576,13 +586,17 @@ func TestTheFailureNamesTheProxy(t *testing.T) {
 		t.Fatal(err)
 	}
 	proxy := &url.URL{Scheme: "http", User: url.UserPassword("user", "secret"), Host: refused.Host}
-	s := Source{Dir: filepath.Join(t.TempDir(), "osv"), Address: "https://osv.invalid/Go/all.zip", UserAgent: "gofloor/test",
-		Now: func() time.Time { return clock }, opts: clientOptions{proxy: http.ProxyURL(proxy)}}
+	s := Source{
+		Dir: filepath.Join(t.TempDir(), "osv"), Address: "https://osv.invalid/Go/all.zip", UserAgent: "gofloor/test",
+		Now: func() time.Time { return clock }, opts: clientOptions{proxy: http.ProxyURL(proxy)},
+	}
 	if a := NewLoader(s).Load(context.Background()); a.Refresh == nil || a.Refresh.Proxy != "http://"+refused.Host {
 		t.Fatalf("Load = %+v, refresh %+v", a, a.Refresh)
 	}
-	s = Source{Dir: filepath.Join(t.TempDir(), "osv"), Address: floortest.RefusingAddress(t), UserAgent: "gofloor/test",
-		Now: func() time.Time { return clock }}
+	s = Source{
+		Dir: filepath.Join(t.TempDir(), "osv"), Address: floortest.RefusingAddress(t), UserAgent: "gofloor/test",
+		Now: func() time.Time { return clock },
+	}
 	if a := NewLoader(s).Load(context.Background()); a.Refresh == nil || a.Refresh.Proxy != "" {
 		t.Fatalf("Load = %+v, refresh %+v", a, a.Refresh)
 	}
@@ -592,8 +606,10 @@ func TestTheFailureNamesTheProxy(t *testing.T) {
 // on it makes no request (9.3).
 func TestTheHarnessCacheFolderIsRead(t *testing.T) {
 	dir := floortest.CacheFolder(t, []floortest.Member{reportA}, clock)
-	s := Source{Dir: filepath.Join(dir, "osv"), Address: floortest.RefusingAddress(t), UserAgent: "gofloor/test",
-		Now: func() time.Time { return clock }}
+	s := Source{
+		Dir: filepath.Join(dir, "osv"), Address: floortest.RefusingAddress(t), UserAgent: "gofloor/test",
+		Now: func() time.Time { return clock },
+	}
 	if a := NewLoader(s).Load(context.Background()); a.State != Ready || len(a.records) != 1 || a.Refresh != nil {
 		t.Fatalf("Load = %+v, refresh %+v", a, a.Refresh)
 	}
@@ -625,9 +641,11 @@ func TestATimeLimitThatEndsDuringTheHead(t *testing.T) {
 	t.Cleanup(ts.Close)
 	roots := x509.NewCertPool()
 	roots.AddCert(ts.Certificate())
-	s := Source{Dir: filepath.Join(t.TempDir(), "osv"), Address: ts.URL + "/Go/all.zip", UserAgent: "gofloor/test",
+	s := Source{
+		Dir: filepath.Join(t.TempDir(), "osv"), Address: ts.URL + "/Go/all.zip", UserAgent: "gofloor/test",
 		Now:  func() time.Time { return clock },
-		opts: clientOptions{headerTimeout: 5 * time.Second, idleTimeout: 5 * time.Second, totalTimeout: 2 * time.Second, roots: roots}}
+		opts: clientOptions{headerTimeout: 5 * time.Second, idleTimeout: 5 * time.Second, totalTimeout: 2 * time.Second, roots: roots},
+	}
 	stale := clock.Add(-25 * time.Hour)
 	put(t, s, good, stale)
 	a := NewLoader(s).Load(context.Background())

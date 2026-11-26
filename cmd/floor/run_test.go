@@ -32,9 +32,11 @@ var testNow = time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
 // value changes that field of the result.
 func testInvocation(t *testing.T, cache, dir string, l *ledger.Ledger, env []string, out io.Writer, args ...string) invocation {
 	t.Helper()
-	return invocation{args: args, dir: dir, env: env, stdout: out, ledger: l, version: "v0.0.0-test", cacheDir: cache,
+	return invocation{
+		args: args, dir: dir, env: env, stdout: out, ledger: l, version: "v0.0.0-test", cacheDir: cache,
 		archive: floortest.RefusingAddress(t), now: func() time.Time { return testNow }, toolsDir: builtTools(t),
-		vulnDB: floortest.VulnDB(t, "default"), dates: testDates}
+		vulnDB: floortest.VulnDB(t, "default"), dates: testDates,
+	}
 }
 
 // testDates is the date lookup of every run in these tests: the dates of the fixed versions that the
@@ -261,9 +263,11 @@ func TestNoUserCacheFolder(t *testing.T) {
 	inv.cacheDirErr, inv.toolsDir = errors.New("neither $XDG_CACHE_HOME nor $HOME are defined"), ""
 	code := run(context.Background(), inv)
 	got := out.String()
-	for _, want := range []string{"\ncompromised       gap ",
+	for _, want := range []string{
+		"\ncompromised       gap ",
 		"\n    Cause: the user's cache folder could not be found: neither $XDG_CACHE_HOME nor $HOME are defined\n",
-		"\nNot verified on this host\n  compromised: gofloor has no copy of the public OSV archive, and its refresh failed, so no dependency was checked\n"} {
+		"\nNot verified on this host\n  compromised: gofloor has no copy of the public OSV archive, and its refresh failed, so no dependency was checked\n",
+	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("output lacks %q:\n%s", want, got)
 		}

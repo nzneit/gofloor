@@ -132,28 +132,61 @@ func TestBuildReadsEachShapeOfFailure(t *testing.T) {
 		findings []checks.Finding // File relative to the module folder
 		lines    []string
 	}{
-		{"main.go: parsing //go:build line: unexpected end of expression\n",
-			[]checks.Finding{{File: "main.go", Message: "parsing //go:build line: unexpected end of expression"}}, nil},
-		{"x.go: parsing //go:build line: unexpected end of expression\n",
-			nil, []string{"x.go: parsing //go:build line: unexpected end of expression"}},
-		{"package example.com/cycle/a\n\timports example.com/cycle/b from a.go\n\timports example.com/cycle/a from b.go: import cycle not allowed\n",
-			nil, []string{"package example.com/cycle/a", "  imports example.com/cycle/b from a.go", "  imports example.com/cycle/a from b.go: import cycle not allowed"}},
-		{"package example.com/testcycle/a\n\timports example.com/testcycle/b from a_test.go\n\timports example.com/testcycle/a from b.go: import cycle not allowed in test\n",
-			nil, []string{"package example.com/testcycle/a", "  imports example.com/testcycle/b from a_test.go", "  imports example.com/testcycle/a from b.go: import cycle not allowed in test"}},
-		{"found packages a (a.go) and b (b.go) in /m/twopkg\n",
-			nil, []string{"found packages a (a.go) and b (b.go) in /m/twopkg"}},
-		{"./main.go:11:14: not enough arguments in call to greeting\n\thave ()\n\twant (string)\n",
-			[]checks.Finding{{File: "main.go", Line: 11, Col: 14, Message: "not enough arguments in call to greeting\n\thave ()\n\twant (string)"}}, nil},
-		{"@MODULE@/other/x.go:3:2: undefined: y\n",
-			[]checks.Finding{{File: "other/x.go", Line: 3, Col: 2, Message: "undefined: y"}}, nil},
-		{"./main.go:3: missing return\n",
-			[]checks.Finding{{File: "main.go", Line: 3, Message: "missing return"}}, nil},
-		{"vet: ./main.go:3:2: undefined: y\n",
-			[]checks.Finding{{File: "main.go", Line: 3, Col: 2, Message: "undefined: y"}}, nil},
-		{"./main.go:3:2: undefined: y\n./main.go:13:2: too many errors\n",
-			[]checks.Finding{{File: "main.go", Line: 3, Col: 2, Message: "undefined: y"}}, []string{"./main.go:13:2: too many errors"}},
-		{"./main.go:3:2: undefined: y\n./main.go:4:2: internal compiler error: panic: boom\n",
-			[]checks.Finding{{File: "main.go", Line: 3, Col: 2, Message: "undefined: y"}}, []string{"./main.go:4:2: internal compiler error: panic: boom"}},
+		{
+			"main.go: parsing //go:build line: unexpected end of expression\n",
+			[]checks.Finding{{File: "main.go", Message: "parsing //go:build line: unexpected end of expression"}},
+			nil,
+		},
+		{
+			"x.go: parsing //go:build line: unexpected end of expression\n",
+			nil,
+			[]string{"x.go: parsing //go:build line: unexpected end of expression"},
+		},
+		{
+			"package example.com/cycle/a\n\timports example.com/cycle/b from a.go\n\timports example.com/cycle/a from b.go: import cycle not allowed\n",
+			nil,
+			[]string{"package example.com/cycle/a", "  imports example.com/cycle/b from a.go", "  imports example.com/cycle/a from b.go: import cycle not allowed"},
+		},
+		{
+			"package example.com/testcycle/a\n\timports example.com/testcycle/b from a_test.go\n\timports example.com/testcycle/a from b.go: import cycle not allowed in test\n",
+			nil,
+			[]string{"package example.com/testcycle/a", "  imports example.com/testcycle/b from a_test.go", "  imports example.com/testcycle/a from b.go: import cycle not allowed in test"},
+		},
+		{
+			"found packages a (a.go) and b (b.go) in /m/twopkg\n",
+			nil,
+			[]string{"found packages a (a.go) and b (b.go) in /m/twopkg"},
+		},
+		{
+			"./main.go:11:14: not enough arguments in call to greeting\n\thave ()\n\twant (string)\n",
+			[]checks.Finding{{File: "main.go", Line: 11, Col: 14, Message: "not enough arguments in call to greeting\n\thave ()\n\twant (string)"}},
+			nil,
+		},
+		{
+			"@MODULE@/other/x.go:3:2: undefined: y\n",
+			[]checks.Finding{{File: "other/x.go", Line: 3, Col: 2, Message: "undefined: y"}},
+			nil,
+		},
+		{
+			"./main.go:3: missing return\n",
+			[]checks.Finding{{File: "main.go", Line: 3, Message: "missing return"}},
+			nil,
+		},
+		{
+			"vet: ./main.go:3:2: undefined: y\n",
+			[]checks.Finding{{File: "main.go", Line: 3, Col: 2, Message: "undefined: y"}},
+			nil,
+		},
+		{
+			"./main.go:3:2: undefined: y\n./main.go:13:2: too many errors\n",
+			[]checks.Finding{{File: "main.go", Line: 3, Col: 2, Message: "undefined: y"}},
+			[]string{"./main.go:13:2: too many errors"},
+		},
+		{
+			"./main.go:3:2: undefined: y\n./main.go:4:2: internal compiler error: panic: boom\n",
+			[]checks.Finding{{File: "main.go", Line: 3, Col: 2, Message: "undefined: y"}},
+			[]string{"./main.go:4:2: internal compiler error: panic: boom"},
+		},
 	}
 	for _, tt := range tests {
 		in := input(t, floortest.Fixture(t, "clean"), floortest.Env(t))

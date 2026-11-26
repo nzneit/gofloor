@@ -52,8 +52,10 @@ func vulnerabilities(ctx context.Context, in Input) Result {
 	}
 	// Without a cache folder nothing is written.
 	if in.Tools.Err != nil {
-		return Result{Outcome: Error, Note: vulnNotHad,
-			Text: []string{Printable("govulncheck could not be had: gofloor has no cache folder: " + in.Tools.Err.Error())}}
+		return Result{
+			Outcome: Error, Note: vulnNotHad,
+			Text: []string{Printable("govulncheck could not be had: gofloor has no cache folder: " + in.Tools.Err.Error())},
+		}
 	}
 
 	var merged vulnRun

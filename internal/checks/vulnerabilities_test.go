@@ -64,8 +64,10 @@ func vulnStream(advs ...adv) string {
 		}
 		trace := []any{first}
 		if a.level == "called" && a.file != "" {
-			trace = append(trace, map[string]any{"module": "example.com/m", "package": "example.com/m", "function": "main",
-				"position": map[string]any{"filename": a.file, "line": a.line}})
+			trace = append(trace, map[string]any{
+				"module": "example.com/m", "package": "example.com/m", "function": "main",
+				"position": map[string]any{"filename": a.file, "line": a.line},
+			})
 		}
 		finding := map[string]any{"osv": a.id, "trace": trace}
 		if a.fixed != "" {
@@ -90,7 +92,8 @@ func vulnCase(t *testing.T, policy settings.Policy, now time.Time, dates checks.
 // tags and govulncheck answering reply(its arguments). It returns the result, the argument lists
 // govulncheck got and the folder of the tool.
 func vulnCheck(t *testing.T, policy settings.Policy, now time.Time, dates checks.DateLookup, address string, tags repo.TagPlan,
-	reply func(args []string) tools.Output) (checks.Result, [][]string, string) {
+	reply func(args []string) tools.Output,
+) (checks.Result, [][]string, string) {
 	t.Helper()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.com/m\n\ngo 1.26.0\n\nrequire example.com/parser v1.4.0\n"), 0o600); err != nil {
@@ -111,9 +114,12 @@ func vulnCheck(t *testing.T, policy settings.Policy, now time.Time, dates checks
 	folder := p.Folder(g, tool)
 	placeFile(t, filepath.Join(folder, tool.Name+floortest.ExeSuffix()))
 	res := checks.Vulnerabilities.Run(context.Background(), checks.Input{
-		Shared: checks.Shared{Dir: dir, Policy: policy, Ledger: l, Tools: p, CacheDir: t.TempDir(), VulnDB: address,
-			Now: func() time.Time { return now }, Dates: dates},
-		Module: m, Go: g, Tags: tags})
+		Shared: checks.Shared{
+			Dir: dir, Policy: policy, Ledger: l, Tools: p, CacheDir: t.TempDir(), VulnDB: address,
+			Now: func() time.Time { return now }, Dates: dates,
+		},
+		Module: m, Go: g, Tags: tags,
+	})
 	return res, runs, folder
 }
 
@@ -166,35 +172,65 @@ func TestTheGraceClock(t *testing.T) {
 		note    string
 		lines   []string // the group's Lines when FAIL, else Text
 	}{
-		{"past grace", standard, on("example.com/parser", "v1.4.1", jan4), parser("2026-01-05T00:00:00Z", "called"), checks.Fail, "1 past grace",
-			[]string{"GO-2026-0201  example.com/parser v1.4.0  FAIL  past grace since 2026-01-19", called, fix}},
-		{"inside grace", standard, on("example.com/parser", "v1.4.1", jan4), parser("2026-11-10T00:00:00Z", "called"), checks.OK, "1 inside grace",
-			[]string{"GO-2026-0201  example.com/parser v1.4.0  warning  fails from 2026-11-24", called, fix}},
-		{"a late fix gets the period", standard, on("example.com/parser", "v1.4.1", time.Date(2026, 11, 15, 8, 0, 0, 0, time.UTC)), parser("2026-01-05T00:00:00Z", "called"), checks.OK, "1 inside grace",
-			[]string{"GO-2026-0201  example.com/parser v1.4.0  warning  fails from 2026-11-29", called, fix}},
-		{"a fixed version dated after the clock", standard, on("example.com/parser", "v1.4.1", time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)), parser("2026-01-05T00:00:00Z", "called"), checks.Fail, "1 past grace",
-			[]string{"GO-2026-0201  example.com/parser v1.4.0  FAIL  past grace since 2026-01-19", called,
-				"  The clock starts at the publication on 2026-01-05: the date of example.com/parser@v1.4.1 lies after this run's clock.", fix}},
-		{"a fixed version whose date cannot be read", standard, on("", "", time.Time{}), parser("2026-01-05T00:00:00Z", "called"), checks.Fail, "1 past grace",
-			[]string{"GO-2026-0201  example.com/parser v1.4.0  FAIL  past grace since 2026-01-19", called,
-				"  The clock starts at the publication on 2026-01-05: the date of example.com/parser@v1.4.1 could not be read.", fix}},
-		{"the UTC day", standard, on("example.com/parser", "v1.4.1", jan4), parser("2026-11-05T23:30:00-02:00", "called"), checks.Fail, "1 past grace",
-			[]string{"GO-2026-0201  example.com/parser v1.4.0  FAIL  past grace since 2026-11-20", called, fix}},
-		{"no published fix", standard, on("", "", time.Time{}), adv{"GO-2026-0203", "example.com/parser", "v1.4.0", "", "2026-11-01T00:00:00Z", "called", "load.go", 9}, checks.OK, "1 with no published fix",
-			[]string{"GO-2026-0203  example.com/parser v1.4.0  no published fix", called}},
+		{
+			"past grace", standard, on("example.com/parser", "v1.4.1", jan4), parser("2026-01-05T00:00:00Z", "called"), checks.Fail, "1 past grace",
+			[]string{"GO-2026-0201  example.com/parser v1.4.0  FAIL  past grace since 2026-01-19", called, fix},
+		},
+		{
+			"inside grace", standard, on("example.com/parser", "v1.4.1", jan4), parser("2026-11-10T00:00:00Z", "called"), checks.OK, "1 inside grace",
+			[]string{"GO-2026-0201  example.com/parser v1.4.0  warning  fails from 2026-11-24", called, fix},
+		},
+		{
+			"a late fix gets the period", standard, on("example.com/parser", "v1.4.1", time.Date(2026, 11, 15, 8, 0, 0, 0, time.UTC)), parser("2026-01-05T00:00:00Z", "called"), checks.OK, "1 inside grace",
+			[]string{"GO-2026-0201  example.com/parser v1.4.0  warning  fails from 2026-11-29", called, fix},
+		},
+		{
+			"a fixed version dated after the clock", standard, on("example.com/parser", "v1.4.1", time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)), parser("2026-01-05T00:00:00Z", "called"), checks.Fail, "1 past grace",
+			[]string{
+				"GO-2026-0201  example.com/parser v1.4.0  FAIL  past grace since 2026-01-19", called,
+				"  The clock starts at the publication on 2026-01-05: the date of example.com/parser@v1.4.1 lies after this run's clock.", fix,
+			},
+		},
+		{
+			"a fixed version whose date cannot be read", standard, on("", "", time.Time{}), parser("2026-01-05T00:00:00Z", "called"), checks.Fail, "1 past grace",
+			[]string{
+				"GO-2026-0201  example.com/parser v1.4.0  FAIL  past grace since 2026-01-19", called,
+				"  The clock starts at the publication on 2026-01-05: the date of example.com/parser@v1.4.1 could not be read.", fix,
+			},
+		},
+		{
+			"the UTC day", standard, on("example.com/parser", "v1.4.1", jan4), parser("2026-11-05T23:30:00-02:00", "called"), checks.Fail, "1 past grace",
+			[]string{"GO-2026-0201  example.com/parser v1.4.0  FAIL  past grace since 2026-11-20", called, fix},
+		},
+		{
+			"no published fix", standard, on("", "", time.Time{}),
+			adv{"GO-2026-0203", "example.com/parser", "v1.4.0", "", "2026-11-01T00:00:00Z", "called", "load.go", 9},
+			checks.OK, "1 with no published fix",
+			[]string{"GO-2026-0203  example.com/parser v1.4.0  no published fix", called},
+		},
 		{"required does not count under standard", standard, on("example.com/parser", "v1.4.1", jan4), parser("2026-11-19T00:00:00Z", "required"), checks.OK, "", nil},
-		{"strict counts it with no grace", strict, on("example.com/parser", "v1.4.1", jan4), parser("2026-11-19T00:00:00Z", "required"), checks.Fail, "1 past grace",
-			[]string{"GO-2026-0201  example.com/parser v1.4.0  FAIL  past grace since 2026-11-19", "  Required at go.mod:5", fix}},
+		{
+			"strict counts it with no grace", strict, on("example.com/parser", "v1.4.1", jan4), parser("2026-11-19T00:00:00Z", "required"), checks.Fail, "1 past grace",
+			[]string{"GO-2026-0201  example.com/parser v1.4.0  FAIL  past grace since 2026-11-19", "  Required at go.mod:5", fix},
+		},
 		{"a called advisory with no call site in the module", standard, on("example.com/parser", "v1.4.1", jan4), adv{"GO-2026-0201", "example.com/parser", "v1.4.0", "v1.4.1", "2026-01-05T00:00:00Z", "called", "", 0}, checks.Fail, "1 past grace", []string{"GO-2026-0201  example.com/parser v1.4.0  FAIL  past grace since 2026-01-19", "  Required at go.mod:5", fix}},
-		{"imported counts under a policy that counts imported", importedCounts, on("example.com/parser", "v1.4.1", jan4), parser("2026-01-05T00:00:00Z", "imported"), checks.Fail, "1 past grace",
-			[]string{"GO-2026-0201  example.com/parser v1.4.0  FAIL  past grace since 2026-01-19", "  Required at go.mod:5", fix}},
+		{
+			"imported counts under a policy that counts imported", importedCounts, on("example.com/parser", "v1.4.1", jan4), parser("2026-01-05T00:00:00Z", "imported"), checks.Fail, "1 past grace",
+			[]string{"GO-2026-0201  example.com/parser v1.4.0  FAIL  past grace since 2026-01-19", "  Required at go.mod:5", fix},
+		},
 		{"required does not count under a policy that counts imported", importedCounts, on("example.com/parser", "v1.4.1", jan4), parser("2026-01-05T00:00:00Z", "required"), checks.OK, "", nil},
-		{"the standard library at imported", importedCounts, on("golang.org/toolchain", "v0.0.1-go1.27.4.linux-amd64", jan4),
-			adv{"GO-2026-0205", "stdlib", "v1.27.3", "v1.27.4", "2026-01-05T00:00:00Z", "imported", "", 0}, checks.Fail, "1 past grace",
-			[]string{"GO-2026-0205  stdlib v1.27.3  FAIL  past grace since 2026-01-19", "  Fix: go get toolchain@go1.27.4"}},
-		{"the standard library", standard, on("golang.org/toolchain", "v0.0.1-go1.27.4.linux-amd64", time.Date(2026, 5, 28, 0, 0, 0, 0, time.UTC)),
-			adv{"GO-2026-0205", "stdlib", "v1.27.3", "v1.27.4", "2026-06-01T00:00:00Z", "called", "load.go", 9}, checks.Fail, "1 past grace",
-			[]string{"GO-2026-0205  stdlib v1.27.3  FAIL  past grace since 2026-06-15", called, "  Fix: go get toolchain@go1.27.4"}},
+		{
+			"the standard library at imported", importedCounts, on("golang.org/toolchain", "v0.0.1-go1.27.4.linux-amd64", jan4),
+			adv{"GO-2026-0205", "stdlib", "v1.27.3", "v1.27.4", "2026-01-05T00:00:00Z", "imported", "", 0},
+			checks.Fail, "1 past grace",
+			[]string{"GO-2026-0205  stdlib v1.27.3  FAIL  past grace since 2026-01-19", "  Fix: go get toolchain@go1.27.4"},
+		},
+		{
+			"the standard library", standard, on("golang.org/toolchain", "v0.0.1-go1.27.4.linux-amd64", time.Date(2026, 5, 28, 0, 0, 0, 0, time.UTC)),
+			adv{"GO-2026-0205", "stdlib", "v1.27.3", "v1.27.4", "2026-06-01T00:00:00Z", "called", "load.go", 9},
+			checks.Fail, "1 past grace",
+			[]string{"GO-2026-0205  stdlib v1.27.3  FAIL  past grace since 2026-06-15", called, "  Fix: go get toolchain@go1.27.4"},
+		},
 		{"a standard library fix that is not a stable release", standard, noLookup(t), adv{"GO-2026-0205", "stdlib", "v1.27.3", "v1.28.0-rc.1", "2026-06-01T00:00:00Z", "called", "load.go", 9}, checks.Fail, "1 past grace", []string{"GO-2026-0205  stdlib v1.27.3  FAIL  past grace since 2026-06-15", called, "  The clock starts at the publication on 2026-06-01: the fix, v1.28.0-rc.1, is not a stable Go release, and gofloor reads no date for it.", "  Fix: raise the toolchain line to a stable Go release that holds the fix (govulncheck names v1.28.0-rc.1)"}},
 	}
 	for _, tt := range tests {
@@ -235,8 +271,10 @@ func TestTheNoteCountsEachState(t *testing.T) {
 		{"GO-2026-0202", "example.com/parser", "v1.4.0", "v1.4.1", "2026-11-10T00:00:00Z", "called", "load.go", 9},
 		{"GO-2026-0203", "example.com/parser", "v1.4.0", "", "2026-11-01T00:00:00Z", "called", "load.go", 9},
 	}
-	warning := []string{"GO-2026-0202  example.com/parser v1.4.0  warning  fails from 2026-11-24",
-		"  Called from load.go:9", "  Fix: go get example.com/parser@v1.4.1"}
+	warning := []string{
+		"GO-2026-0202  example.com/parser v1.4.0  warning  fails from 2026-11-24",
+		"  Called from load.go:9", "  Fix: go get example.com/parser@v1.4.1",
+	}
 	unfixed := []string{"GO-2026-0203  example.com/parser v1.4.0  no published fix", "  Called from load.go:9"}
 	res := vulnCase(t, standard, noon, on("example.com/parser", "v1.4.1", jan4), tools.Output{Stdout: vulnStream(advs...)})
 	if res.Outcome != checks.Fail || res.Note != "1 past grace, 1 inside it, 1 with no published fix" || res.Groups[0].Count != 1 ||
@@ -354,19 +392,33 @@ func TestMoreOfTheClock(t *testing.T) {
 		note    string
 		lines   []string // the group's Lines when FAIL, else Text
 	}{
-		{"imported does not count under standard", on("example.com/parser", "v1.4.1", jan4),
-			adv{"GO-2026-0201", "example.com/parser", "v1.4.0", "v1.4.1", "2026-01-05T00:00:00Z", "imported", "", 0}, checks.OK, "", nil},
-		{"a late fix of the standard library gets the period", on("golang.org/toolchain", "v0.0.1-go1.27.4.linux-amd64", time.Date(2026, 11, 15, 8, 0, 0, 0, time.UTC)),
+		{
+			"imported does not count under standard", on("example.com/parser", "v1.4.1", jan4),
+			adv{"GO-2026-0201", "example.com/parser", "v1.4.0", "v1.4.1", "2026-01-05T00:00:00Z", "imported", "", 0},
+			checks.OK, "", nil,
+		},
+		{
+			"a late fix of the standard library gets the period", on("golang.org/toolchain", "v0.0.1-go1.27.4.linux-amd64", time.Date(2026, 11, 15, 8, 0, 0, 0, time.UTC)),
 			stdlib("2026-01-05T00:00:00Z"), checks.OK, "1 inside grace",
-			[]string{"GO-2026-0205  stdlib v1.27.3  warning  fails from 2026-11-29", called, "  Fix: go get toolchain@go1.27.4"}},
-		{"a standard library fix whose date cannot be read", on("", "", time.Time{}), stdlib("2026-06-01T00:00:00Z"), checks.Fail, "1 past grace",
-			[]string{"GO-2026-0205  stdlib v1.27.3  FAIL  past grace since 2026-06-15", called,
-				"  The clock starts at the publication on 2026-06-01: the date of go1.27.4 could not be read.", "  Fix: go get toolchain@go1.27.4"}},
-		{"the clock line names the publication's UTC day", on("", "", time.Time{}),
-			adv{"GO-2026-0201", "example.com/parser", "v1.4.0", "v1.4.1", "2026-01-05T23:30:00-02:00", "called", "load.go", 9}, checks.Fail, "1 past grace",
-			[]string{"GO-2026-0201  example.com/parser v1.4.0  FAIL  past grace since 2026-01-20", called,
+			[]string{"GO-2026-0205  stdlib v1.27.3  warning  fails from 2026-11-29", called, "  Fix: go get toolchain@go1.27.4"},
+		},
+		{
+			"a standard library fix whose date cannot be read", on("", "", time.Time{}), stdlib("2026-06-01T00:00:00Z"), checks.Fail, "1 past grace",
+			[]string{
+				"GO-2026-0205  stdlib v1.27.3  FAIL  past grace since 2026-06-15", called,
+				"  The clock starts at the publication on 2026-06-01: the date of go1.27.4 could not be read.", "  Fix: go get toolchain@go1.27.4",
+			},
+		},
+		{
+			"the clock line names the publication's UTC day", on("", "", time.Time{}),
+			adv{"GO-2026-0201", "example.com/parser", "v1.4.0", "v1.4.1", "2026-01-05T23:30:00-02:00", "called", "load.go", 9},
+			checks.Fail, "1 past grace",
+			[]string{
+				"GO-2026-0201  example.com/parser v1.4.0  FAIL  past grace since 2026-01-20", called,
 				"  The clock starts at the publication on 2026-01-06: the date of example.com/parser@v1.4.1 could not be read.",
-				"  Fix: go get example.com/parser@v1.4.1"}},
+				"  Fix: go get example.com/parser@v1.4.1",
+			},
+		},
 	}
 	for _, tt := range tests {
 		res := vulnCase(t, standard, noon, tt.dates, tools.Output{Stdout: vulnStream(tt.a)})
@@ -398,8 +450,10 @@ func TestAnAdvisoryWithNoOsvMessage(t *testing.T) {
 
 // gapOut is a run of govulncheck that could not reach the Go vulnerability database.
 func gapOut() tools.Output {
-	return tools.Output{Code: 1, Stdout: "{\"config\":{}}\n",
-		Stderr: "govulncheck: fetching vulnerabilities: Get \"" + checks.GoVulnDB + "/index/modules.json.gz\": dial tcp: connection refused\n"}
+	return tools.Output{
+		Code: 1, Stdout: "{\"config\":{}}\n",
+		Stderr: "govulncheck: fetching vulnerabilities: Get \"" + checks.GoVulnDB + "/index/modules.json.gz\": dial tcp: connection refused\n",
+	}
 }
 
 // TestAGapBesideAFailure: a tag set that is the gap, beside a tag set with an advisory past grace,
@@ -455,11 +509,16 @@ func TestAToolThatCannotBeHadAfterAnAdvisoryIsFail(t *testing.T) {
 	folder := p.Folder(g, tool)
 	placeFile(t, filepath.Join(folder, tool.Name+floortest.ExeSuffix()))
 	res := checks.Vulnerabilities.Run(context.Background(), checks.Input{
-		Shared: checks.Shared{Dir: dir, Policy: standard, Ledger: l, Tools: p, CacheDir: t.TempDir(), VulnDB: "file:///db",
-			Now: func() time.Time { return noon }, Dates: on("example.com/parser", "v1.4.1", jan4)},
-		Module: m, Go: g, Tags: repo.TagPlan{Sets: [][]string{{}, {"x"}}}})
-	lines := []string{"GO-2026-0201  example.com/parser v1.4.0  FAIL  past grace since 2026-01-19",
-		"  Called from load.go:9", "  Fix: go get example.com/parser@v1.4.1"}
+		Shared: checks.Shared{
+			Dir: dir, Policy: standard, Ledger: l, Tools: p, CacheDir: t.TempDir(), VulnDB: "file:///db",
+			Now: func() time.Time { return noon }, Dates: on("example.com/parser", "v1.4.1", jan4),
+		},
+		Module: m, Go: g, Tags: repo.TagPlan{Sets: [][]string{{}, {"x"}}},
+	})
+	lines := []string{
+		"GO-2026-0201  example.com/parser v1.4.0  FAIL  past grace since 2026-01-19",
+		"  Called from load.go:9", "  Fix: go get example.com/parser@v1.4.1",
+	}
 	first := "govulncheck v1.10.0 could not be built with go1.27.3"
 	if runs != 1 || res.Outcome != checks.Fail || res.Note != "1 past grace" || len(res.Groups) != 1 ||
 		!slices.Equal(res.Groups[0].Lines, lines) || len(res.Text) != 3 || res.Text[0] != first ||
@@ -472,8 +531,10 @@ func TestAToolThatCannotBeHadAfterAnAdvisoryIsFail(t *testing.T) {
 func TestTheSameGapFromTwoTagSets(t *testing.T) {
 	res, runs, _ := vulnCheck(t, standard, noon, noLookup(t), checks.GoVulnDB, repo.TagPlan{Sets: [][]string{{}, {"x"}}},
 		func([]string) tools.Output { return gapOut() })
-	want := []string{"govulncheck could not reach the Go vulnerability database:", "  " + strings.TrimSuffix(gapOut().Stderr, "\n"),
-		"The cause is in this machine's network, its proxy or the database's server, not in this code. Do not change code to fix it."}
+	want := []string{
+		"govulncheck could not reach the Go vulnerability database:", "  " + strings.TrimSuffix(gapOut().Stderr, "\n"),
+		"The cause is in this machine's network, its proxy or the database's server, not in this code. Do not change code to fix it.",
+	}
 	if len(runs) != 2 || res.Outcome != checks.Gap || !slices.Equal(res.Text, want) {
 		t.Fatalf("%+v, runs %q", res, runs)
 	}
@@ -522,8 +583,11 @@ func TestVulnerabilitiesRunsThatCouldNotRun(t *testing.T) {
 		first string
 		whole bool
 	}{
-		{"could not start", nil, tools.Output{Code: -1, Err: errors.New("fork/exec govulncheck: permission denied"), Stdout: vulnStream(), Stderr: refused},
-			"govulncheck could not start or was stopped: fork/exec govulncheck: permission denied", false},
+		{
+			"could not start", nil,
+			tools.Output{Code: -1, Err: errors.New("fork/exec govulncheck: permission denied"), Stdout: vulnStream(), Stderr: refused},
+			"govulncheck could not start or was stopped: fork/exec govulncheck: permission denied", false,
+		},
 		{"not JSON", []string{"a", "b"}, tools.Output{Stdout: "not JSON\n"}, notJSON, true},
 		{"no message", nil, tools.Output{}, "govulncheck printed what gofloor cannot read: no message", false},
 	}
@@ -552,8 +616,11 @@ func TestVulnerabilitiesWhenTheToolCannotBeHad(t *testing.T) {
 		text   []string
 	}{
 		{"no govulncheck", &ledger.Ledger{}, tools.Pinned{Dir: floortest.ToolsDir(t)}, []string{"this ledger pins no govulncheck"}},
-		{"no cache folder", vulnLedger(), tools.Pinned{Err: errors.New("neither $XDG_CACHE_HOME nor $HOME are defined")},
-			[]string{"govulncheck could not be had: gofloor has no cache folder: neither $XDG_CACHE_HOME nor $HOME are defined"}},
+		{
+			"no cache folder", vulnLedger(),
+			tools.Pinned{Err: errors.New("neither $XDG_CACHE_HOME nor $HOME are defined")},
+			[]string{"govulncheck could not be had: gofloor has no cache folder: neither $XDG_CACHE_HOME nor $HOME are defined"},
+		},
 		{"a relative tools' folder", vulnLedger(), tools.Pinned{Dir: "tools"}, []string{"govulncheck could not be had: the tools' folder \"tools\" is not an absolute path"}},
 	}
 	for _, tt := range tests {
@@ -561,7 +628,8 @@ func TestVulnerabilitiesWhenTheToolCannotBeHad(t *testing.T) {
 		res := checks.Vulnerabilities.Run(context.Background(), checks.Input{
 			Shared: checks.Shared{Policy: standard, Ledger: tt.ledger, Tools: tt.tools, VulnDB: "file:///db", Now: func() time.Time { return noon }, Dates: noLookup(t)},
 			Module: &repo.Module{Path: ".", Dir: t.TempDir()}, Tags: oneSet,
-			Go: tools.Go{Toolchain: "go1.27.3", Exec: func(context.Context, string, []string, []string) tools.Output { ran = true; return tools.Output{} }}})
+			Go: tools.Go{Toolchain: "go1.27.3", Exec: func(context.Context, string, []string, []string) tools.Output { ran = true; return tools.Output{} }},
+		})
 		if res.Outcome != checks.Error || res.Note != "govulncheck could not be had" || ran || !slices.Equal(res.Text, tt.text) {
 			t.Errorf("%s: %+v, ran %v", tt.name, res, ran)
 		}

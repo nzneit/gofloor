@@ -200,8 +200,10 @@ func (g Go) hostEnv(cgo bool) []string {
 // env returns g.Env without the entries whose names every mode sets or own
 // sets, followed by the variables every mode sets and then own.
 func (g Go) env(own ...string) []string {
-	set := append([]string{"GOTOOLCHAIN=" + g.Toolchain, "GOWORK=off", "GOFLAGS=-buildvcs=false",
-		"GOEXPERIMENT=,", "GOFIPS140=off"}, own...)
+	set := append([]string{
+		"GOTOOLCHAIN=" + g.Toolchain, "GOWORK=off", "GOFLAGS=-buildvcs=false",
+		"GOEXPERIMENT=,", "GOFIPS140=off",
+	}, own...)
 	env := make([]string, 0, len(g.Env)+len(set))
 	for _, e := range g.Env {
 		if !setsName(set, name(e)) {

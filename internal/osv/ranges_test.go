@@ -288,8 +288,10 @@ func TestDescribe(t *testing.T) {
 		{list(sem(`{"introduced":"0"}`, `{"limit":"1.0.0"}`)), "", false, "introduced 0, limit 1.0.0"},
 		{`[{"type":"ECOSYSTEM","events":[{"introduced":"0"}]}]`, "", true, "introduced 0"},
 		{`[{"type":"GIT","events":[{"introduced":"0"}]}]`, "", false, "introduced 0"},
-		{list(sem(`{"introduced":"1.0.0"}`, `{"fixed":"1.5.0"}`), sem(`{"introduced":"0.1.0"}`, `{"limit":"0.5.0"}`)), "", false,
-			"introduced 1.0.0, fixed 1.5.0; introduced 0.1.0, limit 0.5.0"},
+		{
+			list(sem(`{"introduced":"1.0.0"}`, `{"fixed":"1.5.0"}`), sem(`{"introduced":"0.1.0"}`, `{"limit":"0.5.0"}`)), "", false,
+			"introduced 1.0.0, fixed 1.5.0; introduced 0.1.0, limit 0.5.0",
+		},
 		{"", `["1.0.0","1.3.0"]`, false, "versions 1.0.0, 1.3.0"},
 		{"", `[1,"1.0.0"]`, false, "versions 1.0.0"},
 		{list(sem(`{"introduced":"1.0.0"}`, `{"fixed":"2.0.0"}`)), `["0.5.0"]`, false, "introduced 1.0.0, fixed 2.0.0; versions 0.5.0"},

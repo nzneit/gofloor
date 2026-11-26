@@ -73,8 +73,10 @@ func lintPrepare(in Input) (setup lintSetup, res Result, ok bool) {
 	}
 	// Without a cache folder nothing is written (W6).
 	if in.Tools.Err != nil {
-		return lintSetup{}, Result{Outcome: Error, Note: lintNotHad,
-			Text: []string{Printable("golangci-lint could not be had: gofloor has no cache folder: " + in.Tools.Err.Error())}}, false
+		return lintSetup{}, Result{
+			Outcome: Error, Note: lintNotHad,
+			Text: []string{Printable("golangci-lint could not be had: gofloor has no cache folder: " + in.Tools.Err.Error())},
+		}, false
 	}
 	config, err := writeLintConfig(in.CacheDir, LintConfig(in.Ledger))
 	if err != nil {

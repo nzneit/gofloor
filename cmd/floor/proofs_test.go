@@ -140,16 +140,24 @@ func TestALineOfManyTagsIsAnError(t *testing.T) {
 
 func TestRefusals(t *testing.T) {
 	tests := []struct{ goMod, cause, note string }{
-		{"module example.com/r\n\ngo 1.25.0\n",
-			"The go line names Go 1.25, a release this gofloor version was not proven with. Supported releases: 1.26, 1.27.", "Go release not supported"},
-		{"module example.com/r\n",
-			"go.mod has no go line, which the Go command reads as go 1.16, a release this gofloor version was not proven with. Supported releases: 1.26, 1.27.", "Go release not supported"},
-		{"module example.com/r\n\ngo 1.27.0\n\ntoolchain go1.26.0\n",
+		{
+			"module example.com/r\n\ngo 1.25.0\n",
+			"The go line names Go 1.25, a release this gofloor version was not proven with. Supported releases: 1.26, 1.27.", "Go release not supported",
+		},
+		{
+			"module example.com/r\n",
+			"go.mod has no go line, which the Go command reads as go 1.16, a release this gofloor version was not proven with. Supported releases: 1.26, 1.27.", "Go release not supported",
+		},
+		{
+			"module example.com/r\n\ngo 1.27.0\n\ntoolchain go1.26.0\n",
 			"The toolchain line go1.26.0 is older than the go line 1.27.0. For this repository's owners: remove the toolchain line, or raise it to go1.27.0 or later.",
-			"toolchain line refused"},
-		{"module example.com/r\n\ngo 1.26.0\n\ntoolchain default\n",
+			"toolchain line refused",
+		},
+		{
+			"module example.com/r\n\ngo 1.26.0\n\ntoolchain default\n",
 			"The toolchain line reads default. For this repository's owners: remove it, or write toolchain go1.26.0 or later.",
-			"toolchain line refused"},
+			"toolchain line refused",
+		},
 	}
 	for _, tt := range tests {
 		dir := floortest.WriteModule(t, map[string]string{"go.mod": tt.goMod, "main.go": "package main\n\nfunc main() {}\n"})
@@ -309,12 +317,18 @@ func TestTestsLeftOutOfTheFirstRunRunInTheSecond(t *testing.T) {
 		fixture, file, failing, pkg, passing string
 		needsCgo                             bool // whether the passing variant also needs cgo in the first run
 	}{
-		{"test-norace", "slow/slow_test.go", "TestWithoutTheRaceDetector", "./slow",
-			"//go:build !race\n\npackage slow\n\nimport \"testing\"\n\nfunc TestWithoutTheRaceDetector(t *testing.T) {}\n", false},
-		{"test-nocgo", "pure/pure_test.go", "TestWithoutCgo", "./pure",
-			"//go:build !cgo\n\npackage pure\n\nimport \"testing\"\n\nfunc TestWithoutCgo(t *testing.T) {}\n", true},
-		{"test-norace-file", "allocs_test.go", "TestAllocs", ".",
-			"//go:build !race\n\npackage add\n\nimport \"testing\"\n\nfunc TestAllocs(t *testing.T) {}\n", false},
+		{
+			"test-norace", "slow/slow_test.go", "TestWithoutTheRaceDetector", "./slow",
+			"//go:build !race\n\npackage slow\n\nimport \"testing\"\n\nfunc TestWithoutTheRaceDetector(t *testing.T) {}\n", false,
+		},
+		{
+			"test-nocgo", "pure/pure_test.go", "TestWithoutCgo", "./pure",
+			"//go:build !cgo\n\npackage pure\n\nimport \"testing\"\n\nfunc TestWithoutCgo(t *testing.T) {}\n", true,
+		},
+		{
+			"test-norace-file", "allocs_test.go", "TestAllocs", ".",
+			"//go:build !race\n\npackage add\n\nimport \"testing\"\n\nfunc TestAllocs(t *testing.T) {}\n", false,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.fixture, func(t *testing.T) {

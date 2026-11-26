@@ -113,13 +113,23 @@ func TestExitCodeAndResult(t *testing.T) {
 func TestTheFirstExampleOfTheSpec(t *testing.T) {
 	s := time.Second / 10
 	run := one([]string{"tidy", "compromised", "build", "lint", "vulnerabilities", "test"}, []checks.Result{
-		{}, {}, {Note: "tag sets: none; cluster; e2e"},
-		{Outcome: checks.Fail, Note: "265 findings, 60 fixable with: go tool floor fix", Groups: []checks.Group{{Rule: "errcheck", Count: 62,
-			Lines: []string{"internal/cluster/registry.go:40:16  Error return value of `ln.Close` is not checked", "..."}}}},
-		{Outcome: checks.Fail, Note: "5 past grace, 2 inside it", Groups: []checks.Group{{Rule: "vulnerabilities", Count: 5,
-			Lines: []string{"GO-2026-6603  golang.org/x/net v0.57.0  FAIL  past grace since 2026-10-22", "  Called from internal/cluster/cluster.go:407",
-				"  Fix: go get golang.org/x/net@v0.60.0", "..."}}},
-			Text: []string{"GO-2026-6865  github.com/klauspost/compress v1.19.2  warning  fails from 2026-11-19", "  Fix: go get github.com/klauspost/compress@v1.20.2", "..."}},
+		{},
+		{},
+		{Note: "tag sets: none; cluster; e2e"},
+		{Outcome: checks.Fail, Note: "265 findings, 60 fixable with: go tool floor fix", Groups: []checks.Group{{
+			Rule: "errcheck", Count: 62,
+			Lines: []string{"internal/cluster/registry.go:40:16  Error return value of `ln.Close` is not checked", "..."},
+		}}},
+		{
+			Outcome: checks.Fail, Note: "5 past grace, 2 inside it", Groups: []checks.Group{{
+				Rule: "vulnerabilities", Count: 5,
+				Lines: []string{
+					"GO-2026-6603  golang.org/x/net v0.57.0  FAIL  past grace since 2026-10-22", "  Called from internal/cluster/cluster.go:407",
+					"  Fix: go get golang.org/x/net@v0.60.0", "...",
+				},
+			}},
+			Text: []string{"GO-2026-6865  github.com/klauspost/compress v1.19.2  warning  fails from 2026-11-19", "  Fix: go get github.com/klauspost/compress@v1.20.2", "..."},
+		},
 		{Note: "host linux/amd64, seed 1846304985172261937; tests behind tags cluster, e2e compiled, not run"},
 	}, []time.Duration{1 * s, 3 * s, 32 * s, 51 * s, 60 * s, 304 * s})
 	var b strings.Builder
@@ -132,10 +142,15 @@ func TestTheFirstExampleOfTheSpec(t *testing.T) {
 func TestTheSecondExampleOfTheSpec(t *testing.T) {
 	s := time.Second / 10
 	run := one([]string{"tidy", "compromised", "build", "lint", "vulnerabilities", "test"}, []checks.Result{
-		{}, {}, {Note: "tag sets: none"}, {},
+		{},
+		{},
+		{Note: "tag sets: none"},
+		{},
 		{Note: "1 with no published fix", Text: []string{"GO-2026-0000  example.com/parser v1.4.0  no published fix", "  Called from internal/load/load.go:31"}},
-		{Outcome: checks.Gap, Note: "host windows/amd64, seed 6094128875533106407; without the race detector: no working C compiler",
-			Gap: "the race detector cannot run (no working C compiler), so the tests ran without it"},
+		{
+			Outcome: checks.Gap, Note: "host windows/amd64, seed 6094128875533106407; without the race detector: no working C compiler",
+			Gap: "the race detector cannot run (no working C compiler), so the tests ran without it",
+		},
 	}, []time.Duration{1 * s, 3 * s, 18 * s, 26 * s, 34 * s, 92 * s})
 	var b strings.Builder
 	code := Write(&b, Input{Header: Header{"v0.1.0", "standard", "go1.27.3"}, Run: run, Ledger: ledger.Embedded(), Suppressions: map[string]int{}})
@@ -157,21 +172,27 @@ func TestTwoModules(t *testing.T) {
 	run := runner.Results{Modules: []runner.ModuleRun{
 		mk(".", "go1.27.3", []time.Duration{1 * s, 10 * s, 20 * s},
 			checks.Result{},
-			checks.Result{Outcome: checks.Fail, Note: "1 finding; tag sets: none", Groups: []checks.Group{{Rule: "build", Count: 1,
-				Findings: []checks.Finding{{File: filepath.Join(root, "main.go"), Line: 3, Col: 8, Message: "undefined: missing"}}}}},
+			checks.Result{Outcome: checks.Fail, Note: "1 finding; tag sets: none", Groups: []checks.Group{{
+				Rule: "build", Count: 1,
+				Findings: []checks.Finding{{File: filepath.Join(root, "main.go"), Line: 3, Col: 8, Message: "undefined: missing"}},
+			}}},
 			checks.Result{Note: "host linux/amd64, seed 42"}),
 		mk("tools", "go1.26.0", []time.Duration{1 * s, 5 * s, 0},
 			checks.Result{},
-			checks.Result{Outcome: checks.Fail, Note: "1 finding; tag sets: none", Groups: []checks.Group{{Rule: "build", Count: 1,
-				Findings: []checks.Finding{{File: filepath.Join(root, "tools", "tool.go"), Line: 3, Col: 8, Message: "undefined: missing"}}}}},
+			checks.Result{Outcome: checks.Fail, Note: "1 finding; tag sets: none", Groups: []checks.Group{{
+				Rule: "build", Count: 1,
+				Findings: []checks.Finding{{File: filepath.Join(root, "tools", "tool.go"), Line: 3, Col: 8, Message: "undefined: missing"}},
+			}}},
 			checks.Result{Outcome: checks.NotRun, Note: "the build failed"}),
 	}}
 	var b strings.Builder
-	code := Write(&b, Input{Header: Header{"v0.0.0-test", "standard", "go1.27.3"}, Run: run, Dir: root, Ledger: ledger.Embedded(),
+	code := Write(&b, Input{
+		Header: Header{"v0.0.0-test", "standard", "go1.27.3"}, Run: run, Dir: root, Ledger: ledger.Embedded(),
 		Skipped: []repo.Skip{
 			{Path: "_old", Module: false, Why: "the folder's name begins with an underscore"},
 			{Path: "testdata/inner", Module: true, Why: "it is inside testdata, which is not searched"},
-		}})
+		},
+	})
 	got := b.String()
 	// Only the finding's path has the host's separator; headings and skip
 	// paths are slash paths on every host.
@@ -183,11 +204,13 @@ func TestTwoModules(t *testing.T) {
 
 func TestFindingsAreRelativeToTheRunFolder(t *testing.T) {
 	root := t.TempDir()
-	run := one([]string{"build"}, []checks.Result{{Outcome: checks.Fail, Groups: []checks.Group{{Rule: "build", Count: 2,
+	run := one([]string{"build"}, []checks.Result{{Outcome: checks.Fail, Groups: []checks.Group{{
+		Rule: "build", Count: 2,
 		Findings: []checks.Finding{
 			{File: filepath.Join(root, "main.go"), Line: 6, Col: 14, Message: "undefined: greeting\nsecond line"},
 			{File: filepath.Join(root, "x.go"), Message: "parsing //go:build line: unexpected end of expression"},
-		}}}}}, []time.Duration{0})
+		},
+	}}}}, []time.Duration{0})
 	var b strings.Builder
 	Write(&b, Input{Run: run, Dir: filepath.Join(root, "sub"), Ledger: ledger.Embedded()})
 	for _, want := range []string{
@@ -205,9 +228,12 @@ func TestFindingsAreRelativeToTheRunFolder(t *testing.T) {
 // a tab after the text prints as it is.
 func TestLeadingTabsOfLaterLines(t *testing.T) {
 	root := t.TempDir()
-	run := one([]string{"build"}, []checks.Result{{Outcome: checks.Fail, Groups: []checks.Group{{Rule: "build", Count: 1,
-		Findings: []checks.Finding{{File: filepath.Join(root, "main.go"), Line: 9, Col: 2,
-			Message: "cannot use x (variable of type int) as string value in return statement\n\thave (int)\n\t\twant\t(string)"}},
+	run := one([]string{"build"}, []checks.Result{{Outcome: checks.Fail, Groups: []checks.Group{{
+		Rule: "build", Count: 1,
+		Findings: []checks.Finding{{
+			File: filepath.Join(root, "main.go"), Line: 9, Col: 2,
+			Message: "cannot use x (variable of type int) as string value in return statement\n\thave (int)\n\t\twant\t(string)",
+		}},
 	}}}}, []time.Duration{0})
 	var b strings.Builder
 	Write(&b, Input{Run: run, Dir: root, Ledger: ledger.Embedded()})
@@ -236,7 +262,8 @@ func TestHeadingsWithSeveralModules(t *testing.T) {
 	run := runner.Results{Modules: []runner.ModuleRun{
 		{Module: &repo.Module{Path: "."}, Toolchain: "go1.27.3", Checks: []runner.CheckRun{cr("test", checks.Result{})}},
 		{Module: &repo.Module{Path: "tools"}, Toolchain: "go1.27.3", Checks: []runner.CheckRun{
-			cr("test", checks.Result{Outcome: checks.Gap, Gap: "g"})}},
+			cr("test", checks.Result{Outcome: checks.Gap, Gap: "g"}),
+		}},
 	}}
 	var b strings.Builder
 	Write(&b, Input{Header: Header{Toolchain: "go1.27.3"}, Run: run, Ledger: ledger.Embedded()})
@@ -249,10 +276,12 @@ func TestHeadingsWithSeveralModules(t *testing.T) {
 	}
 	unv := runner.Results{Modules: []runner.ModuleRun{
 		{Module: &repo.Module{Path: "."}, Toolchain: "go1.27.3", Checks: []runner.CheckRun{
-			cr("compromised", checks.Result{}), cr("test", checks.Result{Outcome: checks.Gap, Gap: "g"})}},
+			cr("compromised", checks.Result{}), cr("test", checks.Result{Outcome: checks.Gap, Gap: "g"}),
+		}},
 		{Module: &repo.Module{Path: "tools"}, Toolchain: "go1.27.3", Checks: []runner.CheckRun{
 			cr("compromised", checks.Result{Outcome: checks.Unverified, Allowed: []string{"the record x.json in the public OSV archive is not valid JSON", "Reason: r", "Left unchecked: u"}}),
-			cr("test", checks.Result{})}},
+			cr("test", checks.Result{}),
+		}},
 	}}
 	b.Reset()
 	Write(&b, Input{Header: Header{Toolchain: "go1.27.3"}, Run: unv, Ledger: ledger.Embedded()})
@@ -309,8 +338,10 @@ func failedOutput(check, section string) string {
 // check, gives r, from the folder dir.
 func writeFailed(check, dir string, r checks.Result) string {
 	var b strings.Builder
-	Write(&b, Input{Header: Header{Version: "v0.0.0-test"}, Run: one([]string{check}, []checks.Result{r}, []time.Duration{0}),
-		Dir: dir, Ledger: ledger.Embedded()})
+	Write(&b, Input{
+		Header: Header{Version: "v0.0.0-test"}, Run: one([]string{check}, []checks.Result{r}, []time.Duration{0}),
+		Dir: dir, Ledger: ledger.Embedded(),
+	})
 	return b.String()
 }
 
@@ -326,31 +357,55 @@ func TestSectionLayout(t *testing.T) {
 		r                checks.Result
 		section          string
 	}{
-		{"the row's fix and two lines", "tidy", root,
-			checks.Result{Outcome: checks.Fail, Groups: []checks.Group{{Rule: "tidy", Count: 1,
-				Lines: []string{"-require example.com/dep v0.0.0", "+require example.com/dep v0.0.1"}}}},
+		{
+			"the row's fix and two lines", "tidy", root,
+			checks.Result{Outcome: checks.Fail, Groups: []checks.Group{{
+				Rule: "tidy", Count: 1,
+				Lines: []string{"-require example.com/dep v0.0.0", "+require example.com/dep v0.0.1"},
+			}}},
 			"tidy\n" + tidyHead + "    Fix: go tool floor fix\n" +
-				"    -require example.com/dep v0.0.0\n    +require example.com/dep v0.0.1\n"},
-		{"the group's fix replaces the row's", "tidy", root,
-			checks.Result{Outcome: checks.Fail, Groups: []checks.Group{{Rule: "tidy", Count: 1, Fix: "go mod tidy -go=1.26.0",
-				Lines: []string{"-go 1.25"}}}},
-			"tidy\n" + tidyHead + "    Fix: go mod tidy -go=1.26.0\n    -go 1.25\n"},
-		{"a finding with no column", "build", root,
-			checks.Result{Outcome: checks.Fail, Groups: []checks.Group{{Rule: "build", Count: 1,
-				Findings: []checks.Finding{{File: abs, Line: 4, Message: "m"}}}}},
-			"build\n" + buildHead + "    a.go:4  m\n"},
-		{"a path that cannot be made relative prints as it is", "build", "",
-			checks.Result{Outcome: checks.Fail, Groups: []checks.Group{{Rule: "build", Count: 1,
-				Findings: []checks.Finding{{File: abs, Line: 4, Col: 2, Message: "m"}}}}},
-			"build\n" + buildHead + "    " + abs + ":4:2  m\n"},
-		{"a rule with no row", "build", root,
-			checks.Result{Outcome: checks.Fail, Groups: []checks.Group{{Rule: "norow", Count: 2,
-				Findings: []checks.Finding{{File: abs, Line: 1, Col: 1, Message: "m"}}, Lines: []string{"l"}}}},
-			"build\n  norow (2)\n    a.go:1:1  m\n    l\n"},
-		{"groups and text in one section", "build", root,
-			checks.Result{Outcome: checks.Fail, Groups: []checks.Group{{Rule: "build", Count: 1,
-				Findings: []checks.Finding{{File: abs, Line: 1, Col: 1, Message: "m"}}}}, Text: []string{"t1", "  t2"}},
-			"build\n" + buildHead + "    a.go:1:1  m\n  t1\n    t2\n"},
+				"    -require example.com/dep v0.0.0\n    +require example.com/dep v0.0.1\n",
+		},
+		{
+			"the group's fix replaces the row's", "tidy", root,
+			checks.Result{Outcome: checks.Fail, Groups: []checks.Group{{
+				Rule: "tidy", Count: 1, Fix: "go mod tidy -go=1.26.0",
+				Lines: []string{"-go 1.25"},
+			}}},
+			"tidy\n" + tidyHead + "    Fix: go mod tidy -go=1.26.0\n    -go 1.25\n",
+		},
+		{
+			"a finding with no column", "build", root,
+			checks.Result{Outcome: checks.Fail, Groups: []checks.Group{{
+				Rule: "build", Count: 1,
+				Findings: []checks.Finding{{File: abs, Line: 4, Message: "m"}},
+			}}},
+			"build\n" + buildHead + "    a.go:4  m\n",
+		},
+		{
+			"a path that cannot be made relative prints as it is", "build", "",
+			checks.Result{Outcome: checks.Fail, Groups: []checks.Group{{
+				Rule: "build", Count: 1,
+				Findings: []checks.Finding{{File: abs, Line: 4, Col: 2, Message: "m"}},
+			}}},
+			"build\n" + buildHead + "    " + abs + ":4:2  m\n",
+		},
+		{
+			"a rule with no row", "build", root,
+			checks.Result{Outcome: checks.Fail, Groups: []checks.Group{{
+				Rule: "norow", Count: 2,
+				Findings: []checks.Finding{{File: abs, Line: 1, Col: 1, Message: "m"}}, Lines: []string{"l"},
+			}}},
+			"build\n  norow (2)\n    a.go:1:1  m\n    l\n",
+		},
+		{
+			"groups and text in one section", "build", root,
+			checks.Result{Outcome: checks.Fail, Groups: []checks.Group{{
+				Rule: "build", Count: 1,
+				Findings: []checks.Finding{{File: abs, Line: 1, Col: 1, Message: "m"}},
+			}}, Text: []string{"t1", "  t2"}},
+			"build\n" + buildHead + "    a.go:1:1  m\n  t1\n    t2\n",
+		},
 	}
 	for _, tt := range tests {
 		if got, want := writeFailed(tt.check, tt.dir, tt.r), failedOutput(tt.check, tt.section); got != want {
@@ -364,10 +419,14 @@ func TestSectionLayout(t *testing.T) {
 // its goroutine line.
 func TestAnEmptyLinePrintsEmpty(t *testing.T) {
 	root := t.TempDir()
-	r := checks.Result{Outcome: checks.Fail, Groups: []checks.Group{{Rule: "test", Count: 1,
-		Findings: []checks.Finding{{File: filepath.Join(root, "a_test.go"), Line: 3, Message: "first\n\nthird"}},
-		Lines:    []string{"panic: boom", "", "goroutine 7 [running]:"}}},
-		Text: []string{"a", "", "b"}}
+	r := checks.Result{
+		Outcome: checks.Fail, Groups: []checks.Group{{
+			Rule: "test", Count: 1,
+			Findings: []checks.Finding{{File: filepath.Join(root, "a_test.go"), Line: 3, Message: "first\n\nthird"}},
+			Lines:    []string{"panic: boom", "", "goroutine 7 [running]:"},
+		}},
+		Text: []string{"a", "", "b"},
+	}
 	want := failedOutput("test", "test\n"+
 		"  test (1): a test fails, races or depends on the order of tests\n"+
 		"    Why: a failing test, a data race or an order dependence is a defect that otherwise ships.\n"+
@@ -382,8 +441,10 @@ func TestAnEmptyLinePrintsEmpty(t *testing.T) {
 func TestASuppressionRuleCountedZeroIsNotListed(t *testing.T) {
 	run := one([]string{"tidy"}, []checks.Result{{}}, []time.Duration{0})
 	var b strings.Builder
-	Write(&b, Input{Header: Header{Version: "v0.0.0-test"}, Run: run, Ledger: ledger.Embedded(),
-		Suppressions: map[string]int{"errcheck": 0, "gosec": 3}})
+	Write(&b, Input{
+		Header: Header{Version: "v0.0.0-test"}, Run: run, Ledger: ledger.Embedded(),
+		Suppressions: map[string]int{"errcheck": 0, "gosec": 3},
+	})
 	want := "floor v0.0.0-test · target linux/amd64\n\ntidy              ok      0.0 s\n\n" +
 		"Suppressions in this repo: 3\n  gosec 3\nResult: PASS\n"
 	if b.String() != want {
@@ -397,8 +458,10 @@ func TestASuppressionRuleCountedZeroIsNotListed(t *testing.T) {
 func TestATabInTheNameOfACountIsEscaped(t *testing.T) {
 	run := one([]string{"tidy"}, []checks.Result{{}}, []time.Duration{0})
 	var b strings.Builder
-	Write(&b, Input{Header: Header{Version: "v0.0.0-test"}, Run: run, Ledger: ledger.Embedded(),
-		Suppressions: map[string]int{"errcheck reason": 2, "errcheck\treason": 1}})
+	Write(&b, Input{
+		Header: Header{Version: "v0.0.0-test"}, Run: run, Ledger: ledger.Embedded(),
+		Suppressions: map[string]int{"errcheck reason": 2, "errcheck\treason": 1},
+	})
 	want := "floor v0.0.0-test · target linux/amd64\n\ntidy              ok      0.0 s\n\n" +
 		"Suppressions in this repo: 3\n  errcheck" + `\t` + "reason 1\n  errcheck reason 2\nResult: PASS\n"
 	if b.String() != want {
@@ -506,8 +569,10 @@ func threeExample(r checks.Result) runner.Results {
 // is.
 func TestTheThirdExampleOfTheSpec(t *testing.T) {
 	want := golden(t, "example3.txt")
-	run := threeExample(checks.Result{Outcome: checks.Error, Note: "a record in the public OSV archive cannot be read",
-		Text: textOf(t, want, "compromised"), HeldUp: true})
+	run := threeExample(checks.Result{
+		Outcome: checks.Error, Note: "a record in the public OSV archive cannot be read",
+		Text: textOf(t, want, "compromised"), HeldUp: true,
+	})
 	var b strings.Builder
 	code := Write(&b, Input{Header: Header{"v0.1.0", "standard", "go1.27.3"}, Run: run, CI: true, Ledger: ledger.Embedded(), Suppressions: map[string]int{}})
 	if code != 2 || b.String() != want {
@@ -519,8 +584,10 @@ func TestTheThirdExampleOfTheSpec(t *testing.T) {
 // (6.4, When the archive breaks).
 func TestTheSettingOnRun(t *testing.T) {
 	want := golden(t, "unverified.txt")
-	run := threeExample(checks.Result{Outcome: checks.Unverified, Note: "a record in the public OSV archive cannot be read",
-		Text: textOf(t, want, "compromised"), Allowed: allowedOf(t, want, "compromised"), HeldUp: true})
+	run := threeExample(checks.Result{
+		Outcome: checks.Unverified, Note: "a record in the public OSV archive cannot be read",
+		Text: textOf(t, want, "compromised"), Allowed: allowedOf(t, want, "compromised"), HeldUp: true,
+	})
 	for _, ci := range []bool{false, true} {
 		var b strings.Builder
 		code := Write(&b, Input{Header: Header{"v0.1.0", "standard", "go1.27.3"}, Run: run, CI: ci, Ledger: ledger.Embedded(), Suppressions: map[string]int{}})
@@ -556,8 +623,10 @@ func TestThePointerLine(t *testing.T) {
 		{"an error of another cause", one([]string{"compromised"}, []checks.Result{{Outcome: checks.Error}}, []time.Duration{0}), false, "\n\nSuppressions in this repo: 0\nResult: ERROR (compromised)\n"},
 		{"a gap of another check in CI", one([]string{"test"}, []checks.Result{{Outcome: checks.Gap, Gap: "g"}}, []time.Duration{0}), true, "\n\nSuppressions in this repo: 0\nResult: ERROR (test)\n"},
 		{"two modules, once", two(heldError, heldError), false, "\n\nSuppressions in this repo: 0\n" + pointer + "Result: ERROR (compromised)\n"},
-		{"one module fails, one is held up", two(checks.Result{Outcome: checks.Fail}, heldError), false,
-			"\n\nSuppressions in this repo: 0\n" + pointer + "Result: FAIL (compromised); could not run: compromised\nRerun one check: go tool floor check compromised\n"},
+		{
+			"one module fails, one is held up", two(checks.Result{Outcome: checks.Fail}, heldError), false,
+			"\n\nSuppressions in this repo: 0\n" + pointer + "Result: FAIL (compromised); could not run: compromised\nRerun one check: go tool floor check compromised\n",
+		},
 	}
 	for _, tt := range tests {
 		var b strings.Builder
@@ -619,16 +688,24 @@ func TestPathsFromTheRepositoryCannotForgeLines(t *testing.T) {
 	run := runner.Results{Modules: []runner.ModuleRun{
 		{Module: &repo.Module{Path: "."}, Toolchain: "go1.27.3", Checks: []runner.CheckRun{cr("compromised", checks.Result{})}},
 		{Module: &repo.Module{Path: bad}, Toolchain: "go1.27.3", Checks: []runner.CheckRun{
-			cr("compromised", checks.Result{Outcome: checks.Fail, Groups: []checks.Group{{Rule: "compromised", Count: 1,
-				Findings: []checks.Finding{{File: filepath.Join(root, bad, "go.mod"), Line: 5, Message: "m"}}}}}),
-			cr("test", checks.Result{Outcome: checks.Gap, Gap: "g"})}},
+			cr("compromised", checks.Result{Outcome: checks.Fail, Groups: []checks.Group{{
+				Rule: "compromised", Count: 1,
+				Findings: []checks.Finding{{File: filepath.Join(root, bad, "go.mod"), Line: 5, Message: "m"}},
+			}}}),
+			cr("test", checks.Result{Outcome: checks.Gap, Gap: "g"}),
+		}},
 		{Module: &repo.Module{Path: bad + "2"}, Toolchain: "go1.27.3", Checks: []runner.CheckRun{
-			cr("compromised", checks.Result{Outcome: checks.Unverified, Allowed: []string{"a", "Reason: r"}})}},
+			cr("compromised", checks.Result{Outcome: checks.Unverified, Allowed: []string{"a", "Reason: r"}}),
+		}},
 	}}
 	var b strings.Builder
-	Write(&b, Input{Header: Header{Toolchain: "go1.27.3"}, Run: run, Dir: root, Ledger: ledger.Embedded(),
-		Skipped: []repo.Skip{{Path: bad + "3", Module: true, Why: "w"},
-			{Path: bad + "4", Why: "an ignore line in " + bad + "/go.mod names it"}}})
+	Write(&b, Input{
+		Header: Header{Toolchain: "go1.27.3"}, Run: run, Dir: root, Ledger: ledger.Embedded(),
+		Skipped: []repo.Skip{
+			{Path: bad + "3", Module: true, Why: "w"},
+			{Path: bad + "4", Why: "an ignore line in " + bad + "/go.mod names it"},
+		},
+	})
 	out := b.String()
 	var results []string
 	for _, line := range strings.Split(strings.TrimSuffix(out, "\n"), "\n") {
@@ -690,20 +767,28 @@ func TestEveryLineIsEscapedAsItIsWritten(t *testing.T) {
 	cr := func(name string, r checks.Result) runner.CheckRun { return runner.CheckRun{Name: name, Result: r} }
 	run := runner.Results{Modules: []runner.ModuleRun{
 		{Module: &repo.Module{Path: "."}, Toolchain: hostile, Checks: []runner.CheckRun{
-			cr("tidy", checks.Result{Outcome: checks.Fail, Note: hostile,
-				Groups: []checks.Group{{Rule: hostile, Count: 1, Fix: hostile, Lines: []string{hostile},
-					Findings: []checks.Finding{{File: filepath.Join(root, "a.go"), Line: 1, Message: hostile}}}},
-				Text: []string{hostile, hostile + "\nResult: PASS"}}),
+			cr("tidy", checks.Result{
+				Outcome: checks.Fail, Note: hostile,
+				Groups: []checks.Group{{
+					Rule: hostile, Count: 1, Fix: hostile, Lines: []string{hostile},
+					Findings: []checks.Finding{{File: filepath.Join(root, "a.go"), Line: 1, Message: hostile}},
+				}},
+				Text: []string{hostile, hostile + "\nResult: PASS"},
+			}),
 			cr("compromised", checks.Result{Unneeded: hostile}),
-			cr("test", checks.Result{Outcome: checks.Gap, Gap: hostile})}},
+			cr("test", checks.Result{Outcome: checks.Gap, Gap: hostile}),
+		}},
 		{Module: &repo.Module{Path: "tools"}, Toolchain: "go1.26.0 " + hostile, Checks: []runner.CheckRun{
 			cr("tidy", checks.Result{}),
 			cr("compromised", checks.Result{Unneeded: "u"}),
-			cr("test", checks.Result{Outcome: checks.Unverified, Allowed: []string{hostile, "Reason: " + hostile}})}},
+			cr("test", checks.Result{Outcome: checks.Unverified, Allowed: []string{hostile, "Reason: " + hostile}}),
+		}},
 	}}
 	var b strings.Builder
-	Write(&b, Input{Header: Header{hostile, hostile, hostile}, Run: run, Dir: root, Ledger: ledger.Embedded(),
-		Suppressions: map[string]int{hostile: 1}})
+	Write(&b, Input{
+		Header: Header{hostile, hostile, hostile}, Run: run, Dir: root, Ledger: ledger.Embedded(),
+		Suppressions: map[string]int{hostile: 1},
+	})
 	out := b.String()
 	onlyPrintable(t, out)
 	results := 0
@@ -777,8 +862,10 @@ func TestStopsAndUsageAreEscaped(t *testing.T) {
 
 func TestWriteFix(t *testing.T) {
 	s := time.Second / 10
-	run := one([]string{"tidy", "lint"}, []checks.Result{{Note: "changed go.mod"},
-		{Note: "formatted 1 file", Text: []string{"golangci-lint fmt left these warnings:", "  level=warning msg=\"(gofumpt) formatting file b.go: 6:3: expected '}', found 'EOF'\""}}},
+	run := one([]string{"tidy", "lint"}, []checks.Result{
+		{Note: "changed go.mod"},
+		{Note: "formatted 1 file", Text: []string{"golangci-lint fmt left these warnings:", "  level=warning msg=\"(gofumpt) formatting file b.go: 6:3: expected '}', found 'EOF'\""}},
+	},
 		[]time.Duration{4 * s, 6 * s})
 	var b strings.Builder
 	code := WriteFix(&b, Input{Header: Header{"v0.1.0", "standard", "go1.27.3"}, Run: run, Ledger: ledger.Embedded()})
@@ -798,8 +885,10 @@ func TestWriteFix(t *testing.T) {
 	}
 	run = one([]string{"tidy"}, []checks.Result{{Note: "nothing to change"}}, []time.Duration{0})
 	b.Reset()
-	code = WriteFix(&b, Input{Header: Header{Version: "v0.0.0-test"}, Run: run, Ledger: ledger.Embedded(),
-		Skipped: []repo.Skip{{Path: "_old", Why: "the folder's name begins with an underscore"}}})
+	code = WriteFix(&b, Input{
+		Header: Header{Version: "v0.0.0-test"}, Run: run, Ledger: ledger.Embedded(),
+		Skipped: []repo.Skip{{Path: "_old", Why: "the folder's name begins with an underscore"}},
+	})
 	want = "floor v0.0.0-test · target linux/amd64\n\ntidy              ok      0.0 s   nothing to change\n\n" +
 		"Skipped folders\n  _old: Go files not checked; the folder's name begins with an underscore\n\nResult: DONE\n"
 	if code != 0 || b.String() != want {
@@ -811,8 +900,10 @@ func TestWriteFix(t *testing.T) {
 	out := b.String()
 	onlyPrintable(t, out)
 	for _, want := range []string{
-		"\n" + fmt.Sprintf("%-18sok      0.0 s   ", "tidy") + hostileEscaped + "\n", // the fix summary's note
-		"\n  " + hostileEscaped + "\n", // the fix's Text
+		// the fix summary's note
+		"\n" + fmt.Sprintf("%-18sok      0.0 s   ", "tidy") + hostileEscaped + "\n",
+		// the fix's Text
+		"\n  " + hostileEscaped + "\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("hostile text: output lacks %q:\n%q", want, out)
