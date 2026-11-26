@@ -92,7 +92,7 @@ func TestTheClientTakesItsProxyFromTheEnvironment(t *testing.T) {
 				return p == name || runtime.GOOS == "windows" && strings.EqualFold(p, name)
 			})
 		})
-		cmd := exec.CommandContext(context.Background(), os.Args[0], "-test.run=^TestTheProxyOfTheEnvironmentChild$", "-test.count=1")
+		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestTheProxyOfTheEnvironmentChild$", "-test.count=1")
 		cmd.Env = append(append(env, proxyChild+"=1"), tt.env...)
 		out, err := cmd.Output()
 		prefix := "proxyFor="
