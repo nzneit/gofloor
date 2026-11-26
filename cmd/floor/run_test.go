@@ -26,17 +26,27 @@ import (
 // so that no run refreshes unless its test asks for one (9.3).
 var testNow = time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
 
+// testInvocationWithoutTools gives the invocation of a test run with every seam filled as
+// testInvocation does but the pinned tools' folder, which stays empty: it is for a test whose
+// check needs no tool.
+func testInvocationWithoutTools(t *testing.T, cache, dir string, l *ledger.Ledger, env []string, out io.Writer, args ...string) invocation {
+	t.Helper()
+	return invocation{
+		args: args, dir: dir, env: env, stdout: out, ledger: l, version: "v0.0.0-test", cacheDir: cache,
+		archive: floortest.RefusingAddress(t), now: func() time.Time { return testNow },
+		vulnDB: floortest.VulnDB(t, "default"), dates: testDates,
+	}
+}
+
 // testInvocation gives the invocation of a test run with every seam filled as the suite
 // needs it: the cache folder given, an archive address that refuses, the fixed clock, the built
 // tools, the suite's default vulnerability database and the fixed dates. A test that needs another
 // value changes that field of the result.
 func testInvocation(t *testing.T, cache, dir string, l *ledger.Ledger, env []string, out io.Writer, args ...string) invocation {
 	t.Helper()
-	return invocation{
-		args: args, dir: dir, env: env, stdout: out, ledger: l, version: "v0.0.0-test", cacheDir: cache,
-		archive: floortest.RefusingAddress(t), now: func() time.Time { return testNow }, toolsDir: builtTools(t),
-		vulnDB: floortest.VulnDB(t, "default"), dates: testDates,
-	}
+	inv := testInvocationWithoutTools(t, cache, dir, l, env, out, args...)
+	inv.toolsDir = builtTools(t)
+	return inv
 }
 
 // testDates is the date lookup of every run in these tests: the dates of the fixed versions that the
