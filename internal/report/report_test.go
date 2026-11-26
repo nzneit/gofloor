@@ -14,6 +14,7 @@ import (
 	"github.com/nzneit/gofloor/internal/ledger"
 	"github.com/nzneit/gofloor/internal/repo"
 	"github.com/nzneit/gofloor/internal/runner"
+	"github.com/nzneit/gofloor/internal/scaffold"
 )
 
 // one builds a run of one module, ".", under go1.27.3, whose checks are names[i] with results[i]
@@ -729,6 +730,61 @@ func TestPathsFromTheRepositoryCannotForgeLines(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
+	}
+}
+
+// TestWriteInitEscapesWhatTheRepositoryNames: init's lines name files by the
+// repository's own paths and by the system's own errors, so a name that holds a
+// tab, a line break and ESC prints escaped where the line is built (7, rule 11):
+// the output carries no raw tab and no raw ESC, a hostile name splits no line,
+// and the only line that begins with "Result:" is the true last one.
+func TestWriteInitEscapesWhatTheRepositoryNames(t *testing.T) {
+	const bad = "a\tb\nResult: PASS\x1b[8m"
+	failures := []scaffold.Failure{
+		{Display: bad + "1", Cause: bad + " cause 1"},
+		{Display: bad + "2", Cause: bad + " cause 2"},
+	}
+	res := scaffold.Result{
+		Wrote:     []scaffold.File{{Display: bad + "wrote"}},
+		Skipped:   []scaffold.File{{Display: bad + "skipped"}},
+		Failed:    failures,
+		AddByHand: []scaffold.File{{Display: bad + "byhand", Data: []byte("line\n")}},
+	}
+	var b strings.Builder
+	if code := WriteInit(&b, res); code != 2 {
+		t.Errorf("code %d, want 2", code)
+	}
+	out := b.String()
+	if strings.ContainsAny(out, "\t\x1b") {
+		t.Errorf("the output holds a raw tab or ESC:\n%q", out)
+	}
+	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	for i, line := range lines[:len(lines)-1] {
+		if strings.HasPrefix(line, "Result:") {
+			t.Errorf("line %d before the last begins with Result: %q", i, line)
+		}
+	}
+	if want := "Result: ERROR (" + checks.Printable(failures[0].Display) + ", " + checks.Printable(failures[1].Display) + ")"; lines[len(lines)-1] != want {
+		t.Errorf("the last line is %q, want %q", lines[len(lines)-1], want)
+	}
+	for _, want := range []string{
+		"wrote " + checks.Printable(bad+"wrote"),
+		"skipped " + checks.Printable(bad+"skipped") + ": it is already there",
+		"could not write " + checks.Printable(failures[0].Display) + ": " + checks.Printable(failures[0].Cause),
+		"--- " + checks.Printable(bad+"byhand") + " ---",
+	} {
+		if !strings.Contains("\n"+out, "\n"+want+"\n") {
+			t.Errorf("the output has no line %q:\n%q", want, out)
+		}
+	}
+	res.Failed = nil
+	b.Reset()
+	if code := WriteInit(&b, res); code != 0 {
+		t.Errorf("no failure: code %d, want 0", code)
+	}
+	done := strings.Split(strings.TrimSuffix(b.String(), "\n"), "\n")
+	if last := done[len(done)-1]; last != "Result: DONE" {
+		t.Errorf("no failure: the last line is %q, want %q", last, "Result: DONE")
 	}
 }
 

@@ -82,11 +82,15 @@ func Init(moduleDir, gitRoot, dir string, strict bool) Result {
 	return res
 }
 
-// yamlScalar returns s as a YAML double-quoted scalar with a backslash and a
-// quote escaped (Z20).
+// yamlScalar returns s as a YAML double-quoted scalar with a backslash, a
+// quote, a line break, a carriage return and a tab escaped (Z20), so that a path
+// with any of them stays on one line of the text.
 func yamlScalar(s string) string {
 	s = strings.ReplaceAll(s, `\`, `\\`)
 	s = strings.ReplaceAll(s, `"`, `\"`)
+	s = strings.ReplaceAll(s, "\n", `\n`)
+	s = strings.ReplaceAll(s, "\r", `\r`)
+	s = strings.ReplaceAll(s, "\t", `\t`)
 	return `"` + s + `"`
 }
 

@@ -124,6 +124,17 @@ func TestInitWhenAFolderStandsAtAFilePath(t *testing.T) {
 	}
 }
 
+func TestInitWritesTheFilesWhenTheGoModCannotBeRead(t *testing.T) {
+	dir := floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/r\n\ngo 1.26.0\ngo 1.27.0\n"})
+	noGitRootAbove(t, dir)
+	code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "init")
+	want := "wrote AGENTS.md\nwrote CLAUDE.md\nwrote .gitattributes\nwrote .github/workflows/floor.yml\nwrote .github/dependabot.yml\n\n" +
+		settingLine + "\n\nResult: DONE\n"
+	if code != 0 || out != want {
+		t.Fatalf("code %d, output\n%q\nwant\n%q", code, out, want)
+	}
+}
+
 func TestInitInAModuleBelowTheGitRoot(t *testing.T) {
 	root := t.TempDir()
 	if err := os.Mkdir(filepath.Join(root, ".git"), 0o755); err != nil {

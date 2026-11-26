@@ -213,6 +213,31 @@ func read(t *testing.T, name string) string {
 // TestTheWorkflowAndDependabotTexts: what Workflow and Dependabot build at the git root is the
 // fixed text, and the strict and the nested forms differ from it in the lines G80 and G81 name
 // and in no other (G79, G80, G81; Z28).
+// TestAYamlScalarKeepsItsLine: a module path that holds a line break, a tab or a
+// carriage return is one double-quoted scalar, so each text keeps one line per
+// line and no name can start a line of its choosing at column 0.
+func TestAYamlScalarKeepsItsLine(t *testing.T) {
+	path := "a\nb\tc\rd"
+	workflow := string(Workflow(false, path))
+	for _, want := range []string{
+		`working-directory: "a\nb\tc\rd"`,
+		`go-version-file: "a\nb\tc\rd/go.mod"`,
+	} {
+		if !strings.Contains(workflow, want) {
+			t.Errorf("the workflow lacks %q:\n%q", want, workflow)
+		}
+	}
+	dependabot := string(Dependabot("a\nb"))
+	if want := `directory: "/a\nb"`; !strings.Contains(dependabot, want) {
+		t.Errorf("the Dependabot file lacks %q:\n%q", want, dependabot)
+	}
+	for name, text := range map[string]string{"the workflow": workflow, "the Dependabot file": dependabot} {
+		if strings.ContainsAny(text, "\t\r") {
+			t.Errorf("%s holds a raw tab or carriage return:\n%q", name, text)
+		}
+	}
+}
+
 func TestTheWorkflowAndDependabotTexts(t *testing.T) {
 	std, dep := read(t, "testdata/workflow.yml"), read(t, "testdata/dependabot.yml")
 	if string(Workflow(false, "")) != std || string(Dependabot("")) != dep {

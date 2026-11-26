@@ -1,13 +1,15 @@
 // The command an adopter pins and runs as `go tool floor` (4.1, 4.2). It has
-// two commands, check and fix, and writes its output; a temporary folder for
-// each module's fetch, removed after it; and its cache folder: the OSV archive
-// for compromised, the lint configuration for lint, and the pinned tools, built
-// there when a check first needs them, with golangci-lint's own cache beside
-// them; through fix, each module's go.mod and go.sum, which tidy's go mod tidy
-// rewrites, and the module's own Go files, which lint's golangci-lint fmt
-// formats; and, through the Go commands and the tools it runs, Go's own caches
-// and Go's telemetry counters under the user's configuration folder (section 8,
-// "Where gofloor writes").
+// three commands, check, fix and init, and writes its output; a temporary folder
+// for each module's fetch, removed after it; and its cache folder: the OSV
+// archive for compromised, the lint configuration for lint, and the pinned
+// tools, built there when a check first needs them, with golangci-lint's own
+// cache beside them; through fix, each module's go.mod and go.sum, which tidy's
+// go mod tidy rewrites, and the module's own Go files, which lint's
+// golangci-lint fmt formats; through init, the module's starting files at its
+// folder and, when the module is at the git root, the two repository files
+// there, each only when no file and no link is at its path; and, through the Go
+// commands and the tools it runs, Go's own caches and Go's telemetry counters
+// under the user's configuration folder (section 8, "Where gofloor writes").
 package main
 
 import (

@@ -160,6 +160,8 @@ func TestAnArgumentCannotForgeTheResultLine(t *testing.T) {
 		{"-x\nResult: PASS"},
 		{"fix\nResult: PASS"},
 		{"fix", "x\nResult: PASS"},
+		{"init", "x\nResult: PASS"},
+		{"init", "--profile", "x\nResult: PASS"},
 		{"check", "-x\nResult: PASS"},
 		{"check", "lnt\nResult: PASS"},
 	} {
