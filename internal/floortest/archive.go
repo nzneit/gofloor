@@ -2,7 +2,6 @@ package floortest
 
 import (
 	"archive/zip"
-	"context"
 	"hash/crc32"
 	"net"
 	"os"
@@ -126,7 +125,7 @@ func Records(tb testing.TB, set string, names ...string) []Member {
 func RefusingAddress(tb testing.TB) string {
 	tb.Helper()
 	var lc net.ListenConfig
-	l, err := lc.Listen(context.Background(), "tcp", "127.0.0.1:0")
+	l, err := lc.Listen(tb.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		tb.Fatal(err)
 	}

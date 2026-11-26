@@ -2,7 +2,6 @@ package floortest
 
 import (
 	"archive/zip"
-	"context"
 	"errors"
 	"io/fs"
 	"net/url"
@@ -71,7 +70,7 @@ func toolchainFirst(tb testing.TB, modCache func(testing.TB) string) []string {
 // cannot be made absolute.
 func machineModCache(tb testing.TB) string {
 	tb.Helper()
-	cmd := exec.CommandContext(context.Background(), "go", "env", "GOMODCACHE")
+	cmd := exec.CommandContext(tb.Context(), "go", "env", "GOMODCACHE")
 	cmd.Dir = tb.TempDir()
 	// GOTOOLCHAIN=local, so that this read looks no toolchain up.
 	cmd.Env = Env(tb, "GOTOOLCHAIN=local")
