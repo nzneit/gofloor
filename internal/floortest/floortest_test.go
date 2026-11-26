@@ -100,7 +100,7 @@ func TestWriteArchive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer z.Close()
+	defer func() { _ = z.Close() }()
 	if len(z.File) != 3 || z.File[0].Name != "a.json" || z.File[1].Name != "b.json" || z.File[2].Name != "c.json" {
 		t.Fatalf("members = %v", z.File)
 	}
@@ -109,7 +109,7 @@ func TestWriteArchive(t *testing.T) {
 		if err != nil {
 			return nil, err
 		}
-		defer rc.Close()
+		defer func() { _ = rc.Close() }()
 		return io.ReadAll(rc)
 	}
 	if got, err := read(z.File[0]); err != nil || !bytes.Equal(got, data) {
@@ -147,8 +147,9 @@ func TestRefusingAddress(t *testing.T) {
 	if err != nil || u.Scheme != "https" || u.Hostname() != "127.0.0.1" || u.Path != "/Go/all.zip" {
 		t.Fatalf("RefusingAddress = %q, %v", address, err)
 	}
-	if c, err := net.DialTimeout("tcp", u.Host, 5*time.Second); err == nil {
-		c.Close()
+	d := net.Dialer{Timeout: 5 * time.Second}
+	if c, err := d.DialContext(t.Context(), "tcp", u.Host); err == nil {
+		_ = c.Close()
 		t.Errorf("a connection to %s was accepted", u.Host)
 	}
 }
@@ -281,7 +282,7 @@ func TestModuleProxy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer z.Close()
+	defer func() { _ = z.Close() }()
 	var names []string
 	for _, f := range z.File {
 		names = append(names, f.Name)
@@ -307,7 +308,7 @@ func TestAFolderWhoseNameSplitsGOPROXY(t *testing.T) {
 		}
 		env := ModuleProxy(t)
 		dir := WriteModule(t, map[string]string{"go.mod": "module example.com/user\n\ngo 1.26.0\n"})
-		cmd := exec.Command("go", "mod", "download", "-json", "example.com/harmless@v1.0.0")
+		cmd := exec.CommandContext(t.Context(), "go", "mod", "download", "-json", "example.com/harmless@v1.0.0")
 		cmd.Dir = dir
 		// GOTOOLCHAIN=local, so that the Go command looks no toolchain up.
 		cmd.Env = Env(t, append(env, "GOTOOLCHAIN=local")...)

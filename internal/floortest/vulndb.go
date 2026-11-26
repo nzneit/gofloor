@@ -16,27 +16,27 @@ import (
 // vulnerability database (tried on go1.26.0 and go1.27.3), holding the
 // advisories of testdata/vulndb/<set>, all or the files named, with the index
 // and db.json that govulncheck reads.
-func VulnDB(t testing.TB, set string, names ...string) string {
-	t.Helper()
-	return vulnDB(t, filepath.Join(ModuleRoot(t), "testdata", "vulndb", set), names...)
+func VulnDB(tb testing.TB, set string, names ...string) string {
+	tb.Helper()
+	return vulnDB(tb, filepath.Join(ModuleRoot(tb), "testdata", "vulndb", set), names...)
 }
 
 // vulnDB is VulnDB for the advisories of the folder src. The index gives each
 // module the last fixed event of its ranges, which govulncheck takes as the
 // highest fix: it keeps an advisory for a module version only when that
 // version is below the index's fixed, or the index has none. So an advisory
-// whose last fixed event might not be its highest fix fails t, naming the file
+// whose last fixed event might not be its highest fix fails tb, naming the file
 // and the cause: a module whose fixed events, in file order, do not ascend
 // (each compared as dot-separated whole numbers, which a fixed version in this
 // suite's advisories must be; the helper refuses a prerelease), a range whose
 // type is not SEMVER, and any fix given beside a range that ends with an
 // introduced, whatever the introduced's version.
-func vulnDB(t testing.TB, src string, names ...string) string {
-	t.Helper()
+func vulnDB(tb testing.TB, src string, names ...string) string {
+	tb.Helper()
 	if len(names) == 0 {
 		entries, err := os.ReadDir(src) // sorted by name
 		if err != nil {
-			t.Fatal(err)
+			tb.Fatal(err)
 		}
 		for _, e := range entries {
 			names = append(names, e.Name())
@@ -53,15 +53,15 @@ func vulnDB(t testing.TB, src string, names ...string) string {
 		Path  string `json:"path"`
 		Vulns []vuln `json:"vulns"`
 	}
-	dir := t.TempDir()
+	dir := tb.TempDir()
 	write := func(name string, data []byte) {
-		t.Helper()
+		tb.Helper()
 		path := filepath.Join(dir, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
+			tb.Fatal(err)
 		}
 		if err := os.WriteFile(path, data, 0o644); err != nil {
-			t.Fatal(err)
+			tb.Fatal(err)
 		}
 	}
 	modules := map[string]*module{}
@@ -72,7 +72,7 @@ func vulnDB(t testing.TB, src string, names ...string) string {
 	for _, name := range names {
 		data, err := os.ReadFile(filepath.Join(src, name))
 		if err != nil {
-			t.Fatal(err)
+			tb.Fatal(err)
 		}
 		var adv struct {
 			ID       string `json:"id"`
@@ -91,11 +91,11 @@ func vulnDB(t testing.TB, src string, names ...string) string {
 			} `json:"affected"`
 		}
 		if err := json.Unmarshal(data, &adv); err != nil {
-			t.Fatalf("%s: %v", name, err)
+			tb.Fatalf("%s: %v", name, err)
 		}
 		modified, err := time.Parse(time.RFC3339, adv.Modified)
 		if err != nil || adv.ID == "" {
-			t.Fatalf("%s: the id %q or the modified %q cannot be used: %v", name, adv.ID, adv.Modified, err)
+			tb.Fatalf("%s: the id %q or the modified %q cannot be used: %v", name, adv.ID, adv.Modified, err)
 		}
 		if latestText == "" || modified.After(latest) {
 			latest, latestText = modified, adv.Modified
@@ -115,17 +115,17 @@ func vulnDB(t testing.TB, src string, names ...string) string {
 			open := "" // the version a range ends with an introduced for
 			for _, r := range a.Ranges {
 				if r.Type != "SEMVER" {
-					t.Fatalf("%s: a range of %s is of type %q, and the index can be built from SEMVER ranges alone", name, path, r.Type)
+					tb.Fatalf("%s: a range of %s is of type %q, and the index can be built from SEMVER ranges alone", name, path, r.Type)
 				}
 				for _, e := range r.Events {
 					if e.Fixed == "" {
 						continue
 					}
 					if !wholeNumbers.MatchString(e.Fixed) {
-						t.Fatalf("%s: the fixed version %q of %s is not dot-separated whole numbers, which a fixed version in this suite's advisories must be; the helper refuses a prerelease", name, e.Fixed, path)
+						tb.Fatalf("%s: the fixed version %q of %s is not dot-separated whole numbers, which a fixed version in this suite's advisories must be; the helper refuses a prerelease", name, e.Fixed, path)
 					}
 					if fixed[path] != "" && !versionBelow(fixed[path], e.Fixed) {
-						t.Fatalf("%s: the fixed versions of %s do not ascend (%s after %s), so the last of them may not be the highest fix", name, path, e.Fixed, fixed[path])
+						tb.Fatalf("%s: the fixed versions of %s do not ascend (%s after %s), so the last of them may not be the highest fix", name, path, e.Fixed, fixed[path])
 					}
 					fixed[path] = e.Fixed
 				}
@@ -137,7 +137,7 @@ func vulnDB(t testing.TB, src string, names ...string) string {
 			// every later one affected, which an index that keeps a fix from
 			// any of the module's ranges cannot say.
 			if open != "" && fixed[path] != "" {
-				t.Fatalf("%s: a range of %s ends with the introduced %q and the module has a fix %s, so the index's one fixed version cannot hold both", name, path, open, fixed[path])
+				tb.Fatalf("%s: a range of %s ends with the introduced %q and the module has a fix %s, so the index's one fixed version cannot hold both", name, path, open, fixed[path])
 			}
 		}
 		for _, path := range order {
@@ -152,10 +152,10 @@ func vulnDB(t testing.TB, src string, names ...string) string {
 		index = append(index, *modules[path])
 	}
 	marshal := func(v any) []byte {
-		t.Helper()
+		tb.Helper()
 		data, err := json.Marshal(v)
 		if err != nil {
-			t.Fatal(err)
+			tb.Fatal(err)
 		}
 		return data
 	}
@@ -165,7 +165,7 @@ func vulnDB(t testing.TB, src string, names ...string) string {
 	}{latestText}))
 	abs, err := filepath.Abs(dir)
 	if err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
 	return fileURL(abs)
 }

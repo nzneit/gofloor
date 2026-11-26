@@ -12,14 +12,14 @@ import (
 // which a umask that lets group or others write leaves 0775, and the tools
 // refuse a folder that others may write (8, "Where gofloor writes"). On Windows
 // the mode is not set.
-func ToolsDir(t testing.TB) string {
-	t.Helper()
-	dir := t.TempDir()
+func ToolsDir(tb testing.TB) string {
+	tb.Helper()
+	dir := tb.TempDir()
 	if runtime.GOOS == "windows" {
 		return dir
 	}
 	if err := os.Chmod(dir, 0o700); err != nil {
-		t.Fatalf("the tools' folder %s: %v", dir, err)
+		tb.Fatalf("the tools' folder %s: %v", dir, err)
 	}
 	return dir
 }
