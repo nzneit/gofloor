@@ -4,6 +4,7 @@ package scaffold
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -54,17 +55,23 @@ func Init(moduleDir, gitRoot, dir string, strict bool) Result {
 	}
 
 	rel, err := filepath.Rel(gitRoot, moduleDir)
-	modulePath, addByHand := "", false
+	modulePath := ""
 	if err == nil && rel != "." {
 		modulePath = filepath.ToSlash(rel)
-		addByHand = rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 	}
 	repoFiles := []File{
 		{Display: ".github/workflows/floor.yml", Data: Workflow(strict, modulePath)},
 		{Display: ".github/dependabot.yml", Data: Dependabot(modulePath)},
 	}
+	if err != nil {
+		cause := "the module's path from the git root cannot be computed: " + err.Error()
+		for _, f := range repoFiles {
+			res.Failed = append(res.Failed, Failure{Display: f.Display, Cause: cause})
+		}
+		return res
+	}
 	for _, f := range repoFiles {
-		if addByHand {
+		if modulePath != "" {
 			res.AddByHand = append(res.AddByHand, f)
 			continue
 		}
@@ -83,7 +90,7 @@ func yamlScalar(s string) string {
 	return `"` + s + `"`
 }
 
-// writeOnce writes f at path unless a file or a link is there, and records it
+// writeOnce creates f at path unless a file or a link is there, and records it
 // in res as written, skipped or failed.
 func writeOnce(res *Result, path string, f File) {
 	if fi, err := os.Lstat(path); err == nil {
@@ -91,7 +98,7 @@ func writeOnce(res *Result, path string, f File) {
 			res.Skipped = append(res.Skipped, f)
 			return
 		}
-	} else if !errors.Is(err, os.ErrNotExist) {
+	} else if !errors.Is(err, fs.ErrNotExist) {
 		res.Failed = append(res.Failed, Failure{Display: f.Display, Cause: err.Error()})
 		return
 	}
@@ -99,7 +106,25 @@ func writeOnce(res *Result, path string, f File) {
 		res.Failed = append(res.Failed, Failure{Display: f.Display, Cause: err.Error()})
 		return
 	}
-	if err := os.WriteFile(path, f.Data, 0o644); err != nil {
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			if fi, lookErr := os.Lstat(path); lookErr == nil && !fi.IsDir() {
+				res.Skipped = append(res.Skipped, f)
+				return
+			}
+		}
+		res.Failed = append(res.Failed, Failure{Display: f.Display, Cause: err.Error()})
+		return
+	}
+	if _, err := file.Write(f.Data); err != nil {
+		_ = file.Close()
+		_ = os.Remove(path)
+		res.Failed = append(res.Failed, Failure{Display: f.Display, Cause: err.Error()})
+		return
+	}
+	if err := file.Close(); err != nil {
+		_ = os.Remove(path)
 		res.Failed = append(res.Failed, Failure{Display: f.Display, Cause: err.Error()})
 		return
 	}

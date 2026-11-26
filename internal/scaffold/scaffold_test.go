@@ -73,6 +73,23 @@ func TestInitASecondTimeSkipsEveryFile(t *testing.T) {
 	if data, err := os.ReadFile(changed); err != nil || string(data) != "changed\n" {
 		t.Errorf("the second Init overwrote AGENTS.md: %q, %v", data, err)
 	}
+	if err := os.Remove(changed); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(t.TempDir(), "agents.md")
+	if err := os.WriteFile(target, []byte("linked\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, changed); err != nil {
+		t.Skipf("this system refuses a symbolic link at a file's path: %v", err)
+	}
+	res = Init(dir, dir, dir, true)
+	if len(res.Wrote) != 0 || len(res.Failed) != 0 || len(res.Skipped) != len(want) {
+		t.Fatalf("the third Init = %+v, want six skipped and none written", res)
+	}
+	if data, err := os.ReadFile(target); err != nil || string(data) != "linked\n" {
+		t.Errorf("the third Init wrote through the link at AGENTS.md: %q, %v", data, err)
+	}
 }
 
 func TestInitOnlyWritesWhatIsAbsent(t *testing.T) {
@@ -134,6 +151,35 @@ func TestInitBelowTheGitRoot(t *testing.T) {
 		}
 	}
 	if _, err := os.Stat(filepath.Join(root, ".github")); err == nil || !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("<gitRoot>/.github exists or cannot be read: %v", err)
+	}
+}
+
+func TestInitInAModuleAboveTheGitRoot(t *testing.T) {
+	module := t.TempDir()
+	gitRoot := filepath.Join(module, "inner")
+	if err := os.Mkdir(gitRoot, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	res := Init(module, gitRoot, module, true)
+	if len(res.Wrote) != 4 || len(res.Skipped) != 0 || len(res.Failed) != 0 || len(res.AddByHand) != 2 {
+		t.Fatalf("Init = %+v, want four written and two to add by hand", res)
+	}
+	for i, p := range []string{"AGENTS.md", "CLAUDE.md", ".gitattributes", "floor.json"} {
+		if res.Wrote[i].Display != p {
+			t.Errorf("entry %d is %q, want %q", i, res.Wrote[i].Display, p)
+		}
+	}
+	workflow := string(res.AddByHand[0].Data)
+	for _, want := range []string{`working-directory: ".."`, `go-version-file: "../go.mod"`} {
+		if !strings.Contains(workflow, want) {
+			t.Errorf("the workflow lacks %q:\n%s", want, workflow)
+		}
+	}
+	if dependabot := string(res.AddByHand[1].Data); !strings.Contains(dependabot, `directory: "/.."`) {
+		t.Errorf("the Dependabot text lacks %q:\n%s", `directory: "/.."`, dependabot)
+	}
+	if _, err := os.Stat(filepath.Join(gitRoot, ".github")); err == nil || !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("<gitRoot>/.github exists or cannot be read: %v", err)
 	}
 }
