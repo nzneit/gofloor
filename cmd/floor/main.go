@@ -26,7 +26,8 @@ import (
 )
 
 // The public OSV archive for Go (6.4, Data), which main gives every run.
-// No test gives a run this address.
+// No test the gate runs gives a run this address: only tests behind a build
+// tag do, and they need the network.
 const osvAddress = "https://osv-vulnerabilities.storage.googleapis.com/Go/all.zip"
 
 func main() {

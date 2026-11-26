@@ -13,7 +13,6 @@ import (
 	"github.com/nzneit/gofloor/internal/checks"
 	"github.com/nzneit/gofloor/internal/floortest"
 	"github.com/nzneit/gofloor/internal/ledger"
-	"github.com/nzneit/gofloor/internal/repo"
 	"github.com/nzneit/gofloor/internal/tools"
 )
 
@@ -31,8 +30,16 @@ func TestLiveTheTyposquatIsReported(t *testing.T) {
 	inv.archive = osvAddress
 	code := run(t.Context(), inv)
 	got := out.String()
+	// The require line's number, counted from the text: the lines before it, plus one.
+	var requireLine int
+	for n, line := range strings.Split(goMod, "\n") {
+		if strings.HasPrefix(line, "require ") {
+			requireLine = n + 1
+			break
+		}
+	}
 	for _, want := range []string{
-		fmt.Sprintf("\n    go.mod:%d  require github.com/boltdb-go/bolt v1.3.1\n", repo.RequireLine([]byte(goMod), "github.com/boltdb-go/bolt")),
+		fmt.Sprintf("\n    go.mod:%d  require github.com/boltdb-go/bolt v1.3.1\n", requireLine),
 		"\n      MAL-2025-2545 reports github.com/boltdb-go/bolt v1.3.1 as malicious and covers every version.\n",
 		"\ncompromised       FAIL ",
 	} {
