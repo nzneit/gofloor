@@ -133,6 +133,34 @@ func TestRowAndWithout(t *testing.T) {
 	if got := p.Rows[0].Silencers[0]; got != "^//x" {
 		t.Errorf("Without's copy shares a row's silencers: the first became %q", got)
 	}
+
+	lint := slices.IndexFunc(l.Rows, func(r Row) bool { return r.Check == "lint" })
+	offLint := slices.IndexFunc(off.Rows, func(r Row) bool { return r.Rule == l.Rows[lint].Rule })
+	findings, sentence := *l.Rows[lint].Evidence.Repos[0].Findings.Number, l.Rows[lint].Evidence.Repos[0].Read.NotMeasured
+	*off.Rows[offLint].Evidence.Repos[0].Findings.Number = 0
+	off.Rows[offLint].Evidence.Repos[0].Read.NotMeasured = "changed"
+	if *l.Rows[lint].Evidence.Repos[0].Findings.Number != findings {
+		t.Errorf("Without's copy shares a row's findings: the first lint row's became %d, had %d", *l.Rows[lint].Evidence.Repos[0].Findings.Number, findings)
+	}
+	if l.Rows[lint].Evidence.Repos[0].Read.NotMeasured != sentence {
+		t.Errorf("Without's copy shares a row's read sample: the first lint row's became %q", l.Rows[lint].Evidence.Repos[0].Read.NotMeasured)
+	}
+
+	// A ledger of the test's own with a number in every cell: no cell of the copy shares a
+	// number's address with the ledger it was made from.
+	one, two, three := 1, 2, 3
+	own := &Ledger{Rows: []Row{{Rule: "x", Check: "lint", Evidence: &Evidence{Repos: []RepoEvidence{
+		{Findings: &Measurement{Number: &one}, Read: &ReadSample{Read: &two, WouldFix: &three}},
+		{Time: &Measurement{Number: &one}},
+	}}}}}
+	copyOfOwn := own.Without("none")
+	*copyOfOwn.Rows[0].Evidence.Repos[0].Findings.Number = 0
+	*copyOfOwn.Rows[0].Evidence.Repos[0].Read.Read = 0
+	*copyOfOwn.Rows[0].Evidence.Repos[0].Read.WouldFix = 0
+	*copyOfOwn.Rows[0].Evidence.Repos[1].Time.Number = 0
+	if one != 1 || two != 2 || three != 3 {
+		t.Errorf("Without's copy shares a cell's number: %d, %d, %d; want 1, 2, 3", one, two, three)
+	}
 }
 
 func TestParseRefusesUnknownFields(t *testing.T) {
@@ -152,4 +180,45 @@ func TestParseRefusesTextAfterTheObject(t *testing.T) {
 	if _, err := Parse([]byte(`{"supported_go_releases":["1.26"]} {"rows":[]}`)); err == nil {
 		t.Fatal("Parse accepted text after the object")
 	}
+}
+
+// TestEveryRowHasEvidence: every row holds the day and the two repositories, and every cell is a
+// number or the sentence that says why, never a default (9.1, point 4; G84, G88).
+func TestEveryRowHasEvidence(t *testing.T) {
+	repos := []string{"rollproof", "github/gh-actions-lock"}
+	for _, r := range Embedded().Rows {
+		e := r.Evidence
+		if e == nil || !regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`).MatchString(e.Date) {
+			t.Errorf("row %q: evidence %+v", r.Rule, e)
+			continue
+		}
+		if len(e.Repos) != len(repos) {
+			t.Errorf("row %q: %d repositories", r.Rule, len(e.Repos))
+			continue
+		}
+		for i, re := range e.Repos {
+			if re.Name != repos[i] || re.Commit == "" || re.Toolchain == "" {
+				t.Errorf("row %q: repository %d is %+v", r.Rule, i, re)
+			}
+			if r.Check == "lint" {
+				if re.Findings == nil || re.Read == nil || re.Time != nil || !measured(re.Findings) || !measuredRead(re.Read) {
+					t.Errorf("row %q: a lint row's cells are %+v", r.Rule, re)
+				}
+			} else if re.Time == nil || re.Findings != nil || re.Read != nil || !measured(re.Time) {
+				t.Errorf("row %q: another row's cells are %+v", r.Rule, re)
+			}
+		}
+	}
+}
+
+// measured: exactly one of a number and a sentence, and the number is not negative.
+func measured(m *Measurement) bool {
+	return m.Number != nil && m.NotMeasured == "" && *m.Number >= 0 || m.Number == nil && m.NotMeasured != ""
+}
+
+// measuredRead: exactly one of two numbers and a sentence; the numbers are not negative, and no
+// more would be fixed than were read.
+func measuredRead(r *ReadSample) bool {
+	return r.Read != nil && r.WouldFix != nil && r.NotMeasured == "" && *r.Read >= 0 && *r.WouldFix <= *r.Read ||
+		r.Read == nil && r.WouldFix == nil && r.NotMeasured != ""
 }
