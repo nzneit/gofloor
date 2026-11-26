@@ -186,7 +186,8 @@ func runModule(ctx context.Context, in Input, now func() time.Time, p *prepared)
 	run := ModuleRun{Module: p.m, Toolchain: p.goCmd.Toolchain, Checks: make([]CheckRun, 0, len(in.Checks))}
 	tags, err := repo.DiscoverTags(p.m, p.goCmd.Toolchain)
 	if err != nil {
-		p.stop("build tags could not be discovered", lines(err))
+		// The error names the file by its path, a value of the repository.
+		p.stop("build tags could not be discovered", []string{checks.Printable(err.Error())})
 		return stoppedModule(p, in.Checks)
 	}
 	fetchCauseGiven := false

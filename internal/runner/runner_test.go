@@ -369,6 +369,39 @@ func TestAFetchErrorIsEscaped(t *testing.T) {
 	}
 }
 
+// TestATagDiscoveryErrorIsEscaped: the cap's error names the file by its path, a value of the
+// repository, so the Text escapes a character in the name that Printable writes as an escape, here
+// U+00A0 (7, rule 11). The module is built by hand, so no check runs.
+func TestATagDiscoveryErrorIsEscaped(t *testing.T) {
+	dir := t.TempDir()
+	file := "a" + string(rune(0x00a0)) + ".go"
+	line := "//go:build t1 && t2 && t3 && t4 && t5 && t6 && t7 && t8 && t9 && t10 && t11 && t12 && t13 && t14 && t15 && t16 && t17\n\npackage p\n"
+	if err := os.WriteFile(filepath.Join(dir, file), []byte(line), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gm := repo.GoMod{Module: "example.com/m", Go: "1.27.3"}
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.com/m\n\ngo 1.27.3\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m := &repo.Module{Path: ".", Dir: dir, GoMod: gm, GoFiles: []string{file}}
+	cs, runs := floor(nil)
+	r := run(t, cs, m)
+	for check, n := range runs {
+		if *n != 0 {
+			t.Errorf("%s ran %d times, want no check on a module whose tags could not be discovered", check, *n)
+		}
+	}
+	for _, c := range r.Modules[0].Checks {
+		if c.Result.Outcome != checks.Error || c.Result.Note != "build tags could not be discovered" {
+			t.Errorf("%s: %+v", c.Name, c.Result)
+		}
+	}
+	want := []string{`a\u00a0.go: the build line names 17 tags, more than the 16 gofloor discovers in one line`}
+	if text := r.Modules[0].Checks[0].Result.Text; !slices.Equal(text, want) {
+		t.Errorf("Text = %q, want %q", text, want)
+	}
+}
+
 // TestAFetchsGoCommandLinesAreEscaped: in a failed go mod download, each leading tab of a line the
 // Go command printed is written as two spaces after the two of the indentation (X14), and ESC is
 // written as its escape (X18).
