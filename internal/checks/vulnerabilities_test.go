@@ -149,6 +149,7 @@ func on(module, version string, at time.Time) checks.DateLookup {
 
 // noLookup gives a DateLookup that fails t when it is called.
 func noLookup(t *testing.T) checks.DateLookup {
+	t.Helper()
 	return func(_ context.Context, _ tools.Go, m, v string) (time.Time, bool) {
 		t.Errorf("the date of %s@%s was asked", m, v)
 		return time.Time{}, false

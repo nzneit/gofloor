@@ -356,7 +356,7 @@ func reproduceLine(in Input, cgo, race bool, seed int64, pkgs []string) string {
 // the same.
 func shellWord(dir string) string {
 	plain := !strings.ContainsFunc(dir, func(c rune) bool {
-		return !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune("/._-", c))
+		return (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && !strings.ContainsRune("/._-", c)
 	})
 	if plain || strings.Contains(dir, "'") {
 		return dir
@@ -367,7 +367,12 @@ func shellWord(dir string) string {
 // testEvent is the part of one go test -json event that test reads; real
 // events also carry Time, Elapsed and, from go1.27, OutputType.
 type testEvent struct {
-	Action, Package, Test, Output, ImportPath, FailedBuild string
+	Action      string `json:"Action"`
+	Package     string `json:"Package"`
+	Test        string `json:"Test"`
+	Output      string `json:"Output"`
+	ImportPath  string `json:"ImportPath"`
+	FailedBuild string `json:"FailedBuild"`
 }
 
 // decodeEvents decodes each non-empty line of stdout as a test event. bad is

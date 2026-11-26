@@ -43,7 +43,7 @@ func TestFixCountsNoSuppressions(t *testing.T) {
 	l.Rows = append(l.Rows, ledger.Row{Rule: "badsilencer", Check: "lint", Tool: "golangci-lint", Silencers: []string{"^//(x"}})
 	code, out := runFloor(t, root, l, floortest.Env(t), "fix")
 	var lintLine string
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		if strings.HasPrefix(line, "lint              error") {
 			lintLine = line
 		}
@@ -192,7 +192,7 @@ func TestFixChangesOnlyTheAcceptedModulesFiles(t *testing.T) {
 		t.Fatalf("code %d, changed %q, output:\n%s", code, paths, out)
 	}
 	blocks := map[string]string{}
-	for _, b := range strings.Split(out, "\n\n") {
+	for b := range strings.SplitSeq(out, "\n\n") {
 		heading, _, _ := strings.Cut(b, "\n")
 		blocks[heading] = b + "\n"
 	}

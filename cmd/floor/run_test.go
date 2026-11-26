@@ -290,7 +290,7 @@ func TestTheUserCacheFolder(t *testing.T) {
 		t.Errorf("a relative folder: %q, %v", dir, err)
 	}
 	cause := errors.New("neither $XDG_CACHE_HOME nor $HOME are defined")
-	if dir, err := cacheFolder("", cause); dir != "" || err != cause {
+	if dir, err := cacheFolder("", cause); dir != "" || !errors.Is(err, cause) {
 		t.Errorf("no folder: %q, %v", dir, err)
 	}
 }
@@ -323,7 +323,7 @@ func TestTheSourceOfTheArchive(t *testing.T) {
 
 	inv = base
 	inv.cacheDirErr = errors.New("neither $XDG_CACHE_HOME nor $HOME are defined")
-	if s := archiveSource(inv); s.Dir != "" || s.DirErr != inv.cacheDirErr {
+	if s := archiveSource(inv); s.Dir != "" || !errors.Is(s.DirErr, inv.cacheDirErr) {
 		t.Errorf("no user cache folder: Dir %q, DirErr %v", s.Dir, s.DirErr)
 	}
 
@@ -343,7 +343,7 @@ func TestTheArchiveAddressIsTheSpecs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, line := range strings.Split(string(b), "\n") {
+	for line := range strings.SplitSeq(string(b), "\n") {
 		if address, ok := strings.CutPrefix(line, "    Archive: "); ok {
 			if address != osvAddress {
 				t.Errorf("osvAddress differs from the address of example3.txt")
@@ -707,7 +707,8 @@ func TestACountThatCannotReadAFileStopsTheRun(t *testing.T) {
 	t.Run("an entry that is not a regular file", func(t *testing.T) {
 		root := floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/r\n\n" + floortest.GoLines(t, "1.26.0"), "r.go": "package r\n"})
 		path := filepath.Join(root, "a.go")
-		l, err := net.Listen("unix", path)
+		var lc net.ListenConfig
+		l, err := lc.Listen(t.Context(), "unix", path)
 		if err != nil {
 			t.Skipf("this system refuses a Unix socket at a Go file's path: %v", err)
 		}
@@ -722,21 +723,24 @@ func TestACountThatCannotReadAFileStopsTheRun(t *testing.T) {
 	})
 }
 
+// invalidPattern is a silencer that does not compile, which the test wants
+// regexp.Compile to refuse.
+var invalidPattern = "^//(x\ty"
+
 // TestACountWithASilencerThatIsNotARegularExpressionStopsTheRun: a silencer of a lint row that does
 // not compile stops the run before the checks, with exit code 2, and the tab in its pattern is
 // escaped where the stop is built (7, rules 7 and 11).
 func TestACountWithASilencerThatIsNotARegularExpressionStopsTheRun(t *testing.T) {
-	const pattern = "^//(x\ty"
-	_, err := regexp.Compile(pattern)
+	_, err := regexp.Compile(invalidPattern)
 	if err == nil {
-		t.Fatalf("the pattern %q compiles", pattern)
+		t.Fatalf("the pattern %q compiles", invalidPattern)
 	}
 	root := floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/r\n\n" + floortest.GoLines(t, "1.26.0"), "r.go": "package r\n"})
 	// Embedded gives a new value on each call, so the added row is this test's alone.
 	l := ledger.Embedded()
-	l.Rows = append(l.Rows, ledger.Row{Rule: "badsilencer", Check: "lint", Tool: "golangci-lint", Silencers: []string{pattern}})
+	l.Rows = append(l.Rows, ledger.Row{Rule: "badsilencer", Check: "lint", Tool: "golangci-lint", Silencers: []string{invalidPattern}})
 	code, out := runFloor(t, root, l, floortest.Env(t), "check", "tidy")
-	cause := "row badsilencer: silencer " + pattern + " is not a regular expression: " + err.Error()
+	cause := "row badsilencer: silencer " + invalidPattern + " is not a regular expression: " + err.Error()
 	if want := "\n\nResult: ERROR (suppressions could not be counted: " + strings.ReplaceAll(cause, "\t", `\t`) + ")\n"; code != 2 || !strings.HasSuffix(out, want) {
 		t.Fatalf("code %d, output:\n%q\nwant it to end %q", code, out, want)
 	}

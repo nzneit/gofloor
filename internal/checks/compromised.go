@@ -23,21 +23,29 @@ var Compromised = Check{Name: "compromised", StopNote: "a compromised dependency
 // prints null where go1.27.3 leaves a key out, and both read as an empty list
 // here (tried on go1.26.0 and go1.27.3).
 type goModJSON struct {
-	Go      string
-	Require []requirement
-	Replace []replacement
+	Go      string        `json:"Go"`
+	Require []requirement `json:"Require"`
+	Replace []replacement `json:"Replace"`
 }
 
 // requirement is one Require of go mod edit -json.
 type requirement struct {
-	Path, Version string
-	Indirect      bool
+	Path     string `json:"Path"`
+	Version  string `json:"Version"`
+	Indirect bool   `json:"Indirect"`
 }
 
 // replacement is one Replace of go mod edit -json; New has no Version for a
 // folder.
 type replacement struct {
-	Old, New struct{ Path, Version string }
+	Old struct {
+		Path    string `json:"Path"`
+		Version string `json:"Version"`
+	} `json:"Old"`
+	New struct {
+		Path    string `json:"Path"`
+		Version string `json:"Version"`
+	} `json:"New"`
 }
 
 // dependency is one module version compromised matches: the requirement it
@@ -105,6 +113,9 @@ func compromised(ctx context.Context, in Input) Result {
 		return archiveMissing(a, setting, reason, in.FloorJSON)
 	case osv.CannotOpen, osv.FailsReading:
 		return archiveBroken(a)
+	case osv.Ready:
+		// Nothing is done here: Ready is the state in which the check goes
+		// on to judge the dependencies, as the code below does.
 	}
 	// Judge panics for a State that is none of the four, so no other State
 	// reaches ok.

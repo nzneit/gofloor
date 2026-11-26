@@ -196,9 +196,9 @@ func TestFixCountsTheSeparatorsInTheLimit(t *testing.T) {
 		}
 		return files
 	}
-	longs := make([]int, 118)
-	for i := range longs {
-		longs[i] = 250
+	longs := make([]int, 0, 118)
+	for range 118 {
+		longs = append(longs, 250)
 	}
 	// 118 paths of 252 bytes and one of 146: 30000 bytes with 118 separators, one call.
 	res, calls, _ := fixCase(t, limitFiles(append(longs, 144)...), func(string, []string) {}, tools.Output{})

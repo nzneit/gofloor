@@ -22,7 +22,9 @@ func GoListDate(ctx context.Context, g tools.Go, module, version string) (time.T
 	if out.Code != 0 {
 		return time.Time{}, false
 	}
-	var info struct{ Time time.Time }
+	var info struct {
+		Time time.Time `json:"Time"`
+	}
 	if err := json.Unmarshal([]byte(out.Stdout), &info); err != nil || info.Time.IsZero() {
 		return time.Time{}, false
 	}

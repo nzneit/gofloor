@@ -208,7 +208,7 @@ func TestNestedModules(t *testing.T) {
 	}
 	// Each module's summary is a block of its own, headed by its path.
 	blocks := map[string]string{}
-	for _, b := range strings.Split(out, "\n\n") {
+	for b := range strings.SplitSeq(out, "\n\n") {
 		heading, _, _ := strings.Cut(b, "\n")
 		blocks[heading] = b + "\n"
 	}

@@ -271,7 +271,7 @@ func TestHeadingsWithSeveralModules(t *testing.T) {
 	if want := "\nNot verified on this host\n  tools: test: g\n"; !strings.Contains(out, want) {
 		t.Errorf("output lacks %q", want)
 	}
-	if !(strings.Index(out, "Not verified on this host") < strings.Index(out, "Result:")) {
+	if strings.Index(out, "Not verified on this host") >= strings.Index(out, "Result:") {
 		t.Error("headings out of order")
 	}
 	unv := runner.Results{Modules: []runner.ModuleRun{
@@ -325,7 +325,7 @@ func TestWriteErrorAndUsage(t *testing.T) {
 }
 
 // failedOutput is the whole output of a run of one module, ".", whose one
-// check, check, fails with no note and has section as its section, from a
+// check, named check, fails with no note and has section as its section, from a
 // header with only a version.
 func failedOutput(check, section string) string {
 	return "floor v0.0.0-test · target linux/amd64\n\n" +
@@ -335,7 +335,7 @@ func failedOutput(check, section string) string {
 }
 
 // writeFailed writes the output of a run of one module, ".", whose one check,
-// check, gives r, from the folder dir.
+// named check, gives r, from the folder dir.
 func writeFailed(check, dir string, r checks.Result) string {
 	var b strings.Builder
 	Write(&b, Input{
@@ -708,7 +708,7 @@ func TestPathsFromTheRepositoryCannotForgeLines(t *testing.T) {
 	})
 	out := b.String()
 	var results []string
-	for _, line := range strings.Split(strings.TrimSuffix(out, "\n"), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSuffix(out, "\n"), "\n") {
 		if strings.HasPrefix(line, "Result:") {
 			results = append(results, line)
 		}
@@ -792,7 +792,7 @@ func TestEveryLineIsEscapedAsItIsWritten(t *testing.T) {
 	out := b.String()
 	onlyPrintable(t, out)
 	results := 0
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		if strings.HasPrefix(line, "Result:") {
 			results++
 		}
@@ -896,7 +896,7 @@ func TestWriteFix(t *testing.T) {
 	}
 	run = one([]string{"tidy"}, []checks.Result{{Note: hostile, Text: []string{hostile}}}, []time.Duration{0})
 	b.Reset()
-	code = WriteFix(&b, Input{Header: Header{Version: "v0.0.0-test"}, Run: run, Ledger: ledger.Embedded()})
+	WriteFix(&b, Input{Header: Header{Version: "v0.0.0-test"}, Run: run, Ledger: ledger.Embedded()})
 	out := b.String()
 	onlyPrintable(t, out)
 	for _, want := range []string{

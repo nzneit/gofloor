@@ -155,7 +155,7 @@ func specPart(t *testing.T, file, heading, address string) []string {
 	}
 	part, _, _ := strings.Cut(rest, "\n\n")
 	var lines []string
-	for _, line := range strings.Split(part, "\n") {
+	for line := range strings.SplitSeq(part, "\n") {
 		lines = append(lines, strings.TrimPrefix(line, "  "))
 	}
 	for i, line := range lines {
@@ -858,7 +858,11 @@ func TestCompromisedEscapesEveryCarrier(t *testing.T) {
 				t.Error(err)
 				return
 			}
-			defer conn.Close()
+			defer func() {
+				if err := conn.Close(); err != nil {
+					t.Error(err)
+				}
+			}()
 			_, _ = conn.Write([]byte("HTTP/1.1 404 \x1b[8m\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"))
 		})
 	}
@@ -991,7 +995,7 @@ func TestCompromisedEscapesEveryCarrier(t *testing.T) {
 		lines := append(append([]string{r.Note, r.Gap}, r.Text...), r.Allowed...)
 		for _, g := range r.Groups {
 			for _, f := range g.Findings {
-				for _, line := range strings.Split(f.Message, "\n") {
+				for line := range strings.SplitSeq(f.Message, "\n") {
 					if strings.HasPrefix(line, "Result: PASS") {
 						t.Errorf("%s: a message line begins with Result: PASS: %q", tt.name, f.Message)
 					}

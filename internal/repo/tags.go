@@ -411,7 +411,7 @@ Lines:
 		return x
 	}
 	var x constraint.Expr
-	for _, line := range strings.Split(string(content[:end]), "\n") {
+	for line := range strings.SplitSeq(string(content[:end]), "\n") {
 		line = strings.TrimSpace(line)
 		if !constraint.IsPlusBuild(line) {
 			continue
@@ -561,7 +561,7 @@ func (j judge) judge(tag string) (holds, known bool) {
 	return false, false
 }
 
-// match reports whether go/build compiles f for p with the build tags tags and
+// match reports whether go/build compiles f for p with the build tags and
 // cgo on or off: MatchFile holds and, with cgo off, f does not import "C". The
 // error is MatchFile's, for a file Go cannot judge.
 func (j judge) match(p Platform, tags []string, cgo bool, f *goFile) (bool, error) {

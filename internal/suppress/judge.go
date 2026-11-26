@@ -126,8 +126,8 @@ func (j *judge) suppression(c comment, d directive, reaches bool) (Fault, string
 	case d.every:
 		return Every, ""
 	}
-	// The text begins //nolint: now: the filter honours it, so it is // and
-	// nolint once the slashes and spaces after the first two characters are
+	// The text begins //nolint: now: the filter honours it, so it is a nolint
+	// comment once the slashes and spaces after the first two characters are
 	// gone; it has no third slash and no space there; and a suppression that
 	// does not mean every rule has the colon.
 	rest := strings.TrimPrefix(c.text, "//nolint:")

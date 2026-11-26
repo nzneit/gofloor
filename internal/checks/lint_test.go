@@ -462,17 +462,21 @@ func TestTheConfigurationCannotBeWritten(t *testing.T) {
 	}
 }
 
+// invalidPattern is a silencer that does not compile, which the test wants
+// regexp.Compile to refuse.
+var invalidPattern = "["
+
 // TestASilencerThatIsNotARegularExpression: the scan's error is printed as "Fixed texts" builds it,
 // with Go's own regexp error, under its note, and golangci-lint does not run.
 func TestASilencerThatIsNotARegularExpression(t *testing.T) {
 	l := lintRows()
-	l.Rows = append(l.Rows, ledger.Row{Rule: "x", Check: "lint", Tool: "golangci-lint", Silencers: []string{"["}})
-	_, compileErr := regexp.Compile("[")
+	l.Rows = append(l.Rows, ledger.Row{Rule: "x", Check: "lint", Tool: "golangci-lint", Silencers: []string{invalidPattern}})
+	_, compileErr := regexp.Compile(invalidPattern)
 	if compileErr == nil {
-		t.Fatal("regexp.Compile accepted [")
+		t.Fatal("regexp.Compile accepted " + invalidPattern)
 	}
 	res, runs, _ := lintCase(t, l, map[string]string{"a.go": "package p\n"}, oneSet, func([]string) tools.Output { return tools.Output{Stdout: recorded(t, "none")} })
-	want := []string{checks.Printable("row x: silencer [ is not a regular expression: " + compileErr.Error())}
+	want := []string{checks.Printable("row x: silencer " + invalidPattern + " is not a regular expression: " + compileErr.Error())}
 	if res.Outcome != checks.Error || res.Note != "the suppressions could not be read" || len(runs) != 0 || !slices.Equal(res.Text, want) {
 		t.Fatalf("%+v, runs %q", res, runs)
 	}

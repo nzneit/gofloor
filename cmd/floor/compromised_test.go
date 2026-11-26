@@ -59,6 +59,7 @@ const setting = `{"compromised": {"allow_unverified": true, "reason": "` + examp
 
 // fresh is a cache folder holding members, last refreshed at testNow.
 func fresh(t *testing.T, members []floortest.Member) string {
+	t.Helper()
 	return floortest.CacheFolder(t, members, testNow)
 }
 
@@ -67,7 +68,7 @@ var summaryLine = regexp.MustCompile(`^(\S+(?: run)?)\s+\d+\.\d s(?:   (.*))?$`)
 // outcome gives the outcome and the note of check's summary line in out, the first one found.
 func outcome(t *testing.T, out, check string) (string, string) {
 	t.Helper()
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		if rest, ok := strings.CutPrefix(line, fmt.Sprintf("%-18s", check)); ok {
 			if m := summaryLine.FindStringSubmatch(rest); m != nil {
 				return m[1], m[2]
@@ -87,6 +88,7 @@ func beforeLast(out string) string {
 // full gives the environment of a full run: floortest.Env with the module proxy's variables and
 // extra.
 func full(t *testing.T, extra ...string) []string {
+	t.Helper()
 	return floortest.Env(t, append(floortest.ModuleProxy(t), extra...)...)
 }
 
@@ -320,7 +322,7 @@ func specPart(t *testing.T, file, heading, address string) string {
 	}
 	part, _, _ := strings.Cut(rest, "\n\n")
 	part = "\n" + heading + "\n" + part + "\n\n"
-	for _, line := range strings.Split(part, "\n") {
+	for line := range strings.SplitSeq(part, "\n") {
 		if spec, ok := strings.CutPrefix(line, "    Archive: "); ok {
 			return strings.ReplaceAll(part, spec, address)
 		}

@@ -304,14 +304,14 @@ func readVulnRun(stdout, checked string) (vulnRun, error) {
 	dec := json.NewDecoder(strings.NewReader(stdout))
 	for n := 1; ; n++ {
 		key, value, err := readVulnMessage(dec)
-		if err == io.EOF && n == 1 {
+		if errors.Is(err, errNoMessage) && n == 1 {
 			return vulnRun{}, errors.New("no message")
 		}
-		if err == io.EOF {
+		if errors.Is(err, errNoMessage) {
 			break
 		}
 		if err != nil {
-			return vulnRun{}, fmt.Errorf("message %d: %v", n, err)
+			return vulnRun{}, fmt.Errorf("message %d: %w", n, err)
 		}
 		switch key {
 		case "config", "SBOM", "progress":
@@ -321,7 +321,7 @@ func readVulnRun(stdout, checked string) (vulnRun, error) {
 				Published string `json:"published"`
 			}
 			if err := json.Unmarshal(value, &osv); err != nil {
-				return vulnRun{}, fmt.Errorf("message %d: osv: %v", n, err)
+				return vulnRun{}, fmt.Errorf("message %d: osv: %w", n, err)
 			}
 			// An ID can come twice: the real database prints some advisories twice,
 			// as two equal copies. Two osv messages with the same id and the same
@@ -334,7 +334,7 @@ func readVulnRun(stdout, checked string) (vulnRun, error) {
 		case "finding":
 			var f vulnFinding
 			if err := json.Unmarshal(value, &f); err != nil {
-				return vulnRun{}, fmt.Errorf("message %d: finding: %v", n, err)
+				return vulnRun{}, fmt.Errorf("message %d: finding: %w", n, err)
 			}
 			if len(f.Trace) == 0 {
 				return vulnRun{}, fmt.Errorf("message %d: a finding of %q with an empty trace", n, f.OSV)
@@ -348,16 +348,20 @@ func readVulnRun(stdout, checked string) (vulnRun, error) {
 	return r, nil
 }
 
+// errNoMessage is what readVulnMessage returns when dec holds nothing but
+// white space: the end of the stream, which a message's reading cannot give.
+var errNoMessage = errors.New("no more messages")
+
 // readVulnMessage reads the next value of dec, which must be an object with
-// exactly one key, and returns the key and its value. err is io.EOF when dec
-// holds nothing but white space; any other error says what the value is.
+// exactly one key, and returns the key and its value. err is errNoMessage when
+// dec holds nothing but white space; any other error says what the value is.
 func readVulnMessage(dec *json.Decoder) (key string, value json.RawMessage, err error) {
 	t, err := dec.Token()
 	if err == io.EOF {
-		return "", nil, io.EOF
+		return "", nil, errNoMessage
 	}
 	if err != nil {
-		return "", nil, fmt.Errorf("not JSON: %v", err)
+		return "", nil, fmt.Errorf("not JSON: %w", err)
 	}
 	if t != json.Delim('{') {
 		return "", nil, errors.New("not a JSON object")
@@ -366,16 +370,16 @@ func readVulnMessage(dec *json.Decoder) (key string, value json.RawMessage, err 
 	for dec.More() {
 		k, err := dec.Token()
 		if err != nil {
-			return "", nil, fmt.Errorf("not JSON: %v", err)
+			return "", nil, fmt.Errorf("not JSON: %w", err)
 		}
 		if err := dec.Decode(&value); err != nil {
-			return "", nil, fmt.Errorf("not JSON: %v", err)
+			return "", nil, fmt.Errorf("not JSON: %w", err)
 		}
 		key, _ = k.(string)
 		keys++
 	}
 	if _, err := dec.Token(); err != nil {
-		return "", nil, fmt.Errorf("not JSON: %v", err)
+		return "", nil, fmt.Errorf("not JSON: %w", err)
 	}
 	if keys != 1 {
 		return "", nil, fmt.Errorf("an object with %d keys, not one", keys)
