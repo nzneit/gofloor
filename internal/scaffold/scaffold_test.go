@@ -213,6 +213,27 @@ func read(t *testing.T, name string) string {
 // TestTheWorkflowAndDependabotTexts: what Workflow and Dependabot build at the git root is the
 // fixed text, and the strict and the nested forms differ from it in the lines G80 and G81 name
 // and in no other (G79, G80, G81; Z28).
+func TestTheWorkflowAndDependabotTexts(t *testing.T) {
+	std, dep := read(t, "testdata/workflow.yml"), read(t, "testdata/dependabot.yml")
+	if string(Workflow(false, "")) != std || string(Dependabot("")) != dep {
+		t.Errorf("the texts at the git root are not the fixed texts:\n%s\n%s", Workflow(false, ""), Dependabot(""))
+	}
+	const weekly, daily = "    - cron: '23 6 * * 1'", "    - cron: '23 6 * * *'"
+	if strings.Count(std, weekly) != 1 || strings.Replace(std, weekly, daily, 1) != string(Workflow(true, "")) {
+		t.Errorf("the strict text differs from the standard text in another line than the cron line:\n%s", Workflow(true, ""))
+	}
+	const nested = "    defaults:\n      run:\n        working-directory: \"sub\"\n"
+	for _, strict := range []bool{false, true} {
+		got := strings.Replace(string(Workflow(strict, "sub")), nested, "", 1)
+		if got == string(Workflow(strict, "sub")) || strings.Replace(got, `go-version-file: "sub/go.mod"`, "go-version-file: go.mod", 1) != string(Workflow(strict, "")) {
+			t.Errorf("the nested text differs from the text at the git root in other lines than the four of G80 (strict %v):\n%s", strict, Workflow(strict, "sub"))
+		}
+	}
+	if strings.Replace(string(Dependabot("sub")), `    directory: "/sub"`, `    directory: "/"`, 1) != dep {
+		t.Errorf("the nested Dependabot text differs from the text at the git root in another line than the gomod directory:\n%s", Dependabot("sub"))
+	}
+}
+
 // TestAYamlScalarKeepsItsLine: a module path that holds a line break, a tab or a
 // carriage return is one double-quoted scalar, so each text keeps one line per
 // line and no name can start a line of its choosing at column 0.
@@ -235,26 +256,5 @@ func TestAYamlScalarKeepsItsLine(t *testing.T) {
 		if strings.ContainsAny(text, "\t\r") {
 			t.Errorf("%s holds a raw tab or carriage return:\n%q", name, text)
 		}
-	}
-}
-
-func TestTheWorkflowAndDependabotTexts(t *testing.T) {
-	std, dep := read(t, "testdata/workflow.yml"), read(t, "testdata/dependabot.yml")
-	if string(Workflow(false, "")) != std || string(Dependabot("")) != dep {
-		t.Errorf("the texts at the git root are not the fixed texts:\n%s\n%s", Workflow(false, ""), Dependabot(""))
-	}
-	const weekly, daily = "    - cron: '23 6 * * 1'", "    - cron: '23 6 * * *'"
-	if strings.Count(std, weekly) != 1 || strings.Replace(std, weekly, daily, 1) != string(Workflow(true, "")) {
-		t.Errorf("the strict text differs from the standard text in another line than the cron line:\n%s", Workflow(true, ""))
-	}
-	const nested = "    defaults:\n      run:\n        working-directory: \"sub\"\n"
-	for _, strict := range []bool{false, true} {
-		got := strings.Replace(string(Workflow(strict, "sub")), nested, "", 1)
-		if got == string(Workflow(strict, "sub")) || strings.Replace(got, `go-version-file: "sub/go.mod"`, "go-version-file: go.mod", 1) != string(Workflow(strict, "")) {
-			t.Errorf("the nested text differs from the text at the git root in other lines than the four of G80 (strict %v):\n%s", strict, Workflow(strict, "sub"))
-		}
-	}
-	if strings.Replace(string(Dependabot("sub")), `    directory: "/sub"`, `    directory: "/"`, 1) != dep {
-		t.Errorf("the nested Dependabot text differs from the text at the git root in another line than the gomod directory:\n%s", Dependabot("sub"))
 	}
 }
