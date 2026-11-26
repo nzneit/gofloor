@@ -37,11 +37,12 @@ func TestTheDocumentMatchesTheLedger(t *testing.T) {
 // TestTheDocumentEscapesWhatMarkdownReads: a row whose five texts hold every character Markdown
 // reads is written with a backslash before each of them, once each; and a row whose evidence is
 // absent, or holds one repository alone, is written with "-" in the cells that do not apply and
-// does not panic (9.2; G87, G88).
+// does not panic (9.2).
 func TestTheDocumentEscapesWhatMarkdownReads(t *testing.T) {
 	text := "a|b<c>d*e_f`g[h]i\\j"
 	escaped := "a\\|b\\<c\\>d\\*e\\_f\\" + "`" + "g\\[h\\]i\\\\j"
 	zero := 0
+	five, two, seven := 5, 2, 7
 	own := &Ledger{
 		SupportedGoReleases: []string{"1.26"},
 		Rows: []Row{
@@ -58,6 +59,17 @@ func TestTheDocumentEscapesWhatMarkdownReads(t *testing.T) {
 			{
 				Rule: "orphan", Check: "lint", Tool: "golangci-lint", DefectClass: "a class",
 				Reason: "a reason.", Fix: "a fix",
+			},
+			{
+				Rule: "measured", Check: "lint", Tool: "golangci-lint", DefectClass: "a class",
+				Reason: "a reason.", Fix: "a fix",
+				Evidence: &Evidence{
+					Date: "2026-11-25",
+					Repos: []RepoEvidence{
+						{Name: "rollproof", Findings: &Measurement{Number: &seven}, Read: &ReadSample{Read: &five, WouldFix: &two}},
+						{Name: "github/gh-actions-lock", Findings: &Measurement{Number: &zero}, Read: &ReadSample{Read: &zero, WouldFix: &zero}},
+					},
+				},
 			},
 		},
 	}
@@ -78,5 +90,8 @@ func TestTheDocumentEscapesWhatMarkdownReads(t *testing.T) {
 			t.Errorf("a row whose evidence does not apply is not written with \"-\" in every such cell: "+
 				"want a line of %q, got:\n%s", line, doc)
 		}
+	}
+	if !strings.Contains(doc, "| measured | golangci-lint | a class | a reason. | a fix | 7 | 0 | 5/2 | 0/0 | 2026-11-25 |") {
+		t.Errorf("a measured row is not written with its numbers and its read samples as <read>/<would fix>:\n%s", doc)
 	}
 }
