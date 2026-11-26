@@ -122,6 +122,22 @@ func TestProofOneAlone(t *testing.T) {
 	}
 }
 
+// TestALineOfManyTagsIsAnError proves the cap by proof 1 alone, as TestProofOneAlone's fixtures
+// are (G63): the module is stopped before any check, as a refused module is (G62).
+func TestALineOfManyTagsIsAnError(t *testing.T) {
+	code, out := runFloor(t, floortest.Fixture(t, "many-tags"), ledger.Embedded(), floortest.Env(t), "check")
+	const cause = "many.go: the build line names 17 tags, more than the 16 gofloor discovers in one line"
+	if code != 2 || strings.Count(out, cause) != 1 ||
+		lastLine(out) != "Result: ERROR (tidy, compromised, build, lint, vulnerabilities, test)" {
+		t.Fatalf("code %d, output:\n%s", code, out)
+	}
+	for _, name := range []string{"tidy", "compromised", "build", "lint", "vulnerabilities", "test"} {
+		if !strings.Contains(out, fmt.Sprintf("\n%-18serror   0.0 s   build tags could not be discovered\n", name)) {
+			t.Errorf("no error line for %s:\n%s", name, out)
+		}
+	}
+}
+
 func TestRefusals(t *testing.T) {
 	tests := []struct{ goMod, cause, note string }{
 		{"module example.com/r\n\ngo 1.25.0\n",

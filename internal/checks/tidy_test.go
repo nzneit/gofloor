@@ -29,11 +29,15 @@ func input(t *testing.T, dir string, env []string) checks.Input {
 	if c.Toolchain == "" {
 		t.Fatalf("module refused: %q", c.Refusals)
 	}
+	tags, err := repo.DiscoverTags(m, c.Toolchain)
+	if err != nil {
+		t.Fatal(err)
+	}
 	return checks.Input{
 		Shared: checks.Shared{Env: env, Host: repo.Host(), Dir: dir},
 		Module: m,
 		Go:     tools.Go{Dir: m.Dir, Toolchain: c.Toolchain, Env: env},
-		Tags:   repo.DiscoverTags(m, c.Toolchain),
+		Tags:   tags,
 	}
 }
 
