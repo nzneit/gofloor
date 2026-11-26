@@ -97,18 +97,19 @@ func moduleHeading(line string, known map[string]bool) (string, bool) {
 	return "", false
 }
 
-// lintSectionEnder matches the lines that may end a lint section: the heading of another
-// check, with a module or without; the title of a part; the pointer line of a check held up
-// by the archive; the suppressions line, the Result line and the rerun line.
-var lintSectionEnder = regexp.MustCompile(`^(?:(?:tidy|compromised|build|lint|vulnerabilities|test)(?: · \S.*)?|Skipped folders|Not verified.*|(?:tidy|compromised|build|lint|vulnerabilities|test): held up by |Suppressions in this repo:|Result:|Rerun one check: )`)
+// lintSectionEnder matches the lines that may end a lint section beside a check's heading: the
+// title of a part; the one untitled line the report prints after its sections, which says that a
+// floor.json setting was not needed; the pointer line of a check held up by the archive; the
+// suppressions line, the Result line and the rerun line.
+var lintSectionEnder = regexp.MustCompile(`^(?:Skipped folders|Not verified.*|compromised\.allow_unverified in floor\.json was not needed on this run\.|(?:tidy|compromised|build|lint|vulnerabilities|test): held up by |Suppressions in this repo:|Result:|Rerun one check: )`)
 
-// endsLintSection reports whether line may end a lint section: a line lintSectionEnder
-// matches, a module's heading, or a summary line.
+// endsLintSection reports whether line may end a lint section: a check's heading, a line
+// lintSectionEnder matches, a module's heading, or a summary line.
 func endsLintSection(line string, known map[string]bool) bool {
 	if _, ok := moduleHeading(line, known); ok {
 		return true
 	}
-	return lintSectionEnder.MatchString(line) || checkSummaryLine.MatchString(line)
+	return headingLine.MatchString(line) || lintSectionEnder.MatchString(line) || checkSummaryLine.MatchString(line)
 }
 
 // summaryCheck is one check's line of the summary: the line as printed, its outcome and the

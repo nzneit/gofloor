@@ -99,9 +99,11 @@ type moduleLint struct {
 }
 
 // lintInputs returns, for each module of the copy, what a lint run of that module needs: the
-// command's own shared values with the module's policy, its build tags, and its Go command.
+// command's own shared values (one for the whole run, made as the command makes them, from the
+// root module's policy), the module's build tags, and its Go command.
 func lintInputs(t *testing.T, inv invocation, loaded *repo.Repo, toolchain string, env []string) []moduleLint {
 	t.Helper()
+	sh := shared(inv, policyOf(t, loaded.Modules[0]), loaded.Modules[0])
 	var inputs []moduleLint
 	for _, m := range loaded.Modules {
 		tags, err := repo.DiscoverTags(m, toolchain)
@@ -109,7 +111,7 @@ func lintInputs(t *testing.T, inv invocation, loaded *repo.Repo, toolchain strin
 			t.Fatalf("the build tags of module %s: %v", m.Path, err)
 		}
 		g := tools.Go{Dir: m.Dir, Toolchain: toolchain, Env: env}
-		inputs = append(inputs, moduleLint{shared: shared(inv, policyOf(t, m), m), module: m, tags: tags, g: g})
+		inputs = append(inputs, moduleLint{shared: sh, module: m, tags: tags, g: g})
 	}
 	return inputs
 }
