@@ -15,6 +15,7 @@ import (
 	"github.com/nzneit/gofloor/internal/repo"
 	"github.com/nzneit/gofloor/internal/report"
 	"github.com/nzneit/gofloor/internal/runner"
+	"github.com/nzneit/gofloor/internal/scaffold"
 	"github.com/nzneit/gofloor/internal/settings"
 	"github.com/nzneit/gofloor/internal/suppress"
 	"github.com/nzneit/gofloor/internal/tools"
@@ -73,9 +74,12 @@ func archiveSource(inv invocation) osv.Source {
 // tools, built there when a check first needs them, with golangci-lint's own
 // cache beside them; through fix, each module's go.mod and go.sum, which
 // tidy's go mod tidy rewrites, and the module's own Go files, which lint's
-// golangci-lint fmt formats; and, through the Go commands and the tools it
-// runs, Go's own caches and Go's telemetry counters under the user's
-// configuration folder. Its commands are check and fix.
+// golangci-lint fmt formats; through init, the module's starting files at its
+// folder and, when the module is at the git root, the two repository files
+// there, each only when no file and no link is at its path (8, "Where gofloor
+// writes"); and, through the Go commands and the tools it runs, Go's own
+// caches and Go's telemetry counters under the user's configuration folder. Its
+// commands are check, fix and init.
 func run(ctx context.Context, inv invocation) int {
 	w, l := inv.stdout, inv.ledger
 	var valid []string
@@ -87,26 +91,34 @@ func run(ctx context.Context, inv invocation) int {
 	// argument of check.
 	switch {
 	case len(inv.args) == 0:
-		return report.WriteUsage(w, true, valid, "no command")
+		return report.WriteUsage(w, report.UsageAll, valid, "no command")
 	case strings.HasPrefix(inv.args[0], "-"):
-		return report.WriteUsage(w, true, valid, fmt.Sprintf("unknown flag %q", inv.args[0]))
+		return report.WriteUsage(w, report.UsageAll, valid, fmt.Sprintf("unknown flag %q", inv.args[0]))
 	case inv.args[0] == "fix" && len(inv.args) > 1:
-		return report.WriteUsage(w, true, valid, fmt.Sprintf("fix takes no argument: %q", inv.args[1]))
-	case inv.args[0] != "check" && inv.args[0] != "fix":
-		return report.WriteUsage(w, true, valid, fmt.Sprintf("unknown command %q", inv.args[0]))
+		return report.WriteUsage(w, report.UsageAll, valid, fmt.Sprintf("fix takes no argument: %q", inv.args[1]))
+	case inv.args[0] != "check" && inv.args[0] != "fix" && inv.args[0] != "init":
+		return report.WriteUsage(w, report.UsageAll, valid, fmt.Sprintf("unknown command %q", inv.args[0]))
 	}
 	fix := inv.args[0] == "fix"
+	initCmd := inv.args[0] == "init"
+	strict := false
+	if initCmd {
+		var cause string
+		if strict, cause = initCommandLine(inv.args[1:]); cause != "" {
+			return report.WriteUsage(w, report.UsageInit, valid, cause)
+		}
+	}
 	var selected []checks.Check
-	if !fix {
+	if !fix && !initCmd {
 		for _, a := range inv.args[1:] {
 			if strings.HasPrefix(a, "-") {
-				return report.WriteUsage(w, false, valid, fmt.Sprintf("unknown flag %q", a))
+				return report.WriteUsage(w, report.NoUsage, valid, fmt.Sprintf("unknown flag %q", a))
 			}
 		}
 		var err error
 		selected, err = checks.Select(checks.Enabled(l), inv.args[1:])
 		if err != nil {
-			return report.WriteUsage(w, false, valid, err.Error())
+			return report.WriteUsage(w, report.NoUsage, valid, err.Error())
 		}
 	}
 
@@ -118,6 +130,19 @@ func run(ctx context.Context, inv invocation) int {
 		return report.WriteError(w, header, checks.Printable(err.Error()))
 	}
 	root := r.Modules[0]
+	if initCmd {
+		// A git root that cannot be found stops init before it writes anything;
+		// the system's error names a folder of the repository, so it is escaped
+		// here, and the command ends as one that accepts no argument does.
+		gitRoot, ok, err := repo.GitRoot(root.Dir)
+		if err != nil {
+			return report.WriteUsage(w, report.NoUsage, valid, checks.Printable("the git root could not be found: "+err.Error()))
+		}
+		if !ok {
+			gitRoot = root.Dir
+		}
+		return report.WriteInit(w, scaffold.Init(root.Dir, gitRoot, inv.dir, strict))
+	}
 	// A root module that is refused, or whose go.mod cannot be read, has no
 	// toolchain in the header; the runner gives the cause on each of its checks.
 	if root.GoModErr == nil {
@@ -171,6 +196,30 @@ func run(ctx context.Context, inv invocation) int {
 		Ledger:       l,
 		Suppressions: counts,
 	})
+}
+
+// initCommandLine reads init's arguments after its name, which are none or
+// --profile strict: strict reports whether that profile was named, and cause is
+// the reason init refuses the arguments, empty when it accepts them.
+func initCommandLine(args []string) (strict bool, cause string) {
+	for i := 0; i < len(args); i++ {
+		switch a := args[i]; {
+		case a == "--profile":
+			if i+1 == len(args) {
+				return false, "--profile takes one value, strict"
+			}
+			if v := args[i+1]; v != "strict" {
+				return false, fmt.Sprintf("--profile names strict only: %q", v)
+			}
+			strict = true
+			i++
+		case strings.HasPrefix(a, "-"):
+			return false, fmt.Sprintf("unknown flag %q", a)
+		default:
+			return false, fmt.Sprintf("init takes no argument: %q", a)
+		}
+	}
+	return strict, ""
 }
 
 // shared is what every check of inv's run shares, check's and fix's alike, so

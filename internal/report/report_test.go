@@ -313,12 +313,12 @@ func TestWriteErrorAndUsage(t *testing.T) {
 		t.Errorf("WriteError: %d\n%s", code, b.String())
 	}
 	b.Reset()
-	if code := WriteUsage(&b, true, []string{"tidy", "build", "test"}, `unknown command "fx"`); code != 2 ||
-		b.String() != "Usage: go tool floor check [check ...]\n       go tool floor fix\nValid checks: tidy, build, test\nResult: ERROR (unknown command \"fx\")\n" {
+	if code := WriteUsage(&b, UsageAll, []string{"tidy", "build", "test"}, `unknown command "fx"`); code != 2 ||
+		b.String() != "Usage: go tool floor check [check ...]\n       go tool floor fix\n       go tool floor init [--profile strict]\nValid checks: tidy, build, test\nResult: ERROR (unknown command \"fx\")\n" {
 		t.Errorf("WriteUsage: %d\n%s", code, b.String())
 	}
 	b.Reset()
-	if code := WriteUsage(&b, false, []string{"tidy"}, `unknown check "lnt"`); code != 2 ||
+	if code := WriteUsage(&b, NoUsage, []string{"tidy"}, `unknown check "lnt"`); code != 2 ||
 		b.String() != "Valid checks: tidy\nResult: ERROR (unknown check \"lnt\")\n" {
 		t.Errorf("WriteUsage without the usage line: %d\n%s", code, b.String())
 	}
@@ -855,7 +855,7 @@ func TestStopsAndUsageAreEscaped(t *testing.T) {
 		t.Errorf("WriteError: %d\n%q\nwant 2 and\n%q", code, b.String(), want)
 	}
 	b.Reset()
-	if code, want := WriteUsage(&b, true, []string{hostile}, hostile), "Usage: go tool floor check [check ...]\n       go tool floor fix\nValid checks: "+hostileEscaped+"\nResult: ERROR ("+hostileEscaped+")\n"; code != 2 || b.String() != want {
+	if code, want := WriteUsage(&b, UsageAll, []string{hostile}, hostile), "Usage: go tool floor check [check ...]\n       go tool floor fix\n       go tool floor init [--profile strict]\nValid checks: "+hostileEscaped+"\nResult: ERROR ("+hostileEscaped+")\n"; code != 2 || b.String() != want {
 		t.Errorf("WriteUsage: %d\n%q\nwant 2 and\n%q", code, b.String(), want)
 	}
 }

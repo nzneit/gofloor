@@ -133,7 +133,7 @@ func TestACheckWritesNothingInTheModule(t *testing.T) {
 
 func TestCommandLinesGofloorDoesNotAccept(t *testing.T) {
 	valid := "Valid checks: tidy, compromised, build, lint, vulnerabilities, test\n"
-	usage := "Usage: go tool floor check [check ...]\n       go tool floor fix\n"
+	usage := "Usage: go tool floor check [check ...]\n       go tool floor fix\n       go tool floor init [--profile strict]\n"
 	tests := []struct {
 		args []string
 		want string
@@ -201,9 +201,12 @@ func TestNoGoModAbove(t *testing.T) {
 			break
 		}
 	}
-	code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "check")
-	if want := "floor v0.0.0-test · target linux/amd64\n\nResult: ERROR (no go.mod in " + dir + " or any folder above it)\n"; code != 2 || out != want {
-		t.Fatalf("code %d, output\n%s\nwant\n%s", code, out, want)
+	for _, command := range []string{"check", "init"} {
+		code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), command)
+		want := "floor v0.0.0-test · target linux/amd64\n\nResult: ERROR (no go.mod in " + dir + " or any folder above it)\n"
+		if code != 2 || out != want {
+			t.Fatalf("%s: code %d, output\n%s\nwant\n%s", command, code, out, want)
+		}
 	}
 }
 
