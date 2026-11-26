@@ -51,6 +51,7 @@ func TestReadVulnRun(t *testing.T) {
 	}
 }
 
+// TestAStreamGofloorCannotRead: a stream the reading cannot take is an error, among them the streams that end a key, a value and the object before their end.
 func TestAStreamGofloorCannotRead(t *testing.T) {
 	for _, stdout := range []string{
 		"not JSON",
@@ -59,6 +60,9 @@ func TestAStreamGofloorCannotRead(t *testing.T) {
 		`[]`,
 		`{"finding":{"osv":"GO-2026-0001","trace":[]}}`,
 		`{"osv":{"id":"GO-2026-0001"}}` + "\n" + `{"finding":`,
+		`{"a`,
+		`{"a":1`,
+		`{"a":1]`,
 	} {
 		if _, err := readVulnRun(stdout, "example.com/m"); err == nil {
 			t.Errorf("%q read with no error", stdout)
