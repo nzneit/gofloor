@@ -62,12 +62,12 @@ func TestEvidenceEachCheck(t *testing.T) {
 	rows := [][]string{{"Check", "Wall (ms)", "User (ms)", "Sys (ms)", "Maxrss (" + unit + ")"}}
 	for _, c := range checks.All() {
 		_, _, _, warmOut := runChild(t, dir, env, bin, "check", c.Name)
-		outcome := checkOutcome(t, warmOut, loaded.Modules, c.Name)
+		outcome := outcomes(t, warmOut, loaded.Modules, c.Name)
 		wall, user, sys := make([]time.Duration, 0, 5), make([]time.Duration, 0, 5), make([]time.Duration, 0, 5)
 		rss := make([]int64, 0, 5)
 		for range 5 {
 			took, ru, _, childOut := runChild(t, dir, env, bin, "check", c.Name)
-			if got := checkOutcome(t, childOut, loaded.Modules, c.Name); got != outcome {
+			if got := outcomes(t, childOut, loaded.Modules, c.Name); got != outcome {
 				t.Fatalf("the %s check gave %q after a warming run that gave %q", c.Name, got, outcome)
 			}
 			wall = append(wall, took)
@@ -75,7 +75,7 @@ func TestEvidenceEachCheck(t *testing.T) {
 			sys = append(sys, timeval(ru.Stime))
 			rss = append(rss, ru.Maxrss)
 		}
-		if outcome == "gap" {
+		if strings.Contains(outcome, "=gap") {
 			rows = append(rows, []string{c.Name, "gap", "gap", "gap", "gap"})
 			continue
 		}
@@ -87,12 +87,37 @@ func TestEvidenceEachCheck(t *testing.T) {
 			strconv.FormatInt(medianInt64(rss), 10),
 		})
 	}
-	printTable(t, "### "+name+": time and peak memory of each check, the median of five runs", rows)
+	printTable(t, "### "+name+": time and peak memory of the command for each check, the median of five runs; each run is floor check with that check named, the checks it needs first and every module included", rows)
+}
+
+// moduleLint is what one lint run needs for one module of the copy.
+type moduleLint struct {
+	shared checks.Shared
+	module *repo.Module
+	tags   repo.TagPlan
+	g      tools.Go
+}
+
+// lintInputs returns, for each module of the copy, what a lint run of that module needs: the
+// command's own shared values with the module's policy, its build tags, and its Go command.
+func lintInputs(t *testing.T, inv invocation, loaded *repo.Repo, toolchain string, env []string) []moduleLint {
+	t.Helper()
+	var inputs []moduleLint
+	for _, m := range loaded.Modules {
+		tags, err := repo.DiscoverTags(m, toolchain)
+		if err != nil {
+			t.Fatalf("the build tags of module %s: %v", m.Path, err)
+		}
+		g := tools.Go{Dir: m.Dir, Toolchain: toolchain, Env: env}
+		inputs = append(inputs, moduleLint{shared: shared(inv, policyOf(t, m), m), module: m, tags: tags, g: g})
+	}
+	return inputs
 }
 
 // TestEvidenceEachRule prints the cost of each lint rule on the copy, with an empty golangci-lint
 // cache for every run: one run for each of the ledger's lint rows with the rule switched off, and
-// five with the full ledger, whose median and band the difference is read against (9.6).
+// five with the full ledger, whose median and band the difference is read against. A run is the
+// lint of every module of the copy, as `floor check lint` makes it (9.6).
 func TestEvidenceEachRule(t *testing.T) {
 	dir := evidenceRepo(t)
 	name := evidenceName(t)
@@ -101,24 +126,18 @@ func TestEvidenceEachRule(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the copy could not be read: %v", err)
 	}
-	root := loaded.Modules[0]
 	toolchain := floortest.Toolchain(t)
-	tags, err := repo.DiscoverTags(root, toolchain)
-	if err != nil {
-		t.Fatalf("the build tags of module %s: %v", root.Path, err)
-	}
 	env := floortest.Env(t)
 	var sink strings.Builder
 	inv := testInvocation(t, t.TempDir(), dir, l, env, &sink, "check")
-	sh := shared(inv, policyOf(t, root), root)
-	g := tools.Go{Dir: root.Dir, Toolchain: toolchain, Env: env}
 	tool, ok := l.Tool("golangci-lint")
 	if !ok {
 		t.Fatal("the ledger pins no golangci-lint")
 	}
+	inputs := lintInputs(t, inv, loaded, toolchain, env)
 	built := inv.toolsDir
 	lintRun := func(l *ledger.Ledger) (time.Duration, checks.Result) {
-		return lintOnce(t, l, sh, root, tags, g, tool, built)
+		return lintOnce(t, l, inputs, tool, built)
 	}
 	full := make([]float64, 0, 5)
 	var counts map[string]int
@@ -170,15 +189,19 @@ func TestEvidenceEachRule(t *testing.T) {
 		}
 		rows = append(rows, []string{r.Rule, strconv.Itoa(counts[r.Rule]), fmt.Sprintf("%.2f", without[i]), fmt.Sprintf("%+.2f", diff), note})
 	}
-	title := fmt.Sprintf("### %s: cost of each lint rule (full ledger median %.2f s, band %.2f–%.2f s; empty cache for every run)", name, median, low, high)
+	modules := fmt.Sprintf("%d modules", len(loaded.Modules))
+	if len(loaded.Modules) == 1 {
+		modules = "one module"
+	}
+	title := fmt.Sprintf("### %s: cost of each lint rule on the repository's %s (full ledger median %.2f s, five runs from %.2f s to %.2f s; a difference is inside the noise when it is within %.2f s of zero; empty cache for every run)", name, modules, median, low, high, width)
 	printTable(t, title, rows)
 }
 
-// lintOnce runs the lint check once on the module m with the ledger l, through a new tools folder
-// that holds a hard link to the golangci-lint file built into built, and returns how long it took
-// and what it found. The folder is removed when the run ends, so that one run's cache is never
-// left beside another's.
-func lintOnce(tb testing.TB, l *ledger.Ledger, sh checks.Shared, m *repo.Module, tags repo.TagPlan, g tools.Go, tool ledger.Tool, built string) (time.Duration, checks.Result) {
+// lintOnce runs the lint check once for every module in inputs with the ledger l, through one new
+// tools folder that holds a hard link to the golangci-lint file built into built, and returns how
+// long the runs took together and what they found. The folder is removed when the runs end, so
+// that one run's cache is never left beside another's.
+func lintOnce(tb testing.TB, l *ledger.Ledger, inputs []moduleLint, tool ledger.Tool, built string) (time.Duration, checks.Result) {
 	tb.Helper()
 	fresh := tb.TempDir()
 	defer func() {
@@ -186,6 +209,7 @@ func lintOnce(tb testing.TB, l *ledger.Ledger, sh checks.Shared, m *repo.Module,
 			tb.Errorf("the tools' folder %s of one run could not be removed: %v", fresh, err)
 		}
 	}()
+	g := inputs[0].g
 	folder := tools.Pinned{Dir: fresh}.Folder(g, tool)
 	if err := os.MkdirAll(folder, 0o700); err != nil {
 		tb.Fatal(err)
@@ -195,17 +219,29 @@ func lintOnce(tb testing.TB, l *ledger.Ledger, sh checks.Shared, m *repo.Module,
 	if err := os.Link(src, filepath.Join(folder, name)); err != nil {
 		tb.Fatalf("the hard link to %s: %v", src, err)
 	}
-	sh.Ledger = l
-	sh.Tools = tools.Pinned{Dir: fresh}
-	start := time.Now()
-	res := checks.Lint.Run(tb.Context(), checks.Input{Shared: sh, Module: m, Go: g, Tags: tags})
-	took := time.Since(start)
-	switch res.Outcome {
-	case checks.Fail, checks.OK:
-	default:
-		tb.Fatalf("the lint check did not run: %s %s", res.Note, strings.Join(res.Text, "\n"))
+	var took time.Duration
+	all := checks.Result{Outcome: checks.OK}
+	for _, in := range inputs {
+		sh := in.shared
+		sh.Ledger = l
+		sh.Tools = tools.Pinned{Dir: fresh}
+		start := time.Now()
+		res := checks.Lint.Run(tb.Context(), checks.Input{Shared: sh, Module: in.module, Go: in.g, Tags: in.tags})
+		took += time.Since(start)
+		switch res.Outcome {
+		case checks.Fail, checks.OK:
+		default:
+			tb.Fatalf("the lint check of module %s did not run: %s %s", in.module.Path, res.Note, strings.Join(res.Text, "\n"))
+		}
+		if len(res.Text) != 0 {
+			tb.Fatalf("the lint check of module %s did not run whole, since a tag set or the suppression scan could not run:\n%s", in.module.Path, strings.Join(res.Text, "\n"))
+		}
+		if res.Outcome == checks.Fail {
+			all.Outcome = checks.Fail
+		}
+		all.Groups = append(all.Groups, res.Groups...)
 	}
-	return took, res
+	return took, all
 }
 
 // groupCounts returns the findings of each rule in res and their sum.
@@ -219,29 +255,28 @@ func groupCounts(res checks.Result) (map[string]int, int) {
 	return counts, total
 }
 
-// checkOutcome returns "gap" when every module's summary of the child names the check as a gap,
-// and "timed" when at least one module ran it. It fails the test for a check that did not run.
-func checkOutcome(t *testing.T, out string, mods []*repo.Module, check string) string {
+// outcomes returns what the child's summary says of the check in each module of mods, in their
+// order, as "<module>=<outcome>" joined by ";": it fails the test for a check that did not run. A
+// run's string is compared with the warming run's, so that a check whose outcome changed has no
+// time to report; a gap in one module makes the row a gap, since its time would hold a failed
+// fetch.
+func outcomes(t *testing.T, out string, mods []*repo.Module, check string) string {
 	t.Helper()
 	summary := parseSummary(t, out, mods)
-	gap := true
+	all := make([]string, 0, len(mods))
 	for _, m := range mods {
 		got, ok := summary[m.Path][check]
 		if !ok {
 			t.Fatalf("the child's summary has no %s line for module %s", check, m.Path)
 		}
 		switch got.outcome {
-		case "gap":
-		case "ok", "FAIL":
-			gap = false
+		case "gap", "ok", "FAIL":
 		default:
 			t.Fatalf("the %s check of module %s gave %q, so it has no time to report", check, m.Path, got.outcome)
 		}
+		all = append(all, m.Path+"="+got.outcome)
 	}
-	if gap {
-		return "gap"
-	}
-	return "timed"
+	return strings.Join(all, ";")
 }
 
 // runChild starts path with args in dir under env, waits for it with Wait4, and returns the wall
@@ -294,8 +329,8 @@ func runChild(tb testing.TB, dir string, env []string, path string, args ...stri
 
 // maxrssUnit returns the unit of Maxrss on this system, measured from a child that holds 256 MiB:
 // kilobytes when the figure is nearer 256*1024 than 256*1024*1024, and bytes otherwise. Go's
-// runtime adds a few megabytes to the figure, so the equality the brief names would read a
-// kilobyte figure as bytes here.
+// runtime adds a few megabytes to the figure, so an equality with 256*1024 would read a kilobyte
+// figure as bytes.
 func maxrssUnit(t *testing.T, env []string, toolchain string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -311,6 +346,9 @@ func maxrssUnit(t *testing.T, env []string, toolchain string) string {
 	_, ru, status, _ := runChild(t, dir, env, prog)
 	if code := status.ExitStatus(); code != 0 {
 		t.Fatalf("the 256 MiB program exited with %d", code)
+	}
+	if ru.Maxrss <= 0 {
+		t.Fatalf("the 256 MiB child reported no peak memory (Maxrss %d), so its unit is not measured", ru.Maxrss)
 	}
 	const kilobytes = int64(256) * 1024
 	const bytes = int64(256) * 1024 * 1024

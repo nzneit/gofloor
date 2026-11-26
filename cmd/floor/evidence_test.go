@@ -35,7 +35,7 @@ func evidenceRepo(tb testing.TB) string {
 }
 
 // evidenceName gives the name for the output of the copy evidenceRepo names; it
-// skips t, saying so, when FLOOR_EVIDENCE_NAME is empty (G107).
+// skips t, saying so, when FLOOR_EVIDENCE_NAME is empty (9.6).
 func evidenceName(tb testing.TB) string {
 	tb.Helper()
 	name := os.Getenv("FLOOR_EVIDENCE_NAME")
@@ -46,17 +46,25 @@ func evidenceName(tb testing.TB) string {
 }
 
 // One Markdown table on standard output: the title as a line, then the header
-// row's cells joined by ` | ` between pipes, then one line for each row. It
-// writes no file (Z17).
+// row's cells joined by ` | ` between pipes, the delimiter row under it, then
+// one line for each row; a pipe inside a cell is written with a backslash
+// before it, so that the cell stays one cell. It writes no file (Z17).
 func printTable(tb testing.TB, title string, rows [][]string) {
 	tb.Helper()
 	var b strings.Builder
 	b.WriteString(title)
 	b.WriteByte('\n')
+	var delimiter string
 	for _, row := range rows {
-		b.WriteString("| ")
-		b.WriteString(strings.Join(row, " | "))
-		b.WriteString(" |\n")
+		cells := make([]string, len(row))
+		for i, cell := range row {
+			cells[i] = strings.ReplaceAll(cell, "|", `\|`)
+		}
+		b.WriteString("| " + strings.Join(cells, " | ") + " |\n")
+		if delimiter == "" {
+			delimiter = "|" + strings.Repeat(" --- |", len(row)) + "\n"
+			b.WriteString(delimiter)
+		}
 	}
 	if _, err := os.Stdout.WriteString(b.String()); err != nil {
 		tb.Fatalf("the table %q could not be printed: %v", title, err)
@@ -67,8 +75,46 @@ func printTable(tb testing.TB, title string, rows [][]string) {
 // duration and, when it has one, its note.
 var checkSummaryLine = regexp.MustCompile(`^(tidy|compromised|build|lint|vulnerabilities|test) +(ok|FAIL|gap|not run|error|unverified) +([0-9]+\.[0-9]) s(?:   (.*))?$`)
 
-// summaryCheck is one check's line of the summary: its outcome and the duration printed for it.
+// summaryLineStart matches the start of a summary line: a check's name and a space. A line
+// that begins so, is no heading and does not match checkSummaryLine has a shape the reader
+// does not know.
+var summaryLineStart = regexp.MustCompile(`^(tidy|compromised|build|lint|vulnerabilities|test) `)
+
+// headingLine matches the report's headings: a check alone, or a check and the module of its
+// section.
+var headingLine = regexp.MustCompile(`^(?:tidy|compromised|build|lint|vulnerabilities|test)(?: · \S.*)?$`)
+
+// moduleHeading returns the module of the report's heading line for a module block: the
+// module's path alone, or its path, " · " and a toolchain when the module's differs from the
+// run's. False for every other line.
+func moduleHeading(line string, known map[string]bool) (string, bool) {
+	if known[line] {
+		return line, true
+	}
+	if path, _, ok := strings.Cut(line, " · "); ok && known[path] {
+		return path, true
+	}
+	return "", false
+}
+
+// lintSectionEnder matches the lines that may end a lint section: the heading of another
+// check, with a module or without; the title of a part; the pointer line of a check held up
+// by the archive; the suppressions line, the Result line and the rerun line.
+var lintSectionEnder = regexp.MustCompile(`^(?:(?:tidy|compromised|build|lint|vulnerabilities|test)(?: · \S.*)?|Skipped folders|Not verified.*|(?:tidy|compromised|build|lint|vulnerabilities|test): held up by |Suppressions in this repo:|Result:|Rerun one check: )`)
+
+// endsLintSection reports whether line may end a lint section: a line lintSectionEnder
+// matches, a module's heading, or a summary line.
+func endsLintSection(line string, known map[string]bool) bool {
+	if _, ok := moduleHeading(line, known); ok {
+		return true
+	}
+	return lintSectionEnder.MatchString(line) || checkSummaryLine.MatchString(line)
+}
+
+// summaryCheck is one check's line of the summary: the line as printed, its outcome and the
+// duration printed for it.
 type summaryCheck struct {
+	line    string
 	outcome string
 	seconds float64
 }
@@ -86,12 +132,15 @@ func parseSummary(t *testing.T, out string, mods []*repo.Module) map[string]map[
 	got := map[string]map[string]summaryCheck{}
 	module := "."
 	for line := range strings.SplitSeq(out, "\n") {
-		if known[line] {
-			module = line
+		if path, ok := moduleHeading(line, known); ok {
+			module = path
 			continue
 		}
 		m := checkSummaryLine.FindStringSubmatch(line)
 		if m == nil {
+			if summaryLineStart.MatchString(line) && !headingLine.MatchString(line) {
+				t.Fatalf("the summary has a line of an unknown shape: %q", line)
+			}
 			continue
 		}
 		if !known[module] {
@@ -107,7 +156,7 @@ func parseSummary(t *testing.T, out string, mods []*repo.Module) map[string]map[
 		if err != nil {
 			t.Fatalf("the duration %q of the %s check for module %s cannot be read: %v", m[3], m[1], module, err)
 		}
-		got[module][m[1]] = summaryCheck{outcome: m[2], seconds: seconds}
+		got[module][m[1]] = summaryCheck{line: line, outcome: m[2], seconds: seconds}
 	}
 	return got
 }
@@ -136,7 +185,7 @@ type lintOutput struct {
 // The shapes of the lines of a lint section and of the suppressions part.
 var (
 	lintRuleLine = regexp.MustCompile(`^  (\S+) \(([0-9]+)\): `)
-	lintFindLine = regexp.MustCompile(`^    (.+):([0-9]+):([0-9]+)  (.*)$`)
+	lintFindLine = regexp.MustCompile(`^    (.+?):([0-9]+):([0-9]+)  (.*)$`)
 	lintNote     = regexp.MustCompile(`^([0-9]+) findings?(?:, ([0-9]+) fixable)?`)
 	suppressLine = regexp.MustCompile(`^Suppressions in this repo: ([0-9]+)$`)
 	suppressName = regexp.MustCompile(`^  (.+) ([0-9]+)$`)
@@ -216,6 +265,9 @@ func parseLintOutput(t *testing.T, out string, mods []*repo.Module, l *ledger.Le
 				}
 				continue
 			}
+			if !endsLintSection(line, known) {
+				t.Fatalf("the lint section for module %s ends at a line of an unknown shape: %q", section, line)
+			}
 			section, rule = "", ""
 		}
 		switch {
@@ -257,10 +309,17 @@ func parseLintOutput(t *testing.T, out string, mods []*repo.Module, l *ledger.Le
 		default:
 			inSuppressions = false
 			m := checkSummaryLine.FindStringSubmatch(line)
-			if m == nil || m[1] != "lint" {
-				if known[line] {
-					module = line
+			if m == nil {
+				if path, ok := moduleHeading(line, known); ok {
+					module = path
+					continue
 				}
+				if summaryLineStart.MatchString(line) && !headingLine.MatchString(line) {
+					t.Fatalf("the summary has a line of an unknown shape: %q", line)
+				}
+				continue
+			}
+			if m[1] != "lint" {
 				continue
 			}
 			if !known[module] {
@@ -458,7 +517,7 @@ func TestEvidenceTimes(t *testing.T) {
 			outcome := runs[0].outcome
 			for _, sample := range runs[1:] {
 				if sample.outcome != outcome {
-					t.Fatalf("the %s check of module %s gave %q and %q in two runs", c.Name, m.Path, outcome, sample.outcome)
+					t.Fatalf("the %s check of module %s gave %q and %q in two runs:\n  %s\n  %s", c.Name, m.Path, outcome, sample.outcome, runs[0].line, sample.line)
 				}
 			}
 			switch outcome {
@@ -519,7 +578,7 @@ func TestEvidenceFirstBuild(t *testing.T) {
 		file, err := tools.Build(t.Context(), bg, folder, tool)
 		took := time.Since(start)
 		if err != nil {
-			t.Fatalf("the first build of %s: %v", tool.Name, err)
+			t.Fatalf("the first build of %s: %v\n%s", tool.Name, err, floortest.FetchHint)
 		}
 		download := downloadBytes(t, bg, file)
 		files := folderBytes(t, folder)
@@ -530,11 +589,17 @@ func TestEvidenceFirstBuild(t *testing.T) {
 			if err != nil {
 				t.Fatalf("the build tags of module %s: %v", root.Path, err)
 			}
+			// The tool built above runs the lint from its own folder, so that its cache is empty
+			// whatever ran before in this process: the bytes are the one run's.
+			sh.Tools = tools.Pinned{Dir: folder}
 			res := checks.Lint.Run(t.Context(), checks.Input{Shared: sh, Module: root, Go: g, Tags: tags})
 			if res.Outcome != checks.Fail && res.Outcome != checks.OK {
 				t.Fatalf("the lint run that fills the tool's cache did not run: %s %s", res.Note, strings.Join(res.Text, "\n"))
 			}
-			cacheDir := filepath.Join(tools.Pinned{Dir: inv.toolsDir}.Folder(g, lintTool), "cache")
+			if len(res.Text) != 0 {
+				t.Fatalf("the lint run that fills the tool's cache did not run whole, since a tag set or the suppression scan could not run:\n%s", strings.Join(res.Text, "\n"))
+			}
+			cacheDir := filepath.Join(tools.Pinned{Dir: folder}.Folder(g, lintTool), "cache")
 			bytes := folderBytes(t, cacheDir)
 			cache = strconv.FormatInt(bytes, 10)
 			disk += bytes
