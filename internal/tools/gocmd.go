@@ -150,7 +150,7 @@ func (g Go) Fetch(ctx context.Context) error {
 	}
 	// A folder left behind in the system's temporary folder changes nothing
 	// gofloor reports, so a failure to remove it is not one.
-	defer os.RemoveAll(tmp)
+	defer func() { _ = os.RemoveAll(tmp) }()
 	// A relative TMPDIR gives a relative folder, which the Go command, run in
 	// the module's folder, would read from there.
 	if tmp, err = filepath.Abs(tmp); err != nil {

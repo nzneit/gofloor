@@ -118,7 +118,7 @@ func TestGolangciLintsTargetIsTheToolchain(t *testing.T) {
 			t.Fatalf("%q: golangci-lint run: %+v, %v", goMod, out, err)
 		}
 		var targets []string
-		for _, line := range strings.Split(readFile(t, log), "\n") {
+		for line := range strings.SplitSeq(readFile(t, log), "\n") {
 			if v, ok := strings.CutPrefix(line, "GOSECGOVERSION="); ok {
 				targets = append(targets, v)
 			}
@@ -155,9 +155,11 @@ func TestGolangciLintNamesFilesThroughTheModulesLink(t *testing.T) {
 	}
 	var doc struct {
 		Issues []struct {
-			FromLinter string
-			Pos        struct{ Filename string }
-		}
+			FromLinter string `json:"FromLinter"`
+			Pos        struct {
+				Filename string `json:"Filename"`
+			} `json:"Pos"`
+		} `json:"Issues"`
 	}
 	if err := json.Unmarshal([]byte(out.Stdout), &doc); err != nil || len(doc.Issues) != 1 || doc.Issues[0].FromLinter != "errcheck" {
 		t.Fatalf("document %q: %+v, %v", out.Stdout, doc, err)

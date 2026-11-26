@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -85,9 +86,7 @@ func TestEnvironmentOfEachMode(t *testing.T) {
 		if c.dir != "/m" || c.argv[0] != "go" {
 			t.Errorf("call %d: dir %q, argv %q", i, c.dir, c.argv)
 		}
-		for k, v := range common {
-			want[i][k] = v
-		}
+		maps.Copy(want[i], common)
 		for k, v := range want[i] {
 			if got, n := lookup(c.env, k); got != v || n != 1 {
 				t.Errorf("call %d (%q): %s = %q in %d entries, want %q in 1", i, c.argv, k, got, n, v)

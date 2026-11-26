@@ -61,7 +61,14 @@ type client struct {
 // HTTP/2.
 func newClient(userAgent string, o clientOptions) *client {
 	o = o.withDefaults()
-	t := http.DefaultTransport.(*http.Transport).Clone()
+	defaultTransport, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		// Go's default transport is an *http.Transport; a value of another
+		// type would be a transport this client cannot set its limits on, so
+		// the run stops rather than sending requests with none.
+		panic("osv: http.DefaultTransport is not an *http.Transport")
+	}
+	t := defaultTransport.Clone()
 	t.Proxy = o.proxy
 	t.ResponseHeaderTimeout = o.headerTimeout
 	t.DisableCompression = true
@@ -95,7 +102,7 @@ func (c *client) do(ctx context.Context, method, address string) (*http.Response
 		return nil, err
 	}
 	if resp.StatusCode != http.StatusOK {
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		return nil, fmt.Errorf("%s %s answered %s", method, address, resp.Status)
 	}
 	return resp, nil
@@ -108,7 +115,7 @@ func (c *client) head(ctx context.Context, address string) (http.Header, error) 
 	if err != nil {
 		return nil, err
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	return resp.Header, nil
 }
 
@@ -124,7 +131,7 @@ func (c *client) get(ctx context.Context, address string, w io.Writer) (http.Hea
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	for _, v := range resp.Header.Values("Content-Encoding") {
 		if !strings.EqualFold(v, "identity") {
 			return nil, fmt.Errorf("GET %s answered with Content-Encoding %s", address, v)
@@ -171,7 +178,7 @@ func (ir *idleReader) Read(p []byte) (int, error) {
 // also when the request cannot be built or the proxy function fails, since
 // such a request reaches no proxy.
 func (c *client) proxyFor(address string) string {
-	req, err := http.NewRequest(http.MethodGet, address, nil)
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, address, nil)
 	if err != nil {
 		return ""
 	}

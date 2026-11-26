@@ -199,7 +199,10 @@ func readObject(data []byte, path string, keys []string, notObject string) (map[
 		if err != nil {
 			return nil, notValid(err)
 		}
-		key := tok.(string) // inside an object the decoder gives only string keys
+		key, ok := tok.(string) // inside an object the decoder gives only string keys
+		if !ok {
+			return nil, notValid(errors.New("an object key that is not a string"))
+		}
 		name := key
 		if path != "" {
 			name = path + "." + key
@@ -231,7 +234,7 @@ func readObject(data []byte, path string, keys []string, notObject string) (map[
 // notValid is the refusal for content the JSON decoder cannot read. The end
 // of the content where a value is still due is reported as an unexpected end.
 func notValid(err error) error {
-	if err == io.EOF {
+	if errors.Is(err, io.EOF) {
 		err = io.ErrUnexpectedEOF
 	}
 	return refuse("not valid JSON: %v", err)

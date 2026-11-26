@@ -94,6 +94,9 @@ func cover(ranges, versions json.RawMessage, gomod string) (coverage, string) {
 			return covered, ""
 		case unknown:
 			note(text)
+		case notCovered:
+			// Nothing: the range does not cover the version, so the next one is
+			// tried, as the code does for every range that does not.
 		}
 	}
 	if isUnknown {
@@ -119,7 +122,10 @@ func decodeList(field json.RawMessage) (list []json.RawMessage, ok bool) {
 // or more than one matches type or events (P13), when type is null or not a
 // string, or when events is null or not a list.
 func decodeRange(raw json.RawMessage) (typ string, events []json.RawMessage, ok bool) {
-	var fields *struct{ Type, Events counted }
+	var fields *struct {
+		Type   counted `json:"type"`
+		Events counted `json:"events"`
+	}
 	if json.Unmarshal(raw, &fields) != nil || fields == nil || fields.Type.n != 1 || fields.Events.n != 1 {
 		return "", nil, false
 	}

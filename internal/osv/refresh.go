@@ -29,12 +29,12 @@ var castagnoli = crc32.MakeTable(crc32.Castagnoli)
 // disk. fail: the refresh failed and the archive is as it was; its Proxy is
 // set only when a request was sent, and Load sets LastSuccess. stateErr: it
 // succeeded and its time was not written.
-func refresh(ctx context.Context, s Source, c *client, now time.Time) (recs []record, replaced bool, stateErr error, fail *Failure) {
+func refresh(ctx context.Context, s Source, c *client, now time.Time) (recs []record, replaced bool, fail *Failure, stateErr error) {
 	limit := s.opts.withDefaults().totalTimeout
 	ctx, cancel := context.WithTimeoutCause(ctx, limit, fmt.Errorf("the refresh took longer than %v", limit))
 	defer cancel()
 	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
-		return nil, false, nil, &Failure{Cause: fmt.Errorf("the cache folder %s cannot be made: %w", s.Dir, err)}
+		return nil, false, &Failure{Cause: fmt.Errorf("the cache folder %s cannot be made: %w", s.Dir, err)}, nil
 	}
 	removeStale(s.Dir, now.Add(-limit))
 
@@ -61,18 +61,18 @@ func refresh(ctx context.Context, s Source, c *client, now time.Time) (recs []re
 		sent = true
 		h, err := c.head(ctx, s.Address)
 		if err != nil {
-			return nil, false, nil, failed(requestErr(err))
+			return nil, false, failed(requestErr(err)), nil
 		}
 		// An x-goog-hash that cannot be used makes a HEAD answer one with no
 		// CRC-32C, and the GET follows: the spec's rule (6.4, The requests).
 		if remote, found, err := crc32cOf(h); err == nil && found && remote == local {
-			return nil, false, writeState(s.Dir, now), nil
+			return nil, false, nil, writeState(s.Dir, now)
 		}
 	}
 
 	tmp, err := os.CreateTemp(s.Dir, "all.zip.tmp-*")
 	if err != nil {
-		return nil, false, nil, failed(fmt.Errorf("the cache folder %s cannot be written: %w", s.Dir, err))
+		return nil, false, failed(fmt.Errorf("the cache folder %s cannot be written: %w", s.Dir, err)), nil
 	}
 	placed := false
 	// The errors of this cleanup are dropped: the refresh's own cause is
@@ -88,31 +88,31 @@ func refresh(ctx context.Context, s Source, c *client, now time.Time) (recs []re
 	sum := crc32.New(castagnoli)
 	h, err := c.get(ctx, s.Address, io.MultiWriter(tmp, sum))
 	if err != nil {
-		return nil, false, nil, failed(requestErr(err))
+		return nil, false, failed(requestErr(err)), nil
 	}
 	remote, found, err := crc32cOf(h)
 	if err != nil {
-		return nil, false, nil, failed(fmt.Errorf("the GET answer's x-goog-hash holds no CRC-32C gofloor can use: %w", err))
+		return nil, false, failed(fmt.Errorf("the GET answer's x-goog-hash holds no CRC-32C gofloor can use: %w", err)), nil
 	}
 	if found && remote != sum.Sum32() {
-		return nil, false, nil, failed(fmt.Errorf("the body's CRC-32C %08x differs from the GET answer's %08x", sum.Sum32(), remote))
+		return nil, false, failed(fmt.Errorf("the body's CRC-32C %08x differs from the GET answer's %08x", sum.Sum32(), remote)), nil
 	}
 	info, err := tmp.Stat()
 	if err == nil {
 		recs, err = readArchive(tmp, info.Size())
 	}
 	if err != nil {
-		return nil, false, nil, failed(fmt.Errorf("the downloaded archive fails the reading: %w", err))
+		return nil, false, failed(fmt.Errorf("the downloaded archive fails the reading: %w", err)), nil
 	}
 	err = tmp.Close()
 	if err == nil {
 		err = os.Rename(tmp.Name(), archive)
 	}
 	if err != nil {
-		return nil, false, nil, failed(fmt.Errorf("the downloaded archive cannot be put in place: %w", err))
+		return nil, false, failed(fmt.Errorf("the downloaded archive cannot be put in place: %w", err)), nil
 	}
 	placed = true
-	return recs, true, writeState(s.Dir, now), nil
+	return recs, true, nil, writeState(s.Dir, now)
 }
 
 // fileCRC32C is the CRC-32C of the file at path; readable is false when it
@@ -122,7 +122,7 @@ func fileCRC32C(path string) (sum uint32, readable bool) {
 	if err != nil {
 		return 0, false
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	h := crc32.New(castagnoli)
 	if _, err := io.Copy(h, f); err != nil {
 		return 0, false

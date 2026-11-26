@@ -92,7 +92,7 @@ func TestTheClientTakesItsProxyFromTheEnvironment(t *testing.T) {
 				return p == name || runtime.GOOS == "windows" && strings.EqualFold(p, name)
 			})
 		})
-		cmd := exec.Command(os.Args[0], "-test.run=^TestTheProxyOfTheEnvironmentChild$", "-test.count=1")
+		cmd := exec.CommandContext(context.Background(), os.Args[0], "-test.run=^TestTheProxyOfTheEnvironmentChild$", "-test.count=1")
 		cmd.Env = append(append(env, proxyChild+"=1"), tt.env...)
 		out, err := cmd.Output()
 		prefix := "proxyFor="
@@ -100,7 +100,7 @@ func TestTheClientTakesItsProxyFromTheEnvironment(t *testing.T) {
 			prefix = "loopback="
 		}
 		got, found := "", false
-		for _, line := range strings.Split(string(out), "\n") {
+		for line := range strings.SplitSeq(string(out), "\n") {
 			if v, ok := strings.CutPrefix(line, prefix); ok {
 				got, found = v, true
 			}
@@ -251,7 +251,12 @@ func TestTheClientRefuses(t *testing.T) {
 		{"a body that stops", false, short, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Length", "60")
 			_, _ = w.Write(make([]byte, 10))
-			w.(http.Flusher).Flush()
+			flusher, ok := w.(http.Flusher)
+			if !ok {
+				t.Errorf("the test server's writer is not an http.Flusher")
+				return
+			}
+			flusher.Flush()
 			wait(r)
 		}, "no byte of the body came for 200ms"},
 	}

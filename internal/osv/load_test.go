@@ -265,7 +265,12 @@ func TestAFailedRefreshKeepsTheArchive(t *testing.T) {
 					return
 				}
 				_, _ = w.Write([]byte("x"))
-				w.(http.Flusher).Flush()
+				flusher, ok := w.(http.Flusher)
+				if !ok {
+					t.Errorf("the test server's writer is not an http.Flusher")
+					return
+				}
+				flusher.Flush()
 				time.Sleep(100 * time.Millisecond)
 			}
 		}, "the refresh took longer than 2s"},
@@ -470,6 +475,7 @@ func TestAStateTimeInTheFutureIsDue(t *testing.T) {
 // unusedProxy is a proxy option for the address osv.invalid: a refresh that sends a request would
 // name it, so a Failure whose Proxy is "" shows that no request was sent (block G of "Fixed texts").
 func unusedProxy(t *testing.T) clientOptions {
+	t.Helper()
 	u, err := url.Parse("http://127.0.0.1:1")
 	if err != nil {
 		t.Fatal(err)
