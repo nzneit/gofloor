@@ -181,6 +181,7 @@ func TestInCI(t *testing.T) {
 		{[]string{"CI=1"}, false},
 		{[]string{"CI=TRUE"}, false},
 		{[]string{"HOME=/"}, false},
+		{[]string{"ci=true"}, runtime.GOOS == "windows"},
 		{[]string{"CI=true"}, true},
 	}
 	for _, tt := range tests {
@@ -705,7 +706,13 @@ func TestACountThatCannotReadAFileStopsTheRun(t *testing.T) {
 		}
 	})
 	t.Run("an entry that is not a regular file", func(t *testing.T) {
-		root := floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/r\n\n" + floortest.GoLines(t, "1.26.0"), "r.go": "package r\n"})
+		root := floortest.ShortTempDir(t)
+		if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.com/r\n\n"+floortest.GoLines(t, "1.26.0")), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "r.go"), []byte("package r\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
 		path := filepath.Join(root, "a.go")
 		var lc net.ListenConfig
 		l, err := lc.Listen(t.Context(), "unix", path)

@@ -67,6 +67,66 @@ func otherToolchain(tb testing.TB) string {
 	return ""
 }
 
+// TestShortTempDir: the folder's base name begins floor-, it lies in the
+// system's temporary folder, and it is gone once the test that made it has
+// ended.
+func TestShortTempDir(t *testing.T) {
+	var dir string
+	t.Run("a folder that goes with its test", func(t *testing.T) {
+		dir = ShortTempDir(t)
+		if err := os.WriteFile(filepath.Join(dir, "a.go"), []byte("package a\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if !strings.HasPrefix(filepath.Base(dir), "floor-") {
+		t.Errorf("ShortTempDir() = %q, whose base name does not begin floor-", dir)
+	}
+	if want := filepath.Clean(systemTempDir()); filepath.Dir(dir) != want {
+		t.Errorf("ShortTempDir() = %q, which is not in the system's temporary folder %q", dir, want)
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the folder %q still exists after the test that made it ended: %v", dir, err)
+	}
+}
+
+// systemTempDir returns the system's temporary folder. It has no test parameter
+// so that the test above can compare against it: usetesting asks a test for
+// tb.TempDir(), the folder that ShortTempDir exists to avoid.
+func systemTempDir() string {
+	return os.TempDir()
+}
+
+// TestTheToolchainLinkRuns: the link that puts the toolchain under test first
+// on the PATH runs, found by the name on the PATH as a shell finds it (G104).
+func TestTheToolchainLinkRuns(t *testing.T) {
+	tc := otherToolchain(t)
+	t.Setenv("FLOOR_TEST_TOOLCHAIN", tc)
+	env := Env(t, ToolchainOnPath(t)...)
+	n := slices.IndexFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "PATH=") })
+	if n < 0 {
+		t.Fatalf("Env for %s holds no PATH entry", tc)
+	}
+	first, _, _ := strings.Cut(strings.TrimPrefix(env[n], "PATH="), string(os.PathListSeparator))
+	t.Setenv("PATH", first)
+	path, err := exec.LookPath(tc + ExeSuffix())
+	if err != nil {
+		t.Fatalf("LookPath(%q) on the PATH %q: %v", tc+ExeSuffix(), first, err)
+	}
+	cmd := exec.CommandContext(t.Context(), path, "version")
+	// GOTOOLCHAIN=local, so that the toolchain runs itself rather than
+	// switching to the one gofloor's go.mod names, whose module encloses this
+	// package's working folder.
+	cmd.Env = append(slices.Clone(env), "GOTOOLCHAIN=local")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("%s version: %v", path, err)
+	}
+	line, _, _ := strings.Cut(string(out), "\n")
+	if want := "go version " + tc + " " + runtime.GOOS + "/" + runtime.GOARCH; line != want {
+		t.Errorf("%s version's first line = %q, want %q", path, line, want)
+	}
+}
+
 // TestToolchainOnPath: the helper gives one PATH entry whose first element holds a file named
 // after the toolchain under test when that is not the running Go, and nil when it is; where the
 // machine's module cache holds no such toolchain, it skips and says why.

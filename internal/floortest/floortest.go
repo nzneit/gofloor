@@ -138,6 +138,30 @@ func WriteModule(tb testing.TB, files map[string]string) string {
 	return dir
 }
 
+// ShortTempDir returns a folder whose path is short enough for a Unix socket's:
+// made under the system's temporary folder and removed when the test that made
+// it ends; a socket at <folder>/a.go has a path of at most 26 bytes under /tmp,
+// 71 under the macOS runner's TMPDIR and 61 under the Windows runner's TEMP
+// (G99).
+func ShortTempDir(tb testing.TB) string {
+	tb.Helper()
+	dir, err := shortTempDir()
+	if err != nil {
+		tb.Fatal(err)
+	}
+	tb.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
+}
+
+// shortTempDir makes the folder ShortTempDir returns, with the system's own
+// error. It has no test parameter, so that it is not a test helper that
+// usetesting would ask to call tb.TempDir; and tb.TempDir cannot serve
+// ShortTempDir anyway, since it names its folder after the test, a path too
+// long for a Unix socket.
+func shortTempDir() (string, error) {
+	return os.MkdirTemp("", "floor-")
+}
+
 // Tree returns each path under dir, dir itself included, mapped to "" for a
 // folder and, for any other entry, to the content os.ReadFile gives, which for
 // a symbolic link is the content of what it names. Fails tb on an error.

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -184,12 +185,15 @@ func shared(inv invocation, policy settings.Policy, root *repo.Module) checks.Sh
 	}
 }
 
-// inCI reports whether the last CI entry of env is exactly CI=true (C17).
+// inCI reports whether the last entry named CI reads exactly "true"; the name
+// is compared without case on Windows, as its environment does, and the value
+// exactly, on every system (G100).
 func inCI(env []string) bool {
 	ci := false
 	for _, kv := range env {
-		if name, _, _ := strings.Cut(kv, "="); name == "CI" {
-			ci = kv == "CI=true"
+		name, value, _ := strings.Cut(kv, "=")
+		if name == "CI" || runtime.GOOS == "windows" && strings.EqualFold(name, "CI") {
+			ci = value == "true"
 		}
 	}
 	return ci
