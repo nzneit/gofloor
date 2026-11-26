@@ -39,7 +39,7 @@ func ToolProxy(tb testing.TB) []string {
 	tb.Helper()
 	cache := machineModCache(tb)
 	env := toolchainFirst(tb, func(testing.TB) string { return cache })
-	return append(env, "GOPROXY="+fileURL(filepath.Join(cache, "cache", "download")))
+	return append(env, "GOPROXY="+FileURL(filepath.Join(cache, "cache", "download")))
 }
 
 // Tools returns a folder holding the pinned tools for the toolchain under

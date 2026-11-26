@@ -36,6 +36,68 @@ func TestToolchain(t *testing.T) {
 	}
 }
 
+// otherToolchain returns the name of a toolchain of Go 1.26 or 1.27, other than
+// the Go running the tests, that the machine's module cache holds: the first
+// such toolchain folder under golang.org, in name order, for this system, for a
+// test that needs two releases. Skips tb, saying why, where the cache holds
+// none.
+func otherToolchain(tb testing.TB) string {
+	tb.Helper()
+	cache := machineModCache(tb)
+	dir := filepath.Join(cache, "golang.org")
+	entries, err := os.ReadDir(dir) // sorted by name
+	if errors.Is(err, fs.ErrNotExist) {
+		entries = nil
+	} else if err != nil {
+		tb.Fatal(err)
+	}
+	prefix := "toolchain@v0.0.1-"
+	suffix := "." + runtime.GOOS + "-" + runtime.GOARCH
+	for _, e := range entries {
+		name, ok := strings.CutPrefix(e.Name(), prefix)
+		if !ok {
+			continue
+		}
+		name, ok = strings.CutSuffix(name, suffix)
+		if ok && e.IsDir() && name != runtime.Version() && supported.MatchString(name) {
+			return name
+		}
+	}
+	tb.Skipf("the machine's module cache (%s) holds no toolchain of Go 1.26 or 1.27 other than the Go running the tests (%s), so there is no second toolchain to put first on the PATH", cache, runtime.Version())
+	return ""
+}
+
+// TestToolchainOnPath: the helper gives one PATH entry whose first element holds a file named
+// after the toolchain under test when that is not the running Go, and nil when it is; where the
+// machine's module cache holds no such toolchain, it skips and says why.
+func TestToolchainOnPath(t *testing.T) {
+	other := otherToolchain(t)
+	t.Setenv("FLOOR_TEST_TOOLCHAIN", other)
+	env := ToolchainOnPath(t)
+	if len(env) != 1 || !strings.HasPrefix(env[0], "PATH=") {
+		t.Fatalf("ToolchainOnPath = %q, want one PATH entry", env)
+	}
+	first, _, _ := strings.Cut(strings.TrimPrefix(env[0], "PATH="), string(os.PathListSeparator))
+	if _, err := os.Stat(filepath.Join(first, other+ExeSuffix())); err != nil {
+		t.Errorf("the first PATH element %q holds no %s: %v", first, other+ExeSuffix(), err)
+	}
+	// A cache that holds no toolchain makes the helper skip, naming the toolchain and the cache.
+	rec := &skipRecorder{TB: t}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		toolchainFirst(rec, func(testing.TB) string { return t.TempDir() })
+	}()
+	<-done
+	if !strings.Contains(rec.msg, other) || !strings.Contains(rec.msg, "is not in the module cache") {
+		t.Errorf("the skip says %q, want the toolchain %s and the cache", rec.msg, other)
+	}
+	t.Setenv("FLOOR_TEST_TOOLCHAIN", runtime.Version())
+	if env := ToolchainOnPath(t); env != nil {
+		t.Errorf("ToolchainOnPath = %q, want nil when the toolchain under test is the running Go", env)
+	}
+}
+
 func TestFixtureWritesTheToolchainLine(t *testing.T) {
 	read := func(dir, name string) string {
 		b, err := os.ReadFile(filepath.Join(dir, name))
@@ -299,7 +361,7 @@ func TestModuleProxy(t *testing.T) {
 
 // TestAFolderWhoseNameSplitsGOPROXY: the proxy of a subtest whose name holds a comma, which
 // t.TempDir keeps in the folder's name, is still one GOPROXY entry, so a Go command fetches a
-// module from it with no network; and the address that fileURL gives parses back to its folder,
+// module from it with no network; and the address that FileURL gives parses back to its folder,
 // also for a bar, a space and a percent sign, which t.TempDir drops or keeps.
 func TestAFolderWhoseNameSplitsGOPROXY(t *testing.T) {
 	t.Run("a comma, and a bar |", func(t *testing.T) {
@@ -316,20 +378,20 @@ func TestAFolderWhoseNameSplitsGOPROXY(t *testing.T) {
 			t.Fatalf("go mod download: %v\n%s", err, out)
 		}
 		for _, folder := range []string{t.TempDir(), filepath.Join(t.TempDir(), "a, b | c %41 d")} {
-			address := fileURL(folder)
+			address := FileURL(folder)
 			u, err := url.Parse(address)
 			if err != nil || u.Scheme != "file" {
-				t.Fatalf("fileURL(%q) = %q, %v", folder, address, err)
+				t.Fatalf("FileURL(%q) = %q, %v", folder, address, err)
 			}
 			p := u.Path
 			if runtime.GOOS == "windows" {
 				p = strings.TrimPrefix(p, "/") // file:///C:/...
 			}
 			if filepath.FromSlash(p) != folder {
-				t.Errorf("fileURL(%q) = %q, which parses to the path %q", folder, address, p)
+				t.Errorf("FileURL(%q) = %q, which parses to the path %q", folder, address, p)
 			}
 			if strings.ContainsAny(address, ",|") {
-				t.Errorf("fileURL(%q) = %q holds a character that splits GOPROXY", folder, address)
+				t.Errorf("FileURL(%q) = %q holds a character that splits GOPROXY", folder, address)
 			}
 		}
 	})
@@ -422,6 +484,17 @@ type fatalRecorder struct {
 
 func (f *fatalRecorder) Fatalf(format string, args ...any) {
 	f.msg = fmt.Sprintf(format, args...)
+	runtime.Goexit()
+}
+
+// skipRecorder records the message of Skipf and ends its goroutine, as Skipf does.
+type skipRecorder struct {
+	testing.TB
+	msg string
+}
+
+func (s *skipRecorder) Skipf(format string, args ...any) {
+	s.msg = fmt.Sprintf(format, args...)
 	runtime.Goexit()
 }
 

@@ -46,10 +46,19 @@ func ModuleProxy(tb testing.TB) []string {
 		tb.Fatal(err)
 	}
 	return append(env,
-		"GOPROXY="+fileURL(abs),
+		"GOPROXY="+FileURL(abs),
 		"GONOSUMDB="+strings.Join(modules, ","),
 		"GOMODCACHE="+filepath.Join(cache, "modcache"),
 	)
+}
+
+// ToolchainOnPath returns the NAME=value entry that puts the toolchain under
+// test first on PATH, when it is not the Go running the tests; nil when it is.
+// Skips tb, saying why, where the toolchain is not in the machine's module
+// cache or the link is refused (G70).
+func ToolchainOnPath(tb testing.TB) []string {
+	tb.Helper()
+	return toolchainFirst(tb, machineModCache)
 }
 
 // toolchainFirst returns, when the toolchain under test is not the running Go,
@@ -89,15 +98,16 @@ func machineModCache(tb testing.TB) string {
 	return abs
 }
 
-// fileURL returns the file address of the absolute folder dir, with three
-// slashes before a drive letter on Windows (file:///C:/...). net/url escapes
-// the path as a URL path needs, so that a "%", a space or a "|" in a folder's
-// name is not read as something else; and each "," is also written as %2C,
-// because the Go command splits GOPROXY at every "," and "|" before it parses
-// each entry, and net/url leaves a "," in a path as it is. t.TempDir names a
-// folder after the test, and keeps a comma of its name. Every reader of the
-// address parses it as a URL, which undoes the escapes.
-func fileURL(dir string) string {
+// FileURL returns the file:// address of the absolute folder dir, with three
+// slashes before a drive letter on Windows (file:///C:/...), and each ","
+// written as %2C; it is the one place the suite builds a proxy address
+// (plan 3's Y22; G69's GOPROXY). net/url escapes the path as a URL path needs,
+// so that a "%", a space or a "|" in a folder's name is not read as something
+// else, and the Go command splits GOPROXY at every "," and "|" before it
+// parses each entry, while net/url leaves a "," in a path as it is. t.TempDir
+// names a folder after the test, and keeps a comma of its name. Every reader
+// of the address parses it as a URL, which undoes the escapes.
+func FileURL(dir string) string {
 	p := filepath.ToSlash(dir)
 	if runtime.GOOS == "windows" {
 		p = "/" + p

@@ -167,7 +167,7 @@ func vulnDB(tb testing.TB, src string, names ...string) string {
 	if err != nil {
 		tb.Fatal(err)
 	}
-	return fileURL(abs)
+	return FileURL(abs)
 }
 
 // wholeNumbers matches a version of dot-separated whole numbers, such as
