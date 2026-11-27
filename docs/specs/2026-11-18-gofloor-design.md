@@ -29,19 +29,21 @@ go with it (end of section 2), and that was built the same day; its tests have r
 only. On 2026-11-20 the check `compromised` was built too. Its build needed decisions that the text
 did not hold; the maintainer confirmed them that day, and the text states them (end of section 2).
 Its tests have run on linux/amd64, under go1.27.3 and go1.26.0, and not on macOS, Windows or an
-arm64 host; no test and no run has reached the real archive or its server. On 2026-11-22 the escape
-of section 7, rule 11 was built into the one place that writes every line, as the maintainer chose
-on 2026-11-21 (end of section 2); its tests have run on linux/amd64 under go1.27.3 and go1.26.0.
-On 2026-11-22 and 2026-11-23 the pinned tools, the checks `lint` and `vulnerabilities`, the
-suppressions with their count, and the command `fix` were built. The build needed decisions that the
-text did not hold; the maintainer confirmed them on 2026-11-22, and two variables of a tool's run on
-2026-11-24, and the text states them (end of section 2). Their tests have run on linux/amd64 under
-go1.27.3 and go1.26.0, with the two tools built from the machine's module cache and no network, and
-not on macOS, Windows or an arm64 host; no test reaches the real archive or the real database. On
-2026-11-27 the cap on a build line's tags, `init`, a row's evidence and the readable ledger
-document (section 9.2) were built, as the maintainer confirmed the decisions the text did not
-hold, and the text states them (end of section 2). Their tests have run on linux/amd64. The
-release is not built, and the repository is not public.
+arm64 host; on 2026-11-27 the job `floor` of gofloor's own workflow reached the real archive and its
+server, and the job `live` the public archive. On 2026-11-22 the escape of section 7, rule 11 was
+built into the one place that writes every line, as the maintainer chose on 2026-11-21 (end of
+section 2); its tests have run on linux/amd64 under go1.27.3 and go1.26.0. On 2026-11-22 and
+2026-11-23 the pinned tools, the checks `lint` and `vulnerabilities`, the suppressions with their
+count, and the command `fix` were built. The build needed decisions that the text did not hold; the
+maintainer confirmed them on 2026-11-22, and two variables of a tool's run on 2026-11-24, and the
+text states them (end of section 2). Their tests have run on linux/amd64 under go1.27.3 and
+go1.26.0, with the two tools built from the machine's module cache and no network, and not on macOS,
+Windows or an arm64 host; on 2026-11-27 two tests behind the tag `evidence` reached the real
+database and the public archive, and the two behind `live` the public archive and the module proxy.
+On 2026-11-27 the cap on a build line's tags, `init`, a row's evidence and the readable ledger
+document (section 9.2) were built, as the maintainer confirmed the decisions the text did not hold,
+and the text states them (end of section 2). Their tests have run on linux/amd64, darwin/arm64 and
+windows/amd64. The release is not built, and the repository is not public.
 
 `gofloor` is a working name for the repository and the module. `floor` is the working name of the
 command. Until version 1 only the maintainer's own projects pin it, so a rename stays cheap.
