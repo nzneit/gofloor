@@ -308,20 +308,22 @@ folder; section 8 is the place that states them.
 On 2026-11-27 the maintainer confirmed the decisions that the build of the cap on a build line's
 tags, `init` and its files, gofloor's workflows, a row's evidence and its document, the evidence
 tests, the README and the licence file needed and the text did not hold: that a build line names
-at most 16 discovered tags, and a longer line stops the module with exit code 2 (section 5, rule
-3); that gofloor's `go.mod` names `toolchain go1.27.4` (section 8, mechanic 2, and section 9.4);
-that the findings that `fix` leaves are fixed by hand, with two suppressions and no loosened
-setting (section 9.4, and section 2, point 8); that the repository carries the `floor.json` of
+at most 16 discovered tags, and that a longer line is an error of the module's discovery and the
+run gives exit code 2 (section 5, rule 3); that gofloor's `go.mod` names `toolchain go1.27.4`
+(section 8, mechanic 2, and section 9.4); that the findings that `fix` leaves are fixed by hand,
+with two suppressions and no loosened setting (section 9.4, and section 2, point 8); that the
+repository carries the `floor.json` of
 profile `strict` at its root (section 9.4, and section 5, rule 7); that a test serves gofloor's
 own tree from a proxy folder and pins it with `go get -tool` (section 4.1; section 13.2, step 1;
 section 9.2); that the workflow's text is as section 10 gives it (section 10; section 6.1;
 section 8); that the last line before the result names the setting that makes the job `floor`
-required (section 10); that a row's evidence, its document and the test that fails when the two
-differ are built (section 9.2; section 9.1, point 4); that gofloor's `.github/dependabot.yml` is
+required (section 10); that a row's evidence, its document and the two tests that hold them are
+built (section 9.2; section 9.1, point 4); that gofloor's `.github/dependabot.yml` is
 the text `init` writes, and that a test holds it, `.gitattributes` and `floor.json` equal to the
 texts `init` writes (section 14, points 1 and 2; section 4.5); that the runners are pinned to
-`ubuntu-24.04`, `macos-15` and `windows-2022` (section 9.4); that gofloor's own check runs on
-Linux only, and the proofs run the suite on the three systems (section 9.4; section 9.3); that
+`ubuntu-24.04`, `macos-15` and `windows-2022`, the three systems of section 9.4; that gofloor's
+own check runs on Linux only, and the proofs run the suite on the three systems (section 9.4;
+section 9.3); that
 two tests behind the tag `live` reach the real sources in a job of their own, and that the job
 `floor`'s own check reaches the real database and the real archive (section 6.4, Fixture;
 section 9.3; section 14, point 10); that a short temporary folder holds the socket subtest, that
@@ -331,9 +333,10 @@ written with the first code (section 14, point 17; section 8; section 13.3); tha
 behind the tag `evidence` print the numbers of a release and change no file (section 9.6;
 section 9.1, point 4; section 11, point 3); that the evidence tests measure the canary on the
 maintainer's machine, from a local copy at a pinned commit, and copy nothing of it (section 14,
-point 4); that the sentences the build needed are written in their places (the places this record
-names); and that the ledger and its document name the first adopter and the canary, `rollproof`
-and `github/gh-actions-lock`, by those names (section 9.1, point 4; section 14, point 4). The
+point 4); that the sentences the build needed are written in their places (the places its seventeen
+sentences name); and that the ledger and its document name the first adopter and the canary,
+`rollproof` and `github/gh-actions-lock`, by those names (section 9.1, point 4; section 14, point
+4). The
 smaller rulings of the build are written in where they apply.
 
 A limit stated plainly: "loosening needs a written reason" makes a bypass visible, not
@@ -1388,9 +1391,9 @@ Rules:
     the line is escaped; and the unknown word of section 4.2 is quoted as Go quotes a string, so
     its quote and backslash are escaped too. The lines a call of `lint`'s fix printed when the call
     could not run are not so printed: they keep a tab, as every line does that is not named here.
-    For a folder or a package
-    whose name holds a character that `IsPrint` refuses, the `Reproduce:` command does not run as
-    printed. Limits: what the Go runtime prints when gofloor itself panics goes to standard error
+    For a folder or a package whose name holds a character that `IsPrint` refuses, the `Reproduce:`
+    command does not run as printed. Limits: what the Go runtime prints when gofloor itself panics
+    goes to standard error
     and does not pass through the escape (not tried with a control character); the text of gofloor's
     own panic for a result with no reason or no entry holds the module's path escaped where it is
     built; how a terminal, an editor or a log viewer draws a kept tab or the escaped forms was not
@@ -1543,9 +1546,9 @@ To get in, it needs a row with all of these:
 2. A broken fixture that it rejects for the stated reason.
 3. No overlap: nothing already admitted rejects that fixture, though in real code two rows may
    report almost every case of each other, each alone only on a narrow case (section 9.5).
-4. Numbers from real code: for a lint row its findings on each of rollproof and the canary (from
-   0.2 also on the template's sample program), for a row of another check its run time on each, and
-   for a lint row a read sample that says how many findings would be fixed.
+4. Numbers from real code: for a lint row its findings on each of rollproof and the canary, for a
+   row of another check its run time on each, and for a lint row a read sample that says how many
+   findings would be fixed (from 0.2 also on the template's sample program).
 5. A failure message the literal author can act on.
 6. It is built through Go and runs on all three hosts, or the row says it runs in CI only and
    why that is worth it.
@@ -1631,8 +1634,9 @@ test (section 16). The second run of section 5, rule 13 is proven by two fixture
 check: one whose failing test sits in a test file behind `!race` beside other code, and one whose
 failing test is in a package that the first run leaves out whole.
 
-Four proofs need the jobs of section 9.4, for what this host does not give. The subtest that needs a
-socket at a Go file's path makes its module in a short temporary folder, so that the socket's path
+Four proofs are of the systems and not of a row, and they need the jobs of section 9.4, for what
+this host does not give. The subtest that needs a socket at a Go file's path makes its module in a
+short temporary folder, so that the socket's path
 fits on every system, and it skips, saying why, where the socket is refused still. A module folder
 reached through a symbolic link is a proof of its own: the run is made in the link's folder, with
 `PWD` the link, and the finding's path is relative to the link, with no path that names its target;
@@ -1659,7 +1663,7 @@ profile `strict`.
 gofloor's own workflows are `floor.yml` and `proofs.yml`, and its Dependabot configuration is
 `.github/dependabot.yml`. Both workflows run on a pull request, on a push to the default branch and
 on a manual dispatch, with permission to read the repository only, and each has a concurrency group
-that cancels an earlier run of the same change. `floor.yml` holds the job `floor`, which runs
+that cancels an earlier run of the same pull request. `floor.yml` holds the job `floor`, which runs
 gofloor's own `check` under `strict` on Linux only, and the job `live`, which runs the two tests
 against the live sources (section 9.3); their timeouts are 20 minutes and 10. `proofs.yml` holds one
 job, `proofs`, run once for each of the three systems and each of the two releases, which are the
@@ -2940,7 +2944,7 @@ of its tree, one pass for each of go1.26.0 and go1.27.4, with no network.
   work on 16 cores.
 - Two tests skipped. One is the known skip of a host that is the target. The other is the subtest
   that needs a socket at a Go file's path: the trial's temporary folder gave a path of 118 bytes,
-  over the 108 bytes that Linux accepts.
+  over the limit of a socket's path on Linux.
 - Not tried: a hosted runner, its cores, its cold caches and its network; macOS and Windows; the two
   commands that fetch the tools' modules, with a real proxy.
 
@@ -2949,9 +2953,10 @@ facts of git that `init` rests on, on made-up repositories and read from reposit
 machine.
 
 - With `.gitattributes` holding `* text=auto eol=lf`, a clone made with `core.autocrlf=true` gave
-  a `.go` file with no carriage return and `gofmt -l` printed nothing; without the file, three bytes
-  of carriage return and both files were reported. A file with mixed ends is left as committed, and
-  a `.bat` file is forced to LF too, which is the cost.
+  a `.go` file with no carriage return and `gofmt -l` printed nothing; without the file, the two
+  `.go` files held eight and six bytes of carriage return and both were reported. A file with
+  mixed ends is left as committed without the `eol=lf` attribute, which normalizes it; a `.bat`
+  file is forced to LF too, which is the cost.
 - Walking up for `.git` agreed with `git rev-parse --show-toplevel` in six layouts, from a plain
   repository to a module in a subfolder of one, and disagreed only where `GIT_DIR` or
   `core.worktree` moves the worktree, which `init` does not follow; with none above it, a module
@@ -2982,28 +2987,30 @@ rows, on a copy of rollproof at a commit with `toolchain go1.27.3` written into 
 files, and on a copy of the canary, with no network.
 
 - rollproof: 768 findings, 666 in the root module and 102 in `proofs`, 107 of them fixed by `fix`;
-  medians `tidy` 0.0 s, `build` 7.4 s, `lint` 2.3 s, `test` 45.3 s, and `compromised` 0.1 s against
-  a made-up archive of the real size; `Suppressions in this repo: 0`. The run's median was 60.2 s.
-- The canary carries an MIT licence, tracked since its first public release, where section 14,
+  run times `tidy` 0.0 s, `build` 7.4 s, `lint` 2.3 s, `test` 45.3 s and `compromised` 0.1 s,
+  each the sum of its modules' medians as section 9.2 says, the last against a made-up archive of
+  the real size; `Suppressions in this repo: 0`. The run's median was 60.2 s.
+- The canary carries an MIT licence, tracked in the commit the trial copied, where section 14,
   point 4 said that it carried none.
 - Not tried: the canary's findings, run times and tag sets, because `github.com/mattn/go-isatty`
   at one version is not in the machine's module cache; the `vulnerabilities` numbers, the database
   being out of reach; `compromised` against the real archive; a per-rule cost below the noise of a
   loaded machine; any number on macOS, on Windows or on an arm64 host.
 
-Tried or read on 2026-11-25 on linux/amd64, for sections 5, 7, 9.3, 9.4 and 14, point 14: macOS
-and Windows risks, the second run's command line, and the peak memory of each check.
+Tried or read on 2026-11-25 on linux/amd64, with go1.27.3, for sections 5, 7, 9.3, 9.4 and 14,
+point 14: macOS and Windows risks, the second run's command line, and the peak memory of each
+check.
 
 - `GOOS=windows GOARCH=amd64 go vet ./...` and `GOOS=darwin GOARCH=arm64 go vet ./...` exited 0. A
-  socket path of 107 bytes was accepted on Linux and one of 108 refused; the second run's command
-  line reaches 32,767 characters at about 1,423 packages; the peak memory of a waited child is in
-  kilobytes on Linux.
+  socket path of 107 bytes was accepted on Linux and one of 108 refused; at a mean path of 20
+  characters, the second run's command line passes 32,767 characters at 1,423 packages, and that
+  limit is read and was not measured; the peak memory of a waited child is in kilobytes on Linux.
 - Not tried: anything on macOS or on Windows; the runners' `TMPDIR` and `TEMP` lengths, which the
   conclusions about their skips rest on; whether a runner has a C compiler on its `PATH`; the unit
   of the peak memory on darwin, whose source says nothing; a cold build of the two tools;
   `check lint` with an empty golangci-lint cache and the tool already built; the second run at
   1,500 packages; two runs at once on Windows; `compromised` and `vulnerabilities` against the live
-  sources.
+  sources; the 32,767-character limit itself; go1.26.0 and go1.27.4.
 
 Tried on 2026-11-25 on linux/amd64, for section 9.2: what the ledger's texts mean for the readable
 document, read by a script from the embedded ledger.
