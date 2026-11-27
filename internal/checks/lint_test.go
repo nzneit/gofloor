@@ -408,8 +408,10 @@ func TestAToolThatCannotBeHadAfterAFindingIsFail(t *testing.T) {
 		Tags: repo.TagPlan{Sets: [][]string{{}, {"x"}}},
 	})
 	first := "golangci-lint v2.15.0 could not be built with go1.27.3"
+	// The error's line begins with the name this system's Go gives its lookup.
+	statPrefix := "  " + floortest.StatOp() + " "
 	if runs != 1 || res.Outcome != checks.Fail || res.Note != "1 finding" || len(res.Groups) != 1 || res.Groups[0].Rule != "errcheck" ||
-		res.Groups[0].Count != 1 || len(res.Text) != 3 || res.Text[0] != first || !strings.HasPrefix(res.Text[1], "  stat ") || res.Text[2] != folderLine(folder) {
+		res.Groups[0].Count != 1 || len(res.Text) != 3 || res.Text[0] != first || !strings.HasPrefix(res.Text[1], statPrefix) || res.Text[2] != folderLine(folder) {
 		t.Fatalf("%+v, %d runs; want a FAIL with the finding and the error's lines", res, runs)
 	}
 }

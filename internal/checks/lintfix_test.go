@@ -155,8 +155,10 @@ func TestFixStopsWhenTheToolCannotBeHad(t *testing.T) {
 	}), false,
 		func(string, int, []string) tools.Output { return tools.Output{Stdout: recorded(t, "none")} })
 	first := "golangci-lint v2.15.0 could not be built with go1.27.3"
+	// The error's line begins with the name this system's Go gives its lookup.
+	statPrefix := "  " + floortest.StatOp() + " "
 	if len(calls) != 0 || res.Outcome != checks.Error || res.Note != "golangci-lint could not be had" || len(res.Text) != 2 ||
-		res.Text[0] != first || !strings.HasPrefix(res.Text[1], "  stat ") {
+		res.Text[0] != first || !strings.HasPrefix(res.Text[1], statPrefix) {
 		t.Fatalf("%+v, %d calls", res, len(calls))
 	}
 }

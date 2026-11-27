@@ -362,12 +362,15 @@ func TestTestsLeftOutOfTheFirstRunRunInTheSecond(t *testing.T) {
 
 // TestAToolchainThatCannotBuildIsNotAFailure: with a C compiler that answers --version but cannot
 // compile (CGO_CFLAGS=-nostdinc hides the C headers), runtime/cgo does not build; that is a test run
-// that could not run, never a failure of the clean module's code (M7).
+// that could not run, never a failure of the clean module's code (M7). The module is the clean
+// fixture with one more file, which imports C: on a host whose race detector needs no cgo, darwin,
+// the clean files alone build no C, and there is nothing to break.
 func TestAToolchainThatCannotBuildIsNotAFailure(t *testing.T) {
 	if g := (tools.Go{Dir: t.TempDir(), Toolchain: floortest.Toolchain(t), Env: floortest.Env(t)}); !g.CCWorks(context.Background()) {
 		t.Skip("this host has no working C compiler, so the test run has cgo off and builds no C")
 	}
-	code, out := runFloor(t, floortest.Fixture(t, "clean"), ledger.Embedded(), floortest.Env(t, "CGO_CFLAGS=-nostdinc"), "check")
+	code, out := runFloor(t, floortest.Fixture(t, "clean-cgo"), ledger.Embedded(),
+		floortest.Env(t, "CGO_CFLAGS=-nostdinc"), "check")
 	if code != 2 || !strings.Contains(out, "\ntest              error ") ||
 		!strings.Contains(out, "\n  go test could not build runtime/cgo, which is not part of this module:\n") || lastLine(out) != "Result: ERROR (test)" {
 		t.Fatalf("code %d, output:\n%s", code, out)

@@ -19,6 +19,7 @@ import (
 	"github.com/nzneit/gofloor/internal/checks"
 	"github.com/nzneit/gofloor/internal/floortest"
 	"github.com/nzneit/gofloor/internal/ledger"
+	"github.com/nzneit/gofloor/internal/repo"
 	"github.com/nzneit/gofloor/internal/tools"
 )
 
@@ -562,8 +563,26 @@ func TestTheReproduceLineCannotForgeTheResultLine(t *testing.T) {
 					results = append(results, i)
 				}
 			}
-			// In a run with a failure the Result line is followed by the rerun line only.
 			last := len(lines) - 1
+			if repo.Host() != repo.Target && tt.folder == lineBreak {
+				// Off the target the Go command's refusal of the module, whose folder holds a
+				// line break, is a named gap and not a failure of a test (5, rule 6): nothing
+				// fails, the checks that could not run give exit code 2, and no line asks for
+				// a rerun. The name is escaped as it is on the target.
+				want := "Result: ERROR (build, lint, vulnerabilities)"
+				if len(tt.args) == 2 {
+					want = "Result: ERROR (build)"
+				}
+				if code != 2 || len(results) != 1 || results[0] != last || lines[last] != want {
+					t.Errorf("code %d; want 2 off the target and %q as the last line; output:\n%s",
+						code, want, out)
+				}
+				if strings.Contains(out, "\x1b") || !strings.Contains(out, lineBreakEscaped) {
+					t.Errorf("output holds a raw ESC, or not the folder's escaped name:\n%s", out)
+				}
+				return
+			}
+			// In a run with a failure the Result line is followed by the rerun line only.
 			if code != 1 || len(results) != 1 || results[0] != last-1 || !strings.HasPrefix(lines[last-1], "Result: FAIL (test)") ||
 				lines[last] != "Rerun one check: go tool floor check test" {
 				t.Errorf("code %d; want 1, one Result line, FAIL (test), followed by the rerun line only; output:\n%s", code, out)
@@ -608,8 +627,15 @@ func TestTheGoCommandsOwnOutputIsEscaped(t *testing.T) {
 			results++
 		}
 	}
-	if code != 1 || results != 1 {
-		t.Errorf("code %d and %d lines that begin with Result:; want 1 and 1; output:\n%q", code, results, out)
+	// On the target the package the Go command refuses is a failed test. Off the target it
+	// is a named gap (5, rule 6), and the checks that could not run give exit code 2.
+	want := 1
+	if repo.Host() != repo.Target {
+		want = 2
+	}
+	if code != want || results != 1 {
+		t.Errorf("code %d and %d lines that begin with Result:; want %d and 1; output:\n%q",
+			code, results, want, out)
 	}
 	if strings.Contains(out, "\x1b") {
 		t.Errorf("output holds a raw ESC:\n%q", out)

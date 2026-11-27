@@ -521,9 +521,11 @@ func TestAToolThatCannotBeHadAfterAnAdvisoryIsFail(t *testing.T) {
 		"  Called from load.go:9", "  Fix: go get example.com/parser@v1.4.1",
 	}
 	first := "govulncheck v1.10.0 could not be built with go1.27.3"
+	// The error's line begins with the name this system's Go gives its lookup.
+	statPrefix := "  " + floortest.StatOp() + " "
 	if runs != 1 || res.Outcome != checks.Fail || res.Note != "1 past grace" || len(res.Groups) != 1 ||
 		!slices.Equal(res.Groups[0].Lines, lines) || len(res.Text) != 3 || res.Text[0] != first ||
-		!strings.HasPrefix(res.Text[1], "  stat ") || res.Text[2] != folderLine(folder) {
+		!strings.HasPrefix(res.Text[1], statPrefix) || res.Text[2] != folderLine(folder) {
 		t.Fatalf("%+v, %d runs; want a FAIL with the advisory and the error's lines", res, runs)
 	}
 }

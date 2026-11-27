@@ -75,6 +75,16 @@ func ExeSuffix() string {
 	return ""
 }
 
+// StatOp is the first word of the error Go's os.Stat gives for a file that is not
+// there: "stat" on every system but Windows, where it is the name of the system's own
+// lookup, "GetFileAttributesEx".
+func StatOp() string {
+	if runtime.GOOS == "windows" {
+		return "GetFileAttributesEx"
+	}
+	return "stat"
+}
+
 // GoLines returns the lines of a hand-written go.mod after its module line, for
 // the toolchain under test: the go line "go <version>" and, unless that names
 // the toolchain under test, the toolchain line. go mod tidy removes a toolchain
