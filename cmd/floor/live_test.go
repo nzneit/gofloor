@@ -57,9 +57,9 @@ func TestLiveTheTyposquatIsReported(t *testing.T) {
 	}
 }
 
-// go1260Published is the UTC day go1.26.0 was published, filled from Go's release page; until then
-// it is a day of 0001, so the date test fails by design.
-var go1260Published = time.Date(1, 1, 1, 0, 0, 0, 0, time.UTC)
+// go1260Published is the UTC day go1.26.0 was published: 2026-02-10, from Go's release page,
+// read on 2026-11-27.
+var go1260Published = time.Date(2026, 2, 10, 0, 0, 0, 0, time.UTC)
 
 // TestLiveTheDateOfOneToolchain reads go1.26.0's date through checks.GoListDate under the
 // machine's own settings (not floortest.Env, whose GOPROXY=off would end the lookup), and fails

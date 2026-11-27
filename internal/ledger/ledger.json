@@ -27,7 +27,7 @@
       "fixture": "testdata/fixtures/tidy",
       "expect": ["-require example.com/dep v0.0.0"],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
@@ -39,7 +39,7 @@
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "time": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "time": {"number": 0}
           }
         ]
       }
@@ -53,19 +53,19 @@
       "fixture": "testdata/fixtures/compromised",
       "expect": ["require example.com/harmless v1.0.0", "MAL-2026-0001 reports example.com/harmless v1.0.0 as malicious and covers: introduced 0, fixed 1.1.0"],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
-            "time": {"not_measured": "not measured yet: this check's run needs the network"}
+            "time": {"number": 200}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "time": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "time": {"number": 200}
           }
         ]
       }
@@ -79,19 +79,19 @@
       "fixture": "testdata/fixtures/build-vet",
       "expect": ["main.go:19:13  show passes lock by value"],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
-            "time": {"number": 7400}
+            "time": {"number": 7000}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "time": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "time": {"number": 200}
           }
         ]
       }
@@ -115,21 +115,21 @@
         "errcheck.go:7:14  Error return value of `os.WriteFile` is not checked"
       ],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 189},
-            "read_sample": {"not_measured": "not measured yet: the first ten findings were not read"}
+            "read_sample": {"read": 10, "would_fix": 0}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured yet: the canary's run needs the network"},
-            "read_sample": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "findings": {"number": 59},
+            "read_sample": {"read": 10, "would_fix": 10}
           }
         ]
       }
@@ -147,21 +147,21 @@
         "write.go:7:1  File is not properly formatted"
       ],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 107},
-            "read_sample": {"not_measured": "not measured yet: the first ten findings were not read"}
+            "read_sample": {"read": 10, "would_fix": 10}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured yet: the canary's run needs the network"},
-            "read_sample": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "findings": {"number": 12},
+            "read_sample": {"read": 10, "would_fix": 10}
           }
         ]
       }
@@ -178,21 +178,21 @@
         "has.go:5:2  slicescontains: Loop can be simplified using slices.Contains"
       ],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 114},
-            "read_sample": {"not_measured": "not measured yet: the first ten findings were not read"}
+            "read_sample": {"read": 10, "would_fix": 10}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured yet: the canary's run needs the network"},
-            "read_sample": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "findings": {"number": 61},
+            "read_sample": {"read": 10, "would_fix": 10}
           }
         ]
       }
@@ -209,21 +209,21 @@
         "noctx.go:7:24  net/http.NewRequest must not be called. use net/http.NewRequestWithContext"
       ],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 69},
-            "read_sample": {"not_measured": "not measured yet: the first ten findings were not read"}
+            "read_sample": {"read": 10, "would_fix": 10}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured yet: the canary's run needs the network"},
-            "read_sample": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "findings": {"number": 13},
+            "read_sample": {"read": 10, "would_fix": 10}
           }
         ]
       }
@@ -240,21 +240,21 @@
         "sum_test.go:5:6  test helper function should start from t.Helper()"
       ],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 123},
-            "read_sample": {"not_measured": "not measured yet: the first ten findings were not read"}
+            "read_sample": {"read": 10, "would_fix": 10}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured yet: the canary's run needs the network"},
-            "read_sample": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "findings": {"number": 28},
+            "read_sample": {"read": 10, "would_fix": 10}
           }
         ]
       }
@@ -271,21 +271,21 @@
         "forcetypeassert.go:5:2  type assertion must be checked"
       ],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 41},
-            "read_sample": {"not_measured": "not measured yet: the first ten findings were not read"}
+            "read_sample": {"read": 10, "would_fix": 10}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured yet: the canary's run needs the network"},
-            "read_sample": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "findings": {"number": 61},
+            "read_sample": {"read": 10, "would_fix": 10}
           }
         ]
       }
@@ -302,21 +302,21 @@
         "rename.go:6:20  new: shadows predeclared identifier"
       ],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 19},
-            "read_sample": {"not_measured": "not measured yet: the first ten findings were not read"}
+            "read_sample": {"read": 10, "would_fix": 10}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured yet: the canary's run needs the network"},
-            "read_sample": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "findings": {"number": 18},
+            "read_sample": {"read": 10, "would_fix": 10}
           }
         ]
       }
@@ -336,21 +336,21 @@
         "greet.go:10:26  format - loud is unused"
       ],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 16},
-            "read_sample": {"not_measured": "not measured yet: the first ten findings were not read"}
+            "read_sample": {"read": 10, "would_fix": 9}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured yet: the canary's run needs the network"},
-            "read_sample": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "findings": {"number": 12},
+            "read_sample": {"read": 10, "would_fix": 10}
           }
         ]
       }
@@ -367,21 +367,21 @@
         "clean.go:7:2  SA4017: TrimSpace doesn't have side effects and its return value is ignored"
       ],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 10},
-            "read_sample": {"not_measured": "not measured yet: the first ten findings were not read"}
+            "read_sample": {"read": 10, "would_fix": 10}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured yet: the canary's run needs the network"},
-            "read_sample": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "findings": {"number": 13},
+            "read_sample": {"read": 10, "would_fix": 10}
           }
         ]
       }
@@ -398,21 +398,21 @@
         "errorlint.go:12:47  non-wrapping format verb for fmt.Errorf. Use `%w` to format errors"
       ],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 27},
-            "read_sample": {"not_measured": "not measured yet: the first ten findings were not read"}
+            "read_sample": {"read": 10, "would_fix": 10}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured yet: the canary's run needs the network"},
-            "read_sample": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "findings": {"number": 4},
+            "read_sample": {"read": 4, "would_fix": 4}
           }
         ]
       }
@@ -429,21 +429,21 @@
         "musttag.go:13:22  the given struct should be annotated with the `json` tag"
       ],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 12},
-            "read_sample": {"not_measured": "not measured yet: the first ten findings were not read"}
+            "read_sample": {"read": 10, "would_fix": 10}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured yet: the canary's run needs the network"},
-            "read_sample": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
           }
         ]
       }
@@ -466,21 +466,21 @@
         "exhaustive.go:15:2  missing cases in expression switch: Failed"
       ],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 9},
-            "read_sample": {"not_measured": "not measured yet: the first ten findings were not read"}
+            "read_sample": {"read": 9, "would_fix": 9}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured yet: the canary's run needs the network"},
-            "read_sample": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "findings": {"number": 12},
+            "read_sample": {"read": 10, "would_fix": 10}
           }
         ]
       }
@@ -497,21 +497,21 @@
         "conf.go:5:1  Duplicate words (the) found"
       ],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 3},
-            "read_sample": {"not_measured": "not measured yet: the first ten findings were not read"}
+            "read_sample": {"read": 3, "would_fix": 3}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured yet: the canary's run needs the network"},
-            "read_sample": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
           }
         ]
       }
@@ -528,21 +528,21 @@
         "errchkjson.go:7:10  Error return value of `encoding/json.Marshal` is not checked"
       ],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 4},
-            "read_sample": {"not_measured": "not measured yet: the first ten findings were not read"}
+            "read_sample": {"read": 4, "would_fix": 4}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured yet: the canary's run needs the network"},
-            "read_sample": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "findings": {"number": 3},
+            "read_sample": {"read": 3, "would_fix": 3}
           }
         ]
       }
@@ -559,21 +559,21 @@
         "merge.go:5:9  appendAssign: append result not assigned to the same slice"
       ],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 5},
-            "read_sample": {"not_measured": "not measured yet: the first ten findings were not read"}
+            "read_sample": {"read": 5, "would_fix": 5}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured yet: the canary's run needs the network"},
-            "read_sample": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "findings": {"number": 6},
+            "read_sample": {"read": 6, "would_fix": 6}
           }
         ]
       }
@@ -590,21 +590,21 @@
         "label.go:7:2  ineffectual assignment to name"
       ],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 2},
-            "read_sample": {"not_measured": "not measured yet: the first ten findings were not read"}
+            "read_sample": {"read": 2, "would_fix": 2}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured yet: the canary's run needs the network"},
-            "read_sample": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
           }
         ]
       }
@@ -624,21 +624,21 @@
         "nilerr.go:9:3  error is not nil (line 7) but it returns nil"
       ],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 1},
-            "read_sample": {"not_measured": "not measured yet: the first ten findings were not read"}
+            "read_sample": {"read": 1, "would_fix": 1}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured yet: the canary's run needs the network"},
-            "read_sample": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "findings": {"number": 6},
+            "read_sample": {"read": 6, "would_fix": 2}
           }
         ]
       }
@@ -658,21 +658,21 @@
         "bodyclose.go:7:19  response body must be closed"
       ],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 0},
-            "read_sample": {"not_measured": "not measured yet: the first ten findings were not read"}
+            "read_sample": {"read": 0, "would_fix": 0}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured yet: the canary's run needs the network"},
-            "read_sample": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "findings": {"number": 42},
+            "read_sample": {"read": 10, "would_fix": 2}
           }
         ]
       }
@@ -692,21 +692,21 @@
         "makezero.go:7:9  append to slice `out` with non-zero initialized length"
       ],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 0},
-            "read_sample": {"not_measured": "not measured yet: the first ten findings were not read"}
+            "read_sample": {"read": 0, "would_fix": 0}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured yet: the canary's run needs the network"},
-            "read_sample": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "findings": {"number": 4},
+            "read_sample": {"read": 4, "would_fix": 4}
           }
         ]
       }
@@ -726,21 +726,21 @@
         "slug.go:10:6  func trimDashes is unused"
       ],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 15},
-            "read_sample": {"not_measured": "not measured yet: the first ten findings were not read"}
+            "read_sample": {"read": 10, "would_fix": 10}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured yet: the canary's run needs the network"},
-            "read_sample": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "findings": {"number": 4},
+            "read_sample": {"read": 4, "would_fix": 4}
           }
         ]
       }
@@ -757,21 +757,21 @@
         "pick.go:5:2  assigned to port, but reassigned without using the value"
       ],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 2},
-            "read_sample": {"not_measured": "not measured yet: the first ten findings were not read"}
+            "read_sample": {"read": 2, "would_fix": 2}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured yet: the canary's run needs the network"},
-            "read_sample": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "findings": {"number": 2},
+            "read_sample": {"read": 2, "would_fix": 2}
           }
         ]
       }
@@ -788,21 +788,21 @@
         "recvcheck.go:4:6  the methods of \"Counter\" use pointer receiver and non-pointer receiver."
       ],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 0},
-            "read_sample": {"not_measured": "not measured yet: the first ten findings were not read"}
+            "read_sample": {"read": 0, "would_fix": 0}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured yet: the canary's run needs the network"},
-            "read_sample": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "findings": {"number": 1},
+            "read_sample": {"read": 1, "would_fix": 1}
           }
         ]
       }
@@ -819,21 +819,21 @@
         "copyloopvar.go:8:3  The copy of the 'for' variable \"name\" can be deleted (Go 1.22+)"
       ],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 0},
-            "read_sample": {"not_measured": "not measured yet: the first ten findings were not read"}
+            "read_sample": {"read": 0, "would_fix": 0}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured yet: the canary's run needs the network"},
-            "read_sample": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
           }
         ]
       }
@@ -850,21 +850,21 @@
         "durationcheck.go:7:13  Multiplication of durations: `seconds * time.Second`"
       ],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 0},
-            "read_sample": {"not_measured": "not measured yet: the first ten findings were not read"}
+            "read_sample": {"read": 0, "would_fix": 0}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured yet: the canary's run needs the network"},
-            "read_sample": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
           }
         ]
       }
@@ -881,21 +881,21 @@
         "gocheckcompilerdirectives.go:12:1  compiler directive unrecognized: //go:genrate"
       ],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 0},
-            "read_sample": {"not_measured": "not measured yet: the first ten findings were not read"}
+            "read_sample": {"read": 0, "would_fix": 0}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured yet: the canary's run needs the network"},
-            "read_sample": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
           }
         ]
       }
@@ -913,21 +913,21 @@
         "shout.go:4:1  File is not properly formatted"
       ],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 0},
-            "read_sample": {"not_measured": "not measured yet: the first ten findings were not read"}
+            "read_sample": {"read": 0, "would_fix": 0}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured yet: the canary's run needs the network"},
-            "read_sample": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
           }
         ]
       }
@@ -944,21 +944,21 @@
         "recv.go:3:34  `recieved` is a misspelling of `received`"
       ],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 0},
-            "read_sample": {"not_measured": "not measured yet: the first ten findings were not read"}
+            "read_sample": {"read": 0, "would_fix": 0}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured yet: the canary's run needs the network"},
-            "read_sample": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
           }
         ]
       }
@@ -975,21 +975,21 @@
         "nilnesserr.go:16:3  return a nil value error after check error"
       ],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 0},
-            "read_sample": {"not_measured": "not measured yet: the first ten findings were not read"}
+            "read_sample": {"read": 0, "would_fix": 0}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured yet: the canary's run needs the network"},
-            "read_sample": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
           }
         ]
       }
@@ -1006,21 +1006,21 @@
         "main.go:10:12  suppression `//nolint:errcheck` gives no reason; the one form is //nolint:<rule> // <reason>, at the end of the line it is for"
       ],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 0},
-            "read_sample": {"not_measured": "not measured yet: the first ten findings were not read"}
+            "read_sample": {"read": 0, "would_fix": 0}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured yet: the canary's run needs the network"},
-            "read_sample": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "findings": {"number": 1},
+            "read_sample": {"read": 1, "would_fix": 1}
           }
         ]
       }
@@ -1037,21 +1037,21 @@
         "reassign.go:9:2  reassigning variable ErrNotExist in other package os"
       ],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 0},
-            "read_sample": {"not_measured": "not measured yet: the first ten findings were not read"}
+            "read_sample": {"read": 0, "would_fix": 0}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured yet: the canary's run needs the network"},
-            "read_sample": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
           }
         ]
       }
@@ -1068,21 +1068,21 @@
         "size.go:7:17  unnecessary conversion"
       ],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 0},
-            "read_sample": {"not_measured": "not measured yet: the first ten findings were not read"}
+            "read_sample": {"read": 0, "would_fix": 0}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured yet: the canary's run needs the network"},
-            "read_sample": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
           }
         ]
       }
@@ -1099,21 +1099,21 @@
         "mode_test.go:9:12  os.Setenv() could be replaced by t.Setenv() in TestCurrent"
       ],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 0},
-            "read_sample": {"not_measured": "not measured yet: the first ten findings were not read"}
+            "read_sample": {"read": 0, "would_fix": 0}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured yet: the canary's run needs the network"},
-            "read_sample": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
           }
         ]
       }
@@ -1132,19 +1132,19 @@
         "Fix: go get example.com/parser@v1.4.1"
       ],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
-            "time": {"not_measured": "not measured yet: this check's run needs the network"}
+            "time": {"number": 37100}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "time": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "time": {"number": 1800}
           }
         ]
       }
@@ -1158,19 +1158,19 @@
       "fixture": "testdata/fixtures/test-race",
       "expect": ["--- FAIL: TestCounter", "race detected"],
       "evidence": {
-        "date": "2026-11-25",
+        "date": "2026-11-27",
         "repos": [
           {
             "name": "rollproof",
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
-            "time": {"number": 45300}
+            "time": {"number": 45200}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "time": {"not_measured": "not measured yet: the canary's run needs the network"}
+            "time": {"number": 4000}
           }
         ]
       }
