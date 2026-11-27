@@ -11,7 +11,7 @@ it.
 
 Said once for the whole pack: the machine and its load, whether it had a network, the toolchain it
 ran, the copy measured, and the conditions of each test run, such as a warming run or an empty tool
-cache. No section repeats them.
+cache.
 
 ## Version changes
 
@@ -25,10 +25,11 @@ holding that job's result and the toolchain it ran (section 9.4); from the proof
 
 ## Findings before and after
 
-For each lint rule, the findings on each module of the first adopter and their sum, the findings on
-the canary, the findings after `fix` (from 0.2 also on the template's sample program), the total,
-the count the tools fix themselves, and the read sample of the first ten findings; from
-`TestEvidenceFindings`, from the run after `fix` and from the canary's run.
+For each lint rule, the findings before and after `fix` on the first adopter and on the canary (from
+0.2 also on the template's sample program): before `fix`, on each module of the first adopter and
+their sum, and on the canary; after `fix`, on both; then the total, the count the tools fix
+themselves, and the read sample of the first ten findings; from `TestEvidenceFindings`, from the run
+after `fix` and from the canary's run.
 
 ## Suppressions
 
@@ -47,16 +48,16 @@ The six sections below hold section 9.6's performance numbers, in its order.
 
 ### Wall time and CPU time of each check
 
-For each check, the time it prints on each module, the median of five runs after one warming run
-(`TestEvidenceTimes`), and the wall, user and system time of its command, the median of five runs
-(`TestEvidenceEachCheck`); the second table's rows overlap and are not summed, because each command
-runs the checks it needs first.
+For each check, on the first adopter and on the canary: the time it prints on each module, the median
+of five runs after one warming run (`TestEvidenceTimes`), and the wall, user and system time of its
+command, the median of five runs (`TestEvidenceEachCheck`); the second table's rows overlap and are
+not summed, because each command runs the checks it needs first.
 
 ### Cost of each lint rule
 
-For each lint rule, its cost on the first adopter, measured by switching the rule off in turn with
-an empty golangci-lint cache for every run (`TestEvidenceEachRule`); a rule whose difference is
-inside the noise of the full runs has no measured cost.
+For each lint rule, its cost on the first adopter, measured by switching the rule off in turn
+(`TestEvidenceEachRule`); a rule whose difference is inside the noise of the full runs has no
+measured cost.
 
 ### First run on a clean machine
 
@@ -73,9 +74,12 @@ go tool floor check
 
 ### Peak memory of each check
 
-For each check, the peak memory of its command, the median of five runs, in the unit
-`TestEvidenceEachCheck` found by measurement, and the largest process of the tree rather than a sum;
-where the system reports it (section 14, point 14).
+For each check, on the first adopter and on the canary: the peak memory of the command of the wall
+time and CPU time section's second table (`floor check` with the check named, the checks it needs
+first and every module included, so a figure is the command's peak and not the check's own), the
+median of five runs, in the unit `TestEvidenceEachCheck` found by measurement, and the largest
+process of the tree rather than a sum; on Windows Go's standard library does not report the peak
+memory of a child (section 14, point 14).
 
 ### Duration of the proofs on each system
 
