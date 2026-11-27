@@ -15,7 +15,7 @@ promise of support to anyone. It is licensed under the Apache License 2.0; see `
 | `compromised` | No dependency is a known malicious module. |
 | `build` | Every package and every test compiles, and `go vet` finds nothing. |
 | `lint` | Formatting and the fixed rule set. |
-| `vulnerabilities` | No dependency and no package of the standard library has a known vulnerability whose published fix is past the profile's grace period. |
+| `vulnerabilities` | No dependency and no package of the standard library has a known vulnerability that counts for the profile and whose published fix is past the profile's grace period. |
 | `test` | The tests pass with the race detector and, where files differ, without it and cgo, in a shuffled order that is the same for the same code. |
 
 The rules behind the checks, with their numbers on real repositories, are in
@@ -141,5 +141,5 @@ Mutation testing, fuzzing, layers, a git hook, severity, an exception for one ad
 record, a whole local copy of the vulnerability database, a file of exempted old findings, a template
 for new projects, targets other than `linux/amd64`, a second output format, GitHub annotations and
 colour, checks of files that are not Go, and of releases, signatures, software bills of materials and
-container images. A file that imports `"C"` is compiled by the tests where cgo is on, and is not
-vetted, linted or scanned. `fix` applies no lint rule's own fix.
+container images. A file that imports `"C"` is not vetted, linted or scanned; only a test run with
+cgo on can compile it. `fix` applies no lint rule's own fix.
