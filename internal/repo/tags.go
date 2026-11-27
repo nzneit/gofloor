@@ -78,8 +78,7 @@ func setOf(names ...string) map[string]bool {
 }
 
 // maxTagsInALine is the most discovered tags one build line may name: 40 ms
-// for a line of 16 under both toolchains, and the time doubles with every tag
-// (H19).
+// for a line of 16 under both toolchains, and the time doubles with every tag.
 const maxTagsInALine = 16
 
 // tooManyTagsInLine returns the error of a build line in the file at path that
@@ -89,12 +88,13 @@ func tooManyTagsInLine(path string, n int) error {
 }
 
 // DiscoverTags returns the tag sets of 5, rule 3 for m. The error is the one
-// the cap of G61 makes and the plan is then zero: a build line that the target
-// allows by the file's name names more than maxTagsInALine discovered tags.
-// A file that cannot be read or whose constraint cannot be parsed is taken to
-// compile with no tags and is not counted, so that build runs and the Go
-// command reports it (M7). An entry that is not a regular file is taken to
-// compile with no tags too, so that build runs; it is not read (7, rule 7).
+// the cap of 5, rule 3 makes, and the returned plan is zero: a build line that
+// the target allows by the file's name names more than maxTagsInALine
+// discovered tags. A file that cannot be read or whose constraint cannot be
+// parsed is taken to compile with no tags and is not counted, so that build
+// runs and the Go command reports it (M7). An entry that is not a regular file
+// is taken to compile with no tags too, so that build runs; it is not read (7,
+// rule 7).
 func DiscoverTags(m *Module, toolchain string) (TagPlan, error) {
 	files := readGoFiles(m)
 	j := newJudge(toolchain)

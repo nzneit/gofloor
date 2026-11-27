@@ -74,7 +74,7 @@ func TestEachToolsToolchainIsItsModuleFilesGoLine(t *testing.T) {
 // gofloor sets. The target is seen as GOSECGOVERSION in the environment of the go commands
 // golangci-lint starts after its first (tried on go1.26.0 and go1.27.3), recorded by a stand-in
 // go: this test binary, put first on PATH through a fake answer to go env GOROOT. The Go command's
-// own choice is plan 1's TestChoiceMatchesTheGoCommand.
+// own choice is TestChoiceMatchesTheGoCommand.
 func TestGolangciLintsTargetIsTheToolchain(t *testing.T) {
 	tc := floortest.Toolchain(t)
 	p := tools.Pinned{Dir: builtTools(t)}

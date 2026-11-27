@@ -123,7 +123,7 @@ func TestProofOneAlone(t *testing.T) {
 }
 
 // TestALineOfManyTagsIsAnError proves the cap by proof 1 alone, as TestProofOneAlone's fixtures
-// are (G63): the module is stopped before any check, as a refused module is (G62).
+// are: the module is stopped before any check, as a refused module is.
 func TestALineOfManyTagsIsAnError(t *testing.T) {
 	code, out := runFloor(t, floortest.Fixture(t, "many-tags"), ledger.Embedded(), floortest.Env(t), "check")
 	const cause = "many.go: the build line names 17 tags, more than the 16 gofloor discovers in one line"
@@ -256,7 +256,7 @@ func TestTheHostGapFixturePassesOnLinux(t *testing.T) {
 func TestTheHostGapIsNamed(t *testing.T) {
 	h := repo.Host()
 	if h.OS == "linux" {
-		t.Skip("the fixture builds on Linux, so the host gap cannot be provoked here; plan 4's macOS and Windows jobs run it")
+		t.Skip("the fixture builds on Linux, so the host gap cannot be provoked here; the macOS and Windows jobs run it")
 	}
 	dir := floortest.Fixture(t, "host-gap")
 	want := "the code does not build for this host (" + h.String() + "), so the tests of 2 packages did not run; " +

@@ -10,7 +10,7 @@ import (
 )
 
 // TestTheOwnFilesAreWhatInitWrites holds gofloor's copies of the files init writes byte for byte
-// equal to the texts it writes (G82; U9).
+// equal to the texts it writes (U9).
 func TestTheOwnFilesAreWhatInitWrites(t *testing.T) {
 	for name, want := range map[string]string{
 		".gitattributes":         scaffold.GitAttributes,

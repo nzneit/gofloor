@@ -21,7 +21,7 @@ func TestGitRootWalksUp(t *testing.T) {
 			t.Errorf("GitRoot(%s) = %q, %v, %v; want %q, true, nil", dir, got, ok, err, root)
 		}
 	}
-	// A .git that is a file, as a linked worktree has (H14, section 2).
+	// A .git that is a file, as a linked worktree has.
 	if err := os.Remove(filepath.Join(root, ".git")); err != nil {
 		t.Fatal(err)
 	}

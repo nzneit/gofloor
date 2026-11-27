@@ -55,7 +55,7 @@ func ModuleProxy(tb testing.TB) []string {
 // ToolchainOnPath returns the NAME=value entry that puts the toolchain under
 // test first on PATH, when it is not the Go running the tests; nil when it is.
 // Skips tb, saying why, where the toolchain is not in the machine's module
-// cache or the link is refused (G70).
+// cache or the link is refused.
 func ToolchainOnPath(tb testing.TB) []string {
 	tb.Helper()
 	return toolchainFirst(tb, machineModCache)
@@ -100,8 +100,8 @@ func machineModCache(tb testing.TB) string {
 
 // FileURL returns the file:// address of the absolute folder dir, with three
 // slashes before a drive letter on Windows (file:///C:/...), and each ","
-// written as %2C; it is the one place the suite builds a proxy address
-// (plan 3's Y22; G69's GOPROXY). net/url escapes the path as a URL path needs,
+// written as %2C; it is the one place the suite builds a proxy address.
+// net/url escapes the path as a URL path needs,
 // so that a "%", a space or a "|" in a folder's name is not read as something
 // else, and the Go command splits GOPROXY at every "," and "|" before it
 // parses each entry, while net/url leaves a "," in a path as it is. t.TempDir

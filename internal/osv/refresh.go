@@ -122,6 +122,7 @@ func fileCRC32C(path string) (sum uint32, readable bool) {
 	if err != nil {
 		return 0, false
 	}
+	// a read only
 	defer func() { _ = f.Close() }()
 	h := crc32.New(castagnoli)
 	if _, err := io.Copy(h, f); err != nil {

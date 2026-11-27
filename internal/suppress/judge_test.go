@@ -11,8 +11,8 @@ import (
 	"github.com/nzneit/gofloor/internal/ledger"
 )
 
-// floor is a ledger whose lint rows are rules, with the silencers that Tasks 12 and 13 give the
-// embedded rows of unused, nilerr, exhaustive, makezero, bodyclose and unparam.
+// floor is a ledger whose lint rows are rules, with the silencers the embedded rows carry:
+// unused, nilerr, exhaustive, makezero, bodyclose and unparam.
 func floor(rules ...string) *ledger.Ledger {
 	silencers := map[string][]string{
 		"unparam":    {`Code generated|DO NOT EDIT`},

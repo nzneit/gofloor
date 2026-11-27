@@ -6,5 +6,4 @@ package main
 // #include <stdlib.h>
 import "C"
 
-// two is two.
-func two() C.int { return 2 }
+func cgoValue() C.int { return 2 }

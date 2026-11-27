@@ -102,7 +102,7 @@ func (c *client) do(ctx context.Context, method, address string) (*http.Response
 		return nil, err
 	}
 	if resp.StatusCode != http.StatusOK {
-		_ = resp.Body.Close()
+		_ = resp.Body.Close() // the status is refused regardless
 		return nil, fmt.Errorf("%s %s answered %s", method, address, resp.Status)
 	}
 	return resp, nil
@@ -115,7 +115,7 @@ func (c *client) head(ctx context.Context, address string) (http.Header, error) 
 	if err != nil {
 		return nil, err
 	}
-	_ = resp.Body.Close()
+	_ = resp.Body.Close() // HEAD reads no body
 	return resp.Header, nil
 }
 
@@ -131,6 +131,7 @@ func (c *client) get(ctx context.Context, address string, w io.Writer) (http.Hea
 	if err != nil {
 		return nil, err
 	}
+	// The body is read and the copy's error is returned first.
 	defer func() { _ = resp.Body.Close() }()
 	for _, v := range resp.Header.Values("Content-Encoding") {
 		if !strings.EqualFold(v, "identity") {

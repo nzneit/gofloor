@@ -16,7 +16,7 @@ import (
 	"github.com/nzneit/gofloor/internal/ledger"
 )
 
-// golangci and vuln are the ledger's two tools (Task 1).
+// golangci and vuln are the ledger's two tools.
 var (
 	golangci = ledger.Tool{Name: "golangci-lint", Module: "github.com/golangci/golangci-lint/v2", Package: "github.com/golangci/golangci-lint/v2/cmd/golangci-lint", Version: "v2.15.0", Toolchain: "go1.26.0"}
 	vuln     = ledger.Tool{Name: "govulncheck", Module: "golang.org/x/vuln", Package: "golang.org/x/vuln/cmd/govulncheck", Version: "v1.10.0", Toolchain: "go1.26.0"}

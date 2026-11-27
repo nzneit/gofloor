@@ -199,6 +199,7 @@ is unverified, never a pass, so a skip that is not here fails the job (G93).
 | Windows | `TestErrorsThatStopTheRunEscapeTheirPaths/a folder that cannot be read` | Windows ignores a folder's mode, so a folder that cannot be read cannot be made there |
 | Windows | `TestErrorsThatStopTheRunEscapeTheirPaths/no go.mod` | Windows refuses a folder name with a line break or ESC |
 | Windows | `TestFetchWithARelativeTMPDIR` | On Windows `os.TempDir` reads `TMP`, `TEMP` or `USERPROFILE` and never `TMPDIR`, so a relative `TMPDIR` cannot be set up there |
+| Windows | `TestGitRootStopsWhereItCannotLook` | Windows ignores a folder's mode, so a folder that cannot be searched cannot be made there |
 | Windows | `TestLoadCannotOpenTheArchive` | Windows ignores a file's mode, so a file that cannot be opened cannot be made there |
 | Windows | `TestLoadListsAnUnreadableSkippedFolder` | Permission bits do not stop a read of a folder on Windows |
 | Windows | `TestLoadStopsOnAnUnreadableSearchedFolder` | Permission bits do not stop a read of a folder on Windows |
@@ -845,8 +846,8 @@ differ from this section, this section says what the code does.
 - **UU7.** `TestAStreamGofloorCannotRead` gains three streams (`{"a`, `{"a":1`, `{"a":1]`) that
   reach the two error branches, and the two rows of the commit's table name the test. Made by:
   task 6's reviews, B's Important and A's Minor. Why: the error-surface audit asks a test for
-  every row, and a stream gofloor cannot read must error on every path. Cost if wrong: three
-  lines of a test.
+  every `mask` row, and a stream gofloor cannot read must error on every path. Cost if wrong:
+  three lines of a test.
 - **UU8.** The brief's "`var`" is a wording of the plan: the dead assignment's variable is
   declared with `code :=`, not with `var`, and the plan's sentence is corrected in this list.
   Made by: task 6's review, A's Minor. Why: the code declares it with `code :=`. Cost if wrong:
@@ -944,8 +945,9 @@ differ from this section, this section says what the code does.
 - **UU26.** (d) measures every module of the copy, as `floor check lint` makes a run (one fresh
   tools folder per run; the durations summed, the findings merged), and its Findings column is
   the repository's. Made by: task 15's reviews. Why: the spec (9.6) asks for its cost on
-  rollproof, the repository, and the single input was a shortcut. Cost if wrong: (d)'s numbers
-  are the repository's instead of the root module's; a run takes about 16 s instead of 15.
+  rollproof; the measurement is the repository's, and the single input was a shortcut.
+  Cost if wrong: (d)'s numbers are the repository's instead of the root module's; a run takes
+  about 16 s instead of 15.
 - **UU27.** `printTable` writes the delimiter row under the header and escapes a pipe in a cell
   with a backslash; the Interfaces block's comment gains the two facts. Made by: task 15's
   review B. Why: without the delimiter row the block is no Markdown table, and a pipe in a
@@ -1039,9 +1041,9 @@ differ from this section, this section says what the code does.
   Cost if wrong: one sentence of the pack.
 - **UU45.** The Windows cell's cause and the template's peak line say that Go's standard library
   does not report the peak memory of a child on Windows (the design's 14, point 14), not "the
-  system". Made by: task 18's reviews. Why: Windows has an interface for it and the standard
-  library does not expose it, and a false cause closes an open point. Cost if wrong: one cell and
-  one line.
+  system", which the plan's own ruling said. Made by: task 18's reviews. Why: Windows has an
+  interface for it and the standard library does not expose it, and a false cause closes an open
+  point. Cost if wrong: one cell and one line.
 - **UU46.** The wall-time and CPU section and the peak-memory section each gain the canary: one
   line after each of the three tables, "On the canary: not measured yet: the canary's run needs
   the network"; the template's lines for those sections say "on the first adopter and on the
@@ -1081,8 +1083,9 @@ differ from this section, this section says what the code does.
   lines. It supersedes UU46.
 - **UU53.** The standing question is answered: who writes fix code is the controller's to choose
   by round, by safety: the implementer from a ruling, or a patch of the controller's tried first.
-  Made by: the controller's standing question. Why: the user said "Use whatever is most convenient
-  for the fix code", and each round's safer way depends on whether a text is fixed by the plan.
+  Made by: the controller, at task 18's completion. Why: the user said "Use whatever is most
+  convenient for the fix code", and each round's safer way depends on whether a text is fixed by
+  the plan.
   Cost if wrong: none beyond the round; the ledger says which way each round took.
 - **UU54.** In the ledger's five rows that are not lint rows, a repository's time is the sum of
   its modules' medians from the times table. Made by: task 19's run. Why: gofloor checks the
@@ -1169,21 +1172,22 @@ differ from this section, this section says what the code does.
   whole and its own scope. Cost if wrong: one parenthetical's place, for the user's word, with
   the row of item 7 and the labels that 9.4 does not hold.
 - **UU68.** The short line after item 2's insertion is rewrapped; nothing else of the commit
-  changes. Made by: task 20's review A. Why: the insertion left the line short. Cost if wrong:
-  none.
+  changes. Made by: task 20's review A. Why: the ledger gives none beyond the rewrap.
+  Cost if wrong: none.
 - **UU69.** The second round of task 20 is wrapping only: the three paragraphs are reflowed with no
   word changed, from the controller's tried text, a patch tried first (UU53), which the
   implementer places by script. Made by: task 20's re-reviews of fix round 1. Why: a rewrap was
   asked for in words once and was not done, and a reflow is mechanical. Cost if wrong: the line
   breaks of three paragraphs.
-- **UU70.** The short line at line 283 is no finding of this build and is not rewrapped: the
-  maintainer's commit of plan 3 on `main` brought it (line 281 there), and no task of plan 4
-  touched its paragraph; the design's prose on `main` is not strictly greedy (102 such pairs of
-  lines). Made by: task 20's re-reviews of fix round 2. Why: the controller traced the line to
-  the maintainer's own commit, and the maintainer's own reading of the spec is where it would be
-  seen. Cost if wrong: one short line stays inside the paragraph before the section 2 record.
+- **UU70.** The short line at line 283 when ruled (285 since task 21's own commit) is no finding
+  of this build and is not rewrapped: the maintainer's commit of plan 3 on `main` brought it (line
+  281 there), and no task of plan 4 touched its paragraph; the design's prose on `main` is not
+  strictly greedy (102 such pairs of lines). Made by: task 20's re-reviews of fix round 2. Why:
+  the controller traced the line to the maintainer's own commit. Cost if wrong: one short line
+  stays inside the paragraph before the section 2 record; and the maintainer's own reading of the
+  spec is where it would be seen.
 - **UU71.** The controller itself does every push of task 21 and opens the draft pull request, by
-  the commands pinned in the dispatch; an implementer writes the files from the controller's
+  the commands pinned with the ruling; an implementer writes the files from the controller's
   logs. Made by: the controller, before task 21. Why: the push and the pull request spend the
   user's word and the repository's minutes, and they are done once, by the agent that holds the
   reading of the word, as task 19's network steps were. Cost if wrong: the implementer sees only
@@ -1217,9 +1221,9 @@ differ from this section, this section says what the code does.
   fixture makes the test mean the same thing on every host with a working C compiler.
   Cost if wrong: one fixture folder to remove; the test on Linux passes with it.
 - **UU76.** The fixture is completed with `integration_test.go`, byte for byte, in a new commit.
-  Made by: task 21's review of fix round 1. Why: it is what the comment and the message say; a
-  commit a reviewer has read is never rewritten, and the sentence becomes true instead of being
-  corrected in a second message. Cost if wrong: one file to remove.
+  Made by: task 21's review of fix round 1. Why: it is what the comment and the message say and
+  what the controller meant; a commit a reviewer has read is never rewritten, and the sentence
+  becomes true instead of being corrected in a second message. Cost if wrong: one file to remove.
 - **UU77.** The fix of the first run stands, and push 2 carries the two commits alone. Made by:
   task 21's re-review of fix round 2. Why: two reviews and two re-reviews are clean of every
   Critical and Important finding, the controller's checks and gates are green on each commit, and
@@ -1246,6 +1250,37 @@ differ from this section, this section says what the code does.
   reviewers and is never rewritten, the pack being the record and saying `macOS (arm64)`.
   Cost if wrong: one commit more in that wave, and two cells of one message name the system
   without its architecture. Task 21's own commit stands.
+- **UU81.** The review of the whole branch is mended in one fix wave before the last push: nine
+  entries of this section, the comments the branch had made false, the reasons of six ignored
+  closes put beside their lines, six names, every citation of a working paper's number or of a
+  plan's name in the Go files of `cmd/` and `internal/`, and the three texts deferred by UU80 and
+  by task 19's review. Made by: the whole-branch reviews of two, before push 4. Why: a reader of
+  the repository cannot open a working paper, and a comment that is partly false is false.
+  Cost if wrong: one commit to revert.
+- **UU82.** `TestJudgeTrialC` is named `TestJudgeTheMatching` and its fixture folder
+  `testdata/matching`: the old names were an earlier plan's trial's. Made by: the whole-branch
+  review B. Why: a trial's report is not in the repository. Cost if wrong: one rename to revert;
+  the earlier plan's task file names the old test.
+- **UU83.** The 24 citations of the earlier plans' K items in comments older than this plan stay,
+  and so do the references to "Fixed texts": they name items of committed documents a reader can
+  open. Made by: the whole-branch review B's note; the controller's ruling. Why: the sweep of this
+  plan covers what this plan's build wrote and the papers no reader can open. Cost if wrong: 24
+  comments to sweep, which the maintainer's word can ask.
+- **UU84.** Two interface comments stay as they are, `FileURL`'s and `ShortTempDir`'s, with the
+  reasons they give. Made by: the whole-branch reviews: B read the reasons as internals, A as
+  reasons. Why: a reason is not an implementation step, and a reason belongs beside the lines it
+  explains. Cost if wrong: two comments to move.
+- **UU85.** `medianTime` and `medianInt64` stay two functions, and `Failed` keeps its name: the
+  first is a refactor for a Minor, and the second is the plan's own Interfaces text. Made by: the
+  whole-branch reviews, B's Minor and both. Cost if wrong: three lines duplicated; a name that
+  reads as a verb.
+- **UU86.** Three commits whose bodies go beyond the plain form (`0271386`, `1a7cecf`, `e185be3`)
+  are reported and never rewritten. Made by: the whole-branch review A. Why: each has been read by
+  a reviewer (UU76). Cost if wrong: three messages less plain than the rules ask.
+- **UU87.** The implementer of this fix wave runs at the highest effort the tier allows, by
+  UU53's standing word on the fix code. Made by: the controller, before the wave. Why: one
+  commit of about seventy edits in about thirty files, with one rename. Cost if wrong: more
+  minutes of one agent.
 
 ## Spec wording this plan assumes
 

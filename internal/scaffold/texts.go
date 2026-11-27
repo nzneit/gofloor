@@ -2,8 +2,8 @@ package scaffold
 
 import "strings"
 
-// The four texts of "Fixed texts", the ones the tests compare with and that
-// task 11's test holds against the repository's own files.
+// The four texts of "Fixed texts"; the copies gofloor's own tree carries are
+// held by `TestTheOwnFilesAreWhatInitWrites`.
 const (
 	AgentsMD = "## Quality floor\n" +
 		"Before every commit, run `go tool floor check` and make it pass.\n" +
@@ -20,7 +20,7 @@ const (
 	FloorJSON     = "{\n  \"profile\": \"strict\"\n}\n"
 )
 
-// Workflow returns the workflow of G80: strict chooses the daily cron line, and
+// Workflow returns the workflow init writes: strict chooses the daily cron line, and
 // modulePath, the module's path from the git root or "" at the root, chooses
 // the nested form.
 func Workflow(strict bool, modulePath string) []byte {
@@ -69,7 +69,7 @@ func Workflow(strict bool, modulePath string) []byte {
 	return []byte(strings.Join(lines, "\n") + "\n")
 }
 
-// Dependabot returns the Dependabot file of G81: modulePath sets the gomod
+// Dependabot returns the Dependabot file init writes: modulePath sets the gomod
 // entry's directory to one double-quoted scalar, a slash and the module path;
 // the actions entry's is the double-quoted scalar "/".
 func Dependabot(modulePath string) []byte {

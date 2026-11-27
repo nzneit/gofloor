@@ -17,7 +17,7 @@ const documentIntro = "This file is generated from the ledger that gofloor ships
 // the supported Go releases, the tools, and one section for each check in the
 // order of section 5, with a table of its rows. Every text is written as it is,
 // with each character Markdown reads escaped by a backslash before it, and a cell
-// that does not apply is "-". It changes only when the ledger does (9.2; G87).
+// that does not apply is "-". It changes only when the ledger does (9.2).
 func (l *Ledger) Document() []byte {
 	parts := []string{"# The ledger", documentIntro}
 	releases := []string{"## Supported Go releases", ""}
@@ -31,7 +31,7 @@ func (l *Ledger) Document() []byte {
 			escape(tool.Package)+" with "+escape(tool.Toolchain))
 	}
 	parts = append(parts, strings.Join(tools, "\n"))
-	for _, check := range l.checks() {
+	for _, check := range l.checkNames() {
 		lines := []string{"## " + escape(check), ""}
 		lines = append(lines, table(check, l.rows(check))...)
 		parts = append(parts, strings.Join(lines, "\n"))
@@ -39,9 +39,9 @@ func (l *Ledger) Document() []byte {
 	return []byte(strings.Join(parts, "\n\n") + "\n")
 }
 
-// checks returns the checks the ledger holds rows for, in the order of section 5,
+// checkNames returns the names of the checks the ledger holds rows for, in the order of section 5,
 // which is the order of the embedded ledger's rows.
-func (l *Ledger) checks() []string {
+func (l *Ledger) checkNames() []string {
 	var checks []string
 	for _, r := range l.Rows {
 		if !slices.Contains(checks, r.Check) {
@@ -51,7 +51,6 @@ func (l *Ledger) checks() []string {
 	return checks
 }
 
-// rows returns the rows of the check named check, in the ledger's order.
 func (l *Ledger) rows(check string) []Row {
 	var rows []Row
 	for _, r := range l.Rows {
@@ -96,19 +95,18 @@ func columns(check string) []string {
 	}
 }
 
-// rowCells returns one row's cells in the order of its table's columns.
 func rowCells(r Row) []string {
 	cells := []string{cell(r.Rule), cell(r.Tool), cell(r.DefectClass), cell(r.Reason), cell(r.Fix)}
 	if r.Check == "lint" {
 		cells = append(cells,
-			measurementCell(at(r.Evidence, 0).Findings),
-			measurementCell(at(r.Evidence, 1).Findings),
-			readCell(at(r.Evidence, 0).Read),
-			readCell(at(r.Evidence, 1).Read))
+			measurementCell(evidenceAt(r.Evidence, 0).Findings),
+			measurementCell(evidenceAt(r.Evidence, 1).Findings),
+			readCell(evidenceAt(r.Evidence, 0).Read),
+			readCell(evidenceAt(r.Evidence, 1).Read))
 	} else {
 		cells = append(cells,
-			measurementCell(at(r.Evidence, 0).Time),
-			measurementCell(at(r.Evidence, 1).Time))
+			measurementCell(evidenceAt(r.Evidence, 0).Time),
+			measurementCell(evidenceAt(r.Evidence, 1).Time))
 	}
 	date := ""
 	if r.Evidence != nil {
@@ -117,9 +115,9 @@ func rowCells(r Row) []string {
 	return append(cells, cell(date))
 }
 
-// at returns the evidence of the repository at index i, or the zero value when
+// evidenceAt returns the evidence of the repository at index i, or the zero value when
 // the row holds none for it, so that its cells are written "-".
-func at(e *Evidence, i int) RepoEvidence {
+func evidenceAt(e *Evidence, i int) RepoEvidence {
 	if e != nil && i < len(e.Repos) {
 		return e.Repos[i]
 	}

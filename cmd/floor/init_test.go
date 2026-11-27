@@ -13,12 +13,12 @@ import (
 	"github.com/nzneit/gofloor/internal/scaffold"
 )
 
-// settingLine is the last line before the result of every run of init.
+// settingLine is the last line before the result of every run of init that reaches the files.
 const settingLine = "To make the job floor required before a merge is a setting of the repository, which gofloor cannot make."
 
 // noGitRootAbove skips t when a folder at or above dir holds .git: init would
-// take that folder as the git root and write its two repository files there,
-// not in the folder the test made.
+// take that folder as the git root and print its two repository files for it,
+// not write them at the module's folder.
 func noGitRootAbove(t *testing.T, dir string) {
 	t.Helper()
 	for p := dir; ; p = filepath.Dir(p) {

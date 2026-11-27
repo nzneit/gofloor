@@ -15,7 +15,7 @@ import (
 var update = flag.Bool("update", false, "write docs/ledger.md from the ledger")
 
 // TestTheDocumentMatchesTheLedger: docs/ledger.md is what the embedded ledger generates, and the
-// failure prints the command that writes it again (G88).
+// failure prints the command that writes it again (9.2).
 func TestTheDocumentMatchesTheLedger(t *testing.T) {
 	path := filepath.Join(floortest.ModuleRoot(t), "docs", "ledger.md")
 	want := Embedded().Document()

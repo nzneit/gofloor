@@ -12,7 +12,7 @@ import (
 
 // TestTheModuleFolderReachedThroughALink: the command in a module reached
 // through a symbolic link names each finding relative to the link and never by
-// the link's target (G101).
+// the link's target.
 func TestTheModuleFolderReachedThroughALink(t *testing.T) {
 	dir := floortest.Fixture(t, "errcheck")
 	link := filepath.Join(t.TempDir(), "m")

@@ -55,7 +55,7 @@ func TestDiscoverTags(t *testing.T) {
 }
 
 // TestDiscoverTagsRefusesMoreThan16Tags: a build line that names more than 16 discovered tags is
-// an error, and a file whose name excludes the target gives none (G61).
+// an error, and a file whose name excludes the target gives none (5, rule 3).
 func TestDiscoverTagsRefusesMoreThan16Tags(t *testing.T) {
 	line := func(tags ...string) string { return "//go:build " + strings.Join(tags, " && ") + "\n\npackage p\n" }
 	tags16 := []string{"t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8", "t9", "t10", "t11", "t12", "t13", "t14", "t15", "t16"}

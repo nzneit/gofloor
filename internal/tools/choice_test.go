@@ -17,7 +17,7 @@ import (
 // one the Go command chooses from the same go.mod. Under GOTOOLCHAIN=go1.21.0+auto the Go command
 // switches to exactly what go.mod asks for, since every case asks for more than go1.21.0. Offline
 // it can only compare cases in which both sides choose the running Go; the full test of section
-// 8, mechanic 2 is plan 3's.
+// 8, mechanic 2 needs the network.
 func TestChoiceMatchesTheGoCommand(t *testing.T) {
 	tc := tools.ReleaseToolchain(t)
 	minor, patch, _ := strings.Cut(strings.TrimPrefix(tc, "go1."), ".")

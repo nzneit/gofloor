@@ -151,8 +151,7 @@ func WriteModule(tb testing.TB, files map[string]string) string {
 // ShortTempDir returns a folder whose path is short enough for a Unix socket's:
 // made under the system's temporary folder and removed when the test that made
 // it ends; a socket at <folder>/a.go has a path of at most 26 bytes under /tmp,
-// 71 under the macOS runner's TMPDIR and 61 under the Windows runner's TEMP
-// (G99).
+// 71 under the macOS runner's TMPDIR and 61 under the Windows runner's TEMP.
 func ShortTempDir(tb testing.TB) string {
 	tb.Helper()
 	dir, err := shortTempDir()

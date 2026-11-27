@@ -185,7 +185,7 @@ func TestInitInAModuleAboveTheGitRoot(t *testing.T) {
 }
 
 // TestInitInAModulePathThatNeedsQuoting: a module path that holds a quote and a backslash is one
-// YAML double-quoted scalar in both texts, with both escaped, and no folder is made (G76, Z20).
+// YAML double-quoted scalar in both texts, with both escaped, and no folder is made (Z20).
 func TestInitInAModulePathThatNeedsQuoting(t *testing.T) {
 	const path = `a"b\c`
 	for text, wants := range map[string][]string{
@@ -200,8 +200,8 @@ func TestInitInAModulePathThatNeedsQuoting(t *testing.T) {
 	}
 }
 
-// read returns the bytes of the file under the package's folder and fails t when it cannot.
-func read(t *testing.T, name string) string {
+// readFile returns the bytes of the file under the package's folder and fails t when it cannot.
+func readFile(t *testing.T, name string) string {
 	t.Helper()
 	data, err := os.ReadFile(name)
 	if err != nil {
@@ -211,10 +211,10 @@ func read(t *testing.T, name string) string {
 }
 
 // TestTheWorkflowAndDependabotTexts: what Workflow and Dependabot build at the git root is the
-// fixed text, and the strict and the nested forms differ from it in the lines G80 and G81 name
-// and in no other (G79, G80, G81; Z28).
+// fixed text, and the strict and the nested forms differ from it in the lines of difference
+// and in no other (Z28).
 func TestTheWorkflowAndDependabotTexts(t *testing.T) {
-	std, dep := read(t, "testdata/workflow.yml"), read(t, "testdata/dependabot.yml")
+	std, dep := readFile(t, "testdata/workflow.yml"), readFile(t, "testdata/dependabot.yml")
 	if string(Workflow(false, "")) != std || string(Dependabot("")) != dep {
 		t.Errorf("the texts at the git root are not the fixed texts:\n%s\n%s", Workflow(false, ""), Dependabot(""))
 	}
@@ -226,7 +226,7 @@ func TestTheWorkflowAndDependabotTexts(t *testing.T) {
 	for _, strict := range []bool{false, true} {
 		got := strings.Replace(string(Workflow(strict, "sub")), nested, "", 1)
 		if got == string(Workflow(strict, "sub")) || strings.Replace(got, `go-version-file: "sub/go.mod"`, "go-version-file: go.mod", 1) != string(Workflow(strict, "")) {
-			t.Errorf("the nested text differs from the text at the git root in other lines than the four of G80 (strict %v):\n%s", strict, Workflow(strict, "sub"))
+			t.Errorf("the nested text differs from the text at the git root in other lines than the four lines the nested form changes (strict %v):\n%s", strict, Workflow(strict, "sub"))
 		}
 	}
 	if strings.Replace(string(Dependabot("sub")), `    directory: "/sub"`, `    directory: "/"`, 1) != dep {

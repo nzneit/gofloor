@@ -19,7 +19,7 @@ type File struct {
 }
 
 // Failure is a file that could not be written: its path as File's Display, and
-// the system's error's text (G74).
+// the system's error's text (Z4).
 type Failure struct {
 	Display, Cause string
 }
@@ -37,7 +37,8 @@ type Result struct {
 // never overwrites one; a folder at the path is a file that could not be
 // written. moduleDir is the root module's folder, gitRoot the folder GitRoot
 // gave or moduleDir when it gave false, and dir the folder the command ran in,
-// whose paths Display holds (G72, G73).
+// whose paths Display holds, except in the Rel error branch, where the two
+// failures' Display is the repository file's path from the git root (10).
 func Init(moduleDir, gitRoot, dir string, strict bool) Result {
 	var res Result
 	moduleFiles := []File{
@@ -135,8 +136,6 @@ func writeOnce(res *Result, path string, f File) {
 	res.Wrote = append(res.Wrote, f)
 }
 
-// displayPath returns path as the output names it: its slash path from dir, or
-// path itself when there is no relative one.
 func displayPath(dir, path string) string {
 	rel, err := filepath.Rel(dir, path)
 	if err != nil {

@@ -10,7 +10,7 @@ import (
 )
 
 // The limits of the reading, on the uncompressed sizes that the zip states:
-// one member, and all members together. When the plan was written the real
+// one member, and all members together. When these limits were set, the real
 // archive held 9,981 members and 28,664,009 uncompressed bytes in all, so one
 // record is a few kilobytes; the limits leave room for growth and stop an
 // archive that would make a run read gigabytes into memory. They are
@@ -94,6 +94,7 @@ func readArchiveFile(path string) (recs []record, opened bool, err error) {
 	if err != nil {
 		return nil, false, err
 	}
+	// the file has been read
 	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	if err != nil {

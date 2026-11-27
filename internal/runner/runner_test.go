@@ -20,7 +20,7 @@ import (
 
 // floor gives stand-ins for the six checks of section 5, in order, with the relations that
 // section 5 gives them. The stand-in for build declares NeedsPackages, as those for lint and
-// vulnerabilities do; the real Build decides it itself (Task 9). All but compromised need
+// vulnerabilities do; the real Build decides it itself. All but compromised need
 // dependencies (M2). Each returns outs[name] (OK when absent) and counts its runs.
 func floor(outs map[string]checks.Outcome) ([]checks.Check, map[string]*int) {
 	runs := map[string]*int{}

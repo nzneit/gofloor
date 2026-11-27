@@ -365,14 +365,12 @@ func timeval(tv syscall.Timeval) time.Duration {
 	return time.Duration(tv.Sec)*time.Second + time.Duration(tv.Usec)*time.Microsecond
 }
 
-// medianTime returns the median of ds.
 func medianTime(ds []time.Duration) time.Duration {
 	values := slices.Clone(ds)
 	slices.Sort(values)
 	return values[len(values)/2]
 }
 
-// medianInt64 returns the median of ns.
 func medianInt64(ns []int64) int64 {
 	values := slices.Clone(ns)
 	slices.Sort(values)
@@ -384,7 +382,6 @@ func millis(d time.Duration) string {
 	return fmt.Sprintf("%.1f", float64(d)/float64(time.Millisecond))
 }
 
-// absInt64 returns the absolute value of n.
 func absInt64(n int64) int64 {
 	if n < 0 {
 		return -n

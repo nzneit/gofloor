@@ -1,6 +1,6 @@
 // Package checks holds the checks of the floor, one value each, run on one
 // module at a time: what each verifies, what keeps it from running, what it
-// found, and what `fix` runs for it. Plan 3 adds lint and vulnerabilities as
+// found, and what `fix` runs for it. The lint and vulnerabilities checks are
 // more values.
 package checks
 
@@ -21,8 +21,8 @@ import (
 // rule 1: "ok", "FAIL", "gap", "not run", "error", "unverified".
 type Outcome int
 
-// The outcomes, in that order; OK is the zero value. No check of plan 1 gives
-// Unverified; plan 2's compromised does (6.4).
+// The outcomes, in that order; OK is the zero value. No check gives
+// Unverified; compromised does (6.4).
 const (
 	OK Outcome = iota
 	Fail

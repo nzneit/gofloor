@@ -121,8 +121,8 @@ func refuseNotFixes(r runner.Results) {
 }
 
 // Usage is what WriteUsage writes above the valid checks: nothing; the three
-// command lines of G78; or init's line alone, which the four command lines it
-// does not accept print (G78).
+// command lines of check, fix and init; or init's line alone, which the four
+// command lines it does not accept print.
 type Usage int
 
 const (
@@ -135,11 +135,11 @@ const (
 )
 
 // WriteUsage is for a command line gofloor does not accept: it writes the
-// usage lines u names, the valid check names, and "Result: ERROR (<cause>)".
-// As plan 3's, with u in place of its bool. Returns 2.
-func WriteUsage(w io.Writer, u Usage, valid []string, cause string) int {
+// usage lines usage names, the valid check names, and "Result: ERROR (<cause>)".
+// Returns 2.
+func WriteUsage(w io.Writer, usage Usage, valid []string, cause string) int {
 	var lines []string
-	switch u {
+	switch usage {
 	case UsageAll:
 		lines = append(lines, "Usage: go tool floor check [check ...]", "       go tool floor fix", "       go tool floor init [--profile strict]")
 	case UsageInit:
@@ -151,10 +151,10 @@ func WriteUsage(w io.Writer, u Usage, valid []string, cause string) int {
 	return 2
 }
 
-// WriteInit writes the lines of G75 to G77: one line for each file written or
-// skipped, one for each failure, the two files to add by hand when Result holds
-// any, the setting line, and Result: DONE, or Result: ERROR (the paths) with 2.
-// It writes no header, which G75's list does not name.
+// WriteInit writes one line for each file written or skipped, one for each
+// failure, the two files to add by hand when Result holds any, the setting
+// line, and Result: DONE, or Result: ERROR (the paths) with 2.
+// It writes no header.
 func WriteInit(w io.Writer, res scaffold.Result) int {
 	var lines []string
 	for _, f := range res.Wrote {

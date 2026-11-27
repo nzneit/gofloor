@@ -84,7 +84,7 @@ type RepoEvidence struct {
 }
 
 // Measurement is a number, or the sentence that says why it was not measured;
-// exactly one of the two is set, and a measured zero is Number with 0 (G84). A
+// exactly one of the two is set, and a measured zero is Number with 0 (9.2). A
 // time is in milliseconds.
 type Measurement struct {
 	Number      *int   `json:"number,omitempty"`
@@ -92,7 +92,7 @@ type Measurement struct {
 }
 
 // ReadSample is how many of a lint rule's first ten findings were read, and how
-// many of them the row's fix would repair; or the sentence (G86).
+// many of them the row's fix would repair; or the sentence (9.2).
 type ReadSample struct {
 	Read        *int   `json:"read,omitempty"`
 	WouldFix    *int   `json:"would_fix,omitempty"`

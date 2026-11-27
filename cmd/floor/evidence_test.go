@@ -23,8 +23,8 @@ import (
 )
 
 // The folder of the copy to measure, `FLOOR_EVIDENCE_REPO`, and its name for
-// the output, `FLOOR_EVIDENCE_NAME`; each skips t, saying so, when its
-// variable is empty (G107).
+// the output, `FLOOR_EVIDENCE_NAME`; each skips tb, saying so, when its
+// variable is empty.
 func evidenceRepo(tb testing.TB) string {
 	tb.Helper()
 	dir := os.Getenv("FLOOR_EVIDENCE_REPO")

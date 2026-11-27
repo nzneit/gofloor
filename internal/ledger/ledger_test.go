@@ -190,7 +190,7 @@ func TestParseRefusesTextAfterTheObject(t *testing.T) {
 }
 
 // TestEveryRowHasEvidence: every row holds the day and the two repositories, and every cell is a
-// number or the sentence that says why, never a default (9.1, point 4; G84, G88).
+// number or the sentence that says why, never a default (9.1, point 4).
 func TestEveryRowHasEvidence(t *testing.T) {
 	repos := []string{"rollproof", "github/gh-actions-lock"}
 	for _, r := range Embedded().Rows {

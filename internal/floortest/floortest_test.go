@@ -97,7 +97,7 @@ func systemTempDir() string {
 }
 
 // TestTheToolchainLinkRuns: the link that puts the toolchain under test first
-// on the PATH runs, found by the name on the PATH as a shell finds it (G104).
+// on the PATH runs, found by the name on the PATH as a shell finds it.
 func TestTheToolchainLinkRuns(t *testing.T) {
 	tc := otherToolchain(t)
 	t.Setenv("FLOOR_TEST_TOOLCHAIN", tc)

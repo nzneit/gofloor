@@ -212,7 +212,8 @@ func TestAFailureWinsOverARecordThatCannotBeRead(t *testing.T) {
 }
 
 // TestTheSettingMakesTheCheckUnverified fixes the exit code and the last line in CI, which a race
-// gap would change, so it skips where the race detector cannot run, as plan 1's proofs do.
+// gap would change, so it skips where the race detector cannot run, as the suite's other proofs
+// that need the race detector do.
 func TestTheSettingMakesTheCheckUnverified(t *testing.T) {
 	raceRuns(t)
 	entry := "\n\nNot verified, allowed by floor.json\n  compromised: the record MAL-2026-0000.json in the public OSV archive is not valid JSON\n" +

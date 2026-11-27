@@ -133,7 +133,7 @@ func run(ctx context.Context, inv invocation) int {
 	if initCmd {
 		// A git root that cannot be found stops init before it writes anything;
 		// the system's error names a folder of the repository, so it is escaped
-		// here, and the command ends as one that accepts no argument does.
+		// here, and the command ends with exit 2 and no usage line.
 		gitRoot, ok, err := repo.GitRoot(root.Dir)
 		if err != nil {
 			return report.WriteUsage(w, report.NoUsage, valid, checks.Printable("the git root could not be found: "+err.Error()))
@@ -236,7 +236,7 @@ func shared(inv invocation, policy settings.Policy, root *repo.Module) checks.Sh
 
 // inCI reports whether the last entry named CI reads exactly "true"; the name
 // is compared without case on Windows, as its environment does, and the value
-// exactly, on every system (G100).
+// exactly, on every system.
 func inCI(env []string) bool {
 	ci := false
 	for _, kv := range env {

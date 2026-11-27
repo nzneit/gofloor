@@ -15,7 +15,7 @@ import (
 	"github.com/nzneit/gofloor/internal/repo"
 )
 
-// moduleZip writes gofloor's tree at root into a module zip at path, as CreateFromDir does (G68):
+// moduleZip writes gofloor's tree at root into a module zip at path, as CreateFromDir does:
 // every file below the root, omitting a child folder that holds a go.mod or is a VCS folder, in name
 // order, each named prefix/<its path>.
 func moduleZip(t *testing.T, root, path, prefix string) {
@@ -83,9 +83,9 @@ func moduleZip(t *testing.T, root, path, prefix string) {
 	}
 }
 
-// command runs name with args in dir with env, and returns the exit code and
+// runCommand runs name with args in dir with env, and returns the exit code and
 // the two streams joined. It fails t where the command cannot be started.
-func command(t *testing.T, dir string, env []string, name string, args ...string) (int, string) {
+func runCommand(t *testing.T, dir string, env []string, name string, args ...string) (int, string) {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), name, args...)
 	cmd.Dir = dir
@@ -112,8 +112,7 @@ func rootGoMod(t *testing.T, root string) []byte {
 	return data
 }
 
-// TestTheModuleCanBePinned serves gofloor's tree as v0.0.0 and pins it with go get -tool (G69;
-// H15, sections 1 to 3).
+// TestTheModuleCanBePinned serves gofloor's tree as v0.0.0 and pins it with go get -tool (4.1).
 func TestTheModuleCanBePinned(t *testing.T) {
 	root := floortest.ModuleRoot(t)
 	mod, err := repo.ParseGoMod(rootGoMod(t, root))
@@ -177,7 +176,7 @@ func TestTheModuleCanBePinned(t *testing.T) {
 	env := floortest.Env(t, append(floortest.ToolchainOnPath(t),
 		"GOTOOLCHAIN="+floortest.Toolchain(t),
 		"GOPROXY="+floortest.FileURL(proxy), "GOSUMDB=off", "GOMODCACHE="+cache)...)
-	code, out := command(t, adopter, env, "go", "get", "-tool", mod.Module+"/cmd/floor@v0.0.0")
+	code, out := runCommand(t, adopter, env, "go", "get", "-tool", mod.Module+"/cmd/floor@v0.0.0")
 	if code != 0 {
 		t.Fatalf("go get -tool: %d\n%s", code, out)
 	}
@@ -193,7 +192,7 @@ func TestTheModuleCanBePinned(t *testing.T) {
 	if strings.Contains(string(got), "toolchain ") {
 		t.Errorf("the adopter's go.mod gained a toolchain line:\n%s", got)
 	}
-	code, out = command(t, adopter, env, "go", "tool", "floor")
+	code, out = runCommand(t, adopter, env, "go", "tool", "floor")
 	if code != 2 || !strings.Contains(out, "Valid checks: tidy, compromised, build, lint, vulnerabilities, test\n") ||
 		!strings.HasSuffix(out, "Result: ERROR (no command)\n") {
 		t.Fatalf("go tool floor: %d\n%s", code, out)

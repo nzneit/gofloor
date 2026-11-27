@@ -381,7 +381,7 @@ func TestTestBeforeTheRun(t *testing.T) {
 			"the code does not build for this host (darwin/arm64), so the tests of 1 package did not run; " +
 				"1 test file needs the race detector or cgo, which the test run on this host does not have, so its tests did not run",
 		},
-		// With no package left out the result stays no packages, as plan 1 has it.
+		// With no package left out the result stays no packages.
 		{map[string]string{"cg/g_test.go": needsCgo}, darwin, false, checks.NotRun, "no packages", ""},
 	}
 	for _, tt := range tests {
