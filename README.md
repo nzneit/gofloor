@@ -15,7 +15,7 @@ promise of support to anyone. It is licensed under the Apache License 2.0; see `
 | `compromised` | No dependency is a known malicious module. |
 | `build` | Every package and every test compiles, and `go vet` finds nothing. |
 | `lint` | Formatting and the fixed rule set. |
-| `vulnerabilities` | A dependency or the standard library has a known vulnerability whose fix is published. |
+| `vulnerabilities` | No dependency and no package of the standard library has a known vulnerability whose published fix is past the profile's grace period. |
 | `test` | The tests pass with the race detector and, where files differ, without it and cgo, in a shuffled order that is the same for the same code. |
 
 The rules behind the checks, with their numbers on real repositories, are in
@@ -88,9 +88,10 @@ version, the vulnerability database learns which advisories apply, and the match
 local.
 
 gofloor sets `GOTOOLCHAIN`, `GOWORK`, `GOFLAGS`, `GOEXPERIMENT` and `GOFIPS140` for every Go command
-and, for analysis, `GOOS`, `GOARCH`, `GOAMD64` and `CGO_ENABLED`; for the test run, `CGO_ENABLED` and
-the CPU level. Every other variable passes through, and of your machine's settings it relies on those
-for fetching. Each module is checked alone, without your `go.work`.
+and, for analysis, `GOOS`, `GOARCH`, `GOAMD64` and `CGO_ENABLED`; for the test run, the host's `GOOS`
+and `GOARCH`, `CGO_ENABLED` and the CPU level. Every other variable passes through, and of your
+machine's settings it relies on those for fetching. Each module is checked alone, without your
+`go.work`.
 
 ## Behind a proxy
 
@@ -136,7 +137,9 @@ administrator rights.
 
 ## What is not in this version
 
-Mutation testing, fuzzing, layers, a git hook, severity, an exception for one advisory or one
-malware record, a whole local copy of the vulnerability database, a file of exempted old findings,
-targets other than `linux/amd64`, a second output format, GitHub annotations, and checks of files
-that are not Go. `fix` applies no lint rule's own fix.
+Mutation testing, fuzzing, layers, a git hook, severity, an exception for one advisory or one malware
+record, a whole local copy of the vulnerability database, a file of exempted old findings, a template
+for new projects, targets other than `linux/amd64`, a second output format, GitHub annotations and
+colour, checks of files that are not Go, and of releases, signatures, software bills of materials and
+container images. A file that imports `"C"` is compiled by the tests where cgo is on, and is not
+vetted, linted or scanned. `fix` applies no lint rule's own fix.
