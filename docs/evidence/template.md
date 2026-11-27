@@ -1,0 +1,88 @@
+# Evidence pack: template
+
+A release of gofloor is an evidence pack: an agent prepares it and the maintainer approves or
+rejects it. This is the template of the pack. It holds one section for each part of section 9.6, in
+the order the spec has them. An agent copies it for a release, replaces the line under each heading
+with the measured value and its date, and writes `not measured yet: <the cause>` in every cell that
+no measurement fills. A number stands in a pack only where the source the section names measured
+it.
+
+## How the numbers were taken
+
+Said once for the whole pack: the machine and its load, whether it had a network, the toolchain it
+ran, the copy measured, and the conditions of each test run, such as a warming run or an empty tool
+cache. No section repeats them.
+
+## Version changes
+
+The maintainer's word: the release's number, and each change since the previous release to a rule
+set, to a pinned tool or to a profile value (section 11).
+
+## Proofs green on all six jobs
+
+One row for each of the six jobs, Linux, macOS and Windows, each with go1.26.11 and go1.27.4,
+holding that job's result and the toolchain it ran (section 9.4); from the proofs workflow's runs.
+
+## Findings before and after
+
+For each lint rule, the findings on each module of the first adopter and their sum, the findings on
+the canary, the findings after `fix` (from 0.2 also on the template's sample program), the total,
+the count the tools fix themselves, and the read sample of the first ten findings; from
+`TestEvidenceFindings`, from the run after `fix` and from the canary's run.
+
+## Suppressions
+
+For each rule, the suppressions in the first adopter, in the canary and in gofloor's own repository;
+from what `TestEvidenceFindings` prints on each adopter, and from a run of gofloor's own check, whose
+line is no adopter's.
+
+## Upkeep
+
+For each pinned tool, the maintainer's time spent on it since the previous release and the share the
+maintainer sets for it; the maintainer's word, and the first pack sets each share.
+
+## Performance
+
+The six sections below hold section 9.6's performance numbers, in its order.
+
+### Wall time and CPU time of each check
+
+For each check, the time it prints on each module, the median of five runs after one warming run
+(`TestEvidenceTimes`), and the wall, user and system time of its command, the median of five runs
+(`TestEvidenceEachCheck`); the second table's rows overlap and are not summed, because each command
+runs the checks it needs first.
+
+### Cost of each lint rule
+
+For each lint rule, its cost on the first adopter, measured by switching the rule off in turn with
+an empty golangci-lint cache for every run (`TestEvidenceEachRule`); a rule whose difference is
+inside the noise of the full runs has no measured cost.
+
+### First run on a clean machine
+
+A first run on a machine with Go and git only, timed from the first command to the first passing
+check against the five minutes of section 2, point 5. It records each tool's build time, the
+download size and the disk use (`TestEvidenceFirstBuild`) and the run's own time, and it is the
+maintainer's or a runner's. The commands, with the release's number in place of `v0.1.0`:
+
+```sh
+go get -tool github.com/nzneit/gofloor/cmd/floor@v0.1.0
+go tool floor init
+go tool floor check
+```
+
+### Peak memory of each check
+
+For each check, the peak memory of its command, the median of five runs, in the unit
+`TestEvidenceEachCheck` found by measurement, and the largest process of the tree rather than a sum;
+where the system reports it (section 14, point 14).
+
+### Duration of the proofs on each system
+
+For each of Linux, macOS and Windows, the duration of the proofs workflow's run on that system; from
+the workflow's runs.
+
+### Numbers beside the previous release's
+
+Every number above beside the previous release's, with the change in percent, and a note for each
+slowdown above 20% (section 9.6); from the previous pack and this one.
