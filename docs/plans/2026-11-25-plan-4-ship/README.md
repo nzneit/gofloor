@@ -804,7 +804,448 @@ The controller's changes, in the series UU, will be written here as they are rul
 made it: its task, a review's finding or a run. The task files are as they were approved; where they
 differ from this section, this section says what the code does.
 
-None yet.
+- **UU1.** Where the runner stops a module, it escapes the cause as `prepare` does for the other
+  stops, `[]string{checks.Printable(err.Error())}`, and a unit test of the runner holds it,
+  `TestATagDiscoveryErrorIsEscaped`, whose file name holds one character that `Printable` escapes.
+  Made by: task 1's review and the controller's reading of the spec, against the plan's
+  `lines(err)`. Why: the spec is the binding authority, and the escape of a stop's cause is the
+  rule every other stop follows. Cost if wrong: one line, one test and one entry of this section.
+- **UU2.** The two trailing comments of a test literal stand on lines of their own, above their
+  elements, so that gofmt of 1.26 and of 1.27 agree and `fix` leaves the literal alone. Made by:
+  the controller, before task 2's review, running gofmt under go1.26.0. Why: task 16's proofs job
+  runs `gofmt -l cmd internal` under each of its two toolchains and fails on a path, so as the
+  commit stood the three Go 1.26 jobs would fail at their first run on Actions.
+  Cost if wrong: one literal of a test file, whose comments moved from the line's end to the line
+  above.
+- **UU3.** Both `noctx` calls take `tb.Context()`. Made by: task 4's review; it rules the calls of
+  tasks 4, 5 and 8. Why: the brief's Interfaces block says "the caller's context" and its Step 2
+  says `context.Background()` "where the test has no context", which is false for a `testing.TB`
+  of Go 1.26: the plan contradicts itself and its reason is wrong. Cost if wrong: one argument at
+  two calls; a command of a test is now cancelled with the test.
+- **UU4.** The brief's Step 2 is wrong where it expects `Result: PASS` for
+  `check tidy build lint test` with no network: `test` runs `compromised` through `After`, and
+  with no network and no copy of the archive that check is a named gap, so the run ends
+  `PASS with gaps (compromised)`. The gate's own floor, `check build lint`, is what must end
+  `PASS`. Made by: task 6, the implementer's report, against the plan's sentence. Why: the
+  implementer was right about what the code does. Cost if wrong: one line of a README.
+- **UU5.** With the own floor's four values and a scratch `GOMODCACHE` (Z1), the own floor's `test`
+  check runs gofloor's own suite, which builds the two pinned tools from the download folder of
+  the `GOMODCACHE` it reads; on a cold scratch that folder holds only what the earlier checks
+  built (golangci-lint's modules, not govulncheck's), so Step 2's second command needs a copy of
+  the tools' download entries in the scratch cache, as the implementer made from the machine's
+  cache with no download. Made by: task 6, an observation of the implementer's. Why: it is an
+  observation about the plan's Step 2, not a defect of the code; the jobs of task 16 fetch both
+  tools' modules into the runner's real cache first. Cost if wrong: one sentence of a README.
+- **UU6.** The sentinel `errNoMessage` is built: an unexported sentinel of
+  `internal/checks/vulnerabilities.go`, returned at the clean end of govulncheck's stream alone.
+  Made by: task 6's reviews. Why: the `errorlint` fix wraps with `%w` and compares with
+  `errors.Is`, and `errors.Is(err, io.EOF)` read a message that ends before its value as the
+  clean end under go1.26.0; both reviewers hold it the smallest right fix. Cost if wrong: one
+  variable and two comparisons.
+- **UU7.** `TestAStreamGofloorCannotRead` gains three streams (`{"a`, `{"a":1`, `{"a":1]`) that
+  reach the two error branches, and the two rows of the commit's table name the test. Made by:
+  task 6's reviews, B's Important and A's Minor. Why: the error-surface audit asks a test for
+  every row, and a stream gofloor cannot read must error on every path. Cost if wrong: three
+  lines of a test.
+- **UU8.** The brief's "`var`" is a wording of the plan: the dead assignment's variable is
+  declared with `code :=`, not with `var`, and the plan's sentence is corrected in this list.
+  Made by: task 6's review, A's Minor. Why: the code declares it with `code :=`. Cost if wrong:
+  none.
+- **UU9.** `TestToolchainOnPath` takes its other toolchain from the machine's module cache, not by
+  the patch's name: `go1.26.0` and `go1.27.4` are this machine's patches, the proofs jobs hold
+  others (go1.26.11 and go1.27.4), and there the test would skip in every job and fail the job's
+  audit of the skips. A helper finds the first in name order that is not the running Go and that
+  `supported` accepts, skipping with its reason when there is none; task 8's test calls the same
+  helper. Made by: the controller, before task 7's review. Why: the brief says "a toolchain the
+  cache holds". Cost if wrong: one helper of about fifteen lines.
+- **UU10.** `Init` prints the two repository files, and writes neither, whenever the module is not
+  the git root, above it included (the nested text with the path `Rel` gives); a `Rel` error
+  gives two `Failure`s (`the module's path from the git root cannot be computed: ...`) and
+  writes nothing. Made by: task 9's reviews. Why: the Writes constraint says so, and a root-form
+  text would misstate the module's place. Cost if wrong: one test and about ten lines.
+- **UU11.** `GitRoot` returns an error: `func GitRoot(dir string) (root string, ok bool,
+  err error)`; it stops where it cannot look (an `Lstat` error that is not "not exist", or a
+  `dir` that cannot be made absolute) and decides nothing there. Task 10's `init` stops on that
+  error with exit 2 and a cause, a fixed text the plan does not hold. Made by: task 9's reviews.
+  Why: a quiet fallback is the maintainer's stated dislike, and the answer would otherwise be an
+  outer repository's root. Cost if wrong: one return value more, and one line of output in
+  task 10. Tests: `TestGitRootStopsWhereItCannotLook` (a folder with mode 0; it skips on Windows
+  and as root, like the suite's other folder that cannot be read) and `TestGitRootAcceptsALink`.
+- **UU12.** The README's table "Expected skips" gains a Windows row,
+  `TestGitRootStopsWhereItCannotLook` (Windows ignores a folder's mode), and task 16's
+  `Windows.txt` gains its line in byte order. Made by: task 9's reviews. Why: a new skip must be
+  expected where it fires, and the audit fails on one that is not. Cost if wrong: one row of a
+  table.
+- **UU13.** `writeOnce` creates the file with `O_CREATE|O_EXCL` and looks again on "exists": a
+  file or a link is skipped, a folder or a vanished entry is a `Failure`; a close that fails
+  after a write is a `Failure`, and the file a failed write or close leaves is removed. Made by:
+  task 9's reviews. Why: "written once, never overwritten" is the spec's promise and `O_EXCL` is
+  the only atomic way to keep it. Cost if wrong: about fifteen lines, and the "exists" branch has
+  no portable test.
+- **UU14.** When `GitRoot` answers with an error, task 10's `init` writes nothing and ends
+  `Result: ERROR (the git root could not be found: <the system's error>)`, exit 2, through
+  `report.WriteUsage` with `NoUsage` and the cause escaped where it is built. Made by: the
+  controller, during task 9's fix round 1. Why: the plan holds no text for an error it did not
+  foresee, and a stop must say its cause in the report's one form. Cost if wrong: one line of
+  output, a text to change. Recorded for task 20's item 4, if the maintainer wants it in the spec.
+- **UU15.** `WriteInit` passes every `Display` and `Cause` through `checks.Printable` where it
+  builds its line; `TestWriteInitEscapesWhatTheRepositoryNames` holds it. Made by: task 10's
+  reviews. Why: a repository's name must never reach the output raw, and a tab is the one
+  character the report's own writer keeps. Cost if wrong: one call at five places and one test.
+- **UU16.** This is a wording of the plan, for this list: Z3's sentence "prints its files in one
+  order" is rule 3's grouping by outcome. Made by: task 10's reviews. Why: the grouping by outcome
+  is rule 3's. Cost if wrong: one sentence. The skip of the link case and `noGitRootAbove`'s are
+  conditional and fire on none of the three runners (read).
+- **UU17.** `scaffold.yamlScalar` also writes a line break, a carriage return and a tab as their
+  two-character escapes; `TestAYamlScalarKeepsItsLine` holds it. Made by: task 10's reviews. Why:
+  the text `init` prints for the git root is output, and no folder's name may split its lines or
+  forge a `Result:` line; the fixed texts hold no path and do not change. Cost if wrong: three
+  replacements and one test.
+- **UU18.** The three lines of task 12's test are replaced: on the real ledger, two writes in the
+  plan's own style with each ledger's own index for the first lint row (through the clone's
+  `Findings.Number` and through the clone's `Read.NotMeasured`), each checked against the
+  original; and, because no read sample of the real ledger holds a number before task 19, a
+  ledger of the test's own with a number in every cell has its four `*int`s written through the
+  clone while the originals keep 1, 2, 3. `Without` copies the evidence deeply (a new `Evidence`,
+  new `Repos`, a new value for each cell, new pointers for each number set; nil stays nil). Made by:
+  task 12, whose implementer reported the brief blocked and was right. Why: the test's
+  purpose stands (a write through the clone leaves the original unchanged) and the brief's lines
+  presumed numbers the data does not hold. Cost if wrong: about twenty lines of a test instead of
+  three.
+- **UU19.** `measuredRead`'s first side gains `*r.WouldFix >= 0`, held by a table test of the two
+  helpers with the cases its fix brief lists. Made by: task 12's reviews. Why: the helper's own
+  comment promises numbers that are not negative, a count cannot be negative, and task 19 writes
+  these numbers. Cost if wrong: none (no read sample holds a number before task 19).
+- **UU20.** An empty text of the five text columns is written `-`. Made by: task 13, a concern the
+  implementer reported, ruled before the review. Why: an empty cell reads as a default where the
+  ledger has a meaning (the fix is the tool's own output), and the document's own sign for what a
+  row does not carry is `-`. Cost if wrong: four cells show `-` where the plan's letter shows
+  nothing.
+- **UU21.** The brief's `const go1260Published = time.Date(...)` is a `var` in the commit.
+  Made by: task 14, whose implementer reported it as a typing error of the brief, as rule 5 asks.
+  Why: a Go `const` cannot hold a function call. Cost if wrong: none.
+- **UU22.** The comment's second line becomes two: "No test the gate runs gives a run this
+  address: only tests behind a build tag do, and they need the network." Made by: task 14's
+  review B. Why: a comment the task made false is the task's to correct, and the file is not in
+  the brief's list. Cost if wrong: one comment.
+- **UU23.** The unit of `Maxrss` is `kilobytes` when the figure is nearer 256*1024 than
+  256*1024*1024, `bytes` otherwise. Made by: the controller, before task 15's review. Why: an
+  equality on the figure cannot hold (the Go runtime adds a few megabytes: 268016 here) and would
+  label Linux's kilobytes as bytes. Cost if wrong: a label.
+- **UU24.** The evidence tests of this build are run under `GOTOOLCHAIN=go1.27.3` on this machine,
+  as the measurement found: the worktree's go1.27.4 cannot obtain the copy's
+  `toolchain go1.27.3` offline. Made by: the controller, before task 15's review. Why: the plan's
+  plain command cannot run here. Cost if wrong: none (with the network the plain command works;
+  task 19 decides).
+- **UU25.** A check that is a gap in a run has `gap` in its cell in the tables of (b) and (c),
+  never a number. Made by: the controller, in task 15's dispatch before the task started. Why: its
+  printed duration is that of the fetch that failed, and no number may read as a measurement that
+  was not made. Cost if wrong: two cells read `gap` where a time would stand.
+- **UU26.** (d) measures every module of the copy, as `floor check lint` makes a run (one fresh
+  tools folder per run; the durations summed, the findings merged), and its Findings column is
+  the repository's. Made by: task 15's reviews. Why: the spec (9.6) asks for its cost on
+  rollproof, the repository, and the single input was a shortcut. Cost if wrong: (d)'s numbers
+  are the repository's instead of the root module's; a run takes about 16 s instead of 15.
+- **UU27.** `printTable` writes the delimiter row under the header and escapes a pipe in a cell
+  with a backslash; the Interfaces block's comment gains the two facts. Made by: task 15's
+  review B. Why: without the delimiter row the block is no Markdown table, and a pipe in a
+  message would cut the row. Cost if wrong: none.
+- **UU28.** A row of (c) is the command for the check: the checks it needs first and every module
+  included, as the binary measures it; its title says so; Step 2's control belongs to (b), since
+  (b) prints the durations, and (c) has no control of its own on rollproof. Task 18's pack must
+  say what a row of (c) is. A gap in one module makes the row `gap` (UU25), and a check whose
+  outcome changed between two runs fails the test, as in (b). Made by: task 15's reviews. Why:
+  that is what the binary does, as measured. Cost if wrong: the pack explains two rows.
+- **UU29.** The evidence tests are run with `-timeout 90m`, each command naming it. Made by: the
+  controller's run of the long trial, after task 15's reviews. Why: the plan's command has
+  `go test`'s default of ten minutes, which (c) and (d) exceed and which kills the plan's own
+  single command; a test cannot extend its own deadline. Cost if wrong: none. It applies to task
+  19's commands and to task 18's template if it cites the command.
+- **UU30.** `.github/skips/Windows.txt` spells its nine subtests as `go test -json` does, each
+  space an underscore. Made by: task 16's review A. Why: the audit compares the stream's names
+  with the file's, and the plan spelled them as the source does. Cost if wrong: nine lines of a
+  file.
+- **UU31.** `proofs.yml` carries `concurrency` at the workflow level, its group and its flag
+  unchanged. Made by: task 16's review A. Why: a matrix job is six jobs, and six jobs in one group
+  with `cancel-in-progress: true` cancel one another, while at the workflow level the member of
+  the group is the run. Cost if wrong: none that is not seen at the first run (the six jobs of a
+  pull request's newer run start together or they do not).
+- **UU32.** The job `live` fails closed: its step writes the stream of `go test -tags live -json
+  -count=1 -run '^TestLive' ./cmd/floor` to `$RUNNER_TEMP/live.jsonl`, exits with the command's
+  code after printing the stream's `output` lines, and, on 0, exits 1, naming each that is
+  missing, unless the stream holds a `pass` event for each of the two live tests, named in the
+  step. Made by: task 16's reviews A and B. Why: a green job that ran no live test is a silent
+  pass of two proofs. Cost if wrong: about ten lines of a workflow, at its first run.
+- **UU33.** The job `floor` gains the step "Put both toolchains in the module cache" (the two
+  lines `proofs.yml` has), and the test step of `proofs.yml` prints the stream's `output` lines
+  beside its `fail` lines. Made by: task 16's review B. Why: two portability proofs skip where
+  the module cache holds one toolchain only, and a log that says what failed but not why costs a
+  rerun. Cost if wrong: two steps more, about ten seconds each.
+- **UU34.** The README's list "What is not in this version" gains the analysis of cgo code, in the
+  design's words made shorter (a file that imports `"C"` is compiled by the tests where cgo is
+  on, and is not vetted, linted or scanned). Made by: task 17's review B. Why: the design's
+  section 15 names it, the checks analyse with cgo off (`internal/tools/gocmd.go`, `Analyse`),
+  and a reader with cgo code would believe it checked. Cost if wrong: two lines of the README.
+- **UU35.** The same list gains the template for new projects, colour, and releases, signatures,
+  software bills of materials and container images. Made by: task 17's review B. Why: the
+  design's section 15 names them and a reader may look for them in the page. Cost if wrong: two
+  lines of the README (145 lines after the round, under the cap of 150).
+- **UU36.** The variables sentence says of the test run "the host's `GOOS` and `GOARCH`,
+  `CGO_ENABLED` and the CPU level". Made by: task 17's reviews A and B. Why: `OnHost` sets the
+  host's `GOOS` and `GOARCH` too (`internal/tools/gocmd.go`, `hostEnv`), so "every other variable
+  passes through" was not true of them. Cost if wrong: one line.
+- **UU37.** The `vulnerabilities` row states what the check verifies: "No dependency and no
+  package of the standard library has a known vulnerability whose published fix is past the
+  profile's grace period." Made by: task 17's review B. Why: the row gave the finding's defect
+  class under the head "What it verifies", and the code fails an advisory past grace and no other
+  (`internal/checks/vulnerabilities.go`). Cost if wrong: one row's wording.
+- **UU38.** The README's `vulnerabilities` row becomes "No dependency and no package of the
+  standard library has a known vulnerability that counts for the profile and whose published fix
+  is past the profile's grace period." Made by: task 17's re-review A of fix round 1. Why: the
+  profile has two dials and the row of UU37 named one, so it stated more than the default profile
+  verifies. Cost if wrong: one row's wording. It supersedes UU37.
+- **UU39.** The README's cgo sentence becomes "A file that imports `"C"` is not vetted, linted or
+  scanned; only a test run with cgo on can compile it." Made by: task 17's re-review A of fix
+  round 1. Why: the sentence of UU34 affirmed that the tests compile such a file, which is false
+  for a module whose files all import `"C"` and for a test file behind `cgo && !race` on a host
+  with a race detector, and a sentence that says what no run does is true in every case where
+  the design's own qualifier would leave the second false. Cost if wrong: one sentence of the
+  README. It supersedes UU34.
+- **UU40.** The README's `vulnerabilities` row becomes "No dependency and no package of the
+  standard library has a known vulnerability that counts for the profile, has a published fix and
+  is past the profile's grace period." Made by: task 17's re-reviews of fix round 2. Why: a
+  finding that counts fails once its own grace period is over (the design's 6.2, rule 1), one
+  with no published fix never fails (rule 3), and the row of UU38 hung the period on the fix.
+  Cost if wrong: one row's wording. It supersedes UU37.
+- **UU41.** A line of the evidence template names a test by its name and a run by what it is,
+  never by a task's number, a ruling's letter or a trial. Made by: the controller, at task 18's
+  dispatch. Why: committed text names no working paper (the plan's rule for every committed
+  text), and the brief's own rule 1 cites task numbers ("task 21's runs"). Cost if wrong: the
+  wording of the template's lines.
+- **UU42.** The pack publishes no finding's file, line or message of either repository, not in an
+  appendix; the read sample waits for a reader. Made by: the controller, at task 18's dispatch.
+  Why: the design's 14, point 4, has gofloor publish only the counts of a repository's findings,
+  and the findings test prints the first ten findings of each rule. Cost if wrong: the pack's
+  read-sample cells stay `not measured yet`.
+- **UU43.** (b)'s `vulnerabilities` time is `not measured yet` in the pack (it was taken against
+  the suite's made-up database, with no network), as are the findings after `fix` and the read
+  samples. Made by: the controller, at task 18's dispatch. Why: a cell that reads as a measurement
+  where none was made is the worst defect the pack can have. Cost if wrong: cells a reader takes
+  for measurements against the real database.
+- **UU44.** The pack's sentence on the canary says that one module of its build is not on this
+  machine, so its run needs the network; the cells' cause ("the canary's run needs the network")
+  stands; the pack does not name the module. Made by: task 18's review A. Why: the direct
+  requires are present, the graph needs one that is not, and gofloor then checks nothing.
+  Cost if wrong: one sentence of the pack.
+- **UU45.** The Windows cell's cause and the template's peak line say that Go's standard library
+  does not report the peak memory of a child on Windows (the design's 14, point 14), not "the
+  system". Made by: task 18's reviews. Why: Windows has an interface for it and the standard
+  library does not expose it, and a false cause closes an open point. Cost if wrong: one cell and
+  one line.
+- **UU46.** The wall-time and CPU section and the peak-memory section each gain the canary: one
+  line after each of the three tables, "On the canary: not measured yet: the canary's run needs
+  the network"; the template's lines for those sections say "on the first adopter and on the
+  canary". Made by: task 18's review B. Why: 9.6 asks the medians on the same repositories and
+  the design's 14, point 4, confirmed by the maintainer, lets the pack publish the canary's run
+  times and memory; the cost of each lint rule stays on the first adopter, as 9.6 says.
+  Cost if wrong: three lines of the pack and two of the template.
+- **UU47.** A cell whose check was a gap in the run reads "not measured yet: the check was a gap
+  in that run, which had no OSV archive" (`compromised`) or "... which had no vulnerability
+  database" (`vulnerabilities`), not `gap` alone. Made by: task 18's reviews. Why: the brief's
+  rule 2 has every unmeasured cell read `not measured yet: <why>`, and the pack's introduction
+  promises it. Cost if wrong: ten cells' wording (two in (b)'s table, three and three in (c)'s,
+  two in the peak table). It supersedes UU25.
+- **UU48.** In the template, "(from 0.2 also on the template's sample program)" modifies the
+  findings before and after, not those after `fix` alone. Made by: task 18's review A. Why: 9.6
+  says so. Cost if wrong: one line.
+- **UU49.** The template drops "No section repeats them." A section states what its log's own
+  heading states of its figure (the median of five runs after one warming run; the range and the
+  noise; the empty build cache); the machine's other conditions are said once, in "How the
+  numbers were taken": so the template's line and the pack's line for the cost of each lint rule
+  drop "with an empty golangci-lint cache for every run", and the pack's line for the wall time
+  drops "whose runs had no network". Made by: task 18's reviews. Why: the promise was false as
+  written, and a table must be able to say what its figure is. Cost if wrong: three lines.
+- **UU50.** The peak-memory section and the template's peak line say that the command is that of
+  the wall-time section's second table, `floor check` with the check named, the checks it needs
+  first and every module included, so that a figure is the command's peak and not the check's
+  own. Made by: task 18's reviews. Why: the log's heading says so, and the figures of `build` and
+  `lint` are large for that reason. Cost if wrong: one sentence.
+- **UU51.** The read samples are said apart: on the first adopter they were printed, not read; on
+  the canary its run needs the network. Made by: task 18's review B. Why: one cause for both was
+  true of one. Cost if wrong: one line.
+- **UU52.** In the pack the canary has one name, the design's and the tables',
+  `github/gh-actions-lock`; the three lines take it, the Windows line is wrapped as the pack's
+  other prose, and the template's sentence on the findings becomes the form of the amend brief.
+  Made by: the controller, before task 18's re-review. Why: one repository has one name in one
+  pack, the pack's wrap is its own, and the sentence of UU48 was unclear. Cost if wrong: five
+  lines. It supersedes UU46.
+- **UU53.** The standing question is answered: who writes fix code is the controller's to choose
+  by round, by safety: the implementer from a ruling, or a patch of the controller's tried first.
+  Made by: the controller's standing question. Why: the user said "Use whatever is most convenient
+  for the fix code", and each round's safer way depends on whether a text is fixed by the plan.
+  Cost if wrong: none beyond the round; the ledger says which way each round took.
+- **UU54.** In the ledger's five rows that are not lint rows, a repository's time is the sum of
+  its modules' medians from the times table. Made by: task 19's run. Why: gofloor checks the
+  modules one after another and the table prints one row per module; the first adopter has two.
+  Cost if wrong: five cells (the plan's third step says "the five other rows' `Time` in
+  milliseconds on both" and its fifth "the median of five runs" without saying how two modules
+  make one cell).
+- **UU55.** The pack keeps the first adopter's cells of 2026-11-26 and gains only what this run
+  measures (the two rows' times on the first adopter; the canary's cells; the read samples),
+  every value of this run with its date, 2026-11-27, and "How the numbers were taken" gains one
+  sentence on the run with the network. Made by: task 19's run. Why: the plan's sixth step says
+  "Fill the pack's cells that are now measured ... leave the rest", and a reader must not take
+  cells of two dates for one series. Cost if wrong: the pack's form.
+- **UU56.** A read sample is judged by one rule, stated in the implementer's report, and the
+  report lists every finding it read with its decision; in doubt a finding is not repaired.
+  Made by: task 19's run. Why: the plan's rule (the adopter would accept the change) is a judgment
+  that only a listed table lets a reviewer audit, and the doubt counts against the tool's claim.
+  Cost if wrong: the `would_fix` counts.
+- **UU57.** When a command under the wrapper fails for want of a checksum lookup or a toolchain,
+  the agent stops and says so, and no Go command runs outside the wrapper as a remedy. Made by:
+  the controller, after task 19's build, on the implementer's report of a wrapped command's
+  failure. Why: the machine's rule forbids every write under the module cache, and the wrapper is
+  the only thing that keeps the network out. Cost if wrong: a stopped round, which the user's
+  word can end in a minute. Every dispatch from here on carries it.
+- **UU58.** The rule of a read sample is the task's own, and the report states it so: a finding
+  is repaired when the tool would stop reporting it after a change the row's `Fix` names and a
+  maintainer of that repository would take in an ordinary commit; a suppression is such a change
+  when the code gives its reason, in a comment on the line, in the function's doc, or in the
+  code's own shape that carries the error to the caller; in doubt, not repaired. Made by: task
+  19's reviews. Why: the implementer's rule (the line itself must document the need) was stricter
+  than the task's, and both reviewers read the two doc comments as a reason. Cost if wrong: the
+  `would_fix` counts that rest on a suppression.
+- **UU59.** The ledger's document says in its introduction that a repository's time is the sum of
+  the medians of its modules. Made by: task 19's reviews. Why: two reviewers found that a reader
+  of the document alone cannot tell a sum from a median, the design's 9.2 does not fix the
+  document's shape, and only the pack says it. Cost if wrong: one sentence of a generated
+  document.
+- **UU60.** The pack's sentence on gaps says what the run of 2026-11-26 measured of
+  `vulnerabilities`: a gap in its command tables, and a time against the tests' own database that
+  is not published. Made by: task 19's reviews. Why: its logs say so (UU43 had ruled that time
+  `not measured yet`) and the committed sentence says less. Cost if wrong: one sentence.
+- **UU61.** The day of items 16 and 17 is the day of task 20's commit, and the systems of item 16
+  are `linux/amd64`. Made by: the controller, at task 20's dispatch. Why: the list says "the day
+  of this commit" and "task 20 writes ... linux/amd64 as the one system". Cost if wrong: two
+  dates of the design.
+- **UU62.** Item 15: the first example's `compromised` line reads `0.2 s`, the check's own time on
+  the first adopter's root module against the real archive on 2026-11-27 (the median of five runs
+  after one warming run; `proofs` 0.0 s; the ledger's 200 ms their sum), and the caption's
+  sentence on osv-scanner's time gives way to one that says where the time comes from. Made by:
+  the controller, at task 20's dispatch. Why: the number is timed with the real archive on the
+  first adopter, and the example is drawn as for a single module. Cost if wrong: one number of an
+  example.
+- **UU63.** Where the list's own words seem to contradict themselves, they are written as the
+  list has them and the doubt is named in the report. Made by: the controller, at task 20's
+  dispatch. Why: the list is the maintainer's word, sentence by sentence. Cost if wrong: one
+  sentence of the design, for the maintainer's word to mend. One such place: item 2 opens "Three
+  forms differ:" and names five.
+- **UU64.** A record in section 16 says what its run found and no more: the record of the long
+  command line says that, at a mean path of 20 characters, the second run's command line passes
+  32,767 characters at 1,423 packages, a limit read and not measured, and its "Not tried" names
+  the limit itself and the two other toolchains, its header naming go1.27.3; the record of the
+  file ends gives the carriage returns of its two `.go` files (8 and 6) and says that a file with
+  mixed ends is left as committed without the `eol=lf` attribute; the record of the socket's path
+  says "over the limit"; the record of the toolchains' run times says "run times" and "tracked in
+  the commit the trial copied". Made by: task 20's review A. Why: the list asks for each record
+  "with what it did not try", and a record that says more than its run found is this task's worst
+  defect. Cost if wrong: four records.
+- **UU65.** Four clauses of the record at the end of section 2 say what their decisions say: U1's,
+  that a longer line is an error of the module's discovery and the run gives exit code 2; U8's,
+  that a row's evidence, its document and the two tests that hold them are built; U10's, the
+  three labels with section 9.4 named for the three systems and not for the labels it does not
+  hold; U17's, "the places its seventeen sentences name". Made by: task 20's review A. Why: a
+  clause is to name the place its decision names. Cost if wrong: four clauses.
+- **UU66.** Two composed sentences are made exact: 9.4's says that a concurrency group cancels an
+  earlier run of the same pull request; 9.3's opening says that four proofs of the systems, not
+  of a row, need the jobs of section 9.4. Made by: task 20's review A. Why: `github.head_ref` is
+  set only for a pull request, and 9.3's title is "Three proofs for every row".
+  Cost if wrong: two sentences.
+- **UU67.** In 9.1, point 4, the parenthetical "(from 0.2 also on the template's sample program)"
+  moves to the end of the sentence, so that the list's words stand contiguous and the
+  parenthetical qualifies all three of the sentence's numbers, as it qualified the old sentence's
+  two. Made by: task 20's review A. Why: the list replaces its quoted words alone and leaves the
+  rest of the sentence, and this is the one place where the rest keeps both the list's words
+  whole and its own scope. Cost if wrong: one parenthetical's place, for the user's word, with
+  the row of item 7 and the labels that 9.4 does not hold.
+- **UU68.** The short line after item 2's insertion is rewrapped; nothing else of the commit
+  changes. Made by: task 20's review A. Why: the insertion left the line short. Cost if wrong:
+  none.
+- **UU69.** The second round of task 20 is wrapping only: the three paragraphs are reflowed with no
+  word changed, from the controller's tried text, a patch tried first (UU53), which the
+  implementer places by script. Made by: task 20's re-reviews of fix round 1. Why: a rewrap was
+  asked for in words once and was not done, and a reflow is mechanical. Cost if wrong: the line
+  breaks of three paragraphs.
+- **UU70.** The short line at line 283 is no finding of this build and is not rewrapped: the
+  maintainer's commit of plan 3 on `main` brought it (line 281 there), and no task of plan 4
+  touched its paragraph; the design's prose on `main` is not strictly greedy (102 such pairs of
+  lines). Made by: task 20's re-reviews of fix round 2. Why: the controller traced the line to
+  the maintainer's own commit, and the maintainer's own reading of the spec is where it would be
+  seen. Cost if wrong: one short line stays inside the paragraph before the section 2 record.
+- **UU71.** The controller itself does every push of task 21 and opens the draft pull request, by
+  the commands pinned in the dispatch; an implementer writes the files from the controller's
+  logs. Made by: the controller, before task 21. Why: the push and the pull request spend the
+  user's word and the repository's minutes, and they are done once, by the agent that holds the
+  reading of the word, as task 19's network steps were. Cost if wrong: the implementer sees only
+  what the controller kept; a reading wanted and not kept costs one more `gh run view` of a
+  finished run, which spends no minutes.
+- **UU72.** A proofs job's skipped tests are read through its audit step: the workflow of task 16
+  keeps the suite's stream in a file on the runner and prints it only when the suite fails, so a
+  green audit step means the committed list is what ran, and a red one gives what ran as the
+  committed list without its `-` lines and with its `+` lines. Made by: the controller, before
+  task 21. Why: a green audit step means the committed list is what ran. Cost if wrong: if that
+  step's own `grep` misses a skip, a file is written short of it, and the next push's audit is
+  the proof that shows it.
+- **UU73.** The measured cost of a run is the sum over its jobs of the job's minutes, each
+  rounded up to the whole minute, times its system's rate ($0.006, $0.010, $0.062), a job's time
+  being GitHub's own, from the job's start to its end in the run's JSON. Made by: the controller,
+  while the first run was going. Why: it is the rule GitHub prints for its billing.
+  Cost if wrong: cents on one run's figure; the rule is printed with the number, so a reader can
+  redo it.
+  The most a run can cost by its timeouts: `floor` 20 x 0.006 = $0.12; `live` 10 x 0.006 = $0.06;
+  two Linux proofs 40 x 0.006 = $0.24; two Windows 40 x 0.010 = $0.40; two macOS 40 x 0.062 =
+  $2.48; $3.30 in all.
+- **UU74.** The seven failing events (six tests) are mended in the tests, and the product's code
+  does not change. Made by: the first run on Actions. Why: on each point the product does what the
+  design says (section 5, rule 6: a package of the module that fails to build on a host that is
+  not the target is a named gap; and the system's own error line), and the tests encoded one
+  host, Linux, where alone they had ever run. Cost if wrong: macOS and Windows turn green while a
+  wart of the product stays; the wart is put to the user.
+- **UU75.** `TestAToolchainThatCannotBuildIsNotAFailure` gets a fixture, `clean-cgo` (the clean
+  fixture's three files byte for byte, and one file that imports C), and not a skip on darwin.
+  Made by: the first run on Actions. Why: a skip would be a new named gap on macOS, where a
+  fixture makes the test mean the same thing on every host with a working C compiler.
+  Cost if wrong: one fixture folder to remove; the test on Linux passes with it.
+- **UU76.** The fixture is completed with `integration_test.go`, byte for byte, in a new commit.
+  Made by: task 21's review of fix round 1. Why: it is what the comment and the message say; a
+  commit a reviewer has read is never rewritten, and the sentence becomes true instead of being
+  corrected in a second message. Cost if wrong: one file to remove.
+- **UU77.** The fix of the first run stands, and push 2 carries the two commits alone. Made by:
+  task 21's re-review of fix round 2. Why: two reviews and two re-reviews are clean of every
+  Critical and Important finding, the controller's checks and gates are green on each commit, and
+  a green run on Actions is needed before the files of task 21 can be written from it.
+  Cost if wrong: one of the three pushes left, and at most $3.30 of runners.
+- **UU78.** The commit of task 21's files changes the pack and the design alone, and its sentence
+  says so, "Write the proofs' duration and cost in the pack, and the three systems in the
+  design", in place of the task's eighth step's "Write the files of expected skips from the first
+  run on Actions". Made by: the second run on Actions. Why: no file of skips changes, each audit
+  step having found its file equal to what ran, and a message that names a change its commit does
+  not hold misleads. Cost if wrong: one sentence of one commit's message. The task's body is kept:
+  the audit step's differences and the measured cost, in one table.
+- **UU79.** The sentence names Linux with go1.26.11 beside `floor`, and the commit, which no
+  reviewer has read, is amended in place with the message unchanged. Made by: the controller,
+  after task 21's own commit was built and before its review. Why: the build's rule forbids
+  rewriting a commit a reviewer or re-reviewer has read, and this one none has; an amend keeps one
+  commit for the task's own commit, as the plan gives one a task. Cost if wrong: one commit's SHA
+  in the ledger, superseded and named.
+- **UU80.** Review A's Minor and review B's first Minor are mended in the final fix wave, in the
+  commit that mends the other deferred minors, before push 4; B's second Minor is not mended.
+  Made by: task 21's review of the task's commit. Why: both are a sentence of the controller's in
+  a document the final wave touches anyway, neither makes a number or a clause false, and that
+  wave has its own review, so a round now would repeat it; and the commit has been read by two
+  reviewers and is never rewritten, the pack being the record and saying `macOS (arm64)`.
+  Cost if wrong: one commit more in that wave, and two cells of one message name the system
+  without its architecture. Task 21's own commit stands.
 
 ## Spec wording this plan assumes
 
