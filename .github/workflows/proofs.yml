@@ -7,13 +7,13 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: proofs-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
 jobs:
   proofs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
-    concurrency:
-      group: proofs-${{ github.head_ref || github.run_id }}
-      cancel-in-progress: true
     strategy:
       fail-fast: false
       matrix:
@@ -53,7 +53,7 @@ jobs:
           go test -json -count=1 ./... > "$RUNNER_TEMP/suite.jsonl"
           code=$?
           if [ "$code" -ne 0 ]; then
-            grep '"Action":"fail"' "$RUNNER_TEMP/suite.jsonl" || true
+            grep -e '"Action":"fail"' -e '"Action":"output"' "$RUNNER_TEMP/suite.jsonl" || true
           fi
           exit "$code"
       - name: Audit the skips
