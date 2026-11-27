@@ -343,7 +343,7 @@
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 16},
-            "read_sample": {"read": 10, "would_fix": 9}
+            "read_sample": {"read": 10, "would_fix": 7}
           },
           {
             "name": "github/gh-actions-lock",
@@ -638,7 +638,7 @@
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 6},
-            "read_sample": {"read": 6, "would_fix": 2}
+            "read_sample": {"read": 6, "would_fix": 4}
           }
         ]
       }
@@ -733,7 +733,7 @@
             "commit": "ed08ae8",
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 15},
-            "read_sample": {"read": 10, "would_fix": 10}
+            "read_sample": {"read": 10, "would_fix": 0}
           },
           {
             "name": "github/gh-actions-lock",

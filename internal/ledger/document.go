@@ -6,17 +6,18 @@ import (
 	"strings"
 )
 
-// documentIntro is the document's sentence on what it is and the command that
-// writes it again (9.2).
+// documentIntro is the document's sentences on what it is, the command that
+// writes it again, and what a repository's time covers (9.2).
 const documentIntro = "This file is generated from the ledger that gofloor ships with; the command that writes it again is\n" +
-	"go test ./internal/ledger -run TestTheDocumentMatchesTheLedger -update."
+	"go test ./internal/ledger -run TestTheDocumentMatchesTheLedger -update. A repository's time is the\n" +
+	"sum of the medians of its modules, because gofloor checks a repository's modules one after another."
 
-// Document returns the readable ledger document: a title, one sentence that says
-// what it is and the command that writes it again, the supported Go releases,
-// the tools, and one section for each check in the order of section 5, with a
-// table of its rows. Every text is written as it is, with each character Markdown
-// reads escaped by a backslash before it, and a cell that does not apply is "-".
-// It changes only when the ledger does (9.2; G87).
+// Document returns the readable ledger document: a title, sentences that say what
+// it is, the command that writes it again and what a repository's time covers,
+// the supported Go releases, the tools, and one section for each check in the
+// order of section 5, with a table of its rows. Every text is written as it is,
+// with each character Markdown reads escaped by a backslash before it, and a cell
+// that does not apply is "-". It changes only when the ledger does (9.2; G87).
 func (l *Ledger) Document() []byte {
 	parts := []string{"# The ledger", documentIntro}
 	releases := []string{"## Supported Go releases", ""}
