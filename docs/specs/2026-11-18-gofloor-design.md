@@ -307,37 +307,34 @@ folder; section 8 is the place that states them.
 
 On 2026-11-27 the maintainer confirmed the decisions that the build of the cap on a build line's
 tags, `init` and its files, gofloor's workflows, a row's evidence and its document, the evidence
-tests, the README and the licence file needed and the text did not hold: that a build line names
-at most 16 discovered tags, and that a longer line is an error of the module's discovery and the
-run gives exit code 2 (section 5, rule 3); that gofloor's `go.mod` names `toolchain go1.27.4`
+tests, the README and the licence file needed and the text did not hold: that a build line names at
+most 16 discovered tags, and that a longer line is an error of the module's discovery and the run
+gives exit code 2 (section 5, rule 3); that gofloor's `go.mod` names `toolchain go1.27.4`
 (section 8, mechanic 2, and section 9.4); that the findings that `fix` leaves are fixed by hand,
 with two suppressions and no loosened setting (section 9.4, and section 2, point 8); that the
-repository carries the `floor.json` of
-profile `strict` at its root (section 9.4, and section 5, rule 7); that a test serves gofloor's
-own tree from a proxy folder and pins it with `go get -tool` (section 4.1; section 13.2, step 1;
-section 9.2); that the workflow's text is as section 10 gives it (section 10; section 6.1;
-section 8); that the last line before the result names the setting that makes the job `floor`
-required (section 10); that a row's evidence, its document and the two tests that hold them are
-built (section 9.2; section 9.1, point 4); that gofloor's `.github/dependabot.yml` is
-the text `init` writes, and that a test holds it, `.gitattributes` and `floor.json` equal to the
-texts `init` writes (section 14, points 1 and 2; section 4.5); that the runners are pinned to
-`ubuntu-24.04`, `macos-15` and `windows-2022`, the three systems of section 9.4; that gofloor's
-own check runs on Linux only, and the proofs run the suite on the three systems (section 9.4;
-section 9.3); that
-two tests behind the tag `live` reach the real sources in a job of their own, and that the job
-`floor`'s own check reaches the real database and the real archive (section 6.4, Fixture;
-section 9.3; section 14, point 10); that a short temporary folder holds the socket subtest, that
-the name `CI` is read without case on Windows, and that a test runs a toolchain by the name of a
-link (section 5, rule 6; section 4.4; section 9.4); that the README and the licence file are
-written with the first code (section 14, point 17; section 8; section 13.3); that five tests
-behind the tag `evidence` print the numbers of a release and change no file (section 9.6;
-section 9.1, point 4; section 11, point 3); that the evidence tests measure the canary on the
-maintainer's machine, from a local copy at a pinned commit, and copy nothing of it (section 14,
-point 4); that the sentences the build needed are written in their places (the places its seventeen
-sentences name); and that the ledger and its document name the first adopter and the canary,
-`rollproof` and `github/gh-actions-lock`, by those names (section 9.1, point 4; section 14, point
-4). The
-smaller rulings of the build are written in where they apply.
+repository carries the `floor.json` of profile `strict` at its root (section 9.4, and section 5,
+rule 7); that a test serves gofloor's own tree from a proxy folder and pins it with `go get -tool`
+(section 4.1; section 13.2, step 1; section 9.2); that the workflow's text is as section 10 gives it
+(section 10; section 6.1; section 8); that the last line before the result names the setting that
+makes the job `floor` required (section 10); that a row's evidence, its document and the two tests
+that hold them are built (section 9.2; section 9.1, point 4); that gofloor's
+`.github/dependabot.yml` is the text `init` writes, and that a test holds it, `.gitattributes` and
+`floor.json` equal to the texts `init` writes (section 14, points 1 and 2; section 4.5); that the
+runners are pinned to `ubuntu-24.04`, `macos-15` and `windows-2022`, the three systems of
+section 9.4; that gofloor's own check runs on Linux only, and the proofs run the suite on the three
+systems (section 9.4; section 9.3); that two tests behind the tag `live` reach the real sources in a
+job of their own, and that the job `floor`'s own check reaches the real database and the real
+archive (section 6.4, Fixture; section 9.3; section 14, point 10); that a short temporary folder
+holds the socket subtest, that the name `CI` is read without case on Windows, and that a test runs a
+toolchain by the name of a link (section 5, rule 6; section 4.4; section 9.4); that the README and
+the licence file are written with the first code (section 14, point 17; section 8; section 13.3);
+that five tests behind the tag `evidence` print the numbers of a release and change no file
+(section 9.6; section 9.1, point 4; section 11, point 3); that the evidence tests measure the canary
+on the maintainer's machine, from a local copy at a pinned commit, and copy nothing of it
+(section 14, point 4); that the sentences the build needed are written in their places (the places
+its seventeen sentences name); and that the ledger and its document name the first adopter and the
+canary, `rollproof` and `github/gh-actions-lock`, by those names (section 9.1, point 4; section 14,
+point 4). The smaller rulings of the build are written in where they apply.
 
 A limit stated plainly: "loosening needs a written reason" makes a bypass visible, not
 impossible. An agent can always write a reason. Judging the reason stays with review.
@@ -1381,24 +1378,23 @@ Rules:
     comment of a suppression finding and the name it gives, the paths of a call site and of a
     require line, the lines of `init`, a pinned tool's folder, the errors of the lint configuration
     and of the count of suppressions, the name of each suppression in the count, and the system's
-    error when a fix cannot examine or read a file. A path that `init` prints and the system's
-    error of a file that `init` cannot write are escaped where they are built. Three forms differ:
-    in the lines that `go mod edit -json` printed, in the fetch's own error, in the lines of a
-    pinned tool's run that `lint` and `vulnerabilities` print when the run could not run, be read
-    or reach the vulnerability database, in the error of a call that was to run a pinned tool and
-    could not be had, and in the warnings that `fix` prints of the calls of `lint`'s fix, each tab
-    at the start of a line, after the two spaces that indent it, is printed as two spaces before
-    the line is escaped; and the unknown word of section 4.2 is quoted as Go quotes a string, so
-    its quote and backslash are escaped too. The lines a call of `lint`'s fix printed when the call
-    could not run are not so printed: they keep a tab, as every line does that is not named here.
-    For a folder or a package whose name holds a character that `IsPrint` refuses, the `Reproduce:`
-    command does not run as printed. Limits: what the Go runtime prints when gofloor itself panics
-    goes to standard error
-    and does not pass through the escape (not tried with a control character); the text of gofloor's
-    own panic for a result with no reason or no entry holds the module's path escaped where it is
-    built; how a terminal, an editor or a log viewer draws a kept tab or the escaped forms was not
-    tried; and of the other characters that move the cursor or the line, the vertical tab, the form
-    feed, U+0085 and the backspace, none was tried as a test's output.
+    error when a fix cannot examine or read a file. A path that `init` prints and the system's error
+    of a file that `init` cannot write are escaped where they are built. Three forms differ: in the
+    lines that `go mod edit -json` printed, in the fetch's own error, in the lines of a pinned
+    tool's run that `lint` and `vulnerabilities` print when the run could not run, be read or reach
+    the vulnerability database, in the error of a call that was to run a pinned tool and could not
+    be had, and in the warnings that `fix` prints of the calls of `lint`'s fix, each tab at the
+    start of a line, after the two spaces that indent it, is printed as two spaces before the line
+    is escaped; and the unknown word of section 4.2 is quoted as Go quotes a string, so its quote
+    and backslash are escaped too. The lines a call of `lint`'s fix printed when the call could not
+    run are not so printed: they keep a tab, as every line does that is not named here. For a folder
+    or a package whose name holds a character that `IsPrint` refuses, the `Reproduce:` command does
+    not run as printed. Limits: what the Go runtime prints when gofloor itself panics goes to
+    standard error and does not pass through the escape (not tried with a control character); the
+    text of gofloor's own panic for a result with no reason or no entry holds the module's path
+    escaped where it is built; how a terminal, an editor or a log viewer draws a kept tab or the
+    escaped forms was not tried; and of the other characters that move the cursor or the line, the
+    vertical tab, the form feed, U+0085 and the backspace, none was tried as a test's output.
 
 ## 8. Inside the tool
 
@@ -1636,14 +1632,13 @@ failing test is in a package that the first run leaves out whole.
 
 Four proofs are of the systems and not of a row, and they need the jobs of section 9.4, for what
 this host does not give. The subtest that needs a socket at a Go file's path makes its module in a
-short temporary folder, so that the socket's path
-fits on every system, and it skips, saying why, where the socket is refused still. A module folder
-reached through a symbolic link is a proof of its own: the run is made in the link's folder, with
-`PWD` the link, and the finding's path is relative to the link, with no path that names its target;
-it skips where the system refuses the link. A test writes the name `CI` in lower case and wants the
-run in CI on Windows, where the environment has no case, and not in CI on another system. The test
-of a toolchain's link runs a toolchain by the name that a link on the `PATH` gives it, `.exe` on
-Windows.
+short temporary folder, so that the socket's path fits on every system, and it skips, saying why,
+where the socket is refused still. A module folder reached through a symbolic link is a proof of its
+own: the run is made in the link's folder, with `PWD` the link, and the finding's path is relative
+to the link, with no path that names its target; it skips where the system refuses the link. A test
+writes the name `CI` in lower case and wants the run in CI on Windows, where the environment has no
+case, and not in CI on another system. The test of a toolchain's link runs a toolchain by the name
+that a link on the `PATH` gives it, `.exe` on Windows.
 
 ### 9.4 Where the proofs run
 
