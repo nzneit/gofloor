@@ -15,7 +15,7 @@ promise of support to anyone. It is licensed under the Apache License 2.0; see `
 | `compromised` | No dependency is a known malicious module. |
 | `build` | Every package and every test compiles, and `go vet` finds nothing. |
 | `lint` | Formatting and the fixed rule set. |
-| `vulnerabilities` | No dependency and no package of the standard library has a known vulnerability that counts for the profile and whose published fix is past the profile's grace period. |
+| `vulnerabilities` | No dependency and no package of the standard library has a known vulnerability that counts for the profile, has a published fix and is past the profile's grace period. |
 | `test` | The tests pass with the race detector and, where files differ, without it and cgo, in a shuffled order that is the same for the same code. |
 
 The rules behind the checks, with their numbers on real repositories, are in
