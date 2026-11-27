@@ -1,0 +1,142 @@
+# gofloor
+
+gofloor is a quality floor for Go projects: one command that a person, a coding agent and CI all
+run, which accepts a commit or refuses it and says in plain text what to change. It is a working
+name. gofloor is not a supported product: this repository is public and readable, and there is no
+promise of support to anyone. It is licensed under the Apache License 2.0; see `LICENSE`.
+
+## What it checks
+
+`go tool floor check` runs six checks, in this order:
+
+| Check | What it verifies |
+| --- | --- |
+| `tidy` | `go.mod` and `go.sum` hold exactly what the code needs. |
+| `compromised` | No dependency is a known malicious module. |
+| `build` | Every package and every test compiles, and `go vet` finds nothing. |
+| `lint` | Formatting and the fixed rule set. |
+| `vulnerabilities` | A dependency or the standard library has a known vulnerability whose fix is published. |
+| `test` | The tests pass with the race detector and, where files differ, without it and cgo, in a shuffled order that is the same for the same code. |
+
+The rules behind the checks, with their numbers on real repositories, are in
+[`docs/ledger.md`](docs/ledger.md).
+
+## How to start
+
+For a new project, three commands after `go mod init example.com/project`:
+
+```sh
+go get -tool github.com/nzneit/gofloor/cmd/floor@v0.1.0
+go tool floor init
+go tool floor check
+```
+
+An existing project runs four commands: the first two above, then `go tool floor fix`, then
+`go tool floor check`. `fix` clears first what gofloor repairs itself.
+
+`init` writes five files once and never overwrites one: `AGENTS.md`, `CLAUDE.md`, `.gitattributes`,
+`.github/workflows/floor.yml` and `.github/dependabot.yml`. With `--profile strict` it writes
+`floor.json` too. When the module is not at the root of its git repository, it writes the module's
+files and prints the two repository files to place at the root, with the working directory set.
+
+## The settings
+
+`floor.json` at the module's root is optional; with no file the profile is `standard`.
+
+- `profile` is `standard` or `strict`. `strict` has no grace period for a vulnerability, counts every
+  vulnerable module the build requires, and its workflow runs the scheduled scan daily.
+- `vulnerabilities.grace_days` and `vulnerabilities.counts` override the profile's two dials. A
+  value looser than its profile needs a `reason` in the same object, or the run exits 2.
+- `compromised.allow_unverified` is described under "The day the OSV archive breaks".
+- The schedule is not a setting. It is the `cron` line of `.github/workflows/floor.yml`: an adopter
+  who wants another frequency edits that line, and one who changes the profile changes it too.
+
+## The output and the exit codes
+
+The output is plain text: a header, one summary line for each check, the findings grouped by rule
+with the reason and the fix, the gaps, the suppressions in the repository, and a `Result:` line.
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Pass. Outside CI this includes named gaps, which the output lists. |
+| 1 | The code does not meet the floor. |
+| 2 | The check itself could not run. The author must not change code for it. |
+
+In CI a named gap gives exit code 2; outside CI it gives 0. A run is in CI when the environment
+variable `CI` is `true`; a CI system which does not set `CI` must set it for the check. Output with
+no `Result:` line did not come from gofloor: report it and do not change code.
+
+## CI
+
+`init` writes one job named `floor`. Making it a required check before a merge is a setting of the
+repository, which gofloor cannot make. A failed scheduled run is the notice: GitHub tells whoever
+created the workflow or last changed its schedule line, and nobody else. GitHub switches a scheduled
+workflow off in a public repository after 60 days without activity, and may delay or drop a
+scheduled run. A check that needs longer than the workflow's `timeout-minutes` needs that line
+raised: edit it.
+
+## The network
+
+The first run needs the network to build golangci-lint and govulncheck. The tools use Go's own
+resolver, so on a machine whose name lookup needs what that resolver does not implement, the Go
+vulnerability database may not be reached; that is a named gap.
+
+The Go command and govulncheck write Go's telemetry counters under your configuration folder.
+gofloor has no telemetry. What it asks for itself is one public file, the OSV archive for Go, which
+names nothing about your repository. The proxy and the checksum database learn each module's path and
+version, the vulnerability database learns which advisories apply, and the matching of the archive is
+local.
+
+gofloor sets `GOTOOLCHAIN`, `GOWORK`, `GOFLAGS`, `GOEXPERIMENT` and `GOFIPS140` for every Go command
+and, for analysis, `GOOS`, `GOARCH`, `GOAMD64` and `CGO_ENABLED`; for the test run, `CGO_ENABLED` and
+the CPU level. Every other variable passes through, and of your machine's settings it relies on those
+for fetching. Each module is checked alone, without your `go.work`.
+
+## Behind a proxy
+
+Behind a proxy that intercepts TLS, the proxy's certificate authority must be among the host's root
+certificates, or in the file or folders that `SSL_CERT_FILE` or `SSL_CERT_DIR` name. On macOS and
+Windows, since Go 1.27, setting either replaces the system's verifier when your `go` line is 1.27 or
+later.
+
+`GOSUMDB=off` blocks every Go toolchain but the host's own unless `GOPROXY` is one `file://` folder,
+apart from one exception for the proxy's own use. A module that then names another toolchain gets
+exit code 2, and a root module that names a newer one makes `go tool` exit with 1 before gofloor
+starts. The two forms that worked with no network: one `file://` folder with `GOSUMDB=off` or
+`GONOSUMDB=golang.org/toolchain`, and one folder that also holds the checksum database's files.
+
+## The day the OSV archive breaks
+
+If the public archive breaks, or gofloor has no copy of the archive and a download fails,
+`compromised` cannot give a verdict. With a written reason, two causes can pass as `unverified` on
+every run: gofloor has no archive and a refresh did not give it one, or a record it cannot read, or
+a value it does not know, concerns the module. Write in the root module's folder:
+
+```json
+{
+  "compromised": {
+    "allow_unverified": true,
+    "reason": ""
+  }
+}
+```
+
+Write why between the quotes; an empty reason is refused. This changes no match: a dependency that a
+readable record covers still fails, and an archive that cannot be opened or read is still exit code
+2. While the setting is on, a malicious module named in a record gofloor cannot read, or any
+malicious module while gofloor has no copy of the archive, goes unnoticed apart from a line in every
+run's output. The run says when the setting is no longer needed.
+
+## What is supported
+
+"Supported" means the jobs pass on that system. Linux, macOS and Windows, each with the two most
+recent Go releases, are supported; `docs/ledger.md` names the two. Anything else is expected to work
+and not verified: processor architectures other than the one each runner offers, and Windows without
+administrator rights.
+
+## What is not in this version
+
+Mutation testing, fuzzing, layers, a git hook, severity, an exception for one advisory or one
+malware record, a whole local copy of the vulnerability database, a file of exempted old findings,
+targets other than `linux/amd64`, a second output format, GitHub annotations, and checks of files
+that are not Go. `fix` applies no lint rule's own fix.
