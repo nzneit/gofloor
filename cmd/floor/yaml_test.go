@@ -8,11 +8,12 @@ import (
 
 // The proofs are read by a small reader of the YAML they are written in. gofloor has no YAML
 // parser: none is in the standard library, and a dependency would join the module graph of every
-// adopter. So the reader knows one way of writing a file and fails on every other: a block
-// mapping, a block sequence, a plain text, a text in quotes that closes on its line, a list or a
-// mapping in brackets or in braces that closes on its line, and a block scalar, "|" or ">", with
-// no indentation indicator. What it does not read it names by its line, and the test fails on it
-// instead of reading the line as something else.
+// adopter. So the reader knows one way of writing a file and fails on every other way of writing
+// that it knows: a block mapping, a block sequence, a plain text, a text in quotes that closes on
+// its line, a list or a mapping in brackets or in braces that closes on its line, and a block
+// scalar, "|" or ">", with no indentation indicator. A line written another way is named, the
+// first eight of a file and a count of the others; it does not come into the tree, and the test
+// fails on it.
 
 // The kinds of a node. A nil node is a key with no value, or an item that is a dash alone.
 const (
@@ -27,10 +28,13 @@ type node struct {
 	line int // the line where the node begins, from 1
 	// text is a scalar's text on its first line. For a text in quotes it is "" when the quotes
 	// hold an escape: the reader does not decode one.
-	text  string
-	over  bool    // a plain text: whether it runs over more lines than its first
-	pairs []pair  // a mapping: its entries, in the order they stand
-	items []*node // a sequence: its items, in the order they stand
+	text string
+	over bool // a plain text: whether it runs over more lines than its first
+	// escaped is true of a text in quotes that holds an escape: the reader does not decode one,
+	// so its text is "".
+	escaped bool
+	pairs   []pair  // a mapping: its entries, in the order they stand
+	items   []*node // a sequence: its items, in the order they stand
 }
 
 // pair is an entry of a mapping: its key, its value, and what stands after the colon on the line
@@ -80,9 +84,9 @@ type reader struct {
 // shown is how many lines not read are named; the lines after them are counted.
 const shown = 8
 
-// readYAML gives the root of text and the lines the reader could not read, each as "line: why:
-// the line". The root is nil when nothing is written. A byte order mark that begins the text is
-// not read.
+// readYAML gives the root of text and the lines the reader could not read: each as "line: why:
+// the line", the first eight of them, and at the end a count of those not named. The root is nil
+// when nothing is written. A byte order mark that begins the text is not read.
 func readYAML(text string) (root *node, unreadable []string) {
 	r := &reader{lines: linesOf(strings.TrimPrefix(text, "\ufeff")), under: -1}
 	r.opener() // a document may open with "---" before its first line
@@ -135,13 +139,14 @@ func (r *reader) closer() {
 }
 
 // marker gives the document marker that begins body at the start of its line, "---" or "...",
-// when nothing or a comment follows it, and "" when none does.
+// when nothing follows it or a space and a comment do, and "" when none does. body carries no
+// space at its end.
 func marker(body string) string {
 	if !strings.HasPrefix(body, "---") && !strings.HasPrefix(body, "...") {
 		return ""
 	}
-	rest := strings.TrimLeft(body[3:], " ")
-	if rest == "" || rest[0] == '#' {
+	after := body[3:]
+	if after == "" || strings.HasPrefix(after, " #") {
 		return body[:3]
 	}
 	return ""
@@ -190,8 +195,8 @@ func unreadChar(c rune) bool {
 // peek gives the next line that may begin a node or continue one: not blank, not a comment, not
 // under a line not read, and not after the end of the document. indent is its indentation, body
 // its text without the indentation and without the spaces at its end, and n its place from 0; ok
-// is false when there is none. A tab or a character of control in the line, outside a block
-// scalar, makes the line unreadable, and it is passed over.
+// is false when there is none. A tab or a character of control in the line, outside a comment and
+// outside the content of a block scalar, makes the line unreadable, and it is passed over.
 func (r *reader) peek() (indent int, body string, n int, ok bool) {
 	for r.next < len(r.lines) {
 		n = r.next
@@ -308,7 +313,7 @@ func (r *reader) start(c int, body string, n, b int, keyed bool) *node {
 		if escaped {
 			text = ""
 		}
-		return &node{kind: aScalar, text: text, line: n + 1}
+		return &node{kind: aScalar, text: text, escaped: escaped, line: n + 1}
 	}
 	if why := notPlain(body, c); why != "" {
 		r.unreadable(n, why)
@@ -319,7 +324,16 @@ func (r *reader) start(c int, body string, n, b int, keyed bool) *node {
 		r.unreadable(n, "a colon and a space in the value of a key, which makes no mapping")
 		return nil
 	}
-	return r.plainScalar(text, n, b, strings.HasPrefix(rest, " #"))
+	s := r.plainScalar(text, n, b, strings.HasPrefix(rest, " #"))
+	if !s.over && isNull(text) {
+		return nil // "~", "null", "Null" or "NULL" on one line is nothing, as YAML reads it
+	}
+	return s
+}
+
+// isNull reports whether a plain text is one YAML reads as nothing.
+func isNull(text string) bool {
+	return text == "~" || text == "null" || text == "Null" || text == "NULL"
 }
 
 // keyedLine reports whether body begins with the key of an entry of a mapping: a plain text that
@@ -363,17 +377,10 @@ func notPlain(body string, c int) string {
 	case '|', '>', '[', '{':
 		return "a block scalar, a list or a mapping where a key stands"
 	}
-	if c == 0 && isMarker(body) {
+	if c == 0 && marker(body) != "" {
 		return "a document marker: the reader reads one document"
 	}
 	return ""
-}
-
-// isMarker reports whether body is a document marker: "---" or "..." at the start of a line,
-// followed by a space or by the line's end.
-func isMarker(body string) bool {
-	body = strings.TrimSuffix(body, " ")
-	return body == "---" || body == "..."
 }
 
 // plain scans body from its start as a plain text and gives the text, what follows it, and
@@ -540,9 +547,11 @@ func (r *reader) commentBefore(from, k int) bool {
 	return false
 }
 
-// blockScalar reads the block scalar whose header is body on line n, "|" or ">" with "+" or "-"
-// and a comment at most, in a block of indentation b. Its content is what stands on the lines
-// after it that are indented deeper than b, as deep as its first line or deeper.
+// blockScalar reads the block scalar whose header is body on line n: "|" or ">" with "+" or "-"
+// and a comment at most after a space, in a block of indentation b. Its content is what stands on
+// the lines after it that are indented deeper than b, as deep as its first line or deeper. A tab
+// is content once the spaces of its line reach the indentation of the content; before that,
+// whether the line is blank or holds the content's indentation, the reader does not read it.
 func (r *reader) blockScalar(body string, n, b int) *node {
 	s := &node{kind: aScalar, line: n + 1}
 	i := 1
@@ -553,20 +562,29 @@ func (r *reader) blockScalar(body string, n, b int) *node {
 		r.unreadable(n, "a block scalar with an indentation indicator")
 		i++
 	}
-	for i < len(body) && body[i] == ' ' {
-		i++
+	spaces := 0
+	for ; i < len(body) && body[i] == ' '; i++ {
+		spaces++
 	}
-	if i < len(body) && body[i] != '#' {
+	if i < len(body) && (body[i] != '#' || spaces == 0) {
 		r.unreadable(n, "a block scalar whose header holds more than its indicators and a comment")
 	}
 	depth := -1 // the indentation of the content, once it begins
 	for r.next < len(r.lines) {
 		l := r.lines[r.next]
 		indent := len(l) - len(strings.TrimLeft(l, " "))
+		tab := indent < len(l) && l[indent] == '\t'
 		if strings.TrimLeft(l, " \t") == "" {
-			if strings.Contains(l, "\t") {
-				r.unreadable(r.next, "a tab where an indentation space is expected")
+			if tab && (depth < 0 || indent < depth) {
+				r.unreadable(r.next, "a tab on a blank line of a block scalar, before its indentation")
 			}
+			r.next++
+			continue
+		}
+		if tab && (depth < 0 || indent <= b || indent < depth) {
+			// Before the content's indentation is known, and where it stands but is not reached,
+			// the parsers of YAML refuse a tab, or disagree on it.
+			r.unreadable(r.next, "a tab where the indentation of a block scalar's content stands")
 			r.next++
 			continue
 		}
@@ -574,10 +592,7 @@ func (r *reader) blockScalar(body string, n, b int) *node {
 			break
 		}
 		if depth < 0 {
-			depth = indent
-		}
-		if strings.HasPrefix(l[indent:], "\t") {
-			r.unreadable(r.next, "a tab where an indentation space is expected")
+			depth = indent // the indentation of the first line of the content, and of no other
 		}
 		r.next++
 	}
@@ -585,9 +600,11 @@ func (r *reader) blockScalar(body string, n, b int) *node {
 }
 
 // quoted gives the text in quotes that begins body, "'" or '"', without its quotes, and what
-// follows it on the line. escaped is true when the quotes hold an escape, which the reader does
-// not decode; closed is false when the text does not close on the line, or holds a backslash that
-// YAML does not write as an escape.
+// follows it on the line. In single quotes a backslash is a character of the text and two
+// apostrophes one apostrophe; in double quotes a backslash begins an escape. escaped is true
+// when the quotes hold one, which the reader does not decode; closed is false when the text does
+// not close on the line or holds a backslash that YAML does not write as an escape in double
+// quotes.
 func quoted(body string) (text, rest string, escaped, closed bool) {
 	quote := body[0]
 	var t strings.Builder
@@ -601,7 +618,7 @@ func quoted(body string) (text, rest string, escaped, closed bool) {
 			}
 			return t.String(), body[i+1:], escaped, true
 		}
-		if c != '\\' {
+		if c != '\\' || quote == '\'' {
 			t.WriteByte(c)
 			continue
 		}
@@ -624,7 +641,7 @@ func escape(s string) []byte {
 	if strings.ContainsRune("0abtnvfre N_LP\"/\\", rune(s[1])) {
 		return []byte(s[:2])
 	}
-	width := 0
+	var width int
 	switch s[1] {
 	case 'x':
 		width = 2
@@ -632,6 +649,8 @@ func escape(s string) []byte {
 		width = 4
 	case 'U':
 		width = 8
+	default:
+		return nil
 	}
 	if len(s) < 2+width {
 		return nil
@@ -735,15 +754,16 @@ func (f *flowText) node() *node {
 			}
 			start := f.i
 			key := f.node()
+			f.keyInBraces(key, f.s[start:], mp)
 			var value *node
 			if !f.at(':') {
 				f.bad("an entry of a mapping in braces that no colon follows")
 			} else {
 				f.i++
-				quotedKey := strings.ContainsRune("'\"[{", rune(f.s[start]))
-				if !quotedKey && f.i < len(f.s) && !strings.ContainsRune(" ,]}", rune(f.s[f.i])) {
-					f.bad("a colon that no space follows after a plain key in braces: YAML reads " +
-						"it as part of the key")
+				plainKey := !strings.ContainsRune("'\"[{", rune(f.s[start]))
+				if plainKey && f.i < len(f.s) && !strings.ContainsRune(" ,]}", rune(f.s[f.i])) {
+					f.bad("a colon that no space follows after a plain key in braces, which the reader " +
+						"does not read")
 				} else if f.spaces() && f.s[f.i] != ',' && f.s[f.i] != '}' {
 					value = f.node()
 				}
@@ -755,6 +775,28 @@ func (f *flowText) node() *node {
 		}
 	}
 	return f.scalar()
+}
+
+// keyInBraces notes the line unreadable when key, read from where text begins in a mapping in
+// braces, is no key the reader reads: a node that is no text, a text in quotes with an escape, a
+// merge key, or a key the mapping mp holds already.
+func (f *flowText) keyInBraces(key *node, text string, mp *node) {
+	switch {
+	case key == nil || key.kind != aScalar:
+		f.bad("a key of a mapping in braces that is no text")
+		return
+	case text[0] == '\'' || text[0] == '"':
+		if _, _, escaped, _ := quoted(text); escaped {
+			f.bad("a key in quotes with an escape, which the reader does not decode")
+			return
+		}
+	}
+	switch {
+	case key.text == "<<":
+		f.bad("a merge key")
+	case len(mp.named(key.text)) > 0:
+		f.bad("a key written twice in one mapping")
+	}
 }
 
 // more reports whether a comma follows, so that another entry comes after it. The closing
@@ -777,9 +819,10 @@ func (f *flowText) more(ending byte) bool {
 }
 
 // plainInFlow reports whether the character at i of a text in brackets or in braces goes on
-// making a plain text: a plain text there runs on past spaces, and ends at a comma, at a question
-// mark, at a bracket or a brace, at a colon, or at a comment, as the parsers of YAML read it. A
-// text with a colon in it is then not read, since what follows the colon stands where the reader
+// making a plain text: a plain text there runs on past spaces, and the reader ends it at a comma,
+// at a question mark, at a bracket or a brace, at a colon, or at a comment. The parsers of YAML
+// end it at each of these but the colon, which they keep inside a text when no space follows it;
+// so a text with a colon in it is not read, since what follows the colon stands where the reader
 // expects a comma or a closing bracket.
 func plainInFlow(s string, i int) bool {
 	if strings.ContainsRune(",?[]{}:", rune(s[i])) {
@@ -801,7 +844,7 @@ func (f *flowText) scalar() *node {
 		if escaped {
 			text = ""
 		}
-		return &node{kind: aScalar, text: text, line: f.n + 1}
+		return &node{kind: aScalar, text: text, escaped: escaped, line: f.n + 1}
 	}
 	if why := notPlain(f.s[f.i:], f.i); why != "" {
 		f.bad(why)
@@ -816,6 +859,9 @@ func (f *flowText) scalar() *node {
 	f.i = end
 	if text == "" {
 		f.bad("an entry of a list or of a mapping in brackets or in braces that is empty")
+	}
+	if isNull(text) {
+		return nil // as YAML reads it
 	}
 	return &node{kind: aScalar, text: text, line: f.n + 1}
 }

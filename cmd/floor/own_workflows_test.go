@@ -63,7 +63,8 @@ func TestInitPinsTheActionsTheOwnWorkflowsRun(t *testing.T) {
 	})
 }
 
-// proofsFile is the file of the proofs, which each message of the second test begins with.
+// proofsFile is the name of the file of the proofs, which the messages of the second test that
+// name a line of it begin with.
 const proofsFile = "proofs.yml"
 
 // threeSystems is the os of the matrix of the proofs, the three systems the proofs run on, Linux,
@@ -102,16 +103,17 @@ func theActionsInitPinsRunInTheProofs(t *testing.T, text string) {
 	runs := one(t, proofs.value, "runs-on", "the job proofs")
 	if runs.value.word() != "${{ matrix.os }}" {
 		t.Errorf("%s:%d: the proofs run on %s, not on the os of their matrix", name, runs.key.line,
-			valued(runs))
+			listed(runs))
 	}
 	for _, gate := range proofs.value.named("if") {
 		t.Errorf("%s:%d: an if gates the proofs: %s", name, gate.key.line, written(gate))
 	}
 	strategy := one(t, proofs.value, "strategy", "the job proofs")
 	matrix := one(t, strategy.value, "matrix", "the strategy of the proofs")
-	// An exclude that is nothing or an empty list excludes no cell; any other one does.
+	// An exclude that is nothing, an empty list, an empty mapping or an empty text excludes no
+	// cell, as the parsers of YAML count it; any other one does.
 	for _, cells := range matrix.value.named("exclude") {
-		if cells.value != nil && (cells.value.kind != aSequence || len(cells.value.items) > 0) {
+		if excludes(cells.value) {
 			t.Errorf("%s:%d: the matrix of the proofs excludes cells: %s", name, cells.key.line,
 				written(cells))
 		}
@@ -136,7 +138,15 @@ func theActionsInitPinsRunInTheProofs(t *testing.T, text string) {
 	conditions := map[string]pair{}
 	for _, step := range steps.value.items {
 		if step == nil || step.kind != aMapping {
-			continue // a step that is not a mapping holds no uses the reader reads
+			// A step that is not a mapping holds no uses the reader reads; GitHub Actions refuses
+			// it, and so does the test.
+			at := steps.key.line
+			if step != nil {
+				at = step.line
+			}
+			t.Errorf("%s:%d: a step of the proofs is not written as keys, which GitHub Actions refuses",
+				name, at)
+			continue
 		}
 		uses, condition := pair{}, pair{}
 		for _, p := range step.pairs {
@@ -170,9 +180,10 @@ func theActionsInitPinsRunInTheProofs(t *testing.T, text string) {
 	})
 }
 
-// compared gives the text the uses entry of a step is compared by, and "" when the step has none
-// the reader reads: everything after the colon on the line of a key of a block mapping, or, in a
-// mapping in braces, "{" and the text of the value.
+// compared gives the text the uses entry of a step is compared by: everything after the colon on
+// the line of a key of a block mapping, or, in a mapping in braces, "{" and the text of the
+// value. It gives "" when there is nothing to compare: no uses entry, or one whose value is no
+// text, or a text that runs over lines or is nothing.
 func compared(uses pair) string {
 	switch {
 	case uses.key == nil || uses.key.text != "uses" || uses.value == nil || uses.value.over:
@@ -287,10 +298,13 @@ func written(p pair) string {
 	return p.key.text + ": " + p.rest
 }
 
-// valued gives the value of an entry for a message: what stands after the colon on the line of
-// the key, or, when nothing does, the text of the value in quotes, or "nothing".
+// valued gives, for a message, the value of an entry whose value is no list: what stands after
+// the colon on the line of the key, or, when nothing does, the text of the value in quotes, or
+// "nothing". A text in quotes with an escape says so, since the reader does not decode it.
 func valued(p pair) string {
 	switch {
+	case p.rest != "" && p.value != nil && p.value.escaped:
+		return p.rest + " (a text in quotes with an escape, which the reader does not decode)"
 	case p.rest != "":
 		return p.rest
 	case p.value != nil && p.value.kind == aScalar && p.value.text != "":
@@ -299,17 +313,40 @@ func valued(p pair) string {
 	return "nothing"
 }
 
-// listed gives the value of an entry for a message: a list as its texts in brackets, anything
-// else as valued gives it.
+// listed gives the value of an entry for a message: a list as the texts of its items in brackets
+// (nothing for an item that is nothing, a text in quotes with an escape named so, and "" for any
+// other item that is no text on one line), anything else as valued gives it.
 func listed(p pair) string {
 	if p.value == nil || p.value.kind != aSequence {
 		return valued(p)
 	}
 	var texts []string
 	for _, item := range p.value.items {
-		texts = append(texts, item.word())
+		switch {
+		case item == nil:
+			texts = append(texts, "nothing")
+		case item.escaped:
+			texts = append(texts, "a text in quotes with an escape")
+		default:
+			texts = append(texts, item.word())
+		}
 	}
 	return bracketed(texts)
+}
+
+// excludes reports whether the value of an exclude holds anything: an item of a list, an entry
+// of a mapping, or a text that is not empty. A text in quotes with an escape counts as one, since
+// the reader does not decode it.
+func excludes(n *node) bool {
+	switch {
+	case n == nil:
+		return false
+	case n.kind == aSequence:
+		return len(n.items) > 0
+	case n.kind == aMapping:
+		return len(n.pairs) > 0
+	}
+	return n.escaped || n.over || n.word() != ""
 }
 
 // bracketed gives the texts in brackets, one after the other with a comma and a space.
