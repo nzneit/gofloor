@@ -135,11 +135,11 @@ const (
 )
 
 // WriteUsage is for a command line gofloor does not accept: it writes the
-// usage lines usage names, the valid check names, and "Result: ERROR (<cause>)".
+// usage lines u names, the valid check names, and "Result: ERROR (<cause>)".
 // Returns 2.
-func WriteUsage(w io.Writer, usage Usage, valid []string, cause string) int {
+func WriteUsage(w io.Writer, u Usage, valid []string, cause string) int {
 	var lines []string
-	switch usage {
+	switch u {
 	case UsageAll:
 		lines = append(lines, "Usage: go tool floor check [check ...]", "       go tool floor fix", "       go tool floor init [--profile strict]")
 	case UsageInit:

@@ -35,7 +35,7 @@ func evidenceRepo(tb testing.TB) string {
 }
 
 // evidenceName gives the name for the output of the copy evidenceRepo names; it
-// skips t, saying so, when FLOOR_EVIDENCE_NAME is empty (9.6).
+// skips tb, saying so, when FLOOR_EVIDENCE_NAME is empty (9.6).
 func evidenceName(tb testing.TB) string {
 	tb.Helper()
 	name := os.Getenv("FLOOR_EVIDENCE_NAME")

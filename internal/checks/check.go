@@ -21,8 +21,8 @@ import (
 // rule 1: "ok", "FAIL", "gap", "not run", "error", "unverified".
 type Outcome int
 
-// The outcomes, in that order; OK is the zero value. No check gives
-// Unverified; compromised does (6.4).
+// The outcomes, in that order; OK is the zero value. No check before
+// compromised gives Unverified; compromised does (6.4).
 const (
 	OK Outcome = iota
 	Fail

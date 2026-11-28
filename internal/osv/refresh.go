@@ -28,7 +28,8 @@ var castagnoli = crc32.MakeTable(crc32.Castagnoli)
 // its records; false with fail nil: the server's file equals the archive on
 // disk. fail: the refresh failed and the archive is as it was; its Proxy is
 // set only when a request was sent, and Load sets LastSuccess. stateErr: it
-// succeeded and its time was not written.
+// succeeded and its time was not written. It is the last result, after fail,
+// because a function's error goes last.
 func refresh(ctx context.Context, s Source, c *client, now time.Time) (recs []record, replaced bool, fail *Failure, stateErr error) {
 	limit := s.opts.withDefaults().totalTimeout
 	ctx, cancel := context.WithTimeoutCause(ctx, limit, fmt.Errorf("the refresh took longer than %v", limit))

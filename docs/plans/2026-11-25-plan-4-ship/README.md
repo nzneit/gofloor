@@ -1083,10 +1083,9 @@ differ from this section, this section says what the code does.
   lines. It supersedes UU46.
 - **UU53.** The standing question is answered: who writes fix code is the controller's to choose
   by round, by safety: the implementer from a ruling, or a patch of the controller's tried first.
-  Made by: the controller, at task 18's completion. Why: the user said "Use whatever is most
-  convenient for the fix code", and each round's safer way depends on whether a text is fixed by
-  the plan.
-  Cost if wrong: none beyond the round; the ledger says which way each round took.
+  Made by: task 18's close. Why: the user said "Use whatever is most convenient for the fix
+  code", and each round's safer way depends on whether a text is fixed by the plan. Cost if
+  wrong: none beyond the round; the ledger says which way each round took.
 - **UU54.** In the ledger's five rows that are not lint rows, a repository's time is the sum of
   its modules' medians from the times table. Made by: task 19's run. Why: gofloor checks the
   modules one after another and the table prints one row per module; the first adopter has two.
@@ -1252,7 +1251,7 @@ differ from this section, this section says what the code does.
   without its architecture. Task 21's own commit stands.
 - **UU81.** The review of the whole branch is mended in one fix wave before the last push: nine
   entries of this section, the comments the branch had made false, the reasons of six ignored
-  closes put beside their lines, six names, every citation of a working paper's number or of a
+  closes put beside their lines, five names, every citation of a working paper's number or of a
   plan's name in the Go files of `cmd/` and `internal/`, and the three texts deferred by UU80 and
   by task 19's review. Made by: the whole-branch reviews of two, before push 4. Why: a reader of
   the repository cannot open a working paper, and a comment that is partly false is false.
@@ -1278,9 +1277,13 @@ differ from this section, this section says what the code does.
   are reported and never rewritten. Made by: the whole-branch review A. Why: each has been read by
   a reviewer (UU76). Cost if wrong: three messages less plain than the rules ask.
 - **UU87.** The implementer of this fix wave runs at the highest effort the tier allows, by
-  UU53's standing word on the fix code. Made by: the controller, before the wave. Why: one
-  commit of about seventy edits in about thirty files, with one rename. Cost if wrong: more
-  minutes of one agent.
+  UU53's standing word on the fix code. Made by: the fix wave of UU81, before its implementer was
+  chosen. Why: one commit of about seventy edits in about thirty files, with one rename. Cost if
+  wrong: more minutes of one agent.
+- **UU88.** The parameter `u` of `WriteUsage` keeps the name the plan's Interfaces block
+  gives, as `Failed` does (UU85); UU81's six names are five. Made by: the re-review of the
+  fix wave: B's finding. Why: a name the plan's Interfaces block gives is the plan's own text.
+  Cost if wrong: one parameter's name.
 
 ## Spec wording this plan assumes
 
