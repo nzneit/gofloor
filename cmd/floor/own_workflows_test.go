@@ -50,6 +50,52 @@ func TestInitPinsTheActionsTheOwnWorkflowsRun(t *testing.T) {
 	if workflows == 0 {
 		t.Fatalf("%s holds no workflow", folder)
 	}
+	eachInitUse(t, func(action, value string) {
+		before, there := pins[action]
+		switch {
+		case !there:
+			t.Errorf("init pins %s as %q; no workflow of gofloor uses it", action, value)
+		case before != value:
+			t.Errorf("init pins %s as %q; gofloor's own workflows pin it as %q", action, value, before)
+		}
+	})
+}
+
+// TestTheActionsInitPinsRunInTheProofs holds every action of the workflow init writes to a step
+// of the proofs, which run on Linux, macOS and Windows with the two releases (9.4): an action
+// that ran on one system only would be given to an adopter unproven on the others.
+func TestTheActionsInitPinsRunInTheProofs(t *testing.T) {
+	path := filepath.Join(floortest.ModuleRoot(t), ".github", "workflows", "proofs.yml")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	for _, system := range []string{"ubuntu-24.04", "macos-15", "windows-2022"} {
+		if !strings.Contains(text, system) {
+			t.Errorf("the proofs do not name the runner %s", system)
+		}
+	}
+	run := map[string]bool{} // the value of each uses line of the proofs
+	for line := range strings.SplitSeq(text, "\n") {
+		if value, ok := usesValue(line); ok {
+			run[value] = true
+		}
+	}
+	if len(run) == 0 {
+		t.Fatal("the proofs use no action")
+	}
+	eachInitUse(t, func(action, value string) {
+		if !run[value] {
+			t.Errorf("the proofs do not run the step init writes for %s", action)
+		}
+	})
+}
+
+// eachInitUse calls do with the action's name and the value of every uses line of the workflow
+// init writes, and fails the test when the workflow uses no action.
+func eachInitUse(t *testing.T, do func(action, value string)) {
+	t.Helper()
 	used := 0
 	for line := range strings.SplitSeq(string(scaffold.Workflow(false, "")), "\n") {
 		value, ok := usesValue(line)
@@ -57,16 +103,8 @@ func TestInitPinsTheActionsTheOwnWorkflowsRun(t *testing.T) {
 			continue
 		}
 		used++
-		action := pinnedAction(t, "init", value)
-		if action == "" {
-			continue
-		}
-		before, there := pins[action]
-		switch {
-		case !there:
-			t.Errorf("init pins %s as %q; no workflow of gofloor uses it", action, value)
-		case before != value:
-			t.Errorf("init pins %s as %q; gofloor's own workflows pin it as %q", action, value, before)
+		if action := pinnedAction(t, "init", value); action != "" {
+			do(action, value)
 		}
 	}
 	if used == 0 {
