@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -62,78 +63,127 @@ func TestInitPinsTheActionsTheOwnWorkflowsRun(t *testing.T) {
 	})
 }
 
-// threeSystems is the line of the matrix of the proofs that names the three systems the proofs
-// run on, Linux, macOS and Windows (9.4): the os of the matrix, as the file writes it.
-const threeSystems = "[ubuntu-24.04, macos-15, windows-2022]"
+// proofsFile is the file of the proofs, which each message of the second test begins with.
+const proofsFile = "proofs.yml"
+
+// threeSystems is the os of the matrix of the proofs, the three systems the proofs run on, Linux,
+// macOS and Windows (9.4), in the order of the alphabet.
+var threeSystems = []string{"macos-15", "ubuntu-24.04", "windows-2022"}
 
 // TestTheActionsInitPinsRunInTheProofs holds every action of the workflow init writes to a step
 // of the job proofs of the proofs (9.4) that no if gates, in a job that no if gates, that runs on
 // the os of its matrix, and whose matrix names the three systems and excludes no cell: an action
 // that ran on one system only would be given to an adopter unproven on the others. The file is
-// read by its lines, and a line written in a way the reader does not read fails the test.
+// read by a small reader of the YAML it is written in, and a line the reader does not read fails
+// the test.
 func TestTheActionsInitPinsRunInTheProofs(t *testing.T) {
 	path := filepath.Join(floortest.ModuleRoot(t), ".github", "workflows", "proofs.yml")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := workflow{t, "proofs.yml", structure(string(data))}
-	for _, l := range w.lines {
-		if l.unreadable() {
-			t.Errorf("%s:%d: a line the reader does not read: %s", w.name, l.n, strings.TrimSpace(l.text))
+	theActionsInitPinsRunInTheProofs(t, string(data))
+}
+
+// theActionsInitPinsRunInTheProofs fails t for each way the text of the proofs fails what the
+// test above holds.
+func theActionsInitPinsRunInTheProofs(t *testing.T, text string) {
+	t.Helper()
+	const name = proofsFile
+	root, unreadable := readYAML(text)
+	if len(unreadable) > 0 {
+		for _, u := range unreadable {
+			t.Errorf("%s:%s", name, u)
+		}
+		return
+	}
+	jobs := one(t, root, "jobs", "the file")
+	proofs := one(t, jobs.value, "proofs", "the jobs")
+	runs := one(t, proofs.value, "runs-on", "the job proofs")
+	if runs.value.word() != "${{ matrix.os }}" {
+		t.Errorf("%s:%d: the proofs run on %s, not on the os of their matrix", name, runs.key.line,
+			valued(runs))
+	}
+	for _, gate := range proofs.value.named("if") {
+		t.Errorf("%s:%d: an if gates the proofs: %s", name, gate.key.line, written(gate))
+	}
+	strategy := one(t, proofs.value, "strategy", "the job proofs")
+	matrix := one(t, strategy.value, "matrix", "the strategy of the proofs")
+	// An exclude that is nothing or an empty list excludes no cell; any other one does.
+	for _, cells := range matrix.value.named("exclude") {
+		if cells.value != nil && (cells.value.kind != aSequence || len(cells.value.items) > 0) {
+			t.Errorf("%s:%d: the matrix of the proofs excludes cells: %s", name, cells.key.line,
+				written(cells))
 		}
 	}
-	_, jobs := w.entry(w.lines, "jobs")
-	_, job := w.entry(jobs, "proofs")
-	if runs, _ := w.entry(job, "runs-on"); runs.value() != "${{ matrix.os }}" {
-		t.Errorf("%s:%d: the proofs run on %s, not on the os of their matrix", w.name, runs.n,
-			shown(runs.value()))
+	os := one(t, matrix.value, "os", "the matrix of the proofs")
+	if !threeSystemsEach(os.value) {
+		t.Errorf("%s:%d: the os of the matrix is %s, not the three systems %s", name, os.key.line,
+			listed(os), bracketed(threeSystems))
 	}
-	w.none(job, "if", "an if gates the proofs")
-	_, strategy := w.entry(job, "strategy")
-	_, matrix := w.entry(strategy, "matrix")
-	w.none(matrix, "exclude", "the matrix of the proofs excludes cells")
-	if systems, _ := w.entry(matrix, "os"); systems.value() != threeSystems {
-		t.Errorf("%s:%d: the os of the matrix is %s, not exactly %s, the three systems", w.name,
-			systems.n, shown(systems.value()), threeSystems)
+	steps := one(t, proofs.value, "steps", "the job proofs")
+	if steps.value == nil || steps.value.kind != aSequence {
+		t.Fatalf("%s:%d: the steps of the proofs are not a list", name, steps.key.line)
 	}
-	_, steps := w.entry(job, "steps")
-	if len(entries(steps)) == 0 {
-		t.Fatalf("%s: the job proofs has no step", w.name)
+	if len(steps.value.items) == 0 {
+		t.Fatalf("%s: the job proofs has no step", name)
 	}
-	run := map[string]bool{}   // the value of the uses line of each step that no if gates
-	gate := map[string]wline{} // the value of a gated step's uses line: the line of its if
-	for _, i := range entries(steps) {
-		value, condition := "", wline{}
-		for _, l := range w.itemKeys(steps, i) {
-			switch key, v := l.field(); key {
+	// For each way a step writes the uses of an action, the entry of its if when every step that
+	// writes it so is gated, and a pair without a key when one is not: a step that no if gates is
+	// what the test asks for, whichever of the steps that write the pin it is. A step written as
+	// keys is keyed by everything that stands after the colon on the line of the key; a step in
+	// braces by the text of its value, since nothing stands after the colon there.
+	conditions := map[string]pair{}
+	for _, step := range steps.value.items {
+		if step == nil || step.kind != aMapping {
+			continue // a step that is not a mapping holds no uses the reader reads
+		}
+		uses, condition := pair{}, pair{}
+		for _, p := range step.pairs {
+			switch p.key.text {
 			case "uses":
-				value = strings.Join(strings.Fields(v), " ")
+				uses = p
 			case "if":
-				condition = l
+				condition = p
 			}
 		}
-		if value == "" {
-			continue
-		}
-		if condition.text == "" {
-			run[value] = true
-		} else if _, there := gate[value]; !there {
-			gate[value] = condition
+		if key := compared(uses); key != "" {
+			if before, there := conditions[key]; !there || before.key != nil {
+				conditions[key] = condition
+			}
 		}
 	}
 	eachInitUse(t, func(action, value string) {
-		l, gated := gate[value]
-		if run[value] {
+		condition, there := conditions[value]
+		if !there {
+			condition, there = conditions["{"+strings.Fields(value)[0]]
+		}
+		if there && condition.key == nil {
 			return
 		}
-		if gated {
-			t.Errorf("%s:%d: an if gates the step of the proofs that runs %s: %s", w.name, l.n, action,
-				strings.TrimSpace(l.text))
+		if there {
+			t.Errorf("%s:%d: an if gates the step of the proofs that runs %s: %s", name, condition.key.line,
+				action, written(condition))
 			return
 		}
 		t.Errorf("the proofs do not run the step init writes for %s", action)
 	})
+}
+
+// compared gives the text the uses entry of a step is compared by, and "" when the step has none
+// the reader reads: everything after the colon on the line of a key of a block mapping, or, in a
+// mapping in braces, "{" and the text of the value.
+func compared(uses pair) string {
+	switch {
+	case uses.key == nil || uses.key.text != "uses" || uses.value == nil || uses.value.over:
+		return ""
+	case uses.braces:
+		if text := uses.value.word(); text != "" {
+			return "{" + text
+		}
+		return ""
+	}
+	return fields(uses.rest)
 }
 
 // eachInitUse calls do with the action's name and the value of each uses line of the workflow
@@ -194,287 +244,73 @@ func pinnedAction(t *testing.T, where, value string) string {
 	return action
 }
 
-// workflow is one of gofloor's workflow files as the second test reads it: by its lines and not
-// parsed, since gofloor has no YAML parser. An entry is a line "key: value", or an item of a
-// list, "-" alone or "- " and what an entry may hold. The body of an entry is what belongs to it
-// on the lines after it, and a block is a body: the entries of a block are its lines indented as
-// its first line.
-type workflow struct {
-	t     *testing.T
-	name  string // the file's name, which each message begins with
-	lines []wline
-}
-
-// wline is a line of a workflow's text that may hold a key or a list item.
-type wline struct {
-	n    int    // its number in the file, from 1
-	text string // the line, without its line end
-}
-
-// structure gives the lines of a workflow's text that may hold a key or a list item: not blank,
-// not a comment, and not the content of a block scalar. The content of a block scalar, "|" or
-// ">" and the like, stands after its header on lines indented deeper than the key it is the
-// value of, as deep as its first line or deeper.
-func structure(text string) []wline {
-	var lines []wline
-	after, content := -1, -1 // after a header: the column of its key; in content: its indentation
-	n := 0
-	for line := range strings.SplitSeq(text, "\n") {
-		n++
-		line = strings.TrimSuffix(line, "\r")
-		trimmed := strings.TrimSpace(line)
-		if trimmed == "" {
-			continue
-		}
-		l := wline{n, line}
-		if content >= 0 {
-			if l.depth() >= content {
-				continue
-			}
-			content = -1
-		}
-		if strings.HasPrefix(trimmed, "#") {
-			continue
-		}
-		if after >= 0 {
-			if l.depth() <= after {
-				after = -1
-			} else {
-				content, after = l.depth(), -1
-				continue
-			}
-		}
-		if _, ok := l.scalar(); ok {
-			switch {
-			case l.key() != "":
-				after = l.column()
-			case l.dash():
-				after = l.depth()
-			case len(lines) > 0:
-				after = lines[len(lines)-1].column()
-			}
-		}
-		lines = append(lines, l)
+// one gives the one entry of the mapping n whose key is key, and fails t when n is not written as
+// keys or holds another number of them; where names n in the message.
+func one(t *testing.T, n *node, key, where string) pair {
+	t.Helper()
+	if n == nil || n.kind != aMapping {
+		t.Fatalf("%s: %s is not written as keys, where %q is expected", proofsFile, where, key)
 	}
-	return lines
-}
-
-// depth is the line's indentation, in spaces.
-func (l wline) depth() int { return len(l.text) - len(strings.TrimLeft(l.text, " ")) }
-
-// node gives the line without its indentation and without a list dash before what it holds.
-func (l wline) node() string { return strings.TrimPrefix(strings.TrimLeft(l.text, " "), "- ") }
-
-// dash reports whether a list dash stands before what the line holds.
-func (l wline) dash() bool { return strings.HasPrefix(strings.TrimLeft(l.text, " "), "- ") }
-
-// column is where the first character of what the line holds stands: after the indentation,
-// a list dash and the spaces after it.
-func (l wline) column() int {
-	i := l.depth()
-	if i < len(l.text) && l.text[i] == '-' {
-		i++
+	found := n.named(key)
+	if len(found) != 1 {
+		t.Fatalf("%s: %d keys named %q in %s, where one is expected", proofsFile, len(found), key, where)
 	}
-	for i < len(l.text) && l.text[i] == ' ' {
-		i++
-	}
-	return i
+	return found[0]
 }
 
-// field gives the key and the value of the line, "key: value", the key without the quotes around
-// it, and "", "" when the line holds no key. A key is followed by a colon and then by a space or
-// by the line's end.
-func (l wline) field() (key, value string) {
-	node := l.node()
-	if i := strings.Index(node, ":"); i > 0 && (i+1 == len(node) || node[i+1] == ' ') {
-		return unquote(strings.TrimSpace(node[:i])), strings.TrimSpace(node[i+1:])
-	}
-	return "", ""
-}
-
-// key gives the line's key, and "" when the line has none.
-func (l wline) key() string {
-	key, _ := l.field()
-	return key
-}
-
-// value gives the line's value, and "" when the line has none.
-func (l wline) value() string {
-	_, value := l.field()
-	return value
-}
-
-// scalar gives the header of the block scalar the line opens, and false when it opens none:
-// "|" or ">" and the like, as the value of the line's key, or alone on the line.
-func (l wline) scalar() (string, bool) {
-	text := l.node()
-	if key, value := l.field(); key != "" {
-		text = value
-	}
-	if strings.HasPrefix(text, "|") || strings.HasPrefix(text, ">") {
-		return text, true
-	}
-	return "", false
-}
-
-// unreadable reports whether the line is written in a way the reader does not read, so that the
-// test fails on it instead of reading it as something else: an explicit key ("? key", ": value"),
-// a node that begins with an anchor, an alias or a tag, a merge key, a block scalar with an
-// indentation indicator, or brackets, braces or quotes left open at the line's end.
-func (l wline) unreadable() bool {
-	text := l.node()
-	if text == "" {
+// threeSystemsEach reports whether n is a list of the three systems, each once, in whatever order
+// they stand.
+func threeSystemsEach(n *node) bool {
+	if n == nil || n.kind != aSequence || len(n.items) != len(threeSystems) {
 		return false
 	}
-	header, _ := l.scalar()
+	var seen []string
+	for _, item := range n.items {
+		if item.word() == "" {
+			return false
+		}
+		seen = append(seen, item.word())
+	}
+	slices.Sort(seen)
+	return slices.Equal(seen, threeSystems)
+}
+
+// fields gives s with each run of spaces as one space and no space at its ends.
+func fields(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// written gives an entry of a mapping for a message: its key and, when something stands after the
+// colon on the line of the key, that.
+func written(p pair) string {
+	if p.rest == "" {
+		return p.key.text + ":"
+	}
+	return p.key.text + ": " + p.rest
+}
+
+// valued gives the value of an entry for a message: what stands after the colon on the line of
+// the key, or, when nothing does, the text of the value in quotes, or "nothing".
+func valued(p pair) string {
 	switch {
-	case strings.ContainsRune("?:&*!", rune(text[0])), l.key() == "<<":
-		return true
-	case strings.ContainsAny(header[:min(3, len(header))], "0123456789"):
-		return true
+	case p.rest != "":
+		return p.rest
+	case p.value != nil && p.value.kind == aScalar && p.value.text != "":
+		return fmt.Sprintf("%q", p.value.text)
 	}
-	return open(text)
+	return "nothing"
 }
 
-// open reports whether brackets, braces or quotes are left open at the end of text: a text in
-// brackets or in braces that runs past the line's end, or a quoted text that does. A quote opens
-// a text at the start, after "[", "{" or ",", or after the colon of a key, not in the middle of
-// a plain text; what follows " #" is a comment and is not looked at.
-func open(text string) bool {
-	depth := 0
-	quote := byte(0)
-	boundary := true // whether a quoted text may begin where the scan is
-	for i := 0; i < len(text); i++ {
-		c := text[i]
-		switch {
-		case quote != 0:
-			if c == '\\' && quote == '"' {
-				i++
-			} else if c == quote {
-				quote = 0
-			}
-		case c == ' ':
-		case c == '#' && (boundary || text[i-1] == ' '):
-			return depth > 0
-		case c == '[' || c == '{':
-			depth++
-			boundary = true
-		case c == ']' || c == '}':
-			depth--
-			boundary = false
-		case c == ',' || c == ':' && (i+1 == len(text) || text[i+1] == ' '):
-			boundary = true
-		case c == '\'' || c == '"':
-			if boundary {
-				quote = c
-			}
-			boundary = false
-		default:
-			boundary = false
-		}
+// listed gives the value of an entry for a message: a list as its texts in brackets, anything
+// else as valued gives it.
+func listed(p pair) string {
+	if p.value == nil || p.value.kind != aSequence {
+		return valued(p)
 	}
-	return depth > 0 || quote != 0
+	var texts []string
+	for _, item := range p.value.items {
+		texts = append(texts, item.word())
+	}
+	return bracketed(texts)
 }
 
-// entries gives the places, in a block, of the lines that begin an entry of it: those indented as
-// its first line that are not the body of the entry before them.
-func entries(block []wline) []int {
-	var places []int
-	for i := 0; i < len(block); i++ {
-		if block[i].depth() == block[0].depth() {
-			places = append(places, i)
-			i += len(body(block, i))
-		}
-	}
-	return places
-}
-
-// body gives the lines of the entry at i of a block that are the entry's own: those after it
-// that are indented deeper than it, and, for a key with nothing after it on its line, the items
-// of a list indented as it.
-func body(block []wline, i int) []wline {
-	rest := block[i+1:]
-	_, value := block[i].field()
-	list := !block[i].dash() && block[i].key() != "" && value == ""
-	for j, l := range rest {
-		if l.depth() > block[i].depth() || (list && l.depth() == block[i].depth() && l.dash()) {
-			continue
-		}
-		return rest[:j]
-	}
-	return rest
-}
-
-// entry gives the one entry of the block named key and the lines of its body, and fails the test
-// when the block does not hold exactly one entry of that name.
-func (w workflow) entry(block []wline, key string) (wline, []wline) {
-	w.t.Helper()
-	place, count := -1, 0
-	for _, i := range entries(block) {
-		if block[i].key() == key {
-			place, count = i, count+1
-		}
-	}
-	if count != 1 {
-		at := "an empty block"
-		if len(block) > 0 {
-			at = fmt.Sprintf("the block of line %d", block[0].n)
-		}
-		w.t.Fatalf("%s: %d entries named %q in %s, where one is expected", w.name, count, key, at)
-	}
-	return block[place], body(block, place)
-}
-
-// none fails the test, naming the line and what it breaks, for every entry of the block named key.
-func (w workflow) none(block []wline, key, what string) {
-	w.t.Helper()
-	for _, i := range entries(block) {
-		if block[i].key() == key {
-			w.t.Errorf("%s:%d: %s: %s", w.name, block[i].n, what, strings.TrimSpace(block[i].text))
-		}
-	}
-}
-
-// itemKeys gives the lines that hold the keys of the item at i of a list: the item's own line
-// and, when the item has lines of its own, those at the column of what the item's line holds, or,
-// after a dash alone, at the indentation of the first of them. The keys of an item stand in one
-// column and what stands under one of them is deeper; a line to the left of that column, where
-// valid YAML holds none, fails the test.
-func (w workflow) itemKeys(block []wline, i int) []wline {
-	w.t.Helper()
-	own := body(block, i)
-	lines := block[i : i+1 : i+1]
-	if len(own) == 0 {
-		return lines
-	}
-	column := own[0].depth()
-	if block[i].key() != "" {
-		column = block[i].column()
-	}
-	for _, l := range own {
-		switch {
-		case l.depth() < column:
-			w.t.Errorf("%s:%d: a line the reader does not read: %s", w.name, l.n, strings.TrimSpace(l.text))
-		case l.depth() == column:
-			lines = append(lines, l)
-		}
-	}
-	return lines
-}
-
-// shown gives a value for a message: the value in quotes, or a word in its place when nothing
-// stands after the key on its line, since what stands below it is not read.
-func shown(value string) string {
-	if value == "" {
-		return "(nothing after the key on its line: what stands below it is not read)"
-	}
-	return fmt.Sprintf("%q", value)
-}
-
-// unquote gives s without the quotes around it, when a matching pair encloses all of it.
-func unquote(s string) string {
-	if len(s) >= 2 && (s[0] == '\'' || s[0] == '"') && s[len(s)-1] == s[0] {
-		return s[1 : len(s)-1]
-	}
-	return s
-}
+// bracketed gives the texts in brackets, one after the other with a comma and a space.
+func bracketed(texts []string) string { return "[" + strings.Join(texts, ", ") + "]" }
