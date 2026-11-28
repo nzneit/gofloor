@@ -25,7 +25,24 @@
       "reason": "a module file that differs from the code builds differently on another machine.",
       "fix": "go tool floor fix",
       "fixture": "testdata/fixtures/tidy",
-      "expect": ["-require example.com/dep v0.0.0"]
+      "expect": ["-require example.com/dep v0.0.0"],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "time": {"number": 0}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "time": {"number": 0}
+          }
+        ]
+      }
     },
     {
       "rule": "compromised",
@@ -34,7 +51,24 @@
       "defect_class": "a dependency is a module reported as malicious",
       "reason": "a malicious module's code runs with the rights of whoever tests or runs this code, and it was written to do harm.",
       "fixture": "testdata/fixtures/compromised",
-      "expect": ["require example.com/harmless v1.0.0", "MAL-2026-0001 reports example.com/harmless v1.0.0 as malicious and covers: introduced 0, fixed 1.1.0"]
+      "expect": ["require example.com/harmless v1.0.0", "MAL-2026-0001 reports example.com/harmless v1.0.0 as malicious and covers: introduced 0, fixed 1.1.0"],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "time": {"number": 200}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "time": {"number": 200}
+          }
+        ]
+      }
     },
     {
       "rule": "build",
@@ -43,7 +77,24 @@
       "defect_class": "the code does not compile or does not pass go vet",
       "reason": "code that does not compile cannot ship, and vet's findings are mistakes that compile.",
       "fixture": "testdata/fixtures/build-vet",
-      "expect": ["main.go:19:13  show passes lock by value"]
+      "expect": ["main.go:19:13  show passes lock by value"],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "time": {"number": 7000}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "time": {"number": 200}
+          }
+        ]
+      }
     },
     {
       "rule": "errcheck",
@@ -62,7 +113,26 @@
       "fixture": "testdata/fixtures/errcheck",
       "expect": [
         "errcheck.go:7:14  Error return value of `os.WriteFile` is not checked"
-      ]
+      ],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 189},
+            "read_sample": {"read": 10, "would_fix": 0}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 59},
+            "read_sample": {"read": 10, "would_fix": 10}
+          }
+        ]
+      }
     },
     {
       "rule": "gofumpt",
@@ -75,7 +145,26 @@
       "fixture": "testdata/fixtures/gofumpt",
       "expect": [
         "write.go:7:1  File is not properly formatted"
-      ]
+      ],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 107},
+            "read_sample": {"read": 10, "would_fix": 10}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 12},
+            "read_sample": {"read": 10, "would_fix": 10}
+          }
+        ]
+      }
     },
     {
       "rule": "modernize",
@@ -87,7 +176,26 @@
       "fixture": "testdata/fixtures/modernize",
       "expect": [
         "has.go:5:2  slicescontains: Loop can be simplified using slices.Contains"
-      ]
+      ],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 114},
+            "read_sample": {"read": 10, "would_fix": 10}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 61},
+            "read_sample": {"read": 10, "would_fix": 10}
+          }
+        ]
+      }
     },
     {
       "rule": "noctx",
@@ -99,7 +207,26 @@
       "fixture": "testdata/fixtures/noctx",
       "expect": [
         "noctx.go:7:24  net/http.NewRequest must not be called. use net/http.NewRequestWithContext"
-      ]
+      ],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 69},
+            "read_sample": {"read": 10, "would_fix": 10}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 13},
+            "read_sample": {"read": 10, "would_fix": 10}
+          }
+        ]
+      }
     },
     {
       "rule": "thelper",
@@ -111,7 +238,26 @@
       "fixture": "testdata/fixtures/thelper",
       "expect": [
         "sum_test.go:5:6  test helper function should start from t.Helper()"
-      ]
+      ],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 123},
+            "read_sample": {"read": 10, "would_fix": 10}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 28},
+            "read_sample": {"read": 10, "would_fix": 10}
+          }
+        ]
+      }
     },
     {
       "rule": "forcetypeassert",
@@ -123,7 +269,26 @@
       "fixture": "testdata/fixtures/forcetypeassert",
       "expect": [
         "forcetypeassert.go:5:2  type assertion must be checked"
-      ]
+      ],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 41},
+            "read_sample": {"read": 10, "would_fix": 10}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 61},
+            "read_sample": {"read": 10, "would_fix": 10}
+          }
+        ]
+      }
     },
     {
       "rule": "predeclared",
@@ -135,7 +300,26 @@
       "fixture": "testdata/fixtures/predeclared",
       "expect": [
         "rename.go:6:20  new: shadows predeclared identifier"
-      ]
+      ],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 19},
+            "read_sample": {"read": 10, "would_fix": 10}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 18},
+            "read_sample": {"read": 10, "would_fix": 10}
+          }
+        ]
+      }
     },
     {
       "rule": "unparam",
@@ -150,7 +334,26 @@
       "fixture": "testdata/fixtures/unparam",
       "expect": [
         "greet.go:10:26  format - loud is unused"
-      ]
+      ],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 16},
+            "read_sample": {"read": 10, "would_fix": 7}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 12},
+            "read_sample": {"read": 10, "would_fix": 10}
+          }
+        ]
+      }
     },
     {
       "rule": "staticcheck",
@@ -162,7 +365,26 @@
       "fixture": "testdata/fixtures/staticcheck",
       "expect": [
         "clean.go:7:2  SA4017: TrimSpace doesn't have side effects and its return value is ignored"
-      ]
+      ],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 10},
+            "read_sample": {"read": 10, "would_fix": 10}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 13},
+            "read_sample": {"read": 10, "would_fix": 10}
+          }
+        ]
+      }
     },
     {
       "rule": "errorlint",
@@ -174,7 +396,26 @@
       "fixture": "testdata/fixtures/errorlint",
       "expect": [
         "errorlint.go:12:47  non-wrapping format verb for fmt.Errorf. Use `%w` to format errors"
-      ]
+      ],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 27},
+            "read_sample": {"read": 10, "would_fix": 10}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 4},
+            "read_sample": {"read": 4, "would_fix": 4}
+          }
+        ]
+      }
     },
     {
       "rule": "musttag",
@@ -186,7 +427,26 @@
       "fixture": "testdata/fixtures/musttag",
       "expect": [
         "musttag.go:13:22  the given struct should be annotated with the `json` tag"
-      ]
+      ],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 12},
+            "read_sample": {"read": 10, "would_fix": 10}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
+          }
+        ]
+      }
     },
     {
       "rule": "exhaustive",
@@ -204,7 +464,26 @@
       "fixture": "testdata/fixtures/exhaustive",
       "expect": [
         "exhaustive.go:15:2  missing cases in expression switch: Failed"
-      ]
+      ],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 9},
+            "read_sample": {"read": 9, "would_fix": 9}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 12},
+            "read_sample": {"read": 10, "would_fix": 10}
+          }
+        ]
+      }
     },
     {
       "rule": "dupword",
@@ -216,7 +495,26 @@
       "fixture": "testdata/fixtures/dupword",
       "expect": [
         "conf.go:5:1  Duplicate words (the) found"
-      ]
+      ],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 3},
+            "read_sample": {"read": 3, "would_fix": 3}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
+          }
+        ]
+      }
     },
     {
       "rule": "errchkjson",
@@ -228,7 +526,26 @@
       "fixture": "testdata/fixtures/errchkjson",
       "expect": [
         "errchkjson.go:7:10  Error return value of `encoding/json.Marshal` is not checked"
-      ]
+      ],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 4},
+            "read_sample": {"read": 4, "would_fix": 4}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 3},
+            "read_sample": {"read": 3, "would_fix": 3}
+          }
+        ]
+      }
     },
     {
       "rule": "gocritic",
@@ -240,7 +557,26 @@
       "fixture": "testdata/fixtures/gocritic",
       "expect": [
         "merge.go:5:9  appendAssign: append result not assigned to the same slice"
-      ]
+      ],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 5},
+            "read_sample": {"read": 5, "would_fix": 5}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 6},
+            "read_sample": {"read": 6, "would_fix": 6}
+          }
+        ]
+      }
     },
     {
       "rule": "ineffassign",
@@ -252,7 +588,26 @@
       "fixture": "testdata/fixtures/ineffassign",
       "expect": [
         "label.go:7:2  ineffectual assignment to name"
-      ]
+      ],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 2},
+            "read_sample": {"read": 2, "would_fix": 2}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
+          }
+        ]
+      }
     },
     {
       "rule": "nilerr",
@@ -267,7 +622,26 @@
       "fixture": "testdata/fixtures/nilerr",
       "expect": [
         "nilerr.go:9:3  error is not nil (line 7) but it returns nil"
-      ]
+      ],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 1},
+            "read_sample": {"read": 1, "would_fix": 1}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 6},
+            "read_sample": {"read": 6, "would_fix": 4}
+          }
+        ]
+      }
     },
     {
       "rule": "bodyclose",
@@ -282,7 +656,26 @@
       "fixture": "testdata/fixtures/bodyclose",
       "expect": [
         "bodyclose.go:7:19  response body must be closed"
-      ]
+      ],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 42},
+            "read_sample": {"read": 10, "would_fix": 2}
+          }
+        ]
+      }
     },
     {
       "rule": "makezero",
@@ -297,7 +690,26 @@
       "fixture": "testdata/fixtures/makezero",
       "expect": [
         "makezero.go:7:9  append to slice `out` with non-zero initialized length"
-      ]
+      ],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 4},
+            "read_sample": {"read": 4, "would_fix": 4}
+          }
+        ]
+      }
     },
     {
       "rule": "unused",
@@ -312,7 +724,26 @@
       "fixture": "testdata/fixtures/unused",
       "expect": [
         "slug.go:10:6  func trimDashes is unused"
-      ]
+      ],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 15},
+            "read_sample": {"read": 10, "would_fix": 0}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 4},
+            "read_sample": {"read": 4, "would_fix": 4}
+          }
+        ]
+      }
     },
     {
       "rule": "wastedassign",
@@ -324,7 +755,26 @@
       "fixture": "testdata/fixtures/wastedassign",
       "expect": [
         "pick.go:5:2  assigned to port, but reassigned without using the value"
-      ]
+      ],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 2},
+            "read_sample": {"read": 2, "would_fix": 2}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 2},
+            "read_sample": {"read": 2, "would_fix": 2}
+          }
+        ]
+      }
     },
     {
       "rule": "recvcheck",
@@ -336,7 +786,26 @@
       "fixture": "testdata/fixtures/recvcheck",
       "expect": [
         "recvcheck.go:4:6  the methods of \"Counter\" use pointer receiver and non-pointer receiver."
-      ]
+      ],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 1},
+            "read_sample": {"read": 1, "would_fix": 1}
+          }
+        ]
+      }
     },
     {
       "rule": "copyloopvar",
@@ -348,7 +817,26 @@
       "fixture": "testdata/fixtures/copyloopvar",
       "expect": [
         "copyloopvar.go:8:3  The copy of the 'for' variable \"name\" can be deleted (Go 1.22+)"
-      ]
+      ],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
+          }
+        ]
+      }
     },
     {
       "rule": "durationcheck",
@@ -360,7 +848,26 @@
       "fixture": "testdata/fixtures/durationcheck",
       "expect": [
         "durationcheck.go:7:13  Multiplication of durations: `seconds * time.Second`"
-      ]
+      ],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
+          }
+        ]
+      }
     },
     {
       "rule": "gocheckcompilerdirectives",
@@ -372,7 +879,26 @@
       "fixture": "testdata/fixtures/gocheckcompilerdirectives",
       "expect": [
         "gocheckcompilerdirectives.go:12:1  compiler directive unrecognized: //go:genrate"
-      ]
+      ],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
+          }
+        ]
+      }
     },
     {
       "rule": "goimports",
@@ -385,7 +911,26 @@
       "fixture": "testdata/fixtures/goimports",
       "expect": [
         "shout.go:4:1  File is not properly formatted"
-      ]
+      ],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
+          }
+        ]
+      }
     },
     {
       "rule": "misspell",
@@ -397,7 +942,26 @@
       "fixture": "testdata/fixtures/misspell",
       "expect": [
         "recv.go:3:34  `recieved` is a misspelling of `received`"
-      ]
+      ],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
+          }
+        ]
+      }
     },
     {
       "rule": "nilnesserr",
@@ -409,7 +973,26 @@
       "fixture": "testdata/fixtures/nilnesserr",
       "expect": [
         "nilnesserr.go:16:3  return a nil value error after check error"
-      ]
+      ],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
+          }
+        ]
+      }
     },
     {
       "rule": "nolintlint",
@@ -421,7 +1004,26 @@
       "fixture": "testdata/fixtures/nolintlint",
       "expect": [
         "main.go:10:12  suppression `//nolint:errcheck` gives no reason; the one form is //nolint:<rule> // <reason>, at the end of the line it is for"
-      ]
+      ],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 1},
+            "read_sample": {"read": 1, "would_fix": 1}
+          }
+        ]
+      }
     },
     {
       "rule": "reassign",
@@ -433,7 +1035,26 @@
       "fixture": "testdata/fixtures/reassign",
       "expect": [
         "reassign.go:9:2  reassigning variable ErrNotExist in other package os"
-      ]
+      ],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
+          }
+        ]
+      }
     },
     {
       "rule": "unconvert",
@@ -445,7 +1066,26 @@
       "fixture": "testdata/fixtures/unconvert",
       "expect": [
         "size.go:7:17  unnecessary conversion"
-      ]
+      ],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
+          }
+        ]
+      }
     },
     {
       "rule": "usetesting",
@@ -457,7 +1097,26 @@
       "fixture": "testdata/fixtures/usetesting",
       "expect": [
         "mode_test.go:9:12  os.Setenv() could be replaced by t.Setenv() in TestCurrent"
-      ]
+      ],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0}
+          }
+        ]
+      }
     },
     {
       "rule": "vulnerabilities",
@@ -471,7 +1130,24 @@
         "GO-2026-0201  example.com/parser v1.4.0  FAIL  past grace since 2026-01-19",
         "Called from load.go:9",
         "Fix: go get example.com/parser@v1.4.1"
-      ]
+      ],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "time": {"number": 37100}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "time": {"number": 1800}
+          }
+        ]
+      }
     },
     {
       "rule": "test",
@@ -480,7 +1156,24 @@
       "defect_class": "a test fails, races or depends on the order of tests",
       "reason": "a failing test, a data race or an order dependence is a defect that otherwise ships.",
       "fixture": "testdata/fixtures/test-race",
-      "expect": ["--- FAIL: TestCounter", "race detected"]
+      "expect": ["--- FAIL: TestCounter", "race detected"],
+      "evidence": {
+        "date": "2026-11-27",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "ed08ae8",
+            "toolchain": "toolchain go1.27.3",
+            "time": {"number": 45200}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "time": {"number": 4000}
+          }
+        ]
+      }
     }
   ]
 }

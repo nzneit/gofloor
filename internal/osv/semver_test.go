@@ -40,9 +40,11 @@ func corpus() []string {
 	for _, b := range []string{"2.0.0", "2.0.1", "4.1.2", "1.0.0", "0.1.0", "2.0.0-rc.1", "10.0.0"} {
 		add(b+"+incompatible", b+"+meta", b+"+build.1", b+"+001", b+"+security-01", b+"+a.b-c.d")
 	}
-	pres := []string{"0", "1", "2", "10", "11", "99999999999999999999", "a", "A", "Z", "z", "-", "--", "0a", "a0",
+	pres := []string{
+		"0", "1", "2", "10", "11", "99999999999999999999", "a", "A", "Z", "z", "-", "--", "0a", "a0",
 		"0-0", "-1", "1-", "alpha", "Alpha", "ALPHA", "alpha.0", "alpha.1", "alpha.-", "alpha.beta.gamma",
-		"x.7.z.92", "rc1", "rc.1", "rc.10", "rc.9", "0.0.0", "1.2.3", "pre"}
+		"x.7.z.92", "rc1", "rc.1", "rc.10", "rc.9", "0.0.0", "1.2.3", "pre",
+	}
 	for _, b := range []string{"0.0.0", "1.0.0", "1.2.3", "1.2.4", "2.0.0"} {
 		for _, p := range pres {
 			add(b + "-" + p)
@@ -56,7 +58,8 @@ func corpus() []string {
 // invalid are strings that are not SemVer 2.0.0. The last 18 are the distinct values of the
 // archive of 2026-11-18 that SemVer does not read, and the shorthands it held; the oracle reads
 // some of them, such as "21", only as its shorthand, which shorthand tells apart.
-var invalid = []string{"", "0", "1", "1.2", "0.46", "136", "4.0", "v1.0.0", "V1.0.0", "1.0.0.0", "1.0", "01.0.0",
+var invalid = []string{
+	"", "0", "1", "1.2", "0.46", "136", "4.0", "v1.0.0", "V1.0.0", "1.0.0.0", "1.0", "01.0.0",
 	"1.01.0", "1.0.01", "1.0.0-01", "1.0.0-00", "1.0.0-alpha.01", "1.0.0-", "1.0.0+", "1.0.0-+", "1.0.0-a..b",
 	"1.0.0+a..b", "1.0.0-a.", "1.0.0+a.", "1.0.0-.a", "1.0.0-alpha_beta", "1.0.0-ü", " 1.0.0", "1.0.0 ",
 	"1.0.0\n", "-1.0.0", "1.-1.0", "1.0.-1", "+1.0.0", "1..0", "a.b.c", "1.0.0-alpha+beta+gamma",
@@ -64,7 +67,8 @@ var invalid = []string{"", "0", "1", "1.2", "0.46", "136", "4.0", "v1.0.0", "V1.
 	"0.4", "2.62", "3.4", "1.99", "0.93", "10.0", "6.5",
 	"0.4.4.3", "0.9.1.3", "1.0.25.1", "1.07", "17.06.0-ce", "18.09.8", "19.03.0", "19.03.1", "19.03.11",
 	"19.03.9", "2018-05-19", "21", "2.10-rc2", "2.1-beta.5", "3.0-beta1", "3.6.40.0.0-20260407035653-2f416e5253f1",
-	"4.072", "9.6.0b1"}
+	"4.072", "9.6.0b1",
+}
 
 // TestParseVersionAgreesWithTheOracle: parseVersion accepts exactly what the oracle accepts once
 // "v" is added, less the oracle's shorthands (6.4, The matching).
@@ -105,8 +109,10 @@ func TestCompareVersionsAgreesWithTheOracle(t *testing.T) {
 }
 
 func TestValidVersion(t *testing.T) {
-	for v, want := range map[string]bool{"v1.0.0": true, "v0.0.0-00010101000000-000000000000": true, "v2.0.0+incompatible": true,
-		"1.0.0": false, "v1.2": false, "V1.0.0": false, "": false} {
+	for v, want := range map[string]bool{
+		"v1.0.0": true, "v0.0.0-00010101000000-000000000000": true, "v2.0.0+incompatible": true,
+		"1.0.0": false, "v1.2": false, "V1.0.0": false, "": false,
+	} {
 		if got := ValidVersion(v); got != want {
 			t.Errorf("ValidVersion(%q) = %v, want %v", v, got, want)
 		}
@@ -114,8 +120,10 @@ func TestValidVersion(t *testing.T) {
 }
 
 func TestSemverOrgChainRises(t *testing.T) {
-	chain := []string{"1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-alpha.beta", "1.0.0-beta", "1.0.0-beta.2",
-		"1.0.0-beta.11", "1.0.0-rc.1", "1.0.0", "2.0.0", "2.1.0", "2.1.1"}
+	chain := []string{
+		"1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-alpha.beta", "1.0.0-beta", "1.0.0-beta.2",
+		"1.0.0-beta.11", "1.0.0-rc.1", "1.0.0", "2.0.0", "2.1.0", "2.1.1",
+	}
 	for i := 1; i < len(chain); i++ {
 		a, _ := parseVersion(chain[i-1])
 		b, _ := parseVersion(chain[i])

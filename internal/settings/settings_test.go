@@ -17,21 +17,35 @@ func TestParseValid(t *testing.T) {
 	}{
 		{"empty object", `{}`, Policy{Profile: "standard", GraceDays: 14, Counts: "called"}},
 		{"strict", `{"profile": "strict"}`, Policy{Profile: "strict", GraceDays: 0, Counts: "required"}},
-		{"example of 6.3", `{"profile": "strict", "vulnerabilities": {"grace_days": 7, "reason": "` + spec + `"}}`,
-			Policy{Profile: "strict", GraceDays: 7, Counts: "required", Reasons: map[string]string{"vulnerabilities": spec}}},
-		{"tighter needs no reason", `{"vulnerabilities": {"grace_days": 3, "counts": "required"}}`,
-			Policy{Profile: "standard", GraceDays: 3, Counts: "required"}},
-		{"one reason for two looser values", `{"profile": "strict", "vulnerabilities": {"grace_days": 7, "counts": "called", "reason": "r"}}`,
-			Policy{Profile: "strict", GraceDays: 7, Counts: "called", Reasons: map[string]string{"vulnerabilities": "r"}}},
-		{"the setting with its reason", `{"compromised": {"allow_unverified": true, "reason": "MAL-2026-0000.json in the OSV archive is not valid JSON; reported upstream."}}`,
-			Policy{Profile: "standard", GraceDays: 14, Counts: "called", AllowUnverified: true,
-				Reasons: map[string]string{"compromised": "MAL-2026-0000.json in the OSV archive is not valid JSON; reported upstream."}}},
+		{
+			"example of 6.3", `{"profile": "strict", "vulnerabilities": {"grace_days": 7, "reason": "` + spec + `"}}`,
+			Policy{Profile: "strict", GraceDays: 7, Counts: "required", Reasons: map[string]string{"vulnerabilities": spec}},
+		},
+		{
+			"tighter needs no reason", `{"vulnerabilities": {"grace_days": 3, "counts": "required"}}`,
+			Policy{Profile: "standard", GraceDays: 3, Counts: "required"},
+		},
+		{
+			"one reason for two looser values", `{"profile": "strict", "vulnerabilities": {"grace_days": 7, "counts": "called", "reason": "r"}}`,
+			Policy{Profile: "strict", GraceDays: 7, Counts: "called", Reasons: map[string]string{"vulnerabilities": "r"}},
+		},
+		{
+			"the setting with its reason", `{"compromised": {"allow_unverified": true, "reason": "MAL-2026-0000.json in the OSV archive is not valid JSON; reported upstream."}}`,
+			Policy{
+				Profile: "standard", GraceDays: 14, Counts: "called", AllowUnverified: true,
+				Reasons: map[string]string{"compromised": "MAL-2026-0000.json in the OSV archive is not valid JSON; reported upstream."},
+			},
+		},
 		{"the setting off needs no reason", `{"compromised": {"allow_unverified": false}}`, Policy{Profile: "standard", GraceDays: 14, Counts: "called"}},
 		{"the object without the setting", `{"compromised": {}}`, Policy{Profile: "standard", GraceDays: 14, Counts: "called"}},
-		{"the setting under strict", `{"profile": "strict", "compromised": {"allow_unverified": true, "reason": "r"}}`,
-			Policy{Profile: "strict", GraceDays: 0, Counts: "required", AllowUnverified: true, Reasons: map[string]string{"compromised": "r"}}},
-		{"two objects, two reasons", `{"vulnerabilities": {"grace_days": 21, "reason": "v"}, "compromised": {"allow_unverified": true, "reason": "c"}}`,
-			Policy{Profile: "standard", GraceDays: 21, Counts: "called", AllowUnverified: true, Reasons: map[string]string{"vulnerabilities": "v", "compromised": "c"}}},
+		{
+			"the setting under strict", `{"profile": "strict", "compromised": {"allow_unverified": true, "reason": "r"}}`,
+			Policy{Profile: "strict", GraceDays: 0, Counts: "required", AllowUnverified: true, Reasons: map[string]string{"compromised": "r"}},
+		},
+		{
+			"two objects, two reasons", `{"vulnerabilities": {"grace_days": 21, "reason": "v"}, "compromised": {"allow_unverified": true, "reason": "c"}}`,
+			Policy{Profile: "standard", GraceDays: 21, Counts: "called", AllowUnverified: true, Reasons: map[string]string{"vulnerabilities": "v", "compromised": "c"}},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -62,28 +76,50 @@ func TestParseRefuses(t *testing.T) {
 		{`{"vulnerabilities": {"grace_days": 7.5}}`, "floor.json: vulnerabilities.grace_days must be a whole number from 0"},
 		{`{"vulnerabilities": {"grace_days": "7"}}`, "floor.json: vulnerabilities.grace_days must be a whole number from 0"},
 		{`{"vulnerabilities": {"counts": "all"}}`, `floor.json: vulnerabilities.counts must be "called", "imported" or "required"`},
-		{`{"vulnerabilities": {"grace_days": 21}}`,
-			"floor.json: vulnerabilities.reason is required, because grace_days 21 is looser than the standard profile's 14"},
-		{`{"vulnerabilities": {"grace_days": 21, "reason": "   "}}`,
-			"floor.json: vulnerabilities.reason is required, because grace_days 21 is looser than the standard profile's 14"},
-		{`{"profile": "strict", "vulnerabilities": {"grace_days": 7, "counts": "imported"}}`,
-			`floor.json: vulnerabilities.reason is required, because grace_days 7 is looser than the strict profile's 0 and counts "imported" is looser than the strict profile's "required"`},
-		{`{"vulnerabilities": {"reason": "x"}}`,
-			"floor.json: vulnerabilities.reason is set, but no value in vulnerabilities is looser than the standard profile"},
-		{`{"vulnerabilities": {"reason": ""}}`,
-			"floor.json: vulnerabilities.reason is set, but no value in vulnerabilities is looser than the standard profile"},
-		{`{"vulnerabilities": {"grace_days": 14, "reason": "x"}}`,
-			"floor.json: vulnerabilities.reason is set, but no value in vulnerabilities is looser than the standard profile"},
-		{`{"compromised": {"allow_unverified": true}}`,
-			"floor.json: compromised.reason is required, because allow_unverified true is looser than the standard profile's false"},
-		{`{"compromised": {"allow_unverified": true, "reason": ""}}`,
-			"floor.json: compromised.reason is required, because allow_unverified true is looser than the standard profile's false"},
-		{`{"profile": "strict", "compromised": {"allow_unverified": true, "reason": " "}}`,
-			"floor.json: compromised.reason is required, because allow_unverified true is looser than the strict profile's false"},
-		{`{"compromised": {"allow_unverified": false, "reason": "x"}}`,
-			"floor.json: compromised.reason is set, but no value in compromised is looser than the standard profile"},
-		{`{"compromised": {"reason": "x"}}`,
-			"floor.json: compromised.reason is set, but no value in compromised is looser than the standard profile"},
+		{
+			`{"vulnerabilities": {"grace_days": 21}}`,
+			"floor.json: vulnerabilities.reason is required, because grace_days 21 is looser than the standard profile's 14",
+		},
+		{
+			`{"vulnerabilities": {"grace_days": 21, "reason": "   "}}`,
+			"floor.json: vulnerabilities.reason is required, because grace_days 21 is looser than the standard profile's 14",
+		},
+		{
+			`{"profile": "strict", "vulnerabilities": {"grace_days": 7, "counts": "imported"}}`,
+			`floor.json: vulnerabilities.reason is required, because grace_days 7 is looser than the strict profile's 0 and counts "imported" is looser than the strict profile's "required"`,
+		},
+		{
+			`{"vulnerabilities": {"reason": "x"}}`,
+			"floor.json: vulnerabilities.reason is set, but no value in vulnerabilities is looser than the standard profile",
+		},
+		{
+			`{"vulnerabilities": {"reason": ""}}`,
+			"floor.json: vulnerabilities.reason is set, but no value in vulnerabilities is looser than the standard profile",
+		},
+		{
+			`{"vulnerabilities": {"grace_days": 14, "reason": "x"}}`,
+			"floor.json: vulnerabilities.reason is set, but no value in vulnerabilities is looser than the standard profile",
+		},
+		{
+			`{"compromised": {"allow_unverified": true}}`,
+			"floor.json: compromised.reason is required, because allow_unverified true is looser than the standard profile's false",
+		},
+		{
+			`{"compromised": {"allow_unverified": true, "reason": ""}}`,
+			"floor.json: compromised.reason is required, because allow_unverified true is looser than the standard profile's false",
+		},
+		{
+			`{"profile": "strict", "compromised": {"allow_unverified": true, "reason": " "}}`,
+			"floor.json: compromised.reason is required, because allow_unverified true is looser than the strict profile's false",
+		},
+		{
+			`{"compromised": {"allow_unverified": false, "reason": "x"}}`,
+			"floor.json: compromised.reason is set, but no value in compromised is looser than the standard profile",
+		},
+		{
+			`{"compromised": {"reason": "x"}}`,
+			"floor.json: compromised.reason is set, but no value in compromised is looser than the standard profile",
+		},
 		{`{"compromised": {"allow_unverified": "true", "reason": "x"}}`, "floor.json: compromised.allow_unverified must be true or false"},
 		{`{"compromised": {"allow_unverified": 1}}`, "floor.json: compromised.allow_unverified must be true or false"},
 		{`{"compromised": {"allow_unverified": null}}`, "floor.json: compromised.allow_unverified must not be null"},
@@ -147,10 +183,14 @@ func TestLoadRefusesLinkToMissingFile(t *testing.T) {
 func TestAReasonNeedsACharacterOneCanSee(t *testing.T) {
 	blanks := []string{"\t", "\u200b", "\u0301", "\u3164", "\u034f", "\u00a0", "\u115f", "\u1160", "\uffa0", "\u2800", "\ufeff", "\u2060"}
 	objects := []struct{ object, looser, refusal string }{
-		{"compromised", `"allow_unverified": true`,
-			"floor.json: compromised.reason is required, because allow_unverified true is looser than the standard profile's false"},
-		{"vulnerabilities", `"grace_days": 21`,
-			"floor.json: vulnerabilities.reason is required, because grace_days 21 is looser than the standard profile's 14"},
+		{
+			"compromised", `"allow_unverified": true`,
+			"floor.json: compromised.reason is required, because allow_unverified true is looser than the standard profile's false",
+		},
+		{
+			"vulnerabilities", `"grace_days": 21`,
+			"floor.json: vulnerabilities.reason is required, because grace_days 21 is looser than the standard profile's 14",
+		},
 	}
 	for _, o := range objects {
 		file := func(reason string) []byte {

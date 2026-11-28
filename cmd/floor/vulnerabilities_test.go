@@ -31,12 +31,18 @@ func TestTheVariantsOfTheDatabase(t *testing.T) {
 		line, note   string
 		want         []string
 	}{
-		{"inside its grace period", "GO-2026-0202.json", 0, "ok", "1 inside grace",
-			[]string{"\n  GO-2026-0202  example.com/parser v1.4.0  warning  fails from 2026-11-24\n    Called from load.go:9\n    Fix: go get example.com/parser@v1.4.1\n"}},
-		{"no published fix", "GO-2026-0203.json", 0, "ok", "1 with no published fix",
-			[]string{"\n  GO-2026-0203  example.com/parser v1.4.0  no published fix\n    Called from load.go:9\n"}},
-		{"no publication date", "GO-2026-0204.json", 2, "error", "an advisory has no publication date that gofloor can read",
-			[]string{"\n  The advisory GO-2026-0204 for example.com/parser has no publication date that gofloor can read, so its grace period cannot be worked out.\n"}},
+		{
+			"inside its grace period", "GO-2026-0202.json", 0, "ok", "1 inside grace",
+			[]string{"\n  GO-2026-0202  example.com/parser v1.4.0  warning  fails from 2026-11-24\n    Called from load.go:9\n    Fix: go get example.com/parser@v1.4.1\n"},
+		},
+		{
+			"no published fix", "GO-2026-0203.json", 0, "ok", "1 with no published fix",
+			[]string{"\n  GO-2026-0203  example.com/parser v1.4.0  no published fix\n    Called from load.go:9\n"},
+		},
+		{
+			"no publication date", "GO-2026-0204.json", 2, "error", "an advisory has no publication date that gofloor can read",
+			[]string{"\n  The advisory GO-2026-0204 for example.com/parser has no publication date that gofloor can read, so its grace period cannot be worked out.\n"},
+		},
 		{"only the module, under standard", "GO-2026-0206.json", 0, "ok", "", nil},
 	}
 	for _, tt := range tests {

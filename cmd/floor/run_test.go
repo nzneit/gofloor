@@ -19,6 +19,7 @@ import (
 	"github.com/nzneit/gofloor/internal/checks"
 	"github.com/nzneit/gofloor/internal/floortest"
 	"github.com/nzneit/gofloor/internal/ledger"
+	"github.com/nzneit/gofloor/internal/repo"
 	"github.com/nzneit/gofloor/internal/tools"
 )
 
@@ -26,15 +27,27 @@ import (
 // so that no run refreshes unless its test asks for one (9.3).
 var testNow = time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
 
+// testInvocationWithoutTools gives the invocation of a test run with every seam filled as
+// testInvocation does but the pinned tools' folder, which stays empty: it is for a test whose
+// check needs no tool.
+func testInvocationWithoutTools(t *testing.T, cache, dir string, l *ledger.Ledger, env []string, out io.Writer, args ...string) invocation {
+	t.Helper()
+	return invocation{
+		args: args, dir: dir, env: env, stdout: out, ledger: l, version: "v0.0.0-test", cacheDir: cache,
+		archive: floortest.RefusingAddress(t), now: func() time.Time { return testNow },
+		vulnDB: floortest.VulnDB(t, "default"), dates: testDates,
+	}
+}
+
 // testInvocation gives the invocation of a test run with every seam filled as the suite
 // needs it: the cache folder given, an archive address that refuses, the fixed clock, the built
 // tools, the suite's default vulnerability database and the fixed dates. A test that needs another
 // value changes that field of the result.
 func testInvocation(t *testing.T, cache, dir string, l *ledger.Ledger, env []string, out io.Writer, args ...string) invocation {
 	t.Helper()
-	return invocation{args: args, dir: dir, env: env, stdout: out, ledger: l, version: "v0.0.0-test", cacheDir: cache,
-		archive: floortest.RefusingAddress(t), now: func() time.Time { return testNow }, toolsDir: builtTools(t),
-		vulnDB: floortest.VulnDB(t, "default"), dates: testDates}
+	inv := testInvocationWithoutTools(t, cache, dir, l, env, out, args...)
+	inv.toolsDir = builtTools(t)
+	return inv
 }
 
 // testDates is the date lookup of every run in these tests: the dates of the fixed versions that the
@@ -131,7 +144,7 @@ func TestACheckWritesNothingInTheModule(t *testing.T) {
 
 func TestCommandLinesGofloorDoesNotAccept(t *testing.T) {
 	valid := "Valid checks: tidy, compromised, build, lint, vulnerabilities, test\n"
-	usage := "Usage: go tool floor check [check ...]\n       go tool floor fix\n"
+	usage := "Usage: go tool floor check [check ...]\n       go tool floor fix\n       go tool floor init [--profile strict]\n"
 	tests := []struct {
 		args []string
 		want string
@@ -158,6 +171,8 @@ func TestAnArgumentCannotForgeTheResultLine(t *testing.T) {
 		{"-x\nResult: PASS"},
 		{"fix\nResult: PASS"},
 		{"fix", "x\nResult: PASS"},
+		{"init", "x\nResult: PASS"},
+		{"init", "--profile", "x\nResult: PASS"},
 		{"check", "-x\nResult: PASS"},
 		{"check", "lnt\nResult: PASS"},
 	} {
@@ -179,6 +194,7 @@ func TestInCI(t *testing.T) {
 		{[]string{"CI=1"}, false},
 		{[]string{"CI=TRUE"}, false},
 		{[]string{"HOME=/"}, false},
+		{[]string{"ci=true"}, runtime.GOOS == "windows"},
 		{[]string{"CI=true"}, true},
 	}
 	for _, tt := range tests {
@@ -198,9 +214,12 @@ func TestNoGoModAbove(t *testing.T) {
 			break
 		}
 	}
-	code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "check")
-	if want := "floor v0.0.0-test · target linux/amd64\n\nResult: ERROR (no go.mod in " + dir + " or any folder above it)\n"; code != 2 || out != want {
-		t.Fatalf("code %d, output\n%s\nwant\n%s", code, out, want)
+	for _, command := range []string{"check", "init"} {
+		code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), command)
+		want := "floor v0.0.0-test · target linux/amd64\n\nResult: ERROR (no go.mod in " + dir + " or any folder above it)\n"
+		if code != 2 || out != want {
+			t.Fatalf("%s: code %d, output\n%s\nwant\n%s", command, code, out, want)
+		}
 	}
 }
 
@@ -261,9 +280,11 @@ func TestNoUserCacheFolder(t *testing.T) {
 	inv.cacheDirErr, inv.toolsDir = errors.New("neither $XDG_CACHE_HOME nor $HOME are defined"), ""
 	code := run(context.Background(), inv)
 	got := out.String()
-	for _, want := range []string{"\ncompromised       gap ",
+	for _, want := range []string{
+		"\ncompromised       gap ",
 		"\n    Cause: the user's cache folder could not be found: neither $XDG_CACHE_HOME nor $HOME are defined\n",
-		"\nNot verified on this host\n  compromised: gofloor has no copy of the public OSV archive, and its refresh failed, so no dependency was checked\n"} {
+		"\nNot verified on this host\n  compromised: gofloor has no copy of the public OSV archive, and its refresh failed, so no dependency was checked\n",
+	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("output lacks %q:\n%s", want, got)
 		}
@@ -286,7 +307,7 @@ func TestTheUserCacheFolder(t *testing.T) {
 		t.Errorf("a relative folder: %q, %v", dir, err)
 	}
 	cause := errors.New("neither $XDG_CACHE_HOME nor $HOME are defined")
-	if dir, err := cacheFolder("", cause); dir != "" || err != cause {
+	if dir, err := cacheFolder("", cause); dir != "" || !errors.Is(err, cause) {
 		t.Errorf("no folder: %q, %v", dir, err)
 	}
 }
@@ -319,7 +340,7 @@ func TestTheSourceOfTheArchive(t *testing.T) {
 
 	inv = base
 	inv.cacheDirErr = errors.New("neither $XDG_CACHE_HOME nor $HOME are defined")
-	if s := archiveSource(inv); s.Dir != "" || s.DirErr != inv.cacheDirErr {
+	if s := archiveSource(inv); s.Dir != "" || !errors.Is(s.DirErr, inv.cacheDirErr) {
 		t.Errorf("no user cache folder: Dir %q, DirErr %v", s.Dir, s.DirErr)
 	}
 
@@ -339,7 +360,7 @@ func TestTheArchiveAddressIsTheSpecs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, line := range strings.Split(string(b), "\n") {
+	for line := range strings.SplitSeq(string(b), "\n") {
 		if address, ok := strings.CutPrefix(line, "    Archive: "); ok {
 			if address != osvAddress {
 				t.Errorf("osvAddress differs from the address of example3.txt")
@@ -542,8 +563,26 @@ func TestTheReproduceLineCannotForgeTheResultLine(t *testing.T) {
 					results = append(results, i)
 				}
 			}
-			// In a run with a failure the Result line is followed by the rerun line only.
 			last := len(lines) - 1
+			if repo.Host() != repo.Target && tt.folder == lineBreak {
+				// Off the target the Go command's refusal of the module, whose folder holds a
+				// line break, is a named gap and not a failure of a test (5, rule 6): nothing
+				// fails, the checks that could not run give exit code 2, and no line asks for
+				// a rerun. The name is escaped as it is on the target.
+				want := "Result: ERROR (build, lint, vulnerabilities)"
+				if len(tt.args) == 2 {
+					want = "Result: ERROR (build)"
+				}
+				if code != 2 || len(results) != 1 || results[0] != last || lines[last] != want {
+					t.Errorf("code %d; want 2 off the target and %q as the last line; output:\n%s",
+						code, want, out)
+				}
+				if strings.Contains(out, "\x1b") || !strings.Contains(out, lineBreakEscaped) {
+					t.Errorf("output holds a raw ESC, or not the folder's escaped name:\n%s", out)
+				}
+				return
+			}
+			// In a run with a failure the Result line is followed by the rerun line only.
 			if code != 1 || len(results) != 1 || results[0] != last-1 || !strings.HasPrefix(lines[last-1], "Result: FAIL (test)") ||
 				lines[last] != "Rerun one check: go tool floor check test" {
 				t.Errorf("code %d; want 1, one Result line, FAIL (test), followed by the rerun line only; output:\n%s", code, out)
@@ -588,8 +627,15 @@ func TestTheGoCommandsOwnOutputIsEscaped(t *testing.T) {
 			results++
 		}
 	}
-	if code != 1 || results != 1 {
-		t.Errorf("code %d and %d lines that begin with Result:; want 1 and 1; output:\n%q", code, results, out)
+	// On the target the package the Go command refuses is a failed test. Off the target it
+	// is a named gap (5, rule 6), and the checks that could not run give exit code 2.
+	want := 1
+	if repo.Host() != repo.Target {
+		want = 2
+	}
+	if code != want || results != 1 {
+		t.Errorf("code %d and %d lines that begin with Result:; want %d and 1; output:\n%q",
+			code, results, want, out)
 	}
 	if strings.Contains(out, "\x1b") {
 		t.Errorf("output holds a raw ESC:\n%q", out)
@@ -701,9 +747,16 @@ func TestACountThatCannotReadAFileStopsTheRun(t *testing.T) {
 		}
 	})
 	t.Run("an entry that is not a regular file", func(t *testing.T) {
-		root := floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/r\n\n" + floortest.GoLines(t, "1.26.0"), "r.go": "package r\n"})
+		root := floortest.ShortTempDir(t)
+		if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.com/r\n\n"+floortest.GoLines(t, "1.26.0")), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "r.go"), []byte("package r\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
 		path := filepath.Join(root, "a.go")
-		l, err := net.Listen("unix", path)
+		var lc net.ListenConfig
+		l, err := lc.Listen(t.Context(), "unix", path)
 		if err != nil {
 			t.Skipf("this system refuses a Unix socket at a Go file's path: %v", err)
 		}
@@ -718,21 +771,24 @@ func TestACountThatCannotReadAFileStopsTheRun(t *testing.T) {
 	})
 }
 
+// invalidPattern is a silencer that does not compile, which the test wants
+// regexp.Compile to refuse.
+var invalidPattern = "^//(x\ty"
+
 // TestACountWithASilencerThatIsNotARegularExpressionStopsTheRun: a silencer of a lint row that does
 // not compile stops the run before the checks, with exit code 2, and the tab in its pattern is
 // escaped where the stop is built (7, rules 7 and 11).
 func TestACountWithASilencerThatIsNotARegularExpressionStopsTheRun(t *testing.T) {
-	const pattern = "^//(x\ty"
-	_, err := regexp.Compile(pattern)
+	_, err := regexp.Compile(invalidPattern)
 	if err == nil {
-		t.Fatalf("the pattern %q compiles", pattern)
+		t.Fatalf("the pattern %q compiles", invalidPattern)
 	}
 	root := floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/r\n\n" + floortest.GoLines(t, "1.26.0"), "r.go": "package r\n"})
 	// Embedded gives a new value on each call, so the added row is this test's alone.
 	l := ledger.Embedded()
-	l.Rows = append(l.Rows, ledger.Row{Rule: "badsilencer", Check: "lint", Tool: "golangci-lint", Silencers: []string{pattern}})
+	l.Rows = append(l.Rows, ledger.Row{Rule: "badsilencer", Check: "lint", Tool: "golangci-lint", Silencers: []string{invalidPattern}})
 	code, out := runFloor(t, root, l, floortest.Env(t), "check", "tidy")
-	cause := "row badsilencer: silencer " + pattern + " is not a regular expression: " + err.Error()
+	cause := "row badsilencer: silencer " + invalidPattern + " is not a regular expression: " + err.Error()
 	if want := "\n\nResult: ERROR (suppressions could not be counted: " + strings.ReplaceAll(cause, "\t", `\t`) + ")\n"; code != 2 || !strings.HasSuffix(out, want) {
 		t.Fatalf("code %d, output:\n%q\nwant it to end %q", code, out, want)
 	}

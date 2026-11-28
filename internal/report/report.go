@@ -1,11 +1,11 @@
 // Package report gives the one plain-text output of section 7 and the exit
-// code of 4.4, made from the results of a run, and the output of the command
-// fix (W25). Knows each check only by its name and its result, and writes
-// nothing until it has the whole run. Every line is escaped as it is written,
-// a tab kept (7, rule 11). Every module path, skipped folder, skipped
-// folder's reason, finding path and suppression name it writes itself goes
-// through checks.Printable first, which escapes a tab too, since a folder's
-// name comes from the repository (P12).
+// code of 4.4, made from the results of a run, and the output of the commands
+// fix (W25) and init. Knows each check only by its name and its result, and
+// writes nothing until it has the whole run. Every line is escaped as it is
+// written, a tab kept (7, rule 11). Every module path, skipped folder, skipped
+// folder's reason, finding path, suppression name, and init path or cause it
+// writes itself goes through checks.Printable first, which escapes a tab too,
+// since a folder's name comes from the repository (P12).
 package report
 
 import (
@@ -20,6 +20,7 @@ import (
 	"github.com/nzneit/gofloor/internal/ledger"
 	"github.com/nzneit/gofloor/internal/repo"
 	"github.com/nzneit/gofloor/internal/runner"
+	"github.com/nzneit/gofloor/internal/scaffold"
 )
 
 // Header is the first line's parts: gofloor's version, the profile and the
@@ -119,17 +120,76 @@ func refuseNotFixes(r runner.Results) {
 	}
 }
 
+// Usage is what WriteUsage writes above the valid checks: nothing; the three
+// command lines of check, fix and init; or init's line alone, which the four
+// command lines it does not accept print.
+type Usage int
+
+const (
+	// NoUsage writes no usage line.
+	NoUsage Usage = iota
+	// UsageAll writes the command line of check, fix and init.
+	UsageAll
+	// UsageInit writes init's command line alone.
+	UsageInit
+)
+
 // WriteUsage is for a command line gofloor does not accept: it writes the
-// usage, two lines, one for check and one for fix, when usage is true, the
-// valid check names, and "Result: ERROR (<cause>)". Returns 2.
-func WriteUsage(w io.Writer, usage bool, valid []string, cause string) int {
+// usage lines u names, the valid check names, and "Result: ERROR (<cause>)".
+// Returns 2.
+func WriteUsage(w io.Writer, u Usage, valid []string, cause string) int {
 	var lines []string
-	if usage {
-		lines = append(lines, "Usage: go tool floor check [check ...]", "       go tool floor fix")
+	switch u {
+	case UsageAll:
+		lines = append(lines, "Usage: go tool floor check [check ...]", "       go tool floor fix", "       go tool floor init [--profile strict]")
+	case UsageInit:
+		lines = append(lines, "       go tool floor init [--profile strict]")
+	case NoUsage:
 	}
 	lines = append(lines, "Valid checks: "+strings.Join(valid, ", "), "Result: ERROR ("+cause+")")
 	writeParts(w, [][]string{lines})
 	return 2
+}
+
+// WriteInit writes one line for each file written or skipped, one for each
+// failure, the two files to add by hand when Result holds any, the setting
+// line, and Result: DONE, or Result: ERROR (the paths) with 2.
+// It writes no header.
+func WriteInit(w io.Writer, res scaffold.Result) int {
+	var lines []string
+	for _, f := range res.Wrote {
+		lines = append(lines, "wrote "+checks.Printable(f.Display))
+	}
+	for _, f := range res.Skipped {
+		lines = append(lines, "skipped "+checks.Printable(f.Display)+": it is already there")
+	}
+	for _, f := range res.Failed {
+		lines = append(lines, "could not write "+checks.Printable(f.Display)+": "+checks.Printable(f.Cause))
+	}
+	parts := [][]string{lines}
+	if len(res.AddByHand) > 0 {
+		parts = append(parts, []string{"The module is not at the root of the git repository. Add these files by hand, at the root:"})
+		for _, f := range res.AddByHand {
+			parts = append(parts, append([]string{"--- " + checks.Printable(f.Display) + " ---"}, textLines(f.Data)...))
+		}
+	}
+	parts = append(parts, []string{"To make the job floor required before a merge is a setting of the repository, which gofloor cannot make."})
+	result, code := "Result: DONE", 0
+	var failed []string
+	for _, f := range res.Failed {
+		failed = append(failed, checks.Printable(f.Display))
+	}
+	if len(failed) > 0 {
+		result, code = "Result: ERROR ("+strings.Join(failed, ", ")+")", 2
+	}
+	parts = append(parts, []string{result})
+	writeParts(w, parts)
+	return code
+}
+
+// textLines returns data's lines, without the newline that ends its last one.
+func textLines(data []byte) []string {
+	return strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
 }
 
 // writeParts writes the parts that hold a line, one blank line between two,

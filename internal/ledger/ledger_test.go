@@ -133,6 +133,41 @@ func TestRowAndWithout(t *testing.T) {
 	if got := p.Rows[0].Silencers[0]; got != "^//x" {
 		t.Errorf("Without's copy shares a row's silencers: the first became %q", got)
 	}
+	if copied.Rows[0].Evidence != nil {
+		t.Errorf("Without's copy gave a row without evidence one: %+v", copied.Rows[0].Evidence)
+	}
+
+	lint := slices.IndexFunc(l.Rows, func(r Row) bool { return r.Check == "lint" })
+	offLint := slices.IndexFunc(off.Rows, func(r Row) bool { return r.Rule == l.Rows[lint].Rule })
+	findings, sentence := *l.Rows[lint].Evidence.Repos[0].Findings.Number, l.Rows[lint].Evidence.Repos[0].Read.NotMeasured
+	*off.Rows[offLint].Evidence.Repos[0].Findings.Number = 0
+	off.Rows[offLint].Evidence.Repos[0].Read.NotMeasured = "changed"
+	if *l.Rows[lint].Evidence.Repos[0].Findings.Number != findings {
+		t.Errorf("Without's copy shares a row's findings: the first lint row's became %d, had %d", *l.Rows[lint].Evidence.Repos[0].Findings.Number, findings)
+	}
+	if l.Rows[lint].Evidence.Repos[0].Read.NotMeasured != sentence {
+		t.Errorf("Without's copy shares a row's read sample: the first lint row's became %q", l.Rows[lint].Evidence.Repos[0].Read.NotMeasured)
+	}
+
+	// A ledger of the test's own with a number in every cell: no cell of the copy shares a
+	// number's address with the ledger it was made from.
+	one, two, three := 1, 2, 3
+	own := &Ledger{Rows: []Row{{Rule: "x", Check: "lint", Evidence: &Evidence{Repos: []RepoEvidence{
+		{Findings: &Measurement{Number: &one}, Read: &ReadSample{Read: &two, WouldFix: &three}},
+		{Time: &Measurement{Number: &one}},
+		{},
+	}}}}}
+	copyOfOwn := own.Without("none")
+	*copyOfOwn.Rows[0].Evidence.Repos[0].Findings.Number = 0
+	*copyOfOwn.Rows[0].Evidence.Repos[0].Read.Read = 0
+	*copyOfOwn.Rows[0].Evidence.Repos[0].Read.WouldFix = 0
+	*copyOfOwn.Rows[0].Evidence.Repos[1].Time.Number = 0
+	if one != 1 || two != 2 || three != 3 {
+		t.Errorf("Without's copy shares a cell's number: %d, %d, %d; want 1, 2, 3", one, two, three)
+	}
+	if c := copyOfOwn.Rows[0].Evidence.Repos[2]; c.Findings != nil || c.Time != nil || c.Read != nil {
+		t.Errorf("Without's copy made a cell where the ledger has none: %+v", c)
+	}
 }
 
 func TestParseRefusesUnknownFields(t *testing.T) {
@@ -151,5 +186,78 @@ func TestParseRefusesUnknownFields(t *testing.T) {
 func TestParseRefusesTextAfterTheObject(t *testing.T) {
 	if _, err := Parse([]byte(`{"supported_go_releases":["1.26"]} {"rows":[]}`)); err == nil {
 		t.Fatal("Parse accepted text after the object")
+	}
+}
+
+// TestEveryRowHasEvidence: every row holds the day and the two repositories, and every cell is a
+// number or the sentence that says why, never a default (9.1, point 4).
+func TestEveryRowHasEvidence(t *testing.T) {
+	repos := []string{"rollproof", "github/gh-actions-lock"}
+	for _, r := range Embedded().Rows {
+		e := r.Evidence
+		if e == nil || !regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`).MatchString(e.Date) {
+			t.Errorf("row %q: evidence %+v", r.Rule, e)
+			continue
+		}
+		if len(e.Repos) != len(repos) {
+			t.Errorf("row %q: %d repositories", r.Rule, len(e.Repos))
+			continue
+		}
+		for i, re := range e.Repos {
+			if re.Name != repos[i] || re.Commit == "" || re.Toolchain == "" {
+				t.Errorf("row %q: repository %d is %+v", r.Rule, i, re)
+			}
+			if r.Check == "lint" {
+				if re.Findings == nil || re.Read == nil || re.Time != nil || !measured(re.Findings) || !measuredRead(re.Read) {
+					t.Errorf("row %q: a lint row's cells are %+v", r.Rule, re)
+				}
+			} else if re.Time == nil || re.Findings != nil || re.Read != nil || !measured(re.Time) {
+				t.Errorf("row %q: another row's cells are %+v", r.Rule, re)
+			}
+		}
+	}
+}
+
+// measured: exactly one of a number and a sentence, and the number is not negative.
+func measured(m *Measurement) bool {
+	return m.Number != nil && m.NotMeasured == "" && *m.Number >= 0 || m.Number == nil && m.NotMeasured != ""
+}
+
+// measuredRead: exactly one of two numbers and a sentence; the numbers are not negative, and no
+// more would be fixed than were read.
+func measuredRead(r *ReadSample) bool {
+	return r.Read != nil && r.WouldFix != nil && r.NotMeasured == "" && *r.Read >= 0 && *r.WouldFix >= 0 && *r.WouldFix <= *r.Read ||
+		r.Read == nil && r.WouldFix == nil && r.NotMeasured != ""
+}
+
+// TestMeasuredAndMeasuredRead: a cell is a number or the sentence that says why, never both and
+// never neither, and a number is not negative; a read sample's two numbers obey the same rule, and
+// no more would be fixed than were read.
+func TestMeasuredAndMeasuredRead(t *testing.T) {
+	n := func(v int) *int { return &v }
+	for _, c := range []struct {
+		name string
+		got  bool
+		want bool
+	}{
+		{"read sample 5/2", measuredRead(&ReadSample{Read: n(5), WouldFix: n(2)}), true},
+		{"read sample 0/0, a measured zero", measuredRead(&ReadSample{Read: n(0), WouldFix: n(0)}), true},
+		{"read sample with the sentence alone", measuredRead(&ReadSample{NotMeasured: "why"}), true},
+		{"read sample 0/-1, a negative would-fix", measuredRead(&ReadSample{Read: n(0), WouldFix: n(-1)}), false},
+		{"read sample -1/-1", measuredRead(&ReadSample{Read: n(-1), WouldFix: n(-1)}), false},
+		{"read sample 2/5, more fixed than read", measuredRead(&ReadSample{Read: n(2), WouldFix: n(5)}), false},
+		{"read sample with read alone", measuredRead(&ReadSample{Read: n(5)}), false},
+		{"read sample 5/2 with the sentence", measuredRead(&ReadSample{Read: n(5), WouldFix: n(2), NotMeasured: "why"}), false},
+		{"the zero read sample", measuredRead(&ReadSample{}), false},
+		{"measurement 3", measured(&Measurement{Number: n(3)}), true},
+		{"measurement 0, a measured zero", measured(&Measurement{Number: n(0)}), true},
+		{"measurement with the sentence alone", measured(&Measurement{NotMeasured: "why"}), true},
+		{"measurement -1", measured(&Measurement{Number: n(-1)}), false},
+		{"measurement 1 with the sentence", measured(&Measurement{Number: n(1), NotMeasured: "why"}), false},
+		{"the zero measurement", measured(&Measurement{}), false},
+	} {
+		if c.got != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, c.got, c.want)
+		}
 	}
 }

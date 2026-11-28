@@ -83,8 +83,9 @@ func TestAToolThatCannotBeBuilt(t *testing.T) {
 
 // TestTheFetchHintNamesThePins: floortest's second copy of the pins agrees with the ledger.
 func TestTheFetchHintNamesThePins(t *testing.T) {
+	hint := floortest.FetchHint
 	for _, tool := range ledger.Embedded().Tools {
-		if !strings.Contains(floortest.FetchHint, "go run "+tool.Package+"@"+tool.Version+" ") {
+		if !strings.Contains(hint, "go run "+tool.Package+"@"+tool.Version+" ") {
 			t.Errorf("FetchHint does not name %s@%s", tool.Package, tool.Version)
 		}
 	}

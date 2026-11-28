@@ -24,7 +24,7 @@ func parseDirective(text string) (directive, bool) {
 	}
 	list, _, _ := strings.Cut(rest, "//")
 	var d directive
-	for _, item := range strings.Split(strings.TrimPrefix(list, "nolint:"), ",") {
+	for item := range strings.SplitSeq(strings.TrimPrefix(list, "nolint:"), ",") {
 		switch name := strings.ToLower(strings.TrimSpace(item)); name {
 		case "all":
 			return directive{every: true}, true

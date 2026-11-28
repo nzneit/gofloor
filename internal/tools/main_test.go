@@ -49,7 +49,7 @@ func standInGo(log string) int {
 		return 1
 	}
 	realGo := os.Getenv("FLOOR_TEST_REAL_GO")
-	cmd := exec.Command(realGo, os.Args[1:]...)
+	cmd := exec.CommandContext(context.Background(), realGo, os.Args[1:]...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	// The environment is this process's, but for GOROOT: Pinned.Run gives the
 	// tool the folder of the module's toolchain as GOROOT, and here that is
@@ -58,7 +58,7 @@ func standInGo(log string) int {
 	// above its file.
 	env := []string{"GOROOT=" + filepath.Dir(filepath.Dir(realGo))}
 	for _, e := range os.Environ() {
-		if name, _, _ := strings.Cut(e, "="); name != "GOROOT" && !(runtime.GOOS == "windows" && strings.EqualFold(name, "GOROOT")) {
+		if name, _, _ := strings.Cut(e, "="); name != "GOROOT" && (runtime.GOOS != "windows" || !strings.EqualFold(name, "GOROOT")) {
 			env = append(env, e)
 		}
 	}

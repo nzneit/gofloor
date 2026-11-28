@@ -36,6 +36,128 @@ func TestToolchain(t *testing.T) {
 	}
 }
 
+// otherToolchain returns the name of a toolchain of Go 1.26 or 1.27, other than
+// the Go running the tests, that the machine's module cache holds: the first
+// such toolchain folder under golang.org, in name order, for this system, for a
+// test that needs two releases. Skips tb, saying why, where the cache holds
+// none.
+func otherToolchain(tb testing.TB) string {
+	tb.Helper()
+	cache := machineModCache(tb)
+	dir := filepath.Join(cache, "golang.org")
+	entries, err := os.ReadDir(dir) // sorted by name
+	if errors.Is(err, fs.ErrNotExist) {
+		entries = nil
+	} else if err != nil {
+		tb.Fatal(err)
+	}
+	prefix := "toolchain@v0.0.1-"
+	suffix := "." + runtime.GOOS + "-" + runtime.GOARCH
+	for _, e := range entries {
+		name, ok := strings.CutPrefix(e.Name(), prefix)
+		if !ok {
+			continue
+		}
+		name, ok = strings.CutSuffix(name, suffix)
+		if ok && e.IsDir() && name != runtime.Version() && supported.MatchString(name) {
+			return name
+		}
+	}
+	tb.Skipf("the machine's module cache (%s) holds no toolchain of Go 1.26 or 1.27 other than the Go running the tests (%s), so there is no second toolchain to put first on the PATH", cache, runtime.Version())
+	return ""
+}
+
+// TestShortTempDir: the folder's base name begins floor-, it lies in the
+// system's temporary folder, and it is gone once the test that made it has
+// ended.
+func TestShortTempDir(t *testing.T) {
+	var dir string
+	t.Run("a folder that goes with its test", func(t *testing.T) {
+		dir = ShortTempDir(t)
+		if err := os.WriteFile(filepath.Join(dir, "a.go"), []byte("package a\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if !strings.HasPrefix(filepath.Base(dir), "floor-") {
+		t.Errorf("ShortTempDir() = %q, whose base name does not begin floor-", dir)
+	}
+	if want := filepath.Clean(systemTempDir()); filepath.Dir(dir) != want {
+		t.Errorf("ShortTempDir() = %q, which is not in the system's temporary folder %q", dir, want)
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the folder %q still exists after the test that made it ended: %v", dir, err)
+	}
+}
+
+// systemTempDir returns the system's temporary folder. It has no test parameter
+// so that the test above can compare against it: usetesting asks a test for
+// tb.TempDir(), the folder that ShortTempDir exists to avoid.
+func systemTempDir() string {
+	return os.TempDir()
+}
+
+// TestTheToolchainLinkRuns: the link that puts the toolchain under test first
+// on the PATH runs, found by the name on the PATH as a shell finds it.
+func TestTheToolchainLinkRuns(t *testing.T) {
+	tc := otherToolchain(t)
+	t.Setenv("FLOOR_TEST_TOOLCHAIN", tc)
+	env := Env(t, ToolchainOnPath(t)...)
+	n := slices.IndexFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "PATH=") })
+	if n < 0 {
+		t.Fatalf("Env for %s holds no PATH entry", tc)
+	}
+	first, _, _ := strings.Cut(strings.TrimPrefix(env[n], "PATH="), string(os.PathListSeparator))
+	t.Setenv("PATH", first)
+	path, err := exec.LookPath(tc + ExeSuffix())
+	if err != nil {
+		t.Fatalf("LookPath(%q) on the PATH %q: %v", tc+ExeSuffix(), first, err)
+	}
+	cmd := exec.CommandContext(t.Context(), path, "version")
+	// GOTOOLCHAIN=local, so that the toolchain runs itself rather than
+	// switching to the one gofloor's go.mod names, whose module encloses this
+	// package's working folder.
+	cmd.Env = append(slices.Clone(env), "GOTOOLCHAIN=local")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("%s version: %v", path, err)
+	}
+	line, _, _ := strings.Cut(string(out), "\n")
+	if want := "go version " + tc + " " + runtime.GOOS + "/" + runtime.GOARCH; line != want {
+		t.Errorf("%s version's first line = %q, want %q", path, line, want)
+	}
+}
+
+// TestToolchainOnPath: the helper gives one PATH entry whose first element holds a file named
+// after the toolchain under test when that is not the running Go, and nil when it is; where the
+// machine's module cache holds no such toolchain, it skips and says why.
+func TestToolchainOnPath(t *testing.T) {
+	other := otherToolchain(t)
+	t.Setenv("FLOOR_TEST_TOOLCHAIN", other)
+	env := ToolchainOnPath(t)
+	if len(env) != 1 || !strings.HasPrefix(env[0], "PATH=") {
+		t.Fatalf("ToolchainOnPath = %q, want one PATH entry", env)
+	}
+	first, _, _ := strings.Cut(strings.TrimPrefix(env[0], "PATH="), string(os.PathListSeparator))
+	if _, err := os.Stat(filepath.Join(first, other+ExeSuffix())); err != nil {
+		t.Errorf("the first PATH element %q holds no %s: %v", first, other+ExeSuffix(), err)
+	}
+	// A cache that holds no toolchain makes the helper skip, naming the toolchain and the cache.
+	rec := &skipRecorder{TB: t}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		toolchainFirst(rec, func(testing.TB) string { return t.TempDir() })
+	}()
+	<-done
+	if !strings.Contains(rec.msg, other) || !strings.Contains(rec.msg, "is not in the module cache") {
+		t.Errorf("the skip says %q, want the toolchain %s and the cache", rec.msg, other)
+	}
+	t.Setenv("FLOOR_TEST_TOOLCHAIN", runtime.Version())
+	if env := ToolchainOnPath(t); env != nil {
+		t.Errorf("ToolchainOnPath = %q, want nil when the toolchain under test is the running Go", env)
+	}
+}
+
 func TestFixtureWritesTheToolchainLine(t *testing.T) {
 	read := func(dir, name string) string {
 		b, err := os.ReadFile(filepath.Join(dir, name))
@@ -62,8 +184,10 @@ func TestFixtureWritesTheToolchainLine(t *testing.T) {
 }
 
 func TestEnvIsOffline(t *testing.T) {
-	removed := []string{"CI", "GOFLAGS", "GOTOOLCHAIN", "GOOS", "GOARCH", "GOAMD64", "CGO_ENABLED", "CC",
-		"GOWORK", "GOEXPERIMENT", "GOFIPS140", "GOPRIVATE", "GONOPROXY"}
+	removed := []string{
+		"CI", "GOFLAGS", "GOTOOLCHAIN", "GOOS", "GOARCH", "GOAMD64", "CGO_ENABLED", "CC",
+		"GOWORK", "GOEXPERIMENT", "GOFIPS140", "GOPRIVATE", "GONOPROXY",
+	}
 	for _, name := range removed {
 		t.Setenv(name, "x")
 	}
@@ -98,7 +222,7 @@ func TestWriteArchive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer z.Close()
+	defer func() { _ = z.Close() }()
 	if len(z.File) != 3 || z.File[0].Name != "a.json" || z.File[1].Name != "b.json" || z.File[2].Name != "c.json" {
 		t.Fatalf("members = %v", z.File)
 	}
@@ -107,7 +231,7 @@ func TestWriteArchive(t *testing.T) {
 		if err != nil {
 			return nil, err
 		}
-		defer rc.Close()
+		defer func() { _ = rc.Close() }()
 		return io.ReadAll(rc)
 	}
 	if got, err := read(z.File[0]); err != nil || !bytes.Equal(got, data) {
@@ -145,8 +269,9 @@ func TestRefusingAddress(t *testing.T) {
 	if err != nil || u.Scheme != "https" || u.Hostname() != "127.0.0.1" || u.Path != "/Go/all.zip" {
 		t.Fatalf("RefusingAddress = %q, %v", address, err)
 	}
-	if c, err := net.DialTimeout("tcp", u.Host, 5*time.Second); err == nil {
-		c.Close()
+	d := net.Dialer{Timeout: 5 * time.Second}
+	if c, err := d.DialContext(t.Context(), "tcp", u.Host); err == nil {
+		_ = c.Close()
 		t.Errorf("a connection to %s was accepted", u.Host)
 	}
 }
@@ -279,7 +404,7 @@ func TestModuleProxy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer z.Close()
+	defer func() { _ = z.Close() }()
 	var names []string
 	for _, f := range z.File {
 		names = append(names, f.Name)
@@ -296,7 +421,7 @@ func TestModuleProxy(t *testing.T) {
 
 // TestAFolderWhoseNameSplitsGOPROXY: the proxy of a subtest whose name holds a comma, which
 // t.TempDir keeps in the folder's name, is still one GOPROXY entry, so a Go command fetches a
-// module from it with no network; and the address that fileURL gives parses back to its folder,
+// module from it with no network; and the address that FileURL gives parses back to its folder,
 // also for a bar, a space and a percent sign, which t.TempDir drops or keeps.
 func TestAFolderWhoseNameSplitsGOPROXY(t *testing.T) {
 	t.Run("a comma, and a bar |", func(t *testing.T) {
@@ -305,7 +430,7 @@ func TestAFolderWhoseNameSplitsGOPROXY(t *testing.T) {
 		}
 		env := ModuleProxy(t)
 		dir := WriteModule(t, map[string]string{"go.mod": "module example.com/user\n\ngo 1.26.0\n"})
-		cmd := exec.Command("go", "mod", "download", "-json", "example.com/harmless@v1.0.0")
+		cmd := exec.CommandContext(t.Context(), "go", "mod", "download", "-json", "example.com/harmless@v1.0.0")
 		cmd.Dir = dir
 		// GOTOOLCHAIN=local, so that the Go command looks no toolchain up.
 		cmd.Env = Env(t, append(env, "GOTOOLCHAIN=local")...)
@@ -313,20 +438,20 @@ func TestAFolderWhoseNameSplitsGOPROXY(t *testing.T) {
 			t.Fatalf("go mod download: %v\n%s", err, out)
 		}
 		for _, folder := range []string{t.TempDir(), filepath.Join(t.TempDir(), "a, b | c %41 d")} {
-			address := fileURL(folder)
+			address := FileURL(folder)
 			u, err := url.Parse(address)
 			if err != nil || u.Scheme != "file" {
-				t.Fatalf("fileURL(%q) = %q, %v", folder, address, err)
+				t.Fatalf("FileURL(%q) = %q, %v", folder, address, err)
 			}
 			p := u.Path
 			if runtime.GOOS == "windows" {
 				p = strings.TrimPrefix(p, "/") // file:///C:/...
 			}
 			if filepath.FromSlash(p) != folder {
-				t.Errorf("fileURL(%q) = %q, which parses to the path %q", folder, address, p)
+				t.Errorf("FileURL(%q) = %q, which parses to the path %q", folder, address, p)
 			}
 			if strings.ContainsAny(address, ",|") {
-				t.Errorf("fileURL(%q) = %q holds a character that splits GOPROXY", folder, address)
+				t.Errorf("FileURL(%q) = %q holds a character that splits GOPROXY", folder, address)
 			}
 		}
 	})
@@ -368,19 +493,29 @@ func TestVulnDBRefusesAnIndexThatCouldHideAnAdvisory(t *testing.T) {
 	VulnDB(t, "default")
 	VulnDB(t, "variants")
 	tests := []struct{ ranges, cause string }{
-		{`[{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.27.50"}, {"introduced": "1.26.0"}, {"fixed": "1.26.50"}]}]`,
-			"do not ascend (1.26.50 after 1.27.50)"},
-		{`[{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.4.1"}, {"introduced": "1.5.0"}]}]`,
-			`ends with the introduced "1.5.0" and the module has a fix 1.4.1`},
+		{
+			`[{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.27.50"}, {"introduced": "1.26.0"}, {"fixed": "1.26.50"}]}]`,
+			"do not ascend (1.26.50 after 1.27.50)",
+		},
+		{
+			`[{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.4.1"}, {"introduced": "1.5.0"}]}]`,
+			`ends with the introduced "1.5.0" and the module has a fix 1.4.1`,
+		},
 		// A fix in one range and an introduced at the end of another: the index would keep the fix and
 		// hide the advisory from the versions the second range says are affected.
-		{`[{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.4.1"}]}, {"type": "SEMVER", "events": [{"introduced": "1.5.0"}]}]`,
-			`ends with the introduced "1.5.0" and the module has a fix 1.4.1`},
-		{`[{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.4.1-rc.1"}]}]`,
-			`the fixed version "1.4.1-rc.1" of example.com/parser is not dot-separated whole numbers`},
+		{
+			`[{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.4.1"}]}, {"type": "SEMVER", "events": [{"introduced": "1.5.0"}]}]`,
+			`ends with the introduced "1.5.0" and the module has a fix 1.4.1`,
+		},
+		{
+			`[{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.4.1-rc.1"}]}]`,
+			`the fixed version "1.4.1-rc.1" of example.com/parser is not dot-separated whole numbers`,
+		},
 		// The index gives govulncheck a version, so only SEMVER ranges can be read.
-		{`[{"type": "ECOSYSTEM", "events": [{"introduced": "0"}]}]`,
-			`a range of example.com/parser is of type "ECOSYSTEM", and the index can be built from SEMVER ranges alone`},
+		{
+			`[{"type": "ECOSYSTEM", "events": [{"introduced": "0"}]}]`,
+			`a range of example.com/parser is of type "ECOSYSTEM", and the index can be built from SEMVER ranges alone`,
+		},
 	}
 	for _, tt := range tests {
 		src := t.TempDir()
@@ -409,6 +544,17 @@ type fatalRecorder struct {
 
 func (f *fatalRecorder) Fatalf(format string, args ...any) {
 	f.msg = fmt.Sprintf(format, args...)
+	runtime.Goexit()
+}
+
+// skipRecorder records the message of Skipf and ends its goroutine, as Skipf does.
+type skipRecorder struct {
+	testing.TB
+	msg string
+}
+
+func (s *skipRecorder) Skipf(format string, args ...any) {
+	s.msg = fmt.Sprintf(format, args...)
 	runtime.Goexit()
 }
 

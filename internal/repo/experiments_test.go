@@ -22,7 +22,7 @@ func TestBaselineExperimentsMatchTheGoCommand(t *testing.T) {
 		t.Fatalf("go list: %+v", out)
 	}
 	var got []string
-	for _, tag := range strings.Fields(strings.Trim(strings.TrimSpace(out.Stdout), "[]")) {
+	for tag := range strings.FieldsSeq(strings.Trim(strings.TrimSpace(out.Stdout), "[]")) {
 		if name, ok := strings.CutPrefix(tag, "goexperiment."); ok {
 			got = append(got, name)
 		} else if tag != "amd64.v1" {

@@ -74,7 +74,7 @@ func TestEachToolsToolchainIsItsModuleFilesGoLine(t *testing.T) {
 // gofloor sets. The target is seen as GOSECGOVERSION in the environment of the go commands
 // golangci-lint starts after its first (tried on go1.26.0 and go1.27.3), recorded by a stand-in
 // go: this test binary, put first on PATH through a fake answer to go env GOROOT. The Go command's
-// own choice is plan 1's TestChoiceMatchesTheGoCommand.
+// own choice is TestChoiceMatchesTheGoCommand.
 func TestGolangciLintsTargetIsTheToolchain(t *testing.T) {
 	tc := floortest.Toolchain(t)
 	p := tools.Pinned{Dir: builtTools(t)}
@@ -104,19 +104,21 @@ func TestGolangciLintsTargetIsTheToolchain(t *testing.T) {
 		choice := repo.ChooseToolchain(gm, ledger.Embedded().SupportedGoReleases)
 		log := filepath.Join(t.TempDir(), "log")
 		dir := floortest.WriteModule(t, map[string]string{"go.mod": goMod, "main.go": "package main\n\nfunc main() {}\n"})
-		g := tools.Go{Dir: dir, Toolchain: choice.Toolchain, Env: floortest.Env(t, "FLOOR_TEST_STANDIN_LOG="+log, "FLOOR_TEST_REAL_GO="+realGo),
+		g := tools.Go{
+			Dir: dir, Toolchain: choice.Toolchain, Env: floortest.Env(t, "FLOOR_TEST_STANDIN_LOG="+log, "FLOOR_TEST_REAL_GO="+realGo),
 			Exec: func(ctx context.Context, d string, env []string, argv []string) tools.Output {
 				if slices.Equal(argv, []string{"go", "env", "GOROOT"}) {
 					return tools.Output{Stdout: fakeRoot + "\n"}
 				}
 				return tools.RealExec(ctx, d, env, argv)
-			}}
+			},
+		}
 		out, err := p.Run(context.Background(), g, golangci, "run", "--config", config, "./...")
 		if err != nil || out.Code != 0 {
 			t.Fatalf("%q: golangci-lint run: %+v, %v", goMod, out, err)
 		}
 		var targets []string
-		for _, line := range strings.Split(readFile(t, log), "\n") {
+		for line := range strings.SplitSeq(readFile(t, log), "\n") {
 			if v, ok := strings.CutPrefix(line, "GOSECGOVERSION="); ok {
 				targets = append(targets, v)
 			}
@@ -153,9 +155,11 @@ func TestGolangciLintNamesFilesThroughTheModulesLink(t *testing.T) {
 	}
 	var doc struct {
 		Issues []struct {
-			FromLinter string
-			Pos        struct{ Filename string }
-		}
+			FromLinter string `json:"FromLinter"`
+			Pos        struct {
+				Filename string `json:"Filename"`
+			} `json:"Pos"`
+		} `json:"Issues"`
 	}
 	if err := json.Unmarshal([]byte(out.Stdout), &doc); err != nil || len(doc.Issues) != 1 || doc.Issues[0].FromLinter != "errcheck" {
 		t.Fatalf("document %q: %+v, %v", out.Stdout, doc, err)

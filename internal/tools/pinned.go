@@ -142,7 +142,7 @@ func Build(ctx context.Context, g Go, dir string, t ledger.Tool) (string, error)
 	}
 	// A failure to remove it is ignored: a later build removes the folder when
 	// it is more than an hour old.
-	defer os.RemoveAll(build)
+	defer func() { _ = os.RemoveAll(build) }()
 	env := make([]string, 0, len(g.Env)+1)
 	for _, e := range g.Env {
 		if !setsName([]string{"GOBIN"}, name(e)) {
@@ -199,7 +199,7 @@ func existingToolFile(path string, t ledger.Tool) (file string, ok bool, err err
 	}
 	fi, err := look(path)
 	if err != nil {
-		return "", false, nil
+		return "", false, nil //nolint:nilerr // an entry that cannot be examined is no tool to use; the build that follows fails if the folder is unusable
 	}
 	if !fi.Mode().IsRegular() {
 		// On Unix an entry at a tool's name that is no regular file is not one

@@ -31,14 +31,14 @@ func goRecord(id, extra, module, ranges string) string {
 	return `{"id":"` + id + `",` + extra + `"affected":[{"package":{"ecosystem":"Go","name":"` + module + `"},"ranges":` + ranges + `}]}`
 }
 
-// TestJudgeTrialC: the made-up archive and the 15 go.mod versions of 6.4, The matching, give
+// TestJudgeTheMatching: the made-up archive and the 15 go.mod versions of 6.4, The matching, give
 // osv-scanner's answers (a sixteenth, example.invalid/other v2.0.0, is refused by go mod edit
 // -json, which checks' TestCompromisedReadsGoModWithTheGoCommand holds).
-func TestJudgeTrialC(t *testing.T) {
+func TestJudgeTheMatching(t *testing.T) {
 	var members []floortest.Member
 	for i := 1; i <= 4; i++ {
 		name := "MAL-0000-000" + string(rune('0'+i)) + ".json"
-		data, err := os.ReadFile(filepath.Join("testdata", "trialc", name))
+		data, err := os.ReadFile(filepath.Join("testdata", "matching", name))
 		if err != nil {
 			t.Fatal(err)
 		}

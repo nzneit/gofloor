@@ -77,13 +77,25 @@ func setOf(names ...string) map[string]bool {
 	return s
 }
 
-// DiscoverTags returns the tag sets of 5, rule 3 for module m, judging release
-// tags and experiments for toolchain (such as "go1.27.3"). A file that cannot
-// be read or whose constraint cannot be parsed is taken to compile with no
-// tags and is not counted, so that build runs and the Go command reports it
-// (M7). An entry that is not a regular file is taken to compile with no tags
-// too, so that build runs; it is not read (7, rule 7).
-func DiscoverTags(m *Module, toolchain string) TagPlan {
+// maxTagsInALine is the most discovered tags one build line may name: 40 ms
+// for a line of 16 under both toolchains, and the time doubles with every tag.
+const maxTagsInALine = 16
+
+// tooManyTagsInLine returns the error of a build line in the file at path that
+// names n discovered tags, more than maxTagsInALine allows.
+func tooManyTagsInLine(path string, n int) error {
+	return fmt.Errorf("%s: the build line names %d tags, more than the %d gofloor discovers in one line", path, n, maxTagsInALine)
+}
+
+// DiscoverTags returns the tag sets of 5, rule 3 for m. The error is the one
+// the cap of 5, rule 3 makes, and the returned plan is zero: a build line that
+// the target allows by the file's name names more than maxTagsInALine
+// discovered tags. A file that cannot be read or whose constraint cannot be
+// parsed is taken to compile with no tags and is not counted, so that build
+// runs and the Go command reports it (M7). An entry that is not a regular file
+// is taken to compile with no tags too, so that build runs; it is not read (7,
+// rule 7).
+func DiscoverTags(m *Module, toolchain string) (TagPlan, error) {
 	files := readGoFiles(m)
 	j := newJudge(toolchain)
 
@@ -113,6 +125,9 @@ func DiscoverTags(m *Module, toolchain string) TagPlan {
 		if len(named) == 0 {
 			continue
 		}
+		if len(named) > maxTagsInALine {
+			return TagPlan{}, tooManyTagsInLine(f.path, len(named))
+		}
 		if set, ok := smallestSet(f.expr, named, j); ok {
 			candidates[strings.Join(set, " ")] = set
 		}
@@ -126,7 +141,14 @@ func DiscoverTags(m *Module, toolchain string) TagPlan {
 		if f.expr == nil || excludesTarget(f.name) || !strings.HasSuffix(f.name, "_test.go") {
 			continue
 		}
-		if set, ok := smallestSet(f.expr, discoveredIn(f.expr, discovered), j); ok {
+		named := discoveredIn(f.expr, discovered)
+		// The count guards this loop's own call of smallestSet: the loop above
+		// judges every distinct line today, and a change there could leave a
+		// line to this one.
+		if len(named) > maxTagsInALine {
+			return TagPlan{}, tooManyTagsInLine(f.path, len(named))
+		}
+		if set, ok := smallestSet(f.expr, named, j); ok {
 			for _, tag := range set {
 				testTags[tag] = true
 			}
@@ -189,7 +211,7 @@ func DiscoverTags(m *Module, toolchain string) TagPlan {
 		plan.TestTags = append(plan.TestTags, tag)
 	}
 	slices.Sort(plan.TestTags)
-	return plan
+	return plan, nil
 }
 
 // PlanHost returns the HostPlan of module m on host when the first run has cgo
@@ -389,7 +411,7 @@ Lines:
 		return x
 	}
 	var x constraint.Expr
-	for _, line := range strings.Split(string(content[:end]), "\n") {
+	for line := range strings.SplitSeq(string(content[:end]), "\n") {
 		line = strings.TrimSpace(line)
 		if !constraint.IsPlusBuild(line) {
 			continue
@@ -539,7 +561,7 @@ func (j judge) judge(tag string) (holds, known bool) {
 	return false, false
 }
 
-// match reports whether go/build compiles f for p with the build tags tags and
+// match reports whether go/build compiles f for p with the build tags and
 // cgo on or off: MatchFile holds and, with cgo off, f does not import "C". The
 // error is MatchFile's, for a file Go cannot judge.
 func (j judge) match(p Platform, tags []string, cgo bool, f *goFile) (bool, error) {

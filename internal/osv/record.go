@@ -33,10 +33,14 @@ func readRecord(member string, data []byte) (record, bool) {
 	unread := func(why string) (record, bool) { return record{member: member, problem: why}, true }
 
 	// Step 1. A pointer, since null decodes into a struct with no error.
-	var top *struct{ ID, Aliases, Withdrawn, Affected counted }
+	var top *struct {
+		ID        counted `json:"id"`
+		Aliases   counted `json:"aliases"`
+		Withdrawn counted `json:"withdrawn"`
+		Affected  counted `json:"affected"`
+	}
 	if err := json.Unmarshal(data, &top); err != nil {
-		var typeErr *json.UnmarshalTypeError
-		if errors.As(err, &typeErr) {
+		if _, ok := errors.AsType[*json.UnmarshalTypeError](err); ok {
 			return unread("is not a JSON object")
 		}
 		return unread("is not valid JSON")
@@ -129,7 +133,11 @@ func readRecord(member string, data []byte) (record, bool) {
 // gofloor cannot read. An entry with no package, absent or null, names no
 // ecosystem and gives neither.
 func readEntry(raw json.RawMessage) (e goEntry, isGo bool, why string) {
-	var entry *struct{ Package, Ranges, Versions counted }
+	var entry *struct {
+		Package  counted `json:"package"`
+		Ranges   counted `json:"ranges"`
+		Versions counted `json:"versions"`
+	}
 	if json.Unmarshal(raw, &entry) != nil || entry == nil {
 		return goEntry{}, false, "has an affected entry that is not an object"
 	}
@@ -139,7 +147,10 @@ func readEntry(raw json.RawMessage) (e goEntry, isGo bool, why string) {
 	if entry.Package.n == 0 {
 		return goEntry{}, false, ""
 	}
-	var pkg *struct{ Ecosystem, Name counted }
+	var pkg *struct {
+		Ecosystem counted `json:"ecosystem"`
+		Name      counted `json:"name"`
+	}
 	if json.Unmarshal(entry.Package.raw, &pkg) != nil {
 		return goEntry{}, false, "has an affected package that is not an object"
 	}

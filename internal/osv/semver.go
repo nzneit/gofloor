@@ -46,13 +46,13 @@ func parseVersion(s string) (version, bool) {
 // [0-9A-Za-z-]; for a prerelease, a numeric identifier also has no leading
 // zero.
 func identifiers(s string, prerelease bool) bool {
-	for _, id := range strings.Split(s, ".") {
+	for id := range strings.SplitSeq(s, ".") {
 		if id == "" {
 			return false
 		}
 		for i := 0; i < len(id); i++ {
 			c := id[i]
-			if !('0' <= c && c <= '9' || 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z' || c == '-') {
+			if (c < '0' || c > '9') && (c < 'A' || c > 'Z') && (c < 'a' || c > 'z') && c != '-' {
 				return false
 			}
 		}

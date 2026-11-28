@@ -35,11 +35,11 @@ var (
 // the machine's module cache as one file proxy (tried on go1.27.3), and when
 // the toolchain under test is not the running Go, PATH begins with a link to
 // it, as ModuleProxy's does.
-func ToolProxy(t testing.TB) []string {
-	t.Helper()
-	cache := machineModCache(t)
-	env := toolchainFirst(t, func(testing.TB) string { return cache })
-	return append(env, "GOPROXY="+fileURL(filepath.Join(cache, "cache", "download")))
+func ToolProxy(tb testing.TB) []string {
+	tb.Helper()
+	cache := machineModCache(tb)
+	env := toolchainFirst(tb, func(testing.TB) string { return cache })
+	return append(env, "GOPROXY="+FileURL(filepath.Join(cache, "cache", "download")))
 }
 
 // Tools returns a folder holding the pinned tools for the toolchain under
@@ -48,17 +48,17 @@ func ToolProxy(t testing.TB) []string {
 // caller with its error and FetchHint (J30). RunTests removes the folder at
 // the end; in a test process whose TestMain did not call RunTests, Tools
 // fails each caller.
-func Tools(t testing.TB, build func(dir string, env []string) error) string {
-	t.Helper()
+func Tools(tb testing.TB, build func(dir string, env []string) error) string {
+	tb.Helper()
 	if !running {
-		t.Fatalf("floortest.Tools needs floortest.RunTests in the package's TestMain, which removes the tools' folder")
+		tb.Fatalf("floortest.Tools needs floortest.RunTests in the package's TestMain, which removes the tools' folder")
 	}
 	// Computed outside the once, so that a skip or a failure of these helpers
 	// ends the caller's own test and never the build.
-	env := Env(t, ToolProxy(t)...)
+	env := Env(tb, ToolProxy(tb)...)
 	once.Do(func() {
 		// Not t.TempDir, which is removed when the first caller's test ends.
-		dir, err := os.MkdirTemp("", "gofloor-tools-")
+		dir, err := os.MkdirTemp("", "gofloor-tools-") //nolint:usetesting // the folder must outlive the first caller's test; RunTests removes it
 		if err != nil {
 			toolsErr = err
 			return
@@ -70,7 +70,7 @@ func Tools(t testing.TB, build func(dir string, env []string) error) string {
 		toolsErr = build(dir, env)
 	})
 	if toolsErr != nil {
-		t.Fatalf("the pinned tools could not be built for %s with no network: %v\n%s", Toolchain(t), toolsErr, FetchHint)
+		tb.Fatalf("the pinned tools could not be built for %s with no network: %v\n%s", Toolchain(tb), toolsErr, FetchHint)
 	}
 	return toolsDir
 }

@@ -45,7 +45,9 @@ type Tool struct {
 // Silencers: regular expressions for comments other than //nolint that silence
 // it (W15). Fixture is a slash path from gofloor's root; Expect, text its proof
 // 1 shows. Fix is empty when the fix comes from the tool's output (9.2; 7, rule
-// 5).
+// 5). Evidence is one row's numbers: the day of the measurement and the same
+// two repositories for every row. Nil is a row that has none, which a test
+// rules out (9.2).
 type Row struct {
 	Rule        string          `json:"rule"`
 	Check       string          `json:"check"`
@@ -58,6 +60,43 @@ type Row struct {
 	Silencers   []string        `json:"silencers,omitempty"`
 	Fixture     string          `json:"fixture"`
 	Expect      []string        `json:"expect"`
+	Evidence    *Evidence       `json:"evidence"`
+}
+
+// Evidence holds the day, `YYYY-MM-DD`, and one entry for each repository of
+// 9.1 point 4, in that order: the first adopter, then the canary (U18).
+type Evidence struct {
+	Date  string         `json:"date"`
+	Repos []RepoEvidence `json:"repos"`
+}
+
+// RepoEvidence is one repository's cells for one row: Name as U18 says, the
+// commit measured, the toolchain line written beside it; Findings for a lint
+// row and Read for a lint row; Time, in milliseconds, for a row of another
+// check; a cell that does not apply is nil.
+type RepoEvidence struct {
+	Name      string       `json:"name"`
+	Commit    string       `json:"commit"`
+	Toolchain string       `json:"toolchain"`
+	Findings  *Measurement `json:"findings,omitempty"`
+	Time      *Measurement `json:"time,omitempty"`
+	Read      *ReadSample  `json:"read_sample,omitempty"`
+}
+
+// Measurement is a number, or the sentence that says why it was not measured;
+// exactly one of the two is set, and a measured zero is Number with 0 (9.2). A
+// time is in milliseconds.
+type Measurement struct {
+	Number      *int   `json:"number,omitempty"`
+	NotMeasured string `json:"not_measured,omitempty"`
+}
+
+// ReadSample is how many of a lint rule's first ten findings were read, and how
+// many of them the row's fix would repair; or the sentence (9.2).
+type ReadSample struct {
+	Read        *int   `json:"read,omitempty"`
+	WouldFix    *int   `json:"would_fix,omitempty"`
+	NotMeasured string `json:"not_measured,omitempty"`
 }
 
 // Embedded returns the rules this version ships with. Each call gives a new
@@ -110,9 +149,9 @@ func (l *Ledger) Row(rule string) (Row, bool) {
 }
 
 // Without returns a copy with the row named rule removed: "switched off" of
-// 9.3. The copy shares no slice with l: SupportedGoReleases, Tools, and each
-// row's Settings, Silencers and Expect are new slices, so l is unchanged
-// whatever the caller does to it.
+// 9.3. The copy shares no slice or number with l: SupportedGoReleases, Tools,
+// and each row's Settings, Silencers, Expect and Evidence are new values, so l
+// is unchanged whatever the caller does to it.
 func (l *Ledger) Without(rule string) *Ledger {
 	out := &Ledger{
 		SupportedGoReleases: slices.Clone(l.SupportedGoReleases),
@@ -125,9 +164,51 @@ func (l *Ledger) Without(rule string) *Ledger {
 		r.Settings = slices.Clone(r.Settings)
 		r.Silencers = slices.Clone(r.Silencers)
 		r.Expect = slices.Clone(r.Expect)
+		r.Evidence = r.Evidence.clone()
 		out.Rows = append(out.Rows, r)
 	}
 	return out
+}
+
+// clone returns a copy of e that shares no slice or pointer with it; a nil e
+// stays nil.
+func (e *Evidence) clone() *Evidence {
+	if e == nil {
+		return nil
+	}
+	out := &Evidence{Date: e.Date, Repos: make([]RepoEvidence, len(e.Repos))}
+	for i, re := range e.Repos {
+		out.Repos[i] = re
+		out.Repos[i].Findings = re.Findings.clone()
+		out.Repos[i].Time = re.Time.clone()
+		out.Repos[i].Read = re.Read.clone()
+	}
+	return out
+}
+
+// clone returns a copy of m whose number, when set, is a new number.
+func (m *Measurement) clone() *Measurement {
+	if m == nil {
+		return nil
+	}
+	return &Measurement{Number: cloneInt(m.Number), NotMeasured: m.NotMeasured}
+}
+
+// clone returns a copy of r whose two numbers, when set, are new numbers.
+func (r *ReadSample) clone() *ReadSample {
+	if r == nil {
+		return nil
+	}
+	return &ReadSample{Read: cloneInt(r.Read), WouldFix: cloneInt(r.WouldFix), NotMeasured: r.NotMeasured}
+}
+
+// cloneInt returns a copy of the number p points to; nil stays nil.
+func cloneInt(p *int) *int {
+	if p == nil {
+		return nil
+	}
+	n := *p
+	return &n
 }
 
 // HasCheck reports whether at least one row belongs to the check named check.

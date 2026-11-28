@@ -74,8 +74,10 @@ func TestToolchainOfAndLaterToolchain(t *testing.T) {
 		}
 	}
 	tests := []struct{ a, b, want string }{
-		{"go1.26.0", "go1.27.3", "go1.27.3"}, {"go1.27.3", "go1.26.0", "go1.27.3"},
-		{"go1.27.10", "go1.27.9", "go1.27.10"}, {"go1.26.0", "go1.26.0", "go1.26.0"},
+		{"go1.26.0", "go1.27.3", "go1.27.3"},
+		{"go1.27.3", "go1.26.0", "go1.27.3"},
+		{"go1.27.10", "go1.27.9", "go1.27.10"},
+		{"go1.26.0", "go1.26.0", "go1.26.0"},
 	}
 	for _, tt := range tests {
 		if got, ok := LaterToolchain(tt.a, tt.b); !ok || got != tt.want {

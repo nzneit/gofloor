@@ -45,7 +45,8 @@ func fixOn(t *testing.T, dir string, place bool, reply func(dir string, call int
 		placeFile(t, filepath.Join(folder, tool.Name+floortest.ExeSuffix()))
 	}
 	res := checks.Lint.Fix(context.Background(), checks.Input{
-		Shared: checks.Shared{Ledger: l, Tools: p, CacheDir: t.TempDir()}, Module: r.Modules[0], Go: g})
+		Shared: checks.Shared{Ledger: l, Tools: p, CacheDir: t.TempDir()}, Module: r.Modules[0], Go: g,
+	})
 	return res, calls, folder
 }
 
@@ -115,8 +116,10 @@ func TestFixShowsTheEarlierWarningsWhenALaterCallFails(t *testing.T) {
 		}
 		return tools.Output{Code: 3, Stderr: "boom\n"}
 	})
-	want := []string{"golangci-lint fmt left these warnings:", "  " + strings.TrimSuffix(warn, "\n"),
-		"golangci-lint fmt exited with 3:", "  boom", folderLine(folder)}
+	want := []string{
+		"golangci-lint fmt left these warnings:", "  " + strings.TrimSuffix(warn, "\n"),
+		"golangci-lint fmt exited with 3:", "  boom", folderLine(folder),
+	}
 	if len(calls) != 2 || res.Outcome != checks.Error || res.Note != "golangci-lint fmt could not run" || !slices.Equal(res.Text, want) {
 		t.Fatalf("%+v, %d calls", res, len(calls))
 	}
@@ -148,11 +151,14 @@ func TestFixWhenAFileCannotBeReadAfterTheCalls(t *testing.T) {
 // install exits 0 and makes nothing.
 func TestFixStopsWhenTheToolCannotBeHad(t *testing.T) {
 	res, calls, _ := fixOn(t, floortest.WriteModule(t, map[string]string{
-		"go.mod": "module example.com/m\n\ngo 1.26.0\n", "a.go": "package p\n"}), false,
+		"go.mod": "module example.com/m\n\ngo 1.26.0\n", "a.go": "package p\n",
+	}), false,
 		func(string, int, []string) tools.Output { return tools.Output{Stdout: recorded(t, "none")} })
 	first := "golangci-lint v2.15.0 could not be built with go1.27.3"
+	// The error's line begins with the name this system's Go gives its lookup.
+	statPrefix := "  " + floortest.StatOp() + " "
 	if len(calls) != 0 || res.Outcome != checks.Error || res.Note != "golangci-lint could not be had" || len(res.Text) != 2 ||
-		res.Text[0] != first || !strings.HasPrefix(res.Text[1], "  stat ") {
+		res.Text[0] != first || !strings.HasPrefix(res.Text[1], statPrefix) {
 		t.Fatalf("%+v, %d calls", res, len(calls))
 	}
 }
@@ -192,9 +198,9 @@ func TestFixCountsTheSeparatorsInTheLimit(t *testing.T) {
 		}
 		return files
 	}
-	longs := make([]int, 118)
-	for i := range longs {
-		longs[i] = 250
+	longs := make([]int, 0, 118)
+	for range 118 {
+		longs = append(longs, 250)
 	}
 	// 118 paths of 252 bytes and one of 146: 30000 bytes with 118 separators, one call.
 	res, calls, _ := fixCase(t, limitFiles(append(longs, 144)...), func(string, []string) {}, tools.Output{})
@@ -254,14 +260,26 @@ func TestTheNotesOfFix(t *testing.T) {
 		calls  int
 		note   string
 	}{
-		{"two formatted", map[string]string{"a.go": "package p\nvar x=1\n", "b.go": "package p\nvar y=2\n"},
-			write("a.go", "b.go"), 1, "formatted 2 files"},
-		{"two left out", map[string]string{"a.go": "package p\nvar x=1\n", "g1.go": generated, "g2.go": generated},
-			write("a.go"), 1, "formatted 1 file; 2 files left as they are (generated, not regular files, or named with `...`)"},
-		{"nothing formatted", map[string]string{"a.go": "package p\n", "g1.go": generated},
-			func(string, []string) {}, 1, "nothing to format; 1 file left as it is (generated, not a regular file, or named with `...`)"},
-		{"nothing handed over", map[string]string{"g1.go": generated},
-			func(string, []string) {}, 0, "nothing to format; 1 file left as it is (generated, not a regular file, or named with `...`)"},
+		{
+			"two formatted",
+			map[string]string{"a.go": "package p\nvar x=1\n", "b.go": "package p\nvar y=2\n"},
+			write("a.go", "b.go"), 1, "formatted 2 files",
+		},
+		{
+			"two left out",
+			map[string]string{"a.go": "package p\nvar x=1\n", "g1.go": generated, "g2.go": generated},
+			write("a.go"), 1, "formatted 1 file; 2 files left as they are (generated, not regular files, or named with `...`)",
+		},
+		{
+			"nothing formatted",
+			map[string]string{"a.go": "package p\n", "g1.go": generated},
+			func(string, []string) {}, 1, "nothing to format; 1 file left as it is (generated, not a regular file, or named with `...`)",
+		},
+		{
+			"nothing handed over",
+			map[string]string{"g1.go": generated},
+			func(string, []string) {}, 0, "nothing to format; 1 file left as it is (generated, not a regular file, or named with `...`)",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

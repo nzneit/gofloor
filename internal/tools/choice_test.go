@@ -17,7 +17,7 @@ import (
 // one the Go command chooses from the same go.mod. Under GOTOOLCHAIN=go1.21.0+auto the Go command
 // switches to exactly what go.mod asks for, since every case asks for more than go1.21.0. Offline
 // it can only compare cases in which both sides choose the running Go; the full test of section
-// 8, mechanic 2 is plan 3's.
+// 8, mechanic 2 needs the network.
 func TestChoiceMatchesTheGoCommand(t *testing.T) {
 	tc := tools.ReleaseToolchain(t)
 	minor, patch, _ := strings.Cut(strings.TrimPrefix(tc, "go1."), ".")
@@ -49,11 +49,13 @@ func TestChoiceMatchesTheGoCommand(t *testing.T) {
 // that the report and the build check name.
 func TestAnalyseSetsTheTarget(t *testing.T) {
 	var env []string
-	g := tools.Go{Dir: t.TempDir(), Toolchain: "go1.27.3", Env: []string{"GOOS=windows", "GOARCH=arm64"},
+	g := tools.Go{
+		Dir: t.TempDir(), Toolchain: "go1.27.3", Env: []string{"GOOS=windows", "GOARCH=arm64"},
 		Exec: func(_ context.Context, _ string, e []string, _ []string) tools.Output {
 			env = e
 			return tools.Output{}
-		}}
+		},
+	}
 	g.Analyse(context.Background(), "build", "./...")
 	if !slices.Contains(env, "GOOS="+repo.Target.OS) || !slices.Contains(env, "GOARCH="+repo.Target.Arch) ||
 		slices.Contains(env, "GOOS=windows") || slices.Contains(env, "GOARCH=arm64") {

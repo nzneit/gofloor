@@ -14,7 +14,7 @@ import (
 // none is given; err set: one cannot be used, or two disagree.
 func crc32cOf(h http.Header) (sum uint32, found bool, err error) {
 	for _, field := range h.Values("x-goog-hash") {
-		for _, part := range strings.Split(field, ",") {
+		for part := range strings.SplitSeq(field, ",") {
 			part = strings.TrimSpace(part)
 			name, value, _ := strings.Cut(part, "=")
 			if name != "crc32c" {

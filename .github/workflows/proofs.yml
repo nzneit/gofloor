@@ -1,0 +1,62 @@
+name: proofs
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: proofs-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+jobs:
+  proofs:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2022]
+        go: ['1.26.11', '1.27.4']
+    env:
+      GOTOOLCHAIN: go${{ matrix.go }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ matrix.go }}
+      - name: Fetch the pinned tools' modules
+        run: |
+          go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 version
+          go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 -version
+      - name: Put both toolchains in the module cache
+        run: |
+          env GOTOOLCHAIN=go1.27.4 go version
+          env GOTOOLCHAIN=go1.26.11 go version
+      - name: Format
+        run: |
+          gofmt -l cmd internal > "$RUNNER_TEMP/gofmt.txt"
+          if [ -s "$RUNNER_TEMP/gofmt.txt" ]; then
+            cat "$RUNNER_TEMP/gofmt.txt"
+            exit 1
+          fi
+      - run: go vet ./...
+      - name: Test
+        run: |
+          set +e
+          go test -json -count=1 ./... > "$RUNNER_TEMP/suite.jsonl"
+          code=$?
+          if [ "$code" -ne 0 ]; then
+            grep -e '"Action":"fail"' -e '"Action":"output"' "$RUNNER_TEMP/suite.jsonl" || true
+          fi
+          exit "$code"
+      - name: Audit the skips
+        run: |
+          grep '"Action":"skip"' "$RUNNER_TEMP/suite.jsonl" | sed -n 's/.*"Test":"\([^"]*\)".*/\1/p' | LC_ALL=C sort -u > "$RUNNER_TEMP/skips.txt" || true
+          diff -u ".github/skips/$RUNNER_OS.txt" "$RUNNER_TEMP/skips.txt"

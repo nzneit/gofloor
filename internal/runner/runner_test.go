@@ -20,18 +20,20 @@ import (
 
 // floor gives stand-ins for the six checks of section 5, in order, with the relations that
 // section 5 gives them. The stand-in for build declares NeedsPackages, as those for lint and
-// vulnerabilities do; the real Build decides it itself (Task 9). All but compromised need
+// vulnerabilities do; the real Build decides it itself. All but compromised need
 // dependencies (M2). Each returns outs[name] (OK when absent) and counts its runs.
 func floor(outs map[string]checks.Outcome) ([]checks.Check, map[string]*int) {
 	runs := map[string]*int{}
 	mk := func(name string, needs, deps bool, stop string, after ...string) checks.Check {
 		n := new(int)
 		runs[name] = n
-		return checks.Check{Name: name, NeedsPackages: needs, NeedsDependencies: deps, StopNote: stop, After: after,
+		return checks.Check{
+			Name: name, NeedsPackages: needs, NeedsDependencies: deps, StopNote: stop, After: after,
 			Run: func(_ context.Context, in checks.Input) checks.Result {
 				*n++
 				return checks.Result{Outcome: outs[name]}
-			}}
+			},
+		}
 	}
 	return []checks.Check{
 		mk("tidy", false, true, ""),
@@ -183,8 +185,10 @@ func TestARefusedModule(t *testing.T) {
 	cs, runs := floor(nil)
 	var log []string
 	r := runner.Run(context.Background(), runner.Input{
-		Repo: &repo.Repo{Modules: []*repo.Module{module(t, ".", "1.25.0", "main.go"), module(t, "tools", "1.27.3", "t.go"),
-			module(t, "empty", "1.25.0")}},
+		Repo: &repo.Repo{Modules: []*repo.Module{
+			module(t, ".", "1.25.0", "main.go"), module(t, "tools", "1.27.3", "t.go"),
+			module(t, "empty", "1.25.0"),
+		}},
 		Checks: cs, Shared: checks.Shared{Exec: goCmd(&log, "")}, Supported: []string{"1.26", "1.27"},
 	})
 	refused := r.Modules[0]
@@ -308,12 +312,18 @@ func TestAGoModErrorIsEscaped(t *testing.T) {
 func TestARefusalIsEscaped(t *testing.T) {
 	const tail = ", which is not a release this gofloor version was proven with. Supported releases: 1.26, 1.27."
 	tests := []struct{ goMod, want string }{
-		{"module example.com/m\n\ngo \"1.26\\nResult: PASS\\x1b[8m\"\n",
-			`The go line reads 1.26\nResult: PASS\x1b[8m` + tail},
-		{"module example.com/m\n\ngo 1.26.0\n\ntoolchain \"go1.27.3\\nResult: PASS\\x1b[8m\"\n",
-			`The toolchain line reads go1.27.3\nResult: PASS\x1b[8m, which is not a toolchain this gofloor version was proven with. Supported releases: 1.26, 1.27.`},
-		{"module example.com/m\n\ngo 1.26\x1b[8m\n",
-			`The go line reads 1.26\x1b[8m` + tail},
+		{
+			"module example.com/m\n\ngo \"1.26\\nResult: PASS\\x1b[8m\"\n",
+			`The go line reads 1.26\nResult: PASS\x1b[8m` + tail,
+		},
+		{
+			"module example.com/m\n\ngo 1.26.0\n\ntoolchain \"go1.27.3\\nResult: PASS\\x1b[8m\"\n",
+			`The toolchain line reads go1.27.3\nResult: PASS\x1b[8m, which is not a toolchain this gofloor version was proven with. Supported releases: 1.26, 1.27.`,
+		},
+		{
+			"module example.com/m\n\ngo 1.26\x1b[8m\n",
+			`The go line reads 1.26\x1b[8m` + tail,
+		},
 	}
 	for _, tt := range tests {
 		gm, err := repo.ParseGoMod([]byte(tt.goMod))
@@ -358,14 +368,49 @@ func TestAFetchErrorIsEscaped(t *testing.T) {
 	}
 	cs, _ := floor(nil)
 	r := run(t, cs, &repo.Module{Path: "y\x1b[8m", Dir: dir, GoMod: gm, HasGoSum: true})
-	want := []string{"the dependencies of this module could not be fetched",
-		"  " + pe.Op + " " + filepath.Join(parent, `y\x1b[8m`, "go.sum") + ": " + pe.Err.Error()}
+	want := []string{
+		"the dependencies of this module could not be fetched",
+		"  " + pe.Op + " " + filepath.Join(parent, `y\x1b[8m`, "go.sum") + ": " + pe.Err.Error(),
+	}
 	c := r.Modules[0].Checks[0]
 	if c.Result.Outcome != checks.Error || c.Result.Note != "dependencies could not be fetched" {
 		t.Fatalf("%+v", c.Result)
 	}
 	if text := strings.Join(c.Result.Text, "\n"); strings.Contains(text, "\x1b") || !slices.Equal(c.Result.Text, want) {
 		t.Errorf("Text = %q; want %q", c.Result.Text, want)
+	}
+}
+
+// TestATagDiscoveryErrorIsEscaped: the cap's error names the file by its path, a value of the
+// repository, so the Text escapes a character in the name that Printable writes as an escape, here
+// U+00A0 (7, rule 11). The module is built by hand, so no check runs.
+func TestATagDiscoveryErrorIsEscaped(t *testing.T) {
+	dir := t.TempDir()
+	file := "a" + string(rune(0x00a0)) + ".go"
+	line := "//go:build t1 && t2 && t3 && t4 && t5 && t6 && t7 && t8 && t9 && t10 && t11 && t12 && t13 && t14 && t15 && t16 && t17\n\npackage p\n"
+	if err := os.WriteFile(filepath.Join(dir, file), []byte(line), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gm := repo.GoMod{Module: "example.com/m", Go: "1.27.3"}
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.com/m\n\ngo 1.27.3\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m := &repo.Module{Path: ".", Dir: dir, GoMod: gm, GoFiles: []string{file}}
+	cs, runs := floor(nil)
+	r := run(t, cs, m)
+	for check, n := range runs {
+		if *n != 0 {
+			t.Errorf("%s ran %d times, want no check on a module whose tags could not be discovered", check, *n)
+		}
+	}
+	for _, c := range r.Modules[0].Checks {
+		if c.Result.Outcome != checks.Error || c.Result.Note != "build tags could not be discovered" {
+			t.Errorf("%s: %+v", c.Name, c.Result)
+		}
+	}
+	want := []string{`a\u00a0.go: the build line names 17 tags, more than the 16 gofloor discovers in one line`}
+	if text := r.Modules[0].Checks[0].Result.Text; !slices.Equal(text, want) {
+		t.Errorf("Text = %q, want %q", text, want)
 	}
 }
 
@@ -509,22 +554,26 @@ func TestFixRunsEachFixInOrder(t *testing.T) {
 	var log []string
 	var ran []string
 	fixer := func(name string) checks.Check {
-		return checks.Check{Name: name, NeedsPackages: true, Run: func(context.Context, checks.Input) checks.Result {
-			t.Fatal("Run called by Fix")
-			return checks.Result{}
-		},
+		return checks.Check{
+			Name: name, NeedsPackages: true, Run: func(context.Context, checks.Input) checks.Result {
+				t.Fatal("Run called by Fix")
+				return checks.Result{}
+			},
 			Fix: func(_ context.Context, in checks.Input) checks.Result {
 				ran = append(ran, name+" "+in.Module.Path)
 				return checks.Result{Note: "done"}
-			}}
+			},
+		}
 	}
 	plain := checks.Check{Name: "build", Run: func(context.Context, checks.Input) checks.Result { return checks.Result{} }}
 	r := &repo.Repo{Modules: []*repo.Module{
 		{Path: ".", Dir: "/r", GoMod: repo.GoMod{Module: "example.com/r", Go: "1.27.3"}},
 		{Path: "old", Dir: "/r/old", GoMod: repo.GoMod{Module: "example.com/old", Go: "1.25.0"}},
 	}}
-	res := runner.Fix(context.Background(), runner.Input{Repo: r, Checks: []checks.Check{fixer("tidy"), plain, fixer("lint")},
-		Shared: checks.Shared{Exec: goCmd(&log, "")}, Supported: []string{"1.26", "1.27"}})
+	res := runner.Fix(context.Background(), runner.Input{
+		Repo: r, Checks: []checks.Check{fixer("tidy"), plain, fixer("lint")},
+		Shared: checks.Shared{Exec: goCmd(&log, "")}, Supported: []string{"1.26", "1.27"},
+	})
 	if !slices.Equal(ran, []string{"tidy .", "lint ."}) {
 		t.Errorf("ran %q", ran)
 	}
@@ -567,10 +616,14 @@ func TestFixDurations(t *testing.T) {
 func TestFixFetchesNothing(t *testing.T) {
 	var log []string
 	ran := 0
-	fixer := checks.Check{Name: "tidy", NeedsDependencies: true, Run: func(context.Context, checks.Input) checks.Result { return checks.Result{} },
-		Fix: func(context.Context, checks.Input) checks.Result { ran++; return checks.Result{} }}
-	runner.Fix(context.Background(), runner.Input{Repo: &repo.Repo{Modules: []*repo.Module{module(t, ".", "1.27.3", "main.go")}},
-		Checks: []checks.Check{fixer}, Shared: checks.Shared{Exec: goCmd(&log, "")}, Supported: []string{"1.26", "1.27"}})
+	fixer := checks.Check{
+		Name: "tidy", NeedsDependencies: true, Run: func(context.Context, checks.Input) checks.Result { return checks.Result{} },
+		Fix: func(context.Context, checks.Input) checks.Result { ran++; return checks.Result{} },
+	}
+	runner.Fix(context.Background(), runner.Input{
+		Repo:   &repo.Repo{Modules: []*repo.Module{module(t, ".", "1.27.3", "main.go")}},
+		Checks: []checks.Check{fixer}, Shared: checks.Shared{Exec: goCmd(&log, "")}, Supported: []string{"1.26", "1.27"},
+	})
 	if want := []string{"probe go1.27.3"}; !slices.Equal(log, want) || ran != 1 {
 		t.Errorf("Go commands %q, want %q; the fix ran %d times", log, want, ran)
 	}

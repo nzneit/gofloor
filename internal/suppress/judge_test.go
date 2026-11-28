@@ -11,8 +11,8 @@ import (
 	"github.com/nzneit/gofloor/internal/ledger"
 )
 
-// floor is a ledger whose lint rows are rules, with the silencers that Tasks 12 and 13 give the
-// embedded rows of unused, nilerr, exhaustive, makezero, bodyclose and unparam.
+// floor is a ledger whose lint rows are rules, with the silencers the embedded rows carry:
+// unused, nilerr, exhaustive, makezero, bodyclose and unparam.
 func floor(rules ...string) *ledger.Ledger {
 	silencers := map[string][]string{
 		"unparam":    {`Code generated|DO NOT EDIT`},
@@ -311,8 +311,10 @@ func TestASuppressionThatReachesTheNextLine(t *testing.T) {
 		got = append(got, at{filepath.ToSlash(rel), f.Line, f.Col, f.Fault})
 	}
 	want := []at{
-		{"reach/fields.go", 4, 9, NextLine}, {"reach/fields.go", 14, 9, NextLine},
-		{"reach/stmt.go", 7, 17, NextLine}, {"reach2/twocomments.go", 7, 25, NextLine},
+		{"reach/fields.go", 4, 9, NextLine},
+		{"reach/fields.go", 14, 9, NextLine},
+		{"reach/stmt.go", 7, 17, NextLine},
+		{"reach2/twocomments.go", 7, 25, NextLine},
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("findings %+v, want %+v", got, want)

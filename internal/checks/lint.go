@@ -33,14 +33,15 @@ const (
 // golangciIssue is the part of an issue in golangci-lint's JSON document that
 // lint reads; the issue's other fields are ignored.
 type golangciIssue struct {
-	FromLinter string
-	Text       string
+	FromLinter string `json:"FromLinter"`
+	Text       string `json:"Text"`
 	Pos        struct {
-		Filename     string
-		Line, Column int
-	}
-	ExpectNoLint         bool
-	ExpectedNoLintLinter string
+		Filename string `json:"Filename"`
+		Line     int    `json:"Line"`
+		Column   int    `json:"Column"`
+	} `json:"Pos"`
+	ExpectNoLint         bool   `json:"ExpectNoLint"`
+	ExpectedNoLintLinter string `json:"ExpectedNoLintLinter"`
 }
 
 // unusedReport is a report of nolintlint that a suppression matches nothing:
@@ -73,8 +74,10 @@ func lintPrepare(in Input) (setup lintSetup, res Result, ok bool) {
 	}
 	// Without a cache folder nothing is written (W6).
 	if in.Tools.Err != nil {
-		return lintSetup{}, Result{Outcome: Error, Note: lintNotHad,
-			Text: []string{Printable("golangci-lint could not be had: gofloor has no cache folder: " + in.Tools.Err.Error())}}, false
+		return lintSetup{}, Result{
+			Outcome: Error, Note: lintNotHad,
+			Text: []string{Printable("golangci-lint could not be had: gofloor has no cache folder: " + in.Tools.Err.Error())},
+		}, false
 	}
 	config, err := writeLintConfig(in.CacheDir, LintConfig(in.Ledger))
 	if err != nil {

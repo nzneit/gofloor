@@ -17,7 +17,8 @@ func readState(path string) (last time.Time, known bool) {
 	if err != nil {
 		return time.Time{}, false
 	}
-	defer f.Close()
+	// a read only
+	defer func() { _ = f.Close() }()
 	dec := json.NewDecoder(f)
 	dec.DisallowUnknownFields()
 	var s struct {

@@ -79,7 +79,7 @@ func (l *Loader) load(ctx context.Context) *Archive {
 	// the archive, whose records a then holds as Ready.
 	refreshOnce := func() bool {
 		refreshed = true
-		recs, replaced, stateErr, fail := refresh(ctx, s, l.c, now)
+		recs, replaced, fail, stateErr := refresh(ctx, s, l.c, now)
 		if fail != nil {
 			fail.LastSuccess = success
 			a.Refresh = fail

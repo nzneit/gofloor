@@ -150,7 +150,7 @@ func (g Go) Fetch(ctx context.Context) error {
 	}
 	// A folder left behind in the system's temporary folder changes nothing
 	// gofloor reports, so a failure to remove it is not one.
-	defer os.RemoveAll(tmp)
+	defer func(dir string) { _ = os.RemoveAll(dir) }(tmp)
 	// A relative TMPDIR gives a relative folder, which the Go command, run in
 	// the module's folder, would read from there.
 	if tmp, err = filepath.Abs(tmp); err != nil {
@@ -200,8 +200,10 @@ func (g Go) hostEnv(cgo bool) []string {
 // env returns g.Env without the entries whose names every mode sets or own
 // sets, followed by the variables every mode sets and then own.
 func (g Go) env(own ...string) []string {
-	set := append([]string{"GOTOOLCHAIN=" + g.Toolchain, "GOWORK=off", "GOFLAGS=-buildvcs=false",
-		"GOEXPERIMENT=,", "GOFIPS140=off"}, own...)
+	set := append([]string{
+		"GOTOOLCHAIN=" + g.Toolchain, "GOWORK=off", "GOFLAGS=-buildvcs=false",
+		"GOEXPERIMENT=,", "GOFIPS140=off",
+	}, own...)
 	env := make([]string, 0, len(g.Env)+len(set))
 	for _, e := range g.Env {
 		if !setsName(set, name(e)) {

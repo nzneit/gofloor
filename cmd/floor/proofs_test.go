@@ -122,18 +122,42 @@ func TestProofOneAlone(t *testing.T) {
 	}
 }
 
+// TestALineOfManyTagsIsAnError proves the cap by proof 1 alone, as TestProofOneAlone's fixtures
+// are: the module is stopped before any check, as a refused module is.
+func TestALineOfManyTagsIsAnError(t *testing.T) {
+	code, out := runFloor(t, floortest.Fixture(t, "many-tags"), ledger.Embedded(), floortest.Env(t), "check")
+	const cause = "many.go: the build line names 17 tags, more than the 16 gofloor discovers in one line"
+	if code != 2 || strings.Count(out, cause) != 1 ||
+		lastLine(out) != "Result: ERROR (tidy, compromised, build, lint, vulnerabilities, test)" {
+		t.Fatalf("code %d, output:\n%s", code, out)
+	}
+	for _, name := range []string{"tidy", "compromised", "build", "lint", "vulnerabilities", "test"} {
+		if !strings.Contains(out, fmt.Sprintf("\n%-18serror   0.0 s   build tags could not be discovered\n", name)) {
+			t.Errorf("no error line for %s:\n%s", name, out)
+		}
+	}
+}
+
 func TestRefusals(t *testing.T) {
 	tests := []struct{ goMod, cause, note string }{
-		{"module example.com/r\n\ngo 1.25.0\n",
-			"The go line names Go 1.25, a release this gofloor version was not proven with. Supported releases: 1.26, 1.27.", "Go release not supported"},
-		{"module example.com/r\n",
-			"go.mod has no go line, which the Go command reads as go 1.16, a release this gofloor version was not proven with. Supported releases: 1.26, 1.27.", "Go release not supported"},
-		{"module example.com/r\n\ngo 1.27.0\n\ntoolchain go1.26.0\n",
+		{
+			"module example.com/r\n\ngo 1.25.0\n",
+			"The go line names Go 1.25, a release this gofloor version was not proven with. Supported releases: 1.26, 1.27.", "Go release not supported",
+		},
+		{
+			"module example.com/r\n",
+			"go.mod has no go line, which the Go command reads as go 1.16, a release this gofloor version was not proven with. Supported releases: 1.26, 1.27.", "Go release not supported",
+		},
+		{
+			"module example.com/r\n\ngo 1.27.0\n\ntoolchain go1.26.0\n",
 			"The toolchain line go1.26.0 is older than the go line 1.27.0. For this repository's owners: remove the toolchain line, or raise it to go1.27.0 or later.",
-			"toolchain line refused"},
-		{"module example.com/r\n\ngo 1.26.0\n\ntoolchain default\n",
+			"toolchain line refused",
+		},
+		{
+			"module example.com/r\n\ngo 1.26.0\n\ntoolchain default\n",
 			"The toolchain line reads default. For this repository's owners: remove it, or write toolchain go1.26.0 or later.",
-			"toolchain line refused"},
+			"toolchain line refused",
+		},
 	}
 	for _, tt := range tests {
 		dir := floortest.WriteModule(t, map[string]string{"go.mod": tt.goMod, "main.go": "package main\n\nfunc main() {}\n"})
@@ -184,7 +208,7 @@ func TestNestedModules(t *testing.T) {
 	}
 	// Each module's summary is a block of its own, headed by its path.
 	blocks := map[string]string{}
-	for _, b := range strings.Split(out, "\n\n") {
+	for b := range strings.SplitSeq(out, "\n\n") {
 		heading, _, _ := strings.Cut(b, "\n")
 		blocks[heading] = b + "\n"
 	}
@@ -232,7 +256,7 @@ func TestTheHostGapFixturePassesOnLinux(t *testing.T) {
 func TestTheHostGapIsNamed(t *testing.T) {
 	h := repo.Host()
 	if h.OS == "linux" {
-		t.Skip("the fixture builds on Linux, so the host gap cannot be provoked here; plan 4's macOS and Windows jobs run it")
+		t.Skip("the fixture builds on Linux, so the host gap cannot be provoked here; the macOS and Windows jobs run it")
 	}
 	dir := floortest.Fixture(t, "host-gap")
 	want := "the code does not build for this host (" + h.String() + "), so the tests of 2 packages did not run; " +
@@ -293,12 +317,18 @@ func TestTestsLeftOutOfTheFirstRunRunInTheSecond(t *testing.T) {
 		fixture, file, failing, pkg, passing string
 		needsCgo                             bool // whether the passing variant also needs cgo in the first run
 	}{
-		{"test-norace", "slow/slow_test.go", "TestWithoutTheRaceDetector", "./slow",
-			"//go:build !race\n\npackage slow\n\nimport \"testing\"\n\nfunc TestWithoutTheRaceDetector(t *testing.T) {}\n", false},
-		{"test-nocgo", "pure/pure_test.go", "TestWithoutCgo", "./pure",
-			"//go:build !cgo\n\npackage pure\n\nimport \"testing\"\n\nfunc TestWithoutCgo(t *testing.T) {}\n", true},
-		{"test-norace-file", "allocs_test.go", "TestAllocs", ".",
-			"//go:build !race\n\npackage add\n\nimport \"testing\"\n\nfunc TestAllocs(t *testing.T) {}\n", false},
+		{
+			"test-norace", "slow/slow_test.go", "TestWithoutTheRaceDetector", "./slow",
+			"//go:build !race\n\npackage slow\n\nimport \"testing\"\n\nfunc TestWithoutTheRaceDetector(t *testing.T) {}\n", false,
+		},
+		{
+			"test-nocgo", "pure/pure_test.go", "TestWithoutCgo", "./pure",
+			"//go:build !cgo\n\npackage pure\n\nimport \"testing\"\n\nfunc TestWithoutCgo(t *testing.T) {}\n", true,
+		},
+		{
+			"test-norace-file", "allocs_test.go", "TestAllocs", ".",
+			"//go:build !race\n\npackage add\n\nimport \"testing\"\n\nfunc TestAllocs(t *testing.T) {}\n", false,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.fixture, func(t *testing.T) {
@@ -332,12 +362,15 @@ func TestTestsLeftOutOfTheFirstRunRunInTheSecond(t *testing.T) {
 
 // TestAToolchainThatCannotBuildIsNotAFailure: with a C compiler that answers --version but cannot
 // compile (CGO_CFLAGS=-nostdinc hides the C headers), runtime/cgo does not build; that is a test run
-// that could not run, never a failure of the clean module's code (M7).
+// that could not run, never a failure of the clean module's code (M7). The module is the clean
+// fixture with one more file, which imports C: on a host whose race detector needs no cgo, darwin,
+// the clean files alone build no C, and there is nothing to break.
 func TestAToolchainThatCannotBuildIsNotAFailure(t *testing.T) {
 	if g := (tools.Go{Dir: t.TempDir(), Toolchain: floortest.Toolchain(t), Env: floortest.Env(t)}); !g.CCWorks(context.Background()) {
 		t.Skip("this host has no working C compiler, so the test run has cgo off and builds no C")
 	}
-	code, out := runFloor(t, floortest.Fixture(t, "clean"), ledger.Embedded(), floortest.Env(t, "CGO_CFLAGS=-nostdinc"), "check")
+	code, out := runFloor(t, floortest.Fixture(t, "clean-cgo"), ledger.Embedded(),
+		floortest.Env(t, "CGO_CFLAGS=-nostdinc"), "check")
 	if code != 2 || !strings.Contains(out, "\ntest              error ") ||
 		!strings.Contains(out, "\n  go test could not build runtime/cgo, which is not part of this module:\n") || lastLine(out) != "Result: ERROR (test)" {
 		t.Fatalf("code %d, output:\n%s", code, out)
