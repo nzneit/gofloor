@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -33,8 +34,12 @@ type node struct {
 	// escaped is true of a text in quotes that holds an escape: the reader does not decode one,
 	// so its text is "".
 	escaped bool
-	pairs   []pair  // a mapping: its entries, in the order they stand
-	items   []*node // a sequence: its items, in the order they stand
+	// block is true of a block scalar, "|" or ">": its content is not read; the reader holds
+	// only whether its value is empty, as the parsers of YAML read it.
+	block bool
+	empty bool
+	pairs []pair  // a mapping: its entries, in the order they stand
+	items []*node // a sequence: its items, in the order they stand
 }
 
 // pair is an entry of a mapping: its key, its value, and what stands after the colon on the line
@@ -48,11 +53,12 @@ type pair struct {
 }
 
 // named gives the entries of the mapping n whose key's text is key, and none when n is no mapping.
+// An entry whose key is nothing is no entry of the kind.
 func (n *node) named(key string) []pair {
 	var found []pair
 	if n != nil && n.kind == aMapping {
 		for _, p := range n.pairs {
-			if p.key.text == key {
+			if p.key != nil && p.key.text == key {
 				found = append(found, p)
 			}
 		}
@@ -195,8 +201,9 @@ func unreadChar(c rune) bool {
 // peek gives the next line that may begin a node or continue one: not blank, not a comment, not
 // under a line not read, and not after the end of the document. indent is its indentation, body
 // its text without the indentation and without the spaces at its end, and n its place from 0; ok
-// is false when there is none. A tab or a character of control in the line, outside a comment and
-// outside the content of a block scalar, makes the line unreadable, and it is passed over.
+// is false when there is none. A tab or a character of control anywhere in the line, a comment at
+// its end included, makes the line unreadable outside the content of a block scalar, and it is
+// passed over.
 func (r *reader) peek() (indent int, body string, n int, ok bool) {
 	for r.next < len(r.lines) {
 		n = r.next
@@ -552,11 +559,16 @@ func (r *reader) commentBefore(from, k int) bool {
 // the lines after it that are indented deeper than b, as deep as its first line or deeper. A tab
 // is content once the spaces of its line reach the indentation of the content; before that,
 // whether the line is blank or holds the content's indentation, the reader does not read it.
+// The content is not read: the node says only whether the scalar's value is empty, as the parsers
+// read it. It is empty when no line of the content holds a text, unless the chomping is kept
+// ("+"), where every line passed over, an empty one at the start of a line among them, is a line
+// break of the value.
 func (r *reader) blockScalar(body string, n, b int) *node {
-	s := &node{kind: aScalar, line: n + 1}
+	s := &node{kind: aScalar, line: n + 1, block: true, empty: true}
 	i := 1
+	keep := false
 	if i < len(body) && (body[i] == '+' || body[i] == '-') {
-		i++
+		keep, i = body[i] == '+', i+1
 	}
 	if i < len(body) && body[i] >= '1' && body[i] <= '9' {
 		r.unreadable(n, "a block scalar with an indentation indicator")
@@ -570,6 +582,7 @@ func (r *reader) blockScalar(body string, n, b int) *node {
 		r.unreadable(n, "a block scalar whose header holds more than its indicators and a comment")
 	}
 	depth := -1 // the indentation of the content, once it begins
+	passed := 0 // the lines passed over as content, the blank ones among them
 	for r.next < len(r.lines) {
 		l := r.lines[r.next]
 		indent := len(l) - len(strings.TrimLeft(l, " "))
@@ -578,6 +591,7 @@ func (r *reader) blockScalar(body string, n, b int) *node {
 			if tab && (depth < 0 || indent < depth) {
 				r.unreadable(r.next, "a tab on a blank line of a block scalar, before its indentation")
 			}
+			passed++
 			r.next++
 			continue
 		}
@@ -594,17 +608,21 @@ func (r *reader) blockScalar(body string, n, b int) *node {
 		if depth < 0 {
 			depth = indent // the indentation of the first line of the content, and of no other
 		}
+		s.empty, passed = false, passed+1
 		r.next++
+	}
+	if keep && passed > 0 {
+		s.empty = false // the line breaks of the lines passed over are kept: the value is not empty
 	}
 	return s
 }
 
 // quoted gives the text in quotes that begins body, "'" or '"', without its quotes, and what
 // follows it on the line. In single quotes a backslash is a character of the text and two
-// apostrophes one apostrophe; in double quotes a backslash begins an escape. escaped is true
-// when the quotes hold one, which the reader does not decode; closed is false when the text does
-// not close on the line or holds a backslash that YAML does not write as an escape in double
-// quotes.
+// apostrophes one apostrophe, which is decoded here; in double quotes a backslash begins an
+// escape. escaped is true when the quotes hold an escape, which the reader does not decode;
+// closed is false when the text does not close on the line or holds a backslash that YAML does
+// not write as an escape in double quotes.
 func quoted(body string) (text, rest string, escaped, closed bool) {
 	quote := body[0]
 	var t strings.Builder
@@ -613,7 +631,7 @@ func quoted(body string) (text, rest string, escaped, closed bool) {
 		if c == quote {
 			if quote == '\'' && i+1 < len(body) && body[i+1] == '\'' {
 				t.WriteByte('\'')
-				escaped, i = true, i+1
+				i++
 				continue
 			}
 			return t.String(), body[i+1:], escaped, true
@@ -633,7 +651,9 @@ func quoted(body string) (text, rest string, escaped, closed bool) {
 }
 
 // escape gives the escape that begins s, a backslash and what YAML writes after it in a text in
-// double quotes; nil when what follows the backslash is not one.
+// double quotes; nil when what follows the backslash is not one, or is a code point that is no
+// character: beyond U+10FFFF, or a surrogate, from U+D800 to U+DFFF. (PyYAML refuses the first
+// and reads a lone surrogate; the Go parser refuses both. The reader refuses both.)
 func escape(s string) []byte {
 	if len(s) < 2 {
 		return nil
@@ -660,6 +680,10 @@ func escape(s string) []byte {
 			return nil
 		}
 	}
+	point, _ := strconv.ParseUint(s[2:2+width], 16, 32)
+	if point > 0x10FFFF || (point >= 0xD800 && point <= 0xDFFF) {
+		return nil
+	}
 	return []byte(s[:2+width])
 }
 
@@ -676,8 +700,8 @@ func (r *reader) endOfLine(n int, rest string) {
 func (r *reader) flow(body string, n int) *node {
 	f := &flowText{r: r, s: body, n: n}
 	nd := f.node()
-	if f.i < len(f.s) {
-		r.endOfLine(n, f.s[f.i:])
+	if f.i < len(f.s) && !f.flagged {
+		r.endOfLine(n, f.s[f.i:]) // what follows a fault in the text is no second fault
 	}
 	return nd
 }
@@ -768,7 +792,9 @@ func (f *flowText) node() *node {
 					value = f.node()
 				}
 			}
-			mp.pairs = append(mp.pairs, pair{key: key, value: value, braces: true})
+			if key != nil { // a key that is nothing is named by keyInBraces, and is no entry
+				mp.pairs = append(mp.pairs, pair{key: key, value: value, braces: true})
+			}
 			if !f.more('}') {
 				return mp
 			}
@@ -778,11 +804,15 @@ func (f *flowText) node() *node {
 }
 
 // keyInBraces notes the line unreadable when key, read from where text begins in a mapping in
-// braces, is no key the reader reads: a node that is no text, a text in quotes with an escape, a
-// merge key, or a key the mapping mp holds already.
+// braces, is no key the reader reads: one that is nothing (written "~" or "null"), a node that is
+// no text, a text in quotes with an escape, a merge key, or a key the mapping mp holds already.
+// A merge key is the plain text "<<", as in a block mapping: in quotes it is a text like another.
 func (f *flowText) keyInBraces(key *node, text string, mp *node) {
 	switch {
-	case key == nil || key.kind != aScalar:
+	case key == nil:
+		f.bad("a key of a mapping in braces that is nothing")
+		return
+	case key.kind != aScalar:
 		f.bad("a key of a mapping in braces that is no text")
 		return
 	case text[0] == '\'' || text[0] == '"':
@@ -790,11 +820,11 @@ func (f *flowText) keyInBraces(key *node, text string, mp *node) {
 			f.bad("a key in quotes with an escape, which the reader does not decode")
 			return
 		}
-	}
-	switch {
 	case key.text == "<<":
 		f.bad("a merge key")
-	case len(mp.named(key.text)) > 0:
+		return
+	}
+	if len(mp.named(key.text)) > 0 {
 		f.bad("a key written twice in one mapping")
 	}
 }
