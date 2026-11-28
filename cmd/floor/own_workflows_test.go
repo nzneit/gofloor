@@ -89,16 +89,20 @@ func usesValue(line string) (string, bool) {
 
 // pinnedAction gives the name of the action that a uses value pins, and fails the test, naming
 // where the value stands, when the value is not "<action>@<commit>", a commit being forty
-// hexadecimal digits.
+// hexadecimal digits, followed by nothing or by a comment that begins with "#".
 func pinnedAction(t *testing.T, where, value string) string {
 	t.Helper()
-	ref := strings.Fields(value)[0]
-	at := strings.LastIndex(ref, "@")
-	if at < 0 {
+	fields := strings.Fields(value)
+	if len(fields) > 1 && !strings.HasPrefix(fields[1], "#") {
+		t.Errorf("%s pins %q, which is more than an action at a commit and a comment", where, value)
+		return ""
+	}
+	at := strings.LastIndex(fields[0], "@")
+	if at <= 0 {
 		t.Errorf("%s pins %q, which is not an action at a commit", where, value)
 		return ""
 	}
-	action, commit := ref[:at], ref[at+1:]
+	action, commit := fields[0][:at], fields[0][at+1:]
 	if _, err := hex.DecodeString(commit); len(commit) != 40 || err != nil {
 		t.Errorf("%s pins %s at %q, which is not a commit", where, action, commit)
 		return ""
