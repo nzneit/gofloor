@@ -1777,7 +1777,8 @@ by hand.
 The workflow:
 
 - **Triggers:** pull requests, pushes to the default branch, a schedule, and manual runs.
-- **Actions are pinned by commit**, and its permissions are read-only.
+- **Actions are pinned by commit**, at the commits gofloor's own workflows pin them at, and a
+  test holds the two equal. The workflow's permissions are read-only.
 - **Pull requests and pushes run `go tool floor check`.** The schedule and a manual run execute
   the scan, `go tool floor check vulnerabilities compromised`: the two checks whose answer can
   change without a commit. `build` runs before `vulnerabilities`, which needs compiled code.
