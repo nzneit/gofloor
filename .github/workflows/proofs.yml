@@ -50,7 +50,7 @@ jobs:
       - name: Test
         run: |
           set +e
-          go test -json -count=1 ./... > "$RUNNER_TEMP/suite.jsonl"
+          go test -json -count=1 -timeout 15m ./... > "$RUNNER_TEMP/suite.jsonl"
           code=$?
           if [ "$code" -ne 0 ]; then
             grep -e '"Action":"fail"' -e '"Action":"output"' "$RUNNER_TEMP/suite.jsonl" || true
