@@ -34,6 +34,9 @@ type node struct {
 	// escaped is true of a text in quotes that holds an escape: the reader does not decode one,
 	// so its text is "".
 	escaped bool
+	// quoted is true of a text in quotes, an empty one among them: as a value, item gives it as the
+	// text in quotes, "" for the empty one, and not as nothing.
+	quoted bool
 	// block is true of a block scalar, "|" or ">": its content is not read; the reader holds
 	// only whether its value is empty, as the parsers of YAML read it.
 	block bool
@@ -95,6 +98,9 @@ const shown = 8
 // when nothing is written. A byte order mark that begins the text is not read.
 func readYAML(text string) (root *node, unreadable []string) {
 	r := &reader{lines: linesOf(strings.TrimPrefix(text, "\ufeff")), under: -1}
+	if bad := r.notYAML(); len(bad) > 0 {
+		return nil, bad // a byte that is not UTF-8, or a character YAML's printable set refuses
+	}
 	r.opener() // a document may open with "---" before its first line
 	root = r.block(0)
 	r.closer() // and close with "..." after its last
@@ -159,12 +165,16 @@ func marker(body string) string {
 }
 
 // linesOf gives the lines of text as the parsers of YAML cut them: at LF, at CR, at CRLF, at NEL,
-// at LS and at PS.
+// at LS and at PS. The line break that ends the text is no line: no empty line follows the last
+// one. (The empty text is one line, which is empty.)
 func linesOf(text string) []string {
 	var lines []string
 	for start, i := 0, 0; ; {
 		if i >= len(text) {
-			return append(lines, text[start:])
+			if start < len(text) || len(lines) == 0 {
+				return append(lines, text[start:])
+			}
+			return lines
 		}
 		c, width := utf8.DecodeRuneInString(text[i:])
 		switch {
@@ -191,19 +201,53 @@ func (r *reader) unreadable(n int, why string) {
 	r.under = len(body) - len(strings.TrimLeft(body, " "))
 }
 
-// unreadChar reports whether c cannot stand in a line of a workflow's text outside the content
-// of a block scalar: the parsers of YAML take a tab amiss as indentation, and a character of
-// control for what it is not.
-func unreadChar(c rune) bool {
-	return c == '\t' || c < 0x20 || c == 0x7f
+// notYAML gives the lines of the text that the parsers of YAML do not hold: the first line that
+// holds a byte sequence that is not UTF-8 (a surrogate written in UTF-8 among them), which is
+// named alone, since its bytes are not text; or, when every line is UTF-8, each line that holds a
+// character outside YAML's printable set, a comment-only line and the content of a block scalar
+// among them. A file that holds one is not read at all.
+func (r *reader) notYAML() []string {
+	for i, line := range r.lines {
+		if !utf8.ValidString(line) {
+			return []string{fmt.Sprintf("%d: a byte sequence that is not UTF-8, which YAML refuses",
+				i+1)}
+		}
+	}
+	var lines []string
+	for i, line := range r.lines {
+		if strings.ContainsFunc(line, unreadChar) {
+			lines = append(lines, fmt.Sprintf("%d: a character outside YAML's printable set, which "+
+				"YAML refuses: %s", i+1, strings.TrimSpace(line)))
+		}
+	}
+	if left := len(lines) - shown; left > 0 {
+		lines = append(lines[:shown], fmt.Sprintf("%d lines more are not read", left))
+	}
+	return lines
 }
+
+// unreadChar reports whether c may stand nowhere in a workflow's text: a character outside YAML's
+// printable set, the tab excepted, which may stand in a comment and in the content of a block
+// scalar. It is asked of every line of the file, a comment-only line and the content of a block
+// scalar among them; a file that holds one is not read.
+func unreadChar(c rune) bool {
+	return (c < 0x20 && c != '\t') || c == 0x7f || (c >= 0x80 && c <= 0x9f) ||
+		c == 0xfffe || c == 0xffff
+}
+
+// tabOrUnread reports whether c may not stand in a line the reader reads as structure: a tab, and
+// every character unreadChar refuses. A tab may stand in a comment-only line and in the content of
+// a block scalar, which peek does not read as structure; a character outside the printable set may
+// stand nowhere, and notYAML has already refused it.
+func tabOrUnread(c rune) bool { return c == '\t' || unreadChar(c) }
 
 // peek gives the next line that may begin a node or continue one: not blank, not a comment, not
 // under a line not read, and not after the end of the document. indent is its indentation, body
 // its text without the indentation and without the spaces at its end, and n its place from 0; ok
-// is false when there is none. A tab or a character of control anywhere in the line, a comment at
-// its end included, makes the line unreadable outside the content of a block scalar, and it is
-// passed over.
+// is false when there is none. A tab anywhere in the line, a comment at its end included, makes it
+// unreadable outside the content of a block scalar, and it is passed over. A character outside
+// YAML's printable set is refused on every line, a comment-only one and the content of a block
+// scalar among them, by notYAML; none is left to refuse here.
 func (r *reader) peek() (indent int, body string, n int, ok bool) {
 	for r.next < len(r.lines) {
 		n = r.next
@@ -224,8 +268,9 @@ func (r *reader) peek() (indent int, body string, n int, ok bool) {
 		if indent == 0 && marker(body) == "..." {
 			return 0, "", 0, false // the document ends here
 		}
-		if strings.ContainsFunc(body, unreadChar) {
-			r.unreadable(n, "a tab or a character of control stands in it, outside a block scalar")
+		if strings.ContainsFunc(body, tabOrUnread) {
+			r.unreadable(n, "a tab or a character outside YAML's printable set stands in it, "+
+				"outside a block scalar")
 			r.next++
 			continue
 		}
@@ -320,7 +365,7 @@ func (r *reader) start(c int, body string, n, b int, keyed bool) *node {
 		if escaped {
 			text = ""
 		}
-		return &node{kind: aScalar, text: text, escaped: escaped, line: n + 1}
+		return &node{kind: aScalar, text: text, escaped: escaped, quoted: true, line: n + 1}
 	}
 	if why := notPlain(body, c); why != "" {
 		r.unreadable(n, why)
@@ -473,7 +518,7 @@ func (r *reader) key(c int, body string, n int) (key *node, value string, column
 			r.unreadable(n, "a text in quotes that no colon and a space follow, so it is no key")
 			return
 		}
-		key = &node{kind: aScalar, text: text, line: n + 1}
+		key = &node{kind: aScalar, text: text, quoted: true, line: n + 1}
 	} else {
 		if why := notPlain(body, c); why != "" {
 			r.unreadable(n, why)
@@ -562,7 +607,8 @@ func (r *reader) commentBefore(from, k int) bool {
 // The content is not read: the node says only whether the scalar's value is empty, as the parsers
 // read it. It is empty when no line of the content holds a text, unless the chomping is kept
 // ("+"), where every line passed over, an empty one at the start of a line among them, is a line
-// break of the value.
+// break of the value. The line break that ends the file is no line: a kept header that is the
+// file's last line passes over none, and its value is empty.
 func (r *reader) blockScalar(body string, n, b int) *node {
 	s := &node{kind: aScalar, line: n + 1, block: true, empty: true}
 	i := 1
@@ -874,7 +920,7 @@ func (f *flowText) scalar() *node {
 		if escaped {
 			text = ""
 		}
-		return &node{kind: aScalar, text: text, escaped: escaped, line: f.n + 1}
+		return &node{kind: aScalar, text: text, escaped: escaped, quoted: true, line: f.n + 1}
 	}
 	if why := notPlain(f.s[f.i:], f.i); why != "" {
 		f.bad(why)

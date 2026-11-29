@@ -34,7 +34,12 @@ func TestInitPinsTheActionsTheOwnWorkflowsRun(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for line := range strings.SplitSeq(string(data), "\n") {
+		for at, line := range strings.Split(string(data), "\n") {
+			if bracesStep(line) {
+				t.Errorf("%s:%d: a mapping in braces, and this test reads no step in braces",
+					name, at+1)
+				continue
+			}
 			value, ok := usesValue(line)
 			if !ok {
 				continue
@@ -110,12 +115,22 @@ func theActionsInitPinsRunInTheProofs(t *testing.T, text string) {
 	}
 	// A job that needs another job runs only when that job succeeds, and a job with a uses of its
 	// own beside its steps is refused by GitHub Actions: neither is the one job the design names
-	// (9.4).
+	// (9.4). An empty value is no less a key the design does not give the job.
 	for _, other := range proofs.value.named("needs") {
+		if isEmpty(other.value) {
+			t.Errorf("%s:%d: the job proofs holds the key needs, which the design does not give "+
+				"it: %s", name, other.key.line, written(other))
+			continue
+		}
 		t.Errorf("%s:%d: the job proofs needs another job, which may keep it from running: %s", name,
 			other.key.line, written(other))
 	}
 	for _, own := range proofs.value.named("uses") {
+		if isEmpty(own.value) {
+			t.Errorf("%s:%d: the job proofs holds the key uses, which the design does not give "+
+				"it: %s", name, own.key.line, written(own))
+			continue
+		}
 		t.Errorf("%s:%d: the job proofs calls a workflow of its own beside its steps, which GitHub "+
 			"Actions refuses: %s", name, own.key.line, written(own))
 	}
@@ -133,6 +148,17 @@ func theActionsInitPinsRunInTheProofs(t *testing.T, text string) {
 	if !threeSystemsEach(os.value) {
 		t.Errorf("%s:%d: the os of the matrix is %s, not the three systems %s", name, os.key.line,
 			listed(os), bracketed(threeSystems))
+	}
+	// A go of the matrix that is written is a list with at least one item, and no release among
+	// them is named: the matrix of the proofs runs the actions on the three systems with the two
+	// releases (9.4).
+	for _, releases := range matrix.value.named("go") {
+		if releases.value != nil && releases.value.kind == aSequence &&
+			len(releases.value.items) > 0 {
+			continue
+		}
+		t.Errorf("%s:%d: the go of the matrix is no list with at least one item: %s", name,
+			releases.key.line, written(releases))
 	}
 	steps := one(t, proofs.value, "steps", "the job proofs")
 	if steps.value == nil || steps.value.kind != aSequence {
@@ -199,9 +225,10 @@ func theActionsInitPinsRunInTheProofs(t *testing.T, text string) {
 
 // compared gives the text the uses entry of a step is compared by: in a mapping in braces, "{"
 // and the text of the value; for a key of a block mapping, everything after the colon on the
-// line of the key, as it stands. It gives "" when there is nothing to compare: no uses entry, a
-// value that is nothing or a text that runs over lines, or, in braces, a value that is no text
-// on one line, since nothing stands after the colon there.
+// line of the key, with each run of spaces made one space and no space at its ends. It gives ""
+// when there is nothing to compare: no uses entry, a value that is nothing or a text that runs
+// over lines, or, in braces, a value that is no text on one line, since nothing stands after the
+// colon there.
 func compared(uses pair) string {
 	switch {
 	case uses.key == nil || uses.key.text != "uses" || uses.value == nil || uses.value.over:
@@ -235,6 +262,16 @@ func eachInitUse(t *testing.T, do func(action, value string)) {
 	if used == 0 {
 		t.Fatal("the workflow init writes uses no action")
 	}
+}
+
+// bracesStep reports whether line begins a mapping in braces: "{" as its first character after the
+// indentation, or as the first character after the dash of a list item.
+func bracesStep(line string) bool {
+	body := strings.TrimLeft(line, " ")
+	for isDash(body) {
+		body = strings.TrimLeft(body[1:], " ")
+	}
+	return strings.HasPrefix(body, "{")
 }
 
 // usesValue reports whether line is a step's uses line, "uses: <value>" with or without a list
@@ -316,10 +353,10 @@ func written(p pair) string {
 	return p.key.text + ": " + valued(p)
 }
 
-// valued gives, for a message, the value of an entry whose value is no list: what stands after
-// the colon on the line of the key; or, when nothing does, the value as the reader holds it: a
-// text in quotes, a list, a block scalar, or a mapping with its keys; "nothing" when it holds
-// none. A text in quotes with an escape says so, since the reader does not decode it.
+// valued gives, for a message, the value of an entry: what stands after the colon on the line of
+// the key; or, when nothing does, the value as the reader holds it: a text in quotes, an empty one
+// as "", a list, a block scalar, or a mapping with its keys; "nothing" when it holds none. A text
+// in quotes with an escape says so, since the reader does not decode it.
 func valued(p pair) string {
 	v := p.value
 	switch {
@@ -327,21 +364,14 @@ func valued(p pair) string {
 		return p.rest + " (a text in quotes with an escape, which the reader does not decode)"
 	case p.rest != "":
 		return p.rest
-	case v != nil && v.kind == aSequence:
-		return "a list " + listed(p)
-	case v != nil && v.kind == aMapping:
-		return "a mapping with the keys " + bracketed(keys(v))
-	case v != nil && v.block:
-		if v.empty {
-			return "a block scalar with no content"
-		}
-		return "a block scalar"
 	case v != nil && v.escaped:
 		return "a text in quotes with an escape, which the reader does not decode"
+	case v != nil && v.quoted:
+		return fmt.Sprintf("%q", v.text)
 	case v != nil && v.kind == aScalar && v.text != "":
 		return fmt.Sprintf("%q", v.text)
 	}
-	return "nothing"
+	return item(v)
 }
 
 // keys gives the texts of the keys of the mapping n for a message, and "nothing" for a key that
@@ -358,31 +388,55 @@ func keys(n *node) []string {
 	return texts
 }
 
-// listed gives the value of an entry for a message: a list as the texts of its items in brackets
-// (nothing for an item that is nothing, a text in quotes with an escape named so, and "" for any
-// other item that is no text on one line), anything else as valued gives it.
+// listed gives the value of an entry for a message: a list as its items in brackets, each as item
+// gives it; anything else as valued gives it.
 func listed(p pair) string {
 	if p.value == nil || p.value.kind != aSequence {
 		return valued(p)
 	}
+	return bracketed(items(p.value))
+}
+
+// items gives the items of the list n for a message, each as item gives it.
+func items(n *node) []string {
 	var texts []string
-	for _, item := range p.value.items {
-		switch {
-		case item == nil:
-			texts = append(texts, "nothing")
-		case item.escaped:
-			texts = append(texts, "a text in quotes with an escape")
-		default:
-			texts = append(texts, item.word())
-		}
+	for _, it := range n.items {
+		texts = append(texts, item(it))
 	}
-	return bracketed(texts)
+	return texts
+}
+
+// item gives the node n as the reader holds it, for a message: "nothing" for a node that is
+// nothing (a null or a dash alone), a text in quotes with an escape named so, a text in quotes as
+// written, a list, a mapping with its keys, a block scalar, or a text as it stands on its line.
+func item(n *node) string {
+	switch {
+	case n == nil:
+		return "nothing"
+	case n.escaped:
+		return "a text in quotes with an escape, which the reader does not decode"
+	case n.quoted:
+		return fmt.Sprintf("%q", n.text)
+	case n.kind == aSequence:
+		return "a list " + bracketed(items(n))
+	case n.kind == aMapping:
+		return "a mapping with the keys " + bracketed(keys(n))
+	case n.block && n.empty:
+		return "a block scalar with no content"
+	case n.block:
+		return "a block scalar"
+	}
+	if n.text != "" {
+		return n.text
+	}
+	return "nothing"
 }
 
 // excludes reports whether the value of an exclude holds anything, as the parsers of YAML read
 // it: an item of a list, an entry of a mapping, a block scalar whose content is not empty, or a
-// text that is not empty. A text in quotes with an escape counts as one, since the reader does
-// not decode it.
+// text that is not empty. A kept block scalar whose header is the end of the file holds no
+// content, the line break that ends a file being no line. A text in quotes with an escape counts
+// as one, since the reader does not decode it.
 func excludes(n *node) bool {
 	switch {
 	case n == nil:
@@ -395,6 +449,25 @@ func excludes(n *node) bool {
 		return !n.empty
 	}
 	return n.escaped || n.over || n.word() != ""
+}
+
+// isEmpty reports whether n holds nothing, as the parsers of YAML read it: no node, an empty list
+// or mapping, a block scalar with no content, or a text with no characters. A text in quotes with
+// an escape is not empty, since the reader does not decode it.
+func isEmpty(n *node) bool {
+	switch {
+	case n == nil:
+		return true
+	case n.kind == aSequence:
+		return len(n.items) == 0
+	case n.kind == aMapping:
+		return len(n.pairs) == 0
+	case n.block:
+		return n.empty
+	case n.escaped:
+		return false
+	}
+	return n.text == ""
 }
 
 // bracketed gives the texts in brackets, one after the other with a comma and a space.
