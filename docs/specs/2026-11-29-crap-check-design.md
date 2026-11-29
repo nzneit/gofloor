@@ -16,11 +16,16 @@ them a nested module that a local `replace` brings into the profile and a test r
 not run beside a profile that was read; the text is written to those too. A third reader
 checked that batch alone and found eleven points, among them a second attempt that passes on
 a host that is not the target, for which the text named no outcome, and a remedy that the
-text wrongly called the only one; the text is written to those. So thirteen points were
-decided in the writing and were not shown to the maintainer in a part, and ten of them change
-what a part said; the end of section 2 lists them, and they wait for the maintainer's ruling
-at the review of this text. Nobody but the writer has read the corrections made after the
-third read. No code is written. macOS and Windows were not tried. This document
+text wrongly called the only one; the text is written to those. A fourth reader checked that
+batch in turn, judged all eleven answered, and found six smaller points, two of them
+sentences that said more than the code does about which test reaches a file behind `!race`;
+the text is written to those, in the reader's words where it gave them. So thirteen points
+were decided in the writing and were not shown to the maintainer in a part, and ten of them
+change what a part said; the end of section 2 lists them, and they wait for the maintainer's
+ruling at the review of this text. Nobody but the writer has read the corrections made after
+the fourth read: one sentence each in section 2 (point 3), section 4.5 and section 6.5, four
+fixtures of section 7.3, and trials 5 and 19 of section 10. No code is written. macOS and
+Windows were not tried. This document
 amends `docs/specs/2026-11-18-gofloor-design.md`, called "the 0.1 design" below; a section
 number without another name is a section of this document, and section 9 lists each place of
 the 0.1 design that it changes.
@@ -110,9 +115,10 @@ and were not shown in a part. Points 1 to 6, 8, 10, 11 and 13 change what a part
    compiles is, on the target, judged as run by no test, where the part made it a count:
    otherwise the build line `//go:build !race` on an untested file would pass the rule. Its
    cost is that a test in another package reaches such a file only when the second run tests
-   that package and it imports the file's package; a test file in the file's own package
-   always brings it into the second run (section 4.5). And off the target the gap covers only
-   functions of 5 branches or more, since no others can be refused.
+   that package and it imports the file's package, directly or through others; a test file
+   of the file's own package that builds without the race detector and cgo brings it into the
+   second run (section 4.5). And off the target the gap covers only functions of 5 branches
+   or more, since no others can be refused.
 4. **Which suppression of `crap` is reported as useless** (section 5.3). The part said: one
    that suppresses nothing. The text reports only one that can suppress nothing on any run:
    one that stands at no function of 5 branches or more in one of the target's files.
@@ -330,14 +336,16 @@ For a unit that holds a statement, in such a file of the target's, there are two
   comparison of section 4.4 does not depend on the number of statements: the unit is refused
   from 5 branches. Such a file is one that the first run's settings leave out, behind `!race`
   or `!cgo`, in a package that the second run does not test, because the plain form compiles
-  no test file of it (0.1 design, section 5, rule 13), and that no package of the second run
-  imports (trials 13 and 18). A test file of that package which the plain form compiles
-  brings the package into the second run, and the finding names that remedy (section 5.2). A
-  test of another package reaches the file only when the second run tests that package too,
-  which needs such a file and such a test of its own, and that package imports the file's;
-  the file is then in the profile, and its units are judged like any other. On a target host
-  with no working C compiler the first run is the plain form, so the file is compiled and
-  measured there like any other.
+  no test file of it (0.1 design, section 5, rule 13), and that no package of the second run,
+  nor a test of one, imports, directly or through others (trials 13, 18 and 19). A test file
+  of that package which the plain form compiles brings the package into the second run, and
+  the finding names that remedy (section 5.2). A test of another package reaches the file
+  only when the second run tests that package too, which needs a file of it, test or not,
+  that the first run leaves out and a test file of it that the plain form compiles (0.1
+  design, section 5, rule 13), and when that package or one of its tests imports the file's
+  package, directly or through others; the file is then in the profile, and its units are
+  judged like any other. On a target host with no working C compiler the first run is the
+  plain form, so the file is compiled and measured there like any other.
 - **On another host, a unit of 5 branches or more is not judged, and that is a named gap,** as
   the packages that do not build for the host are a gap of `test` (0.1 design, section 5,
   rule 6): the host cannot tell what the target's tests run. It is counted on the line. A
@@ -736,7 +744,9 @@ One more kind of file in the user's cache folder: the coverage profiles of a run
 of the run's own, removed before `test` returns. With no cache folder, or when that folder
 cannot be made, `test` runs without coverage and calls `Lost`, and `crap` is `error` on every
 host, as `lint` and `vulnerabilities` could not run with no cache folder (0.1 design, section
-8).
+8). `test` calls `Lost` for a run it starts: when no package builds on the host and it starts
+none, it calls only `HostGap` (section 6.3), and `crap` is the gap of the fifth row of section
+5.6.
 
 ### 6.6 Effect on the existing code
 
@@ -797,14 +807,17 @@ Proof 2 of the row `test` changes: with that row switched off, the line of `crap
 - a function of 5 branches is refused when no test runs it and passes when one statement runs;
 - a function at exactly the limit (25 branches, 52 of 65 statements) is refused, and passes
   with one statement more;
-- a function that only another package's test runs passes;
-- a function in a file behind `!race` that only the second run compiles passes;
-- a function of 5 branches in a file behind `!race`, in a package with no test file that no
-  tested package imports, is refused as run by no test on the Linux jobs, and is a gap on the
-  macOS and Windows jobs; one of 30 branches there is refused on the Linux jobs with "split
-  it";
-- a function in a file behind `!race`, in a package with no test file, passes when a package
-  that the second run tests imports its package and runs it;
+- a function of 5 branches that only another package's test runs passes;
+- a function of 5 branches in a file behind `!race` that only the second run compiles passes;
+- a function of 5 branches in a file behind `!race`, in a package with no test file, which
+  no package that the second run tests imports, directly or through others, is refused as
+  run by no test on the Linux jobs, and is a gap on the macOS and Windows jobs; one of 30
+  branches there is refused on the Linux jobs with "split it". The gap on the Windows job
+  needs that job's C compiler, with which its first run uses the race detector; without one
+  its first run is the plain form, which compiles the file, and the function is refused
+  there. Whether the Windows job has one is not verified;
+- a function of 5 branches in a file behind `!race`, in a package with no test file, passes
+  when a package that the second run tests imports its package and runs the function;
 - a function literal outside every function is refused, and a function named `_` is not
   judged;
 - a suppressed function passes; a suppression at a function of 5 branches that the tests run
@@ -947,7 +960,9 @@ repository is named. Under go1.27.3 unless another toolchain is named.
    error, no line of the `-json` stream that is not an event. Tried under go1.26.0 too.
 5. **The second run of `test`,** with `CGO_ENABLED=0`, no `-race` and one folder as its
    argument, wrote a profile that names that folder's files, the `!race` file the first run
-   leaves out among them, and no other package's. On gofloor itself the first run's profile
+   leaves out among them, and no other package's; that folder's package imports no other
+   package of its module, so this agrees with trials 18 and 19. On gofloor itself the first
+   run's profile
    named `internal/osv/testdata/semver/semver.go`, a `testdata` package that a test imports.
 6. **The two releases place blocks differently.** For one source, go1.26.0 wrote
    `a/a.go:5.19,6.11` and `6.11,8.3`, and go1.27.3 `6.2,6.11` and `7.3,8.1`.
@@ -1004,6 +1019,12 @@ repository is named. Under go1.27.3 unless another toolchain is named.
     test. `CGO_ENABLED=0 go test -coverpkg=./... -coverprofile` with the folder of `a` as its
     argument named `b`'s file, and marked as run the blocks that `a`'s test ran. Under
     go1.26.0 and go1.27.3.
+19. **An import through another package counts, and so does one that only a test file
+    makes.** The fourth reader's trial: package `a` is in the second run for a test file
+    behind `!race` alone; it imports `c`, which imports `b`; a second test file of `a` imports
+    `d`, which `a`'s own code does not. `b` and `d` each have a file behind `!race` and no
+    test. The same command with the folder of `a` as its argument named both files, with the
+    blocks that the tests ran marked as run. Under go1.26.0 and go1.27.3.
 
 Not tried:
 
