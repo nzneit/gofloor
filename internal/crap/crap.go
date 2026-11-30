@@ -132,17 +132,20 @@ type judgedFile struct {
 // that does not parse adds nothing.
 func buckets(in Input, files []moduleFile) ([]judgedFile, Counts, error) {
 	// touched holds each file that holds a directive, and each path that a
-	// directive's base name gives in the folder of the file holding it.
+	// directive's base name, or the base name of the file Go gives one of a
+	// file's units (positionFiles), gives in the folder of that file.
 	touched := map[string]bool{}
-	for _, f := range files {
+	unitsIn := make([][]unit, len(files))
+	for i, f := range files {
 		if f.file == nil {
 			continue
 		}
+		unitsIn[i] = unitsOf(f.fset, f.file)
 		names := directiveFiles(f.file, filepath.Dir(f.abs))
 		if len(names) > 0 {
 			touched[f.path] = true
 		}
-		for _, name := range names {
+		for _, name := range append(names, positionFiles(f, unitsIn[i])...) {
 			touched[path.Join(path.Dir(f.path), name)] = true
 		}
 	}
@@ -152,11 +155,8 @@ func buckets(in Input, files []moduleFile) ([]judgedFile, Counts, error) {
 	}
 	var c Counts
 	var judged []judgedFile
-	for _, f := range files {
-		var units []unit
-		if f.file != nil {
-			units = unitsOf(f.fset, f.file)
-		}
+	for i, f := range files {
+		units := unitsIn[i]
 		switch inBuild := build[f.path]; {
 		case underAny(f.fromRoot, in.Exempt):
 			c.Exempt += len(units)

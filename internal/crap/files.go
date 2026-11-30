@@ -123,11 +123,13 @@ func directiveFiles(f *ast.File, dir string) []string {
 }
 
 // directiveBase gives the base name that a directive naming name, in a file of
-// the folder dir, gives as the host's Go derives it: go/scanner cleans the
-// name and joins a relative one to dir, and cmd/cover names a function's
-// blocks in the profile by the base name of that path, so any other reading
-// could leave judged a file whose blocks a directive took. An empty name
-// gives ".", the folder, which is no file.
+// the folder dir, gives: for a name that is not empty, as the host's Go
+// derives it, since go/scanner cleans the name and joins a relative one to
+// dir, and cmd/cover names a function's blocks in the profile by the base name
+// of that path, so any other reading could leave judged a file whose blocks a
+// directive took. An empty name gives ".", the folder, which is no file, while
+// Go gives a directive with an empty name and a column the file name in effect
+// before it, which is the file's own or another directive's.
 func directiveBase(name, dir string) string {
 	if name == "" {
 		return "."
@@ -137,4 +139,24 @@ func directiveBase(name, dir string) string {
 		n = filepath.Join(dir, n)
 	}
 	return filepath.Base(n)
+}
+
+// positionFiles gives the base names, each once, of the files other than f's
+// own that Go gives units, f's units: for each unit, the base name of the file
+// of its func keyword's position as go/scanner adjusted it for every line
+// directive it honours, since cmd/cover names the blocks of each function it
+// instruments in the profile by that base name. Go reads a directive from the
+// file's bytes, carriage returns and all, while the text of a comment holds
+// none, so this reads the name Go took rather than the comment.
+func positionFiles(f moduleFile, units []unit) []string {
+	own := filepath.Base(f.abs)
+	tf := f.fset.File(f.file.FileStart)
+	var names []string
+	for _, u := range units {
+		p := tf.LineStart(u.from.line) + token.Pos(u.from.col-1)
+		if base := filepath.Base(tf.Position(p).Filename); base != own && !slices.Contains(names, base) {
+			names = append(names, base)
+		}
+	}
+	return names
 }
