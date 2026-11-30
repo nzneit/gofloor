@@ -258,6 +258,25 @@ func compilesOf(sets [][]string, files []*goFile, j judge) map[string][]int {
 	return compiles
 }
 
+// The sorted slash paths, from the module's folder, of the files the floor's
+// build compiles: each file of Compiles that is not a test file and whose first
+// set is Sets[0] while Sets[0] is the empty set; a file Go cannot judge, such as
+// one whose build line does not parse, is among them. Nil when no file compiles
+// with no tag. Reads no file.
+func (p TagPlan) Untagged() []string {
+	if len(p.Sets) == 0 || len(p.Sets[0]) != 0 {
+		return nil
+	}
+	var files []string
+	for file, sets := range p.Compiles {
+		if sets[0] == 0 && !strings.HasSuffix(file, "_test.go") {
+			files = append(files, file)
+		}
+	}
+	slices.Sort(files)
+	return files
+}
+
 // PlanHost returns the HostPlan of module m on host when the first run has cgo
 // on or off and the build tag race when race is true. Release tags,
 // experiments and the CPU level (amd64.v1, arm64.v8.0) are judged as the Go
