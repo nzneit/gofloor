@@ -1,8 +1,9 @@
 // Package suppress holds the comments of a module's Go files that silence a
-// lint rule: the suppressions golangci-lint's filter honours, counted by name;
-// their judgement against the one form (7, rule 6); and the other comments that
-// silence a rule. Reads files only, whatever their constraints; positions are
-// the files' own.
+// lint rule, or the rule crap while the ledger holds its row: the suppressions
+// golangci-lint's filter honours, counted by name, and the places of those that
+// name one rule; their judgement against the one form (7, rule 6); and the
+// other comments that silence a rule. Reads files only, whatever their
+// constraints; positions are the files' own.
 package suppress
 
 import (
@@ -65,12 +66,14 @@ const (
 )
 
 // Scan reads each of m's BuildFiles and judges its comments against l's lint
-// rows. It also fills Findings, when l has a row nolintlint: each suppression
-// not in the one form, by its first fault, and each comment or line that
-// silences a rule outside //nolint (W10, W15). The error names a file that
-// could not be read or is not a regular file, or a silencer that is not a
-// regular expression; nothing else stops it, and a file that does not parse is
-// still read for its comments.
+// rows. While l holds a row of the check crap, a suppression may name crap as
+// it names a lint rule; without that row crap is not a rule (5.3). It also
+// fills Findings, when l has a row nolintlint: each suppression not in the one
+// form, by its first fault, and each comment or line that silences a rule
+// outside //nolint (W10, W15). The error names a file that could not be read or
+// is not a regular file, or a silencer that is not a regular expression;
+// nothing else stops it, and a file that does not parse is still read for its
+// comments.
 func Scan(m *repo.Module, l *ledger.Ledger) (Result, error) {
 	j, err := newJudge(l)
 	if err != nil {
@@ -80,35 +83,11 @@ func Scan(m *repo.Module, l *ledger.Ledger) (Result, error) {
 	fset := token.NewFileSet()
 	for _, p := range m.BuildFiles() {
 		name := filepath.Join(m.Dir, filepath.FromSlash(p))
-		// Lstat asks what the entry itself is before the file is opened: a
-		// named pipe or any other kind is not read, since reading one might
-		// never return. A symbolic link is followed, as the Go command may
-		// build the regular file it names (7, rule 7).
-		info, err := os.Lstat(name)
+		content, err := readBuildFile(name)
 		if err != nil {
 			return Result{}, err
 		}
-		if info.Mode()&os.ModeSymlink != 0 {
-			if target, err := os.Stat(name); err == nil {
-				info = target
-			} else {
-				// A link whose target cannot be examined is not judged for its
-				// kind, as repo treats a file it cannot judge: the read below
-				// gives the system's own error for it, as it did before the
-				// scan asked what kind the entry is.
-				info = nil
-			}
-		}
-		if info != nil && !info.Mode().IsRegular() {
-			return Result{}, fmt.Errorf("%s: not a regular file", name)
-		}
-		content, err := os.ReadFile(name)
-		if err != nil {
-			return Result{}, err
-		}
-		// The package clause alone decides, so that a file is generated
-		// whatever follows its clause.
-		if f, err := parser.ParseFile(fset, name, content, parser.PackageClauseOnly|parser.ParseComments); err == nil && ast.IsGenerated(f) {
+		if isGenerated(fset, name, content) {
 			res.Generated = append(res.Generated, p)
 			continue
 		}
@@ -133,6 +112,43 @@ func Scan(m *repo.Module, l *ledger.Ledger) (Result, error) {
 		}
 	}
 	return res, nil
+}
+
+// readBuildFile gives the content of name, a build file. The error names a
+// file that could not be read or is not a regular file.
+func readBuildFile(name string) ([]byte, error) {
+	// Lstat asks what the entry itself is before the file is opened: a
+	// named pipe or any other kind is not read, since reading one might
+	// never return. A symbolic link is followed, as the Go command may
+	// build the regular file it names (7, rule 7).
+	info, err := os.Lstat(name)
+	if err != nil {
+		return nil, err
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		if target, err := os.Stat(name); err == nil {
+			info = target
+		} else {
+			// A link whose target cannot be examined is not judged for its
+			// kind, as repo treats a file it cannot judge: the read below
+			// gives the system's own error for it, as it did before the
+			// scan asked what kind the entry is.
+			info = nil
+		}
+	}
+	if info != nil && !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s: not a regular file", name)
+	}
+	return os.ReadFile(name)
+}
+
+// isGenerated tells whether content, a file named name, is one Go's
+// ast.IsGenerated marks. A file whose package clause does not parse is not.
+func isGenerated(fset *token.FileSet, name string, content []byte) bool {
+	// The package clause alone decides, so that a file is generated
+	// whatever follows its clause.
+	f, err := parser.ParseFile(fset, name, content, parser.PackageClauseOnly|parser.ParseComments)
+	return err == nil && ast.IsGenerated(f)
 }
 
 // comment is one comment of a file as go/scanner gives it: where it begins,

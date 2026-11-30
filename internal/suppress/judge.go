@@ -54,6 +54,9 @@ func newJudge(l *ledger.Ledger) (*judge, error) {
 			j.silencers = append(j.silencers, silencer{r.Rule, re})
 		}
 	}
+	if l.HasCheck("crap") {
+		j.rules["crap"] = true
+	}
 	if !on {
 		return nil, nil
 	}

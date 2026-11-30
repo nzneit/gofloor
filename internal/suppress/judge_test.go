@@ -395,3 +395,28 @@ func TestSuppressionsAtALineEndAndGeneratedLines(t *testing.T) {
 		t.Errorf("the generated line's dedupe: findings %+v, %v", res.Findings, err)
 	}
 }
+
+// TestTheNameCrapWithTheRowOnAndOff: crap is a rule while the ledger holds its row, and only then
+// (5.3; V29). Without("crap") keeps the test true once task 18 puts the row in the embedded
+// ledger (V3).
+func TestTheNameCrapWithTheRowOnAndOff(t *testing.T) {
+	on := ledger.Embedded().Without("crap")
+	on.Rows = append(on.Rows, ledger.Row{Rule: "crap", Check: "crap", Tool: "gofloor"})
+	m := load(t, map[string]string{"f.go": "package p\n\nimport \"os\"\n\nfunc F() {\n" +
+		"\tos.Remove(\"x\") //nolint:crap // r\n\tos.Remove(\"y\") //nolint:errcheck,crap // r\n}\n"})
+	if res, err := Scan(m, on); err != nil || len(res.Findings) != 0 || res.Counts["crap"] != 2 {
+		t.Errorf("the row on: %+v, %v; want no finding and crap counted 2", res, err)
+	}
+	if f := findingOn(t, on, "//nolint:crap"); f == nil || f.Fault != NoReason {
+		t.Errorf("no reason, the row on: %+v; want NoReason", f)
+	}
+	res, err := Scan(m, ledger.Embedded().Without("crap"))
+	if err != nil || len(res.Findings) != 2 {
+		t.Fatalf("the row off: %+v, %v; want two findings", res, err)
+	}
+	for i, f := range res.Findings {
+		if f.Fault != NotARule || f.Name != "crap" || f.Line != 6+i || f.Col != 17 {
+			t.Errorf("the row off, finding %d: %+v; want NotARule of crap at %d:17", i, f, 6+i)
+		}
+	}
+}
