@@ -17,10 +17,11 @@ import (
 // detector and cgo, each package with a test file that compiles without them
 // and a file that compiles without them and that run leaves out (rule 13). A
 // failure in either run fails; what the host lacks is a named gap (5.1),
-// whatever the outcome. After: compromised and build.
+// whatever the outcome. After: compromised and build. StopNote is what a check
+// that lists test prints when test fails (6.4).
 var Test = Check{
 	Name: "test", NeedsPackages: true, NeedsDependencies: true,
-	After: []string{"compromised", "build"}, Run: test,
+	After: []string{"compromised", "build"}, StopNote: "the tests failed", Run: test,
 }
 
 // testCommand names the first test run in the results of a run that could not
@@ -392,12 +393,13 @@ func testNote(p testNoteParts) string {
 // reproduceLine is the command that reproduces a failed run of in's module
 // from the folder gofloor was run in (C13): "Reproduce: [cd <folder> && ]env
 // GOTOOLCHAIN=<toolchain> CGO_ENABLED=<0|1> go test [-race ]-shuffle=<seed>
-// <pkgs>", with CGO_ENABLED=1 when cgo is true. The whole line goes through
-// Printable, since a folder's name comes from the repository and could forge
-// a Result line or hide one in a terminal (X18); report escapes it too but
-// keeps a tab (7, rule 11). For a folder or a package with a rune that is not
-// printable, the command does not run as printed.
-func reproduceLine(in Input, cgo, race bool, seed int64, pkgs []string) string {
+// <rest>", with CGO_ENABLED=1 when cgo is true and rest the words after the
+// seed's flag (V4). The whole line goes through Printable, since a folder's
+// name comes from the repository and could forge a Result line or hide one in
+// a terminal (X18); report escapes it too but keeps a tab (7, rule 11). For a
+// folder or a package with a rune that is not printable, the command does not
+// run as printed.
+func reproduceLine(in Input, cgo, race bool, seed int64, rest []string) string {
 	cd := ""
 	if rel := relative(in.Dir, in.Module.Dir); rel != "." {
 		cd = "cd " + shellWord(rel) + " && "
@@ -411,7 +413,7 @@ func reproduceLine(in Input, cgo, race bool, seed int64, pkgs []string) string {
 		raceFlag = "-race "
 	}
 	return Printable(fmt.Sprintf("Reproduce: %senv GOTOOLCHAIN=%s CGO_ENABLED=%d go test %s-shuffle=%d %s",
-		cd, in.Go.Toolchain, enabled, raceFlag, seed, strings.Join(pkgs, " ")))
+		cd, in.Go.Toolchain, enabled, raceFlag, seed, strings.Join(rest, " ")))
 }
 
 // shellWord writes the folder dir for a command that bash and fish read alike:

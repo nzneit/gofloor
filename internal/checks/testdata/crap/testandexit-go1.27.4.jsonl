@@ -1,0 +1,31 @@
+{"Time":"2026-11-30T07:48:41.498384605-05:00","Action":"start","Package":"example.com/crapcheck/a"}
+{"Time":"2026-11-30T07:48:41.498538174-05:00","Action":"start","Package":"example.com/crapcheck/b"}
+{"Time":"2026-11-30T07:48:41.498604157-05:00","Action":"start","Package":"example.com/crapcheck/c"}
+{"Time":"2026-11-30T07:48:41.499401633-05:00","Action":"output","Package":"example.com/crapcheck/c","Output":"-test.shuffle 1\n"}
+{"Time":"2026-11-30T07:48:41.499445285-05:00","Action":"run","Package":"example.com/crapcheck/c","Test":"TestC"}
+{"Time":"2026-11-30T07:48:41.499449343-05:00","Action":"output","Package":"example.com/crapcheck/c","Test":"TestC","Output":"=== RUN   TestC\n","OutputType":"frame"}
+{"Time":"2026-11-30T07:48:41.499462407-05:00","Action":"output","Package":"example.com/crapcheck/b","Output":"-test.shuffle 1\n"}
+{"Time":"2026-11-30T07:48:41.499481403-05:00","Action":"run","Package":"example.com/crapcheck/b","Test":"TestB"}
+{"Time":"2026-11-30T07:48:41.499482926-05:00","Action":"output","Package":"example.com/crapcheck/b","Test":"TestB","Output":"=== RUN   TestB\n","OutputType":"frame"}
+{"Time":"2026-11-30T07:48:41.499491171-05:00","Action":"run","Package":"example.com/crapcheck/b","Test":"TestB/sub"}
+{"Time":"2026-11-30T07:48:41.499492363-05:00","Action":"output","Package":"example.com/crapcheck/b","Test":"TestB/sub","Output":"=== RUN   TestB/sub\n","OutputType":"frame"}
+{"Time":"2026-11-30T07:48:41.49951187-05:00","Action":"output","Package":"example.com/crapcheck/b","Test":"TestB/sub","Output":"--- PASS: TestB/sub (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-30T07:48:41.499515146-05:00","Action":"pass","Package":"example.com/crapcheck/b","Test":"TestB/sub","Elapsed":0}
+{"Time":"2026-11-30T07:48:41.499519665-05:00","Action":"output","Package":"example.com/crapcheck/b","Test":"TestB","Output":"--- PASS: TestB (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-30T07:48:41.499521378-05:00","Action":"pass","Package":"example.com/crapcheck/b","Test":"TestB","Elapsed":0}
+{"Time":"2026-11-30T07:48:41.499523101-05:00","Action":"output","Package":"example.com/crapcheck/b","Output":"PASS\n","OutputType":"frame"}
+{"Time":"2026-11-30T07:48:41.499527509-05:00","Action":"output","Package":"example.com/crapcheck/a","Output":"-test.shuffle 1\n"}
+{"Time":"2026-11-30T07:48:41.499539071-05:00","Action":"run","Package":"example.com/crapcheck/a","Test":"TestA"}
+{"Time":"2026-11-30T07:48:41.499540393-05:00","Action":"output","Package":"example.com/crapcheck/a","Test":"TestA","Output":"=== RUN   TestA\n","OutputType":"frame"}
+{"Time":"2026-11-30T07:48:41.499567574-05:00","Action":"output","Package":"example.com/crapcheck/a","Test":"TestA","Output":"    a_test.go:13: TestA fails, as CRAPCHECK_FAIL_A asks\n","OutputType":"error"}
+{"Time":"2026-11-30T07:48:41.49958147-05:00","Action":"output","Package":"example.com/crapcheck/a","Test":"TestA","Output":"--- FAIL: TestA (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-30T07:48:41.499584206-05:00","Action":"fail","Package":"example.com/crapcheck/a","Test":"TestA","Elapsed":0}
+{"Time":"2026-11-30T07:48:41.49958643-05:00","Action":"output","Package":"example.com/crapcheck/a","Output":"FAIL\n","OutputType":"frame"}
+{"Time":"2026-11-30T07:48:41.49967733-05:00","Action":"output","Package":"example.com/crapcheck/c","Output":"FAIL\texample.com/crapcheck/c\t0.001s\n","OutputType":"frame"}
+{"Time":"2026-11-30T07:48:41.499690144-05:00","Action":"fail","Package":"example.com/crapcheck/c","Elapsed":0.001}
+{"Time":"2026-11-30T07:48:41.499713578-05:00","Action":"output","Package":"example.com/crapcheck/b","Output":"coverage: 47.4% of statements in ./...\n"}
+{"Time":"2026-11-30T07:48:41.499813936-05:00","Action":"output","Package":"example.com/crapcheck/a","Output":"coverage: 47.4% of statements in ./...\n"}
+{"Time":"2026-11-30T07:48:41.499930445-05:00","Action":"output","Package":"example.com/crapcheck/b","Output":"ok  \texample.com/crapcheck/b\t0.001s\tcoverage: 47.4% of statements in ./...\n"}
+{"Time":"2026-11-30T07:48:41.499941656-05:00","Action":"pass","Package":"example.com/crapcheck/b","Elapsed":0.001}
+{"Time":"2026-11-30T07:48:41.499977383-05:00","Action":"output","Package":"example.com/crapcheck/a","Output":"FAIL\texample.com/crapcheck/a\t0.001s\n","OutputType":"frame"}
+{"Time":"2026-11-30T07:48:41.499989526-05:00","Action":"fail","Package":"example.com/crapcheck/a","Elapsed":0.002}
