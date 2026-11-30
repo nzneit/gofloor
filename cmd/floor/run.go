@@ -260,15 +260,18 @@ func exemptListing(r *repo.Repo, policy settings.Policy) ([]report.Exemption, er
 // runFix is the command fix, once the settings are read and accepted: each
 // check's Fix, every module, and WriteFix's lines and exit code.
 func runFix(ctx context.Context, inv invocation, header report.Header, r *repo.Repo, policy settings.Policy) int {
-	// fix stops where check stops before its checks (J16), but for the count
-	// of suppressions, which is check's (W16).
+	// fix stops where check stops before its checks (J16), but for the two
+	// counts, of the exempt units and of the suppressions, which are check's
+	// (V14; W16).
 	results := runner.Fix(ctx, runner.Input{Repo: r, Checks: checks.Enabled(inv.ledger), Shared: shared(inv, policy, r.Modules[0]), Supported: inv.ledger.SupportedGoReleases})
 	return report.WriteFix(inv.stdout, report.Input{Header: header, Run: results, Skipped: r.Skipped, Dir: inv.dir, Ledger: inv.ledger})
 }
 
 // runCheck is the command check, once the settings are read and accepted: the
 // count of suppressions over every module, which stops the run on an error,
-// then the runner and report.Write.
+// then the runner and report.Write; and, while the ledger holds the row crap,
+// the exempt units counted before the suppressions (V14), a file that cannot
+// be read stopping the run with exit code 2, and the listing passed to report.
 func runCheck(ctx context.Context, inv invocation, header report.Header, r *repo.Repo, policy settings.Policy, selected []checks.Check) int {
 	// The exempt units are counted before the suppressions, from the files
 	// alone and whatever checks are named, so that the listing is on every

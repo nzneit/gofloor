@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -903,12 +904,15 @@ func TestNoListingWithTheRowOff(t *testing.T) {
 }
 
 // TestTheEntryCheckLeavesOutFoldersNotSearched: an entry that names a folder gofloor does not
-// search (0.1 design, 5, rule 7) is refused on check and fix, though a Go file that is not a test
-// file lies below it, since the entry check is given only the files the search found (5.4).
+// search (0.1 design, 5, rule 7), or a folder whose only Go file has a name that begins with _,
+// which the Go command does not build, is refused on check and fix, though a Go file that is not a
+// test file lies below it, since the entry check is given only the files the search found that
+// the Go command may build (5.4).
 func TestTheEntryCheckLeavesOutFoldersNotSearched(t *testing.T) {
-	for _, folder := range []string{"testdata", "vendor", "_tools", ".tools"} {
+	for _, file := range []string{"testdata/x.go", "vendor/x.go", "_tools/x.go", ".tools/x.go", "gen/_x.go"} {
+		folder := path.Dir(file)
 		want := "\n\nResult: ERROR (floor.json: crap.exempt entry \"" + folder + "\" names no folder that holds a Go file that is not a test file)\n"
-		dir := exemptModule(t, `"`+folder+`"`, map[string]string{folder + "/x.go": "// Package x is not searched.\npackage x\n\n// X is one step.\nfunc X() {}\n"})
+		dir := exemptModule(t, `"`+folder+`"`, map[string]string{file: "// Package x is not searched.\npackage x\n\n// X is one step.\nfunc X() {}\n"})
 		for _, command := range []string{"check", "fix"} {
 			if code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), command); code != 2 || !strings.HasSuffix(out, want) {
 				t.Errorf("%s %s: code %d, output\n%s\nwant it to end %q", folder, command, code, out, want)
@@ -918,15 +922,17 @@ func TestTheEntryCheckLeavesOutFoldersNotSearched(t *testing.T) {
 }
 
 // TestTheListingInTheOrderOfCrapExempt: the listing gives one entry for each folder of crap.exempt,
-// in the file's order and not in the order of the names (V17).
+// in the file's order, which is neither the order of the names nor its reverse (V17).
 func TestTheListingInTheOrderOfCrapExempt(t *testing.T) {
-	code, out := runFloor(t, exemptModule(t, `"tools", "gen"`, map[string]string{
+	code, out := runFloor(t, exemptModule(t, `"tools", "gen", "lib"`, map[string]string{
 		"tools/gen.go": toolsFiles["tools/gen.go"],
 		"gen/a.go":     "// Package gen holds one step.\npackage gen\n\n// A is one step.\nfunc A() {}\n",
+		"lib/l.go":     "// Package lib holds three steps.\npackage lib\n\n// L is one step.\nfunc L() {}\n\n// M is another.\nfunc M() {}\n\n// N is the last.\nfunc N() {}\n",
 	}), ledger.Embedded(), floortest.Env(t), "check", "tidy")
-	want := "\n  crap: 2 functions in tools are exempt\n    Reason: " + exemptReason + "\n" +
-		"    Left unchecked: whether tests run the branches of those functions.\n" +
-		"  crap: 1 function in gen is exempt\n"
+	left := "    Reason: " + exemptReason + "\n    Left unchecked: whether tests run the branches of those functions.\n"
+	want := "\n  crap: 2 functions in tools are exempt\n" + left +
+		"  crap: 1 function in gen is exempt\n" + left +
+		"  crap: 3 functions in lib are exempt\n" + left
 	if code != 0 || !strings.Contains(out, want) {
 		t.Fatalf("code %d, output:\n%s\nwant it to hold %q", code, out, want)
 	}
