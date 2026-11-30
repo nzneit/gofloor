@@ -361,6 +361,9 @@ On 2026-11-30 the maintainer gave the release that holds the check `crap` the nu
 point 15: version 0.2 is that release, version 0.3 is the template for new projects, and version 0.4
 is the first real upgrade.
 
+On 2026-11-30 the maintainer confirmed one more variable of every Go command gofloor runs, `PWD`,
+set to the folder the command runs in; section 8 is the place that states it.
+
 A limit stated plainly: "loosening needs a written reason" makes a bypass visible, not
 impossible. An agent can always write a reason. Judging the reason stays with review.
 
@@ -1594,7 +1597,9 @@ Mechanics:
    configurations.
 
 Every Go command gofloor runs gets `GOTOOLCHAIN`, `GOWORK=off`, `GOFLAGS=-buildvcs=false`,
-`GOEXPERIMENT=,` and `GOFIPS140=off` in place of the environment's values; analysis also gets
+`GOEXPERIMENT=,`, `GOFIPS140=off` and `PWD`, set to the folder it runs in, in place of the
+environment's values, so that the Go command names the module's folder as gofloor does, a link's
+spelling included; analysis also gets
 `GOOS=linux`, `GOARCH=amd64`, `GOAMD64=v1` and `CGO_ENABLED=0`, and the test run, both its runs and
 its C compiler probe, the host's `GOOS` and `GOARCH`, `GOAMD64=v1`, `GOARM64=v8.0` and its own
 `CGO_ENABLED`, and the measuring run of `crap` the host's `GOOS` and `GOARCH`, `GOAMD64=v1`,

@@ -73,7 +73,8 @@ func RealExec(ctx context.Context, dir string, env []string, argv []string) Outp
 // Go is the Go command for one module: run in Dir under exactly Toolchain, on
 // top of the machine's environment Env, with the variables every mode sets in
 // place of Env's: GOTOOLCHAIN=Toolchain, GOWORK=off, GOFLAGS=-buildvcs=false,
-// GOEXPERIMENT="," and GOFIPS140=off (M1). A nil Exec means RealExec.
+// GOEXPERIMENT="," and GOFIPS140=off (M1), and PWD=Dir, so that the Go command
+// names Dir as gofloor does. A nil Exec means RealExec.
 type Go struct {
 	Dir, Toolchain string
 	Env            []string
@@ -200,9 +201,14 @@ func (g Go) hostEnv(cgo bool) []string {
 // env returns g.Env without the entries whose names every mode sets or own
 // sets, followed by the variables every mode sets and then own.
 func (g Go) env(own ...string) []string {
+	// The Go command takes its working folder from os.Getwd: on Unix, that
+	// returns PWD when PWD names that folder, and else the path with symbolic
+	// links resolved; on Windows it never reads PWD. os/exec sets PWD only for
+	// a nil environment. So PWD names g.Dir, and the Go command names that
+	// folder as gofloor spells it, a symbolic link included.
 	set := append([]string{
 		"GOTOOLCHAIN=" + g.Toolchain, "GOWORK=off", "GOFLAGS=-buildvcs=false",
-		"GOEXPERIMENT=,", "GOFIPS140=off",
+		"GOEXPERIMENT=,", "GOFIPS140=off", "PWD=" + g.Dir,
 	}, own...)
 	env := make([]string, 0, len(g.Env)+len(set))
 	for _, e := range g.Env {

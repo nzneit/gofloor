@@ -92,11 +92,11 @@ names nothing about your repository. The proxy and the checksum database learn e
 version, the vulnerability database learns which advisories apply, and the matching of the archive is
 local.
 
-gofloor sets `GOTOOLCHAIN`, `GOWORK`, `GOFLAGS`, `GOEXPERIMENT` and `GOFIPS140` for every Go command
-and, for analysis, `GOOS`, `GOARCH`, `GOAMD64` and `CGO_ENABLED`; for the test run, the host's `GOOS`
-and `GOARCH`, `CGO_ENABLED` and the CPU level. Every other variable passes through, and of your
-machine's settings it relies on those for fetching. Each module is checked alone, without your
-`go.work`.
+gofloor sets `GOTOOLCHAIN`, `GOWORK`, `GOFLAGS`, `GOEXPERIMENT`, `GOFIPS140` and `PWD`, the folder
+the command runs in, for every Go command and, for analysis, `GOOS`, `GOARCH`, `GOAMD64` and
+`CGO_ENABLED`; for the test run, the host's `GOOS` and `GOARCH`, `CGO_ENABLED` and the CPU level.
+Every other variable passes through, and of your machine's settings it relies on those for fetching.
+Each module is checked alone, without your `go.work`.
 
 ## Behind a proxy
 

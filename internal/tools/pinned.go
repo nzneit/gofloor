@@ -65,13 +65,12 @@ func (p Pinned) Run(ctx context.Context, g Go, t ledger.Tool, args ...string) (O
 	// of the module's toolchain (8, mechanic 2).
 	// The target's variables are Analyse's (5, rule 5); each removed variable
 	// would change what a tool reads or reports (W5).
-	// The tool takes its working folder from os.Getwd: on Unix, that returns
-	// PWD when PWD names that folder, and else the path with symbolic links
-	// resolved; on Windows it never reads PWD. os/exec sets PWD only for a nil
-	// environment. So PWD names g's folder, and the file names the tool gives
-	// keep that folder's form, as golang.org/x/tools/go/packages, which the two
-	// tools use, does for the go list it runs.
-	own := []string{"GOOS=linux", "GOARCH=amd64", "GOAMD64=v1", "CGO_ENABLED=0", "PATH=" + search, "GOROOT=" + root, "GOPACKAGESDRIVER=off", "PWD=" + g.Dir}
+	// The tool takes its working folder from os.Getwd, as the Go command does,
+	// so the PWD that g.env gives every Go command, g's folder, serves it too:
+	// the file names the tool gives keep that folder's form, as
+	// golang.org/x/tools/go/packages, which the two tools use, does for the go
+	// list it runs.
+	own := []string{"GOOS=linux", "GOARCH=amd64", "GOAMD64=v1", "CGO_ENABLED=0", "PATH=" + search, "GOROOT=" + root, "GOPACKAGESDRIVER=off"}
 	unset := []string{"GOVERSION"}
 	// golangci-lint alone has a cache to keep beside its file and two variables
 	// to remove; the ledger's table of tools has no field for either, so its
