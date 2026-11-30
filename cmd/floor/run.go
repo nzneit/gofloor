@@ -119,19 +119,19 @@ func run(ctx context.Context, inv invocation) int {
 	return runCheck(ctx, inv, header, r, policy, cmd.selected)
 }
 
-// What the command line asks for: name is "check", "fix" or "init"; selected
-// is check's checks in run order, with the checks they need (checks.Select);
-// strict is init's --profile strict.
+// command is what the command line asks for: name is "check", "fix" or "init";
+// selected is check's checks in run order, with the checks they need
+// (checks.Select); strict is init's --profile strict.
 type command struct {
 	name     string
 	selected []checks.Check
 	strict   bool
 }
 
-// Reads inv.args against the checks of inv.ledger (C14). done is true when it
-// refused the command line, and then it has written report.WriteUsage's lines
-// to inv.stdout and code is the exit code, 2; else cmd is what the line asks
-// for.
+// readCommandLine reads inv.args against the checks of inv.ledger (C14). done
+// is true when it refused the command line, and then it has written
+// report.WriteUsage's lines to inv.stdout and code is the exit code, 2; else
+// cmd is what the line asks for.
 func readCommandLine(inv invocation) (cmd command, code int, done bool) {
 	valid := checkNames()
 	// The command line (C14): the usage goes with a missing or unknown command
@@ -173,7 +173,8 @@ func readCommandLine(inv invocation) (cmd command, code int, done bool) {
 	return cmd, 0, false
 }
 
-// The names of checks.All(), in order, for the usage's line of valid checks.
+// checkNames gives the names of checks.All(), in order, for the usage's line of
+// valid checks.
 func checkNames() []string {
 	var valid []string
 	for _, c := range checks.All() {
@@ -182,8 +183,9 @@ func checkNames() []string {
 	return valid
 }
 
-// The command init in the root module root: the git root, or the stop with
-// exit code 2 when it cannot be found, then scaffold.Init and its lines.
+// runInit is the command init in the root module root: the git root, or the
+// stop with exit code 2 when it cannot be found, then scaffold.Init and its
+// lines.
 func runInit(inv invocation, root *repo.Module, strict bool) int {
 	// A git root that cannot be found stops init before it writes anything;
 	// the system's error names a folder of the repository, so it is escaped
@@ -198,8 +200,9 @@ func runInit(inv invocation, root *repo.Module, strict bool) int {
 	return report.WriteInit(inv.stdout, scaffold.Init(root.Dir, gitRoot, inv.dir, strict))
 }
 
-// The cause that stops check and fix when a module other than the root holds
-// a floor.json, its path escaped; empty when none does (0.1 design, 5, rule 7).
+// nestedFloorJSON gives the cause that stops check and fix when a module other
+// than the root holds a floor.json, its path escaped; empty when none does (0.1
+// design, 5, rule 7).
 func nestedFloorJSON(r *repo.Repo) string {
 	for _, m := range r.Modules[1:] {
 		if m.HasFloorJSON {
@@ -209,8 +212,8 @@ func nestedFloorJSON(r *repo.Repo) string {
 	return ""
 }
 
-// The command fix, once the settings are read and accepted: each check's Fix,
-// every module, and WriteFix's lines and exit code.
+// runFix is the command fix, once the settings are read and accepted: each
+// check's Fix, every module, and WriteFix's lines and exit code.
 func runFix(ctx context.Context, inv invocation, header report.Header, r *repo.Repo, policy settings.Policy) int {
 	// fix stops where check stops before its checks (J16), but for the count
 	// of suppressions, which is check's (W16).
@@ -218,9 +221,9 @@ func runFix(ctx context.Context, inv invocation, header report.Header, r *repo.R
 	return report.WriteFix(inv.stdout, report.Input{Header: header, Run: results, Skipped: r.Skipped, Dir: inv.dir, Ledger: inv.ledger})
 }
 
-// The command check, once the settings are read and accepted: the count of
-// suppressions over every module, which stops the run on an error, then the
-// runner and report.Write.
+// runCheck is the command check, once the settings are read and accepted: the
+// count of suppressions over every module, which stops the run on an error,
+// then the runner and report.Write.
 func runCheck(ctx context.Context, inv invocation, header report.Header, r *repo.Repo, policy settings.Policy, selected []checks.Check) int {
 	// Every module is scanned whatever checks are named, so that the count
 	// is on every run; a count that left a file out would be wrong, so an

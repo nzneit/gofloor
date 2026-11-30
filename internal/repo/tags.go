@@ -138,8 +138,9 @@ func discoveredTags(files []*goFile, j judge) map[string]bool {
 
 // candidateSets returns the candidate sets by their text, the tags joined by
 // spaces: the empty set, and the smallest set of each distinct build line that
-// names a discovered tag. The error is the cap's, for the first such line that
-// names more than maxTagsInALine discovered tags.
+// names a discovered tag, of a file whose name allows Target. The error is the
+// cap's, for the first such line that names more than maxTagsInALine discovered
+// tags.
 func candidateSets(files []*goFile, discovered map[string]bool, j judge) (map[string][]string, error) {
 	// One set for each distinct constraint that names a discovered tag, and the
 	// empty set, merged by their text.
@@ -169,15 +170,15 @@ func candidateSets(files []*goFile, discovered map[string]bool, j judge) (map[st
 // than maxTagsInALine discovered tags; candidateSets gives it first.
 func testTagsOf(files []*goFile, discovered map[string]bool, j judge) ([]string, error) {
 	// The tags a test file needs: those of the smallest set of its build line,
-	// so a tag it only negates is not one (5, rule 4). A pass of its own, as the
-	// loop above skips a line that a non-test file may have shown first.
+	// so a tag it only negates is not one (5, rule 4). A pass of its own, as
+	// candidateSets's loop skips a line that a non-test file may have shown first.
 	testTags := map[string]bool{}
 	for _, f := range files {
 		if f.expr == nil || excludesTarget(f.name) || !strings.HasSuffix(f.name, "_test.go") {
 			continue
 		}
 		named := discoveredIn(f.expr, discovered)
-		// The count guards this loop's own call of smallestSet: the loop above
+		// The count guards this loop's own call of smallestSet: candidateSets's loop
 		// judges every distinct line today, and a change there could leave a
 		// line to this one.
 		if len(named) > maxTagsInALine {
@@ -258,11 +259,11 @@ func compilesOf(sets [][]string, files []*goFile, j judge) map[string][]int {
 	return compiles
 }
 
-// The sorted slash paths, from the module's folder, of the files the floor's
-// build compiles: each file of Compiles that is not a test file and whose first
-// set is Sets[0] while Sets[0] is the empty set; a file Go cannot judge, such as
-// one whose build line does not parse, is among them. Nil when no file compiles
-// with no tag. Reads no file.
+// Untagged gives the sorted slash paths, from the module's folder, of the files
+// the floor's build compiles: each file of Compiles that is not a test file and
+// whose first set is Sets[0] while Sets[0] is the empty set; a file Go cannot
+// judge, such as one whose build line does not parse, is among them. Nil when
+// no file compiles with no tag. Reads no file.
 func (p TagPlan) Untagged() []string {
 	if len(p.Sets) == 0 || len(p.Sets[0]) != 0 {
 		return nil

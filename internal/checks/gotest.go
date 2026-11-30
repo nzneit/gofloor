@@ -53,7 +53,8 @@ func test(ctx context.Context, in Input) Result {
 	}
 
 	runs := p.startRuns(ctx)
-	// The first run could not run: the second is not started (R1, point 6).
+	// The first run could not run, so the second is not started (R1, point 6); or,
+	// with no first run, the one plain run could not run.
 	if len(runs) == 1 && runs[0].failed != nil {
 		r := *runs[0].failed
 		r.Gap, _ = p.gaps(runs)
@@ -95,9 +96,10 @@ func test(ctx context.Context, in Input) Result {
 	return Result{Outcome: OK, Note: testNote(note)}
 }
 
-// cc reports whether the host has a working C compiler (Go.CCWorks); noRace is
-// why the race detector cannot run on in.Host, "this platform has none" or
-// "no working C compiler", and empty when it runs (0.1 design, 5, rule 6).
+// raceDetector gives cc, which reports whether the host has a working C
+// compiler (Go.CCWorks), and noRace, which is why the race detector cannot run
+// on in.Host, "this platform has none" or "no working C compiler", and empty
+// when it runs (0.1 design, 5, rule 6).
 func raceDetector(ctx context.Context, in Input) (cc bool, noRace string) {
 	cc = in.Go.CCWorks(ctx)
 	switch {
@@ -109,9 +111,9 @@ func raceDetector(ctx context.Context, in Input) (cc bool, noRace string) {
 	return cc, noRace
 }
 
-// One run of test once its plan is made: the input, the host plan, whether
-// the host has a working C compiler, why the race detector cannot run (empty
-// when it runs), and the seed of 0.1 design 5, rule 11.
+// testPlan is one run of test once its plan is made: the input, the host plan,
+// whether the host has a working C compiler, why the race detector cannot run
+// (empty when it runs), and the seed of 0.1 design 5, rule 11.
 type testPlan struct {
 	in     Input
 	hp     repo.HostPlan
@@ -120,9 +122,9 @@ type testPlan struct {
 	seed   int64
 }
 
-// The error result of a seed that cannot be computed: noted for the plain run
-// when there is no first run and the plain run would start, else for the first
-// run; its text names the error, escaped (R8, point 4; X18).
+// seedError gives the error result of a seed that cannot be computed: noted for
+// the plain run when there is no first run and the plain run would start, else
+// for the first run; its text names the error, escaped (R8, point 4; X18).
 func seedError(hp repo.HostPlan, err error) Result {
 	// The result names the plain run when there is no first run and the
 	// plain run would start, and the first run otherwise (R8, point 4).
@@ -137,22 +139,23 @@ func seedError(hp repo.HostPlan, err error) Result {
 	}
 }
 
-// The gap of a host on which no test run starts: the host gap and the gaps of
-// the test files that no run reaches, with the note, and no race gap (R7).
+// withoutRuns gives the gap of a host on which no test run starts: the host gap
+// and the gaps of the test files that no run reaches, with the note, and no
+// race gap (R7).
 func (p testPlan) withoutRuns() Result {
 	note := testNoteParts{host: p.in.Host, seed: p.seed, leftFiles: p.hp.LeftFiles, raceOrCgoFiles: p.hp.RaceOrCgoFiles}
 	// No test runs, so the race gap is not named; the gaps of the test files
 	// that no run reaches are named beside the host gap (R7). The host gap
-	// always has a package to name here: with Left empty too, the check
-	// returned no packages above.
+	// always has a package to name here: with Left empty too, test returned no
+	// packages before it called this.
 	note.notBuilt = len(p.hp.Left)
 	gap := append([]string{hostGap(p.in.Host, len(p.hp.Left))}, testFileGaps(p.in.Host, p.hp)...)
 	return Result{Outcome: Gap, Note: testNote(note), Gap: strings.Join(gap, "; ")}
 }
 
-// Starts the first run when the host plan has packages, then the run without
-// the race detector and cgo when Plain is not empty and the first run did not
-// fail to run (R1, point 6); gives the runs started, in that order.
+// startRuns starts the first run when the host plan has packages, then the run
+// without the race detector and cgo when Plain is not empty and the first run
+// did not fail to run (R1, point 6); gives the runs started, in that order.
 func (p testPlan) startRuns(ctx context.Context) []testRun {
 	onTarget := p.in.Host == repo.Target
 	module := p.in.Module.GoMod.Module
@@ -183,11 +186,11 @@ func (p testPlan) startRuns(ctx context.Context) []testRun {
 	return runs
 }
 
-// The gap of runs, the runs started: the race gap when the race detector
-// cannot run, then, once a stream was read, the host gap and the gaps of the
-// test files that no run reaches (Q1). notBuilt is the host gap's number; off
-// the target it also counts the packages that failed to build (M3; R8, point
-// 7).
+// gaps gives the gap of runs, the runs started: the race gap when the race
+// detector cannot run, then, once a stream was read, the host gap and the gaps
+// of the test files that no run reaches (Q1). notBuilt is the host gap's
+// number; off the target it also counts the packages that failed to build (M3;
+// R8, point 7).
 func (p testPlan) gaps(runs []testRun) (gap string, notBuilt int) {
 	onTarget := p.in.Host == repo.Target
 	var named []string
@@ -218,8 +221,9 @@ func (p testPlan) gaps(runs []testRun) (gap string, notBuilt int) {
 	return strings.Join(named, "; "), notBuilt
 }
 
-// The union of the readings of the runs that ran, and the result of the run
-// without the race detector and cgo when it could not run, nil otherwise.
+// readings gives the union of the readings of the runs that ran, and the result
+// of the run without the race detector and cgo when it could not run, nil
+// otherwise.
 func (p testPlan) readings(runs []testRun) (all failures, second *Result) {
 	// A run that could not run gives the note no counts (N6).
 	var ran []failures
@@ -236,9 +240,10 @@ func (p testPlan) readings(runs []testRun) (all failures, second *Result) {
 	return union(ran...), second
 }
 
-// The lines of the FAIL group: for each run that ran with failures its lines,
-// its Seed line and its Reproduce line; then, when the plain run could not
-// run, the line naming it and its text (R1, point 6; R8, point 6).
+// failedLines gives the lines of the FAIL group: for each run that ran with
+// failures its lines, its Seed line and its Reproduce line; then, when the
+// plain run could not run, the line naming it and its text (R1, point 6; R8,
+// point 6).
 func (p testPlan) failedLines(runs []testRun, second *Result) []string {
 	onTarget := p.in.Host == repo.Target
 	module := p.in.Module.GoMod.Module

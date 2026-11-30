@@ -31,17 +31,19 @@ import (
 // tag do, and they need the network.
 const osvAddress = "https://osv-vulnerabilities.storage.googleapis.com/Go/all.zip"
 
-// Runs realMain on the command line after the program's name and on standard
-// output, and exits with its code; it holds no other statement (section 8).
+// main runs realMain on the command line after the program's name and on
+// standard output, and exits with its code; it holds no other statement
+// (section 8).
 func main() {
 	os.Exit(realMain(os.Args[1:], os.Stdout))
 }
 
-// main's whole work, for a test to call: the build's version, the folder the
-// command runs in, the user's cache folder and the tools' folder, then run with
-// args, the machine's environment, stdout, real processes, the public archive
-// and database, and the real clock; returns run's exit code, or 2 after
-// writing the error, escaped, when the folder it runs in cannot be read (P12).
+// realMain is main's whole work, for a test to call: the build's version, the
+// folder the command runs in, the user's cache folder and the tools' folder,
+// then run with args, the machine's environment, stdout, real processes, the
+// public archive and database, and the real clock; returns run's exit code, or
+// 2 after writing the error, escaped, when the folder it runs in cannot be read
+// (P12).
 func realMain(args []string, stdout io.Writer) int {
 	version := "(devel)"
 	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {

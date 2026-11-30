@@ -197,7 +197,7 @@ func lintRunSets(ctx context.Context, in Input, setup lintSetup) (runs *lintRuns
 		if err != nil {
 			// A tool that could not be had after a set was read or a finding exists is
 			// shown beside the findings, as a run that could not run is (5, rule
-			// 10); with neither, no finding is lost, and it ends the check.
+			// 10); with neither, no finding is lost, and lint then ends the check.
 			if !slices.Contains(runs.read, true) && len(setup.scan.Findings) == 0 {
 				return nil, GoCommandText(strings.Split(err.Error(), "\n")), true
 			}
@@ -249,7 +249,8 @@ func (r *lintRuns) keepUnused(tags repo.TagPlan) {
 }
 
 // lintGroups gives the groups of found in the lint rows' order, with the count
-// of their findings and of those a formatter fixes.
+// of their findings and of those a formatter fixes. It removes from found each
+// rule it groups, and sorts that rule's findings in place.
 func lintGroups(rows []ledger.Row, found map[string][]Finding) (groups []Group, count, fixable int) {
 	for _, r := range rows {
 		fs := found[r.Rule]
