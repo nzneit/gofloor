@@ -187,45 +187,58 @@ type event struct {
 // schema's pseudo-code evaluates it (section 16), and with unknown the text of
 // the first value of the range that gofloor does not know.
 func coverRange(raw json.RawMessage, want version) (coverage, string) {
+	events, limits, text, ok := rangeEvents(raw)
+	if !ok {
+		return unknown, text
+	}
+	if text, ok = kindsText(events); !ok {
+		return unknown, text
+	}
+	if sortEvents(events) {
+		return unknown, tieText
+	}
+	return evaluateRange(events, limits, want), ""
+}
+
+// rangeEvents reads one element of ranges into its introduced, fixed and
+// last_affected events and, apart, its limit events, each in the record's
+// order. ok is false when the element, its type, an event or a version is one
+// gofloor does not know; text then names the first such value (Fixed texts).
+func rangeEvents(raw json.RawMessage) (events, limits []event, text string, ok bool) {
 	typ, rawEvents, ok := decodeRange(raw)
 	if !ok {
-		return unknown, rangeText
+		return nil, nil, rangeText, false
 	}
 	pairs := make([][]eventPair, len(rawEvents))
 	for i, rawEvent := range rawEvents {
 		if pairs[i], ok = decodeEvent(rawEvent); !ok {
-			return unknown, rangeText
+			return nil, nil, rangeText, false
 		}
 	}
 
 	if typ != "SEMVER" && typ != "ECOSYSTEM" {
-		return unknown, `a range of type "` + typ + `"`
+		return nil, nil, `a range of type "` + typ + `"`, false
 	}
-	var events, limits []event
-	var hasIntroduced, hasFixed, hasLast bool
 	for _, p := range pairs {
 		if len(p) != 1 {
-			return unknown, eventText
+			return nil, nil, eventText, false
 		}
 		kind, value := p[0].kind, p[0].value
 		e := event{kind: kind}
 		switch kind {
 		case "introduced":
-			hasIntroduced = true
 			e.zero = value == "0"
-		case "fixed":
-			hasFixed = true
-		case "last_affected":
-			hasLast = true
+		case "fixed", "last_affected":
+			// Nothing to mark: the value is a version, read below.
 		case "limit":
 			e.star = strings.Contains(value, "*")
 		default:
-			return unknown, eventText
+			return nil, nil, eventText, false
 		}
 		if !e.zero && !e.star {
 			v, ok := parseVersion(value)
 			if !ok {
-				return unknown, versionText(value)
+				return nil, nil, versionText(value), false
 			}
 			e.v = v
 		}
@@ -235,13 +248,37 @@ func coverRange(raw json.RawMessage, want version) (coverage, string) {
 			events = append(events, e)
 		}
 	}
+	return events, limits, "", true
+}
+
+// kindsText reports whether the kinds of a range's events are ones the OSV
+// schema allows together: at least one introduced event, and not both fixed and
+// last_affected events. When they are not, ok is false and text names why.
+func kindsText(events []event) (text string, ok bool) {
+	var hasIntroduced, hasFixed, hasLast bool
+	for _, e := range events {
+		switch e.kind {
+		case "introduced":
+			hasIntroduced = true
+		case "fixed":
+			hasFixed = true
+		case "last_affected":
+			hasLast = true
+		}
+	}
 	if !hasIntroduced {
-		return unknown, noIntroducedText
+		return noIntroducedText, false
 	}
 	if hasFixed && hasLast {
-		return unknown, fixedAndLastText
+		return fixedAndLastText, false
 	}
+	return "", true
+}
 
+// sortEvents sorts a range's events in place by version, introduced "0" first
+// and events at one version in the record's order. tie is true when two events
+// of different kinds stand at one version, which the schema leaves undefined.
+func sortEvents(events []event) (tie bool) {
 	slices.SortStableFunc(events, func(a, b event) int {
 		switch {
 		case a.zero && b.zero:
@@ -256,14 +293,20 @@ func coverRange(raw json.RawMessage, want version) (coverage, string) {
 	for i := 1; i < len(events); i++ {
 		a, b := events[i-1], events[i]
 		if !a.zero && !b.zero && a.kind != b.kind && compareVersions(a.v, b.v) == 0 {
-			return unknown, tieText
+			return true
 		}
 	}
+	return false
+}
 
+// evaluateRange reports whether a range whose events are sorted and checked
+// covers want: notCovered when the range has limits and none lies above want,
+// else as the events, walked in order, leave want affected or not.
+func evaluateRange(events, limits []event, want version) coverage {
 	if len(limits) > 0 && !slices.ContainsFunc(limits, func(l event) bool {
 		return l.star || compareVersions(want, l.v) < 0
 	}) {
-		return notCovered, ""
+		return notCovered
 	}
 
 	affected := false
@@ -284,9 +327,9 @@ func coverRange(raw json.RawMessage, want version) (coverage, string) {
 		}
 	}
 	if affected {
-		return covered, ""
+		return covered
 	}
-	return notCovered, ""
+	return notCovered
 }
 
 // describe gives what the entry covers, as a message prints it (P10): every is
