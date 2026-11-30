@@ -6,6 +6,7 @@ import (
 	"go/ast"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"sort"
 
@@ -137,7 +138,7 @@ func buckets(in Input, files []moduleFile) ([]judgedFile, Counts, error) {
 		if f.file == nil {
 			continue
 		}
-		names := directiveFiles(f.file)
+		names := directiveFiles(f.file, filepath.Dir(f.abs))
 		if len(names) > 0 {
 			touched[f.path] = true
 		}

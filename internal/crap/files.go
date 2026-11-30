@@ -79,12 +79,14 @@ func under(fromRoot, folder string) bool {
 	return strings.HasPrefix(fromRoot, folder+"/")
 }
 
-// directiveFiles gives the base names the //line and /*line directives of f
-// give, each once, as Go writes them into a profile (trial 17); f holds a
-// directive when the list is not empty (4.5). A comment with a directive's
-// prefix and no colon, which Go ignores, gives ".": f holds a directive, and
-// the comment names no other file.
-func directiveFiles(f *ast.File) []string {
+// directiveFiles gives the base names the //line and /*line directives of f,
+// a file in the folder dir, give, each once: the base name of the directive's
+// name cleaned and, when relative, joined to dir (directiveBase), since the Go
+// command names a function's blocks in a profile by that base name (trial 17).
+// f holds a directive when the list is not empty (4.5). A comment with a
+// directive's prefix and no colon, which Go ignores, gives ".": f holds a
+// directive, and the comment names no other file.
+func directiveFiles(f *ast.File, dir string) []string {
 	var names []string
 	for _, g := range f.Comments {
 		for _, c := range g.List {
@@ -104,10 +106,27 @@ func directiveFiles(f *ast.File) []string {
 			if i := strings.LastIndexByte(name, ':'); i >= 0 && digits(name[i+1:]) {
 				name = name[:i]
 			}
-			if base := path.Base(name); !slices.Contains(names, base) {
+			if base := directiveBase(name, dir); !slices.Contains(names, base) {
 				names = append(names, base)
 			}
 		}
 	}
 	return names
+}
+
+// directiveBase gives the base name that a directive naming name, in a file of
+// the folder dir, gives as the host's Go derives it: go/scanner cleans the
+// name and joins a relative one to dir, and cmd/cover names a function's
+// blocks in the profile by the base name of that path, so any other reading
+// could leave judged a file whose blocks a directive took. An empty name
+// gives ".", the folder, which is no file.
+func directiveBase(name, dir string) string {
+	if name == "" {
+		return "."
+	}
+	n := filepath.Clean(name)
+	if !filepath.IsAbs(n) {
+		n = filepath.Join(dir, n)
+	}
+	return filepath.Base(n)
 }
