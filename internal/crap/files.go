@@ -141,13 +141,14 @@ func directiveBase(name, dir string) string {
 	return filepath.Base(n)
 }
 
-// positionFiles gives the base names, each once, of the files other than f's
-// own that Go gives units, f's units: for each unit, the base name of the file
-// of its func keyword's position as go/scanner adjusted it for every line
+// positionFiles gives the files, by base name and each once, that Go lays f's
+// units on, other than f itself: for each unit, the base name of the file of
+// its func keyword's position as go/scanner adjusted it for every line
 // directive it honours, since cmd/cover names the blocks of each function it
 // instruments in the profile by that base name. Go reads a directive from the
-// file's bytes, carriage returns and all, while the text of a comment holds
-// none, so this reads the name Go took rather than the comment.
+// file's bytes, carriage returns and all, while go/scanner strips carriage
+// returns from the text of a comment, so this reads the name Go took rather
+// than the comment.
 func positionFiles(f moduleFile, units []unit) []string {
 	own := filepath.Base(f.abs)
 	tf := f.fset.File(f.file.FileStart)

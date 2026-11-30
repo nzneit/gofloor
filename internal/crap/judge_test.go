@@ -455,7 +455,8 @@ func TestALineDirectiveNameAsGoDerivesIt(t *testing.T) {
 // with a carriage return inside the name, and strips the carriage returns only from the comment's
 // text; hand.go/<CR>/.. cleans to hand.go, so each directive lays the blocks of the function below
 // it on hand.go. The second row is the same name in a /*line directive, which Go honours in any
-// column and whose carriage returns go/scanner strips from the text as well.
+// column; its carriage return stands between two slashes, not between * and /, so go/scanner
+// strips it from the text as well.
 func TestALineDirectiveNameWithACarriageReturn(t *testing.T) {
 	for _, c := range []struct{ name, directive string }{
 		{"line comment", "//line hand.go/\r/..:5:1\n"},
