@@ -81,7 +81,9 @@ func under(fromRoot, folder string) bool {
 
 // directiveFiles gives the base names the //line and /*line directives of f
 // give, each once, as Go writes them into a profile (trial 17); f holds a
-// directive when the list is not empty (4.5).
+// directive when the list is not empty (4.5). A comment with a directive's
+// prefix and no colon, which Go ignores, gives ".": f holds a directive, and
+// the comment names no other file.
 func directiveFiles(f *ast.File) []string {
 	var names []string
 	for _, g := range f.Comments {
@@ -96,9 +98,9 @@ func directiveFiles(f *ast.File) []string {
 				continue
 			}
 			// name:line or name:line:col; the name itself may hold a colon.
-			if i := strings.LastIndexByte(name, ':'); i >= 0 {
-				name = name[:i]
-			}
+			// With no colon Go ignores the comment: the name is empty, and
+			// its base "." is the folder, which is no file.
+			name = name[:max(strings.LastIndexByte(name, ':'), 0)]
 			if i := strings.LastIndexByte(name, ':'); i >= 0 && digits(name[i+1:]) {
 				name = name[:i]
 			}
