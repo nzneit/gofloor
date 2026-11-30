@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/nzneit/gofloor/internal/repo"
@@ -671,20 +672,28 @@ func foreignBuild(events []testEvent, module string) (path string, lines []strin
 
 // leaves counts the names of tests that no other name of tests extends with /.
 func leaves(tests map[string]bool) int {
-	n := 0
-	for name := range tests {
+	return len(leafNames(tests))
+}
+
+// leafNames gives the names of names that no other name of names extends with
+// /, sorted: the failed tests that the failed-run block of crap names, and
+// that leaves counts.
+func leafNames(names map[string]bool) []string {
+	var leaves []string
+	for name := range names {
 		leaf := true
-		for other := range tests {
+		for other := range names {
 			if strings.HasPrefix(other, name+"/") {
 				leaf = false
 				break
 			}
 		}
 		if leaf {
-			n++
+			leaves = append(leaves, name)
 		}
 	}
-	return n
+	slices.Sort(leaves)
+	return leaves
 }
 
 // outputLines splits an event's output into lines, its final newline dropped.

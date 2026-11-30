@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -59,14 +60,39 @@ func crapInput(t *testing.T, dir string, host repo.Platform) checks.Input {
 // whose go.mod is goMod's for example.com/crapcheck.
 func crapModule(t *testing.T, host repo.Platform) checks.Input {
 	t.Helper()
+	return crapModuleWith(t, host, nil)
+}
+
+// crapModuleWith is crapModule with files (slash path to content) written into the copy before it
+// is loaded.
+func crapModuleWith(t *testing.T, host repo.Platform, files map[string]string) checks.Input {
+	t.Helper()
 	dir := t.TempDir()
 	if err := os.CopyFS(dir, os.DirFS(filepath.Join("testdata", "crap", "module"))); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(goMod(t, "example.com/crapcheck")), 0o644); err != nil {
-		t.Fatal(err)
+	files = maps.Clone(files)
+	if files == nil {
+		files = map[string]string{}
+	}
+	files["go.mod"] = goMod(t, "example.com/crapcheck")
+	for name, content := range files {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return crapInput(t, dir, host)
+}
+
+// testFileD is the package d that the testfile recordings add to the module: fiveFile's Hop, and a
+// test file that does not compile, so that only d's test binary fails to build (6.1; trial 31).
+var testFileD = map[string]string{
+	"d/d.go":      fiveFile("d", "Hop"),
+	"d/d_test.go": "package d\n\nimport \"testing\"\n\nfunc TestD(t *testing.T) {\n\tif Hop(10) != missing {\n\t\tt.Fatal(\"Hop(10) is not missing\")\n\t}\n}\n",
 }
 
 // cgoOnly is crapInput on darwin on the module example.com/nc, whose x_linux.go is fiveFile's
@@ -171,19 +197,42 @@ func wantFailed(in checks.Input, seed int64, pkgs string, lines ...string) []str
 }
 
 func TestCrapUsesTheSeedOfTest(t *testing.T) {
-	in := crapModule(t, repo.Target)
-	r, calls := runCrap(t, in, replay(t, "pass", "go1.27.4"))
-	profile, _ := strings.CutPrefix(calls[0].argv[5], "-coverprofile=")
-	want := []string{"go", "test", "-json", fmt.Sprintf("-shuffle=%d", seedOf(t, in)), "-coverpkg=./...", "-coverprofile=" + profile, "./..."}
-	if !slices.Equal(calls[0].argv, want) || !filepath.IsAbs(profile) || filepath.Base(profile) != "cover.out" {
-		t.Errorf("argv = %q; want %q, with an absolute path named cover.out", calls[0].argv, want)
-	}
-	for name, value := range map[string]string{"CGO_ENABLED": "0", "GOOS": runtime.GOOS, "GOARCH": runtime.GOARCH, "GOAMD64": "v1", "GOARM64": "v8.0"} {
-		if got := envValue(calls[0].env, name); got != value {
-			t.Errorf("%s=%q in the environment; want %q", name, got, value)
+	for _, release := range crapReleases {
+		in := crapModule(t, repo.Target)
+		r, calls := runCrap(t, in, replay(t, "pass", release))
+		profile, _ := strings.CutPrefix(calls[0].argv[5], "-coverprofile=")
+		want := []string{"go", "test", "-json", fmt.Sprintf("-shuffle=%d", seedOf(t, in)), "-coverpkg=./...", "-coverprofile=" + profile, "./..."}
+		if !slices.Equal(calls[0].argv, want) || !filepath.IsAbs(profile) || filepath.Base(profile) != "cover.out" {
+			t.Errorf("%s: argv = %q; want %q, with an absolute path named cover.out", release, calls[0].argv, want)
 		}
+		for name, value := range map[string]string{"CGO_ENABLED": "0", "GOOS": runtime.GOOS, "GOARCH": runtime.GOARCH, "GOAMD64": "v1", "GOARM64": "v8.0"} {
+			if got := envValue(calls[0].env, name); got != value {
+				t.Errorf("%s: %s=%q in the environment; want %q", release, name, got, value)
+			}
+		}
+		sameResult(t, "pass-"+release, r, checks.Result{Outcome: checks.OK, Note: "3 functions judged"})
 	}
-	sameResult(t, "pass", r, checks.Result{Outcome: checks.OK, Note: "3 functions judged"})
+}
+
+// TestCrapMakesTheProfilesFolderAbsolute: with a relative temporary folder, the Go command, which
+// runs in the module's folder, still gets the profile's absolute path (V6).
+func TestCrapMakesTheProfilesFolderAbsolute(t *testing.T) {
+	in := crapModule(t, repo.Target)
+	t.Chdir(t.TempDir())
+	if err := os.Mkdir("tmp", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} { // os.TempDir's variables on Unix and on Windows
+		t.Setenv(name, "tmp")
+	}
+	pass := tools.Output{Stdout: `{"Action":"pass","Package":"example.com/crapcheck/a"}` + "\n"}
+	_, calls := runCrap(t, in, answer(t, "mode: set\n", pass))
+	if len(calls) != 1 {
+		t.Fatalf("%d go test commands, want 1", len(calls))
+	}
+	if profile, _ := strings.CutPrefix(calls[0].argv[5], "-coverprofile="); !filepath.IsAbs(profile) {
+		t.Errorf("the profile's path %q is not absolute", profile)
+	}
 }
 
 func TestCrapRemovesTheProfilesFolder(t *testing.T) {
@@ -275,6 +324,76 @@ func TestCrapAFailedBuildOffTheTargetIsAGap(t *testing.T) {
 			},
 		})
 	}
+}
+
+// TestCrapATestFileThatDoesNotBuildOffTheTargetIsAGap: off the target a package whose test file
+// does not build was not measured, though the other test binaries name its files at 0: its unit of
+// 5 branches is in the gap and is no finding, and the other packages are judged from the profile
+// (4.5; 6.1; trial 31).
+func TestCrapATestFileThatDoesNotBuildOffTheTargetIsAGap(t *testing.T) {
+	for _, release := range crapReleases {
+		r, _ := runCrap(t, crapModuleWith(t, darwin, testFileD), replay(t, "testfile", release))
+		sameResult(t, release, r, checks.Result{
+			Outcome: checks.Gap, Note: "4 functions judged, 1 not measured on this host",
+			Gap:  "1 function of 5 branches or more was not measured on this host (darwin/arm64)",
+			Text: []string{filepath.Join("d", "d.go") + ":5:6  Hop has 5 branches; not measured on this host"},
+		})
+	}
+}
+
+// TestCrapATestFileThatDoesNotBuildOnTheTargetIsAnError: on the target the same package is a
+// package of the module that did not build (6.1).
+func TestCrapATestFileThatDoesNotBuildOnTheTargetIsAnError(t *testing.T) {
+	for _, release := range crapReleases {
+		r, _ := runCrap(t, crapModuleWith(t, repo.Target, testFileD), replay(t, "testfile", release))
+		sameResult(t, release, r, checks.Result{
+			Outcome: checks.Error, Note: "go test -json (the measuring run) could not build a package",
+			Text: []string{
+				"go test could not build a package of this module in the measuring run:",
+				"  # example.com/crapcheck/d [example.com/crapcheck/d.test]", "  d/d_test.go:6:16: undefined: missing",
+			},
+		})
+	}
+}
+
+// TestCrapLeavesOutOnlyThePackagesThatDidNotBuild: off the target the lines that go are those of
+// the package whose build failed, matched by its whole import path: not those of a package below it
+// or of one whose path it begins.
+func TestCrapLeavesOutOnlyThePackagesThatDidNotBuild(t *testing.T) {
+	in := crapInput(t, floortest.WriteModule(t, map[string]string{
+		"go.mod": goMod(t, "example.com/w"), "p/p.go": fiveFile("p", "Five"), "p/q/q.go": fiveFile("q", "Below"), "pq/pq.go": fiveFile("pq", "Beside"),
+	}), darwin)
+	stream := `{"Action":"fail","Package":"example.com/w/p","FailedBuild":"example.com/w/p [example.com/w/p.test]"}` + "\n"
+	profile := "mode: set\nexample.com/w/p/p.go:6.2,18.10 9 0\nexample.com/w/p/q/q.go:6.2,18.10 9 1\nexample.com/w/pq/pq.go:6.2,18.10 9 1\n"
+	r, _ := runCrap(t, in, answer(t, profile, tools.Output{Stdout: stream, Code: 1}))
+	sameResult(t, "only p", r, checks.Result{
+		Outcome: checks.Gap, Note: "3 functions judged, 1 not measured on this host",
+		Gap:  "1 function of 5 branches or more was not measured on this host (darwin/arm64)",
+		Text: []string{filepath.Join("p", "p.go") + ":5:6  Five has 5 branches; not measured on this host"},
+	})
+}
+
+// TestCrapErrorsWhenTheProfileCannotBeCopied: off the target, with a package that did not build, a
+// profile that cannot be read gives the error of its copy, before Judge reads it.
+func TestCrapErrorsWhenTheProfileCannotBeCopied(t *testing.T) {
+	var cause error
+	stream := `{"Action":"fail","Package":"example.com/crapcheck/a","FailedBuild":"example.com/crapcheck/a [example.com/crapcheck/a.test]"}` + "\n"
+	r, _ := runCrap(t, crapModule(t, darwin), func(profile string) tools.Output {
+		if err := os.Mkdir(profile, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		f, err := os.Open(profile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = f.Close() }()
+		_, cause = f.Read(make([]byte, 1))
+		return tools.Output{Stdout: stream, Code: 1}
+	})
+	if cause == nil {
+		t.Fatal("reading a folder gave no error")
+	}
+	sameResult(t, "copy", r, checks.Result{Outcome: checks.Error, Note: "the coverage or the files could not be read", Text: []string{checks.Printable(cause.Error())}})
 }
 
 func TestCrapARunThatCouldNotRunIsAnError(t *testing.T) {
@@ -411,7 +530,7 @@ func TestCrapErrorsOfJudgeAndPlaces(t *testing.T) {
 	sameResult(t, "Places", r, checks.Result{Outcome: checks.Error, Note: "the suppressions could not be read", Text: []string{checks.Printable(cause.Error())}})
 }
 
-// TestCrapErrorsBeforeTheRun: V5's two errors. The seed reads a dangling _a.go, which Places, the
+// TestCrapErrorsBeforeTheRun: V5's error of the seed. The seed reads a dangling _a.go, which Places, the
 // tags and the host's plan do not.
 func TestCrapErrorsBeforeTheRun(t *testing.T) {
 	in := dangling(t, "_a.go")
@@ -423,8 +542,9 @@ func TestCrapErrorsBeforeTheRun(t *testing.T) {
 	})
 }
 
-// TestCrapErrorsWhenTheProfileFolderCannotBeMade: os.MkdirTemp's error names a folder whose last
-// digits it chooses, so only the text's start is written out.
+// TestCrapErrorsWhenTheProfileFolderCannotBeMade: V5's error of the profile's folder, which
+// os.MkdirTemp cannot make in a missing temporary folder. os.MkdirTemp's error names a folder
+// whose last digits it chooses, so only the text's start is written out.
 func TestCrapErrorsWhenTheProfileFolderCannotBeMade(t *testing.T) {
 	in := crapModule(t, repo.Target)
 	missing := filepath.Join(t.TempDir(), "missing")

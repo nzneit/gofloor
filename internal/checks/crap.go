@@ -1,11 +1,14 @@
 package checks
 
 import (
+	"bufio"
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"os"
+	"path"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/nzneit/gofloor/internal/crap"
@@ -70,6 +73,14 @@ func crapCheck(ctx context.Context, in Input) Result {
 		if onTarget && len(run.f.builds) != 0 {
 			text := append([]string{"go test could not build a package of this module in the measuring run:"}, indented(run.f.lines)...)
 			return Result{Outcome: Error, Note: measuringCommand + " could not build a package", Text: text}
+		}
+		// Off the target such a package was not measured, though the other
+		// test binaries wrote its blocks at 0: its lines go, so that its units
+		// are the gap of 4.5 and not findings (6.1).
+		if len(run.f.builds) != 0 {
+			if profile, err = withoutBuilds(profile, run.f.builds); err != nil {
+				return Result{Outcome: Error, Note: "the coverage or the files could not be read", Text: []string{Printable(err.Error())}}
+			}
 		}
 		f = run.f
 	}
@@ -211,22 +222,51 @@ func unmeasured(in Input, fs []crap.Finding) (lines []string, entry string) {
 	return lines, entry
 }
 
-// leafNames gives the names of names that no other name of names extends with
-// /, sorted.
-func leafNames(names map[string]bool) []string {
-	var leaves []string
-	for name := range names {
-		leaf := true
-		for other := range names {
-			if strings.HasPrefix(other, name+"/") {
-				leaf = false
-				break
+// withoutBuilds writes, beside the profile at profile, a copy of it without
+// the block lines of the files of the packages in builds, the import paths of
+// the packages whose build failed in the measuring run, and gives the copy's
+// path. Off the target such a package was not measured, which is the gap of
+// 4.5 (6.1), but the test binaries of the other packages still name its files,
+// with every block at 0, so Judge would refuse its units as run by no test. A
+// line's file name is read up to its last colon, since a file name can hold
+// spaces and colons and the span after it holds neither; the line goes when
+// the import path before the file's base name is one of builds, as a whole. Any
+// other line, the mode line among them, is copied as it is, for Judge to read.
+// The error is the system's, from reading the profile or writing the copy.
+func withoutBuilds(profile string, builds map[string]bool) (copied string, err error) {
+	src, err := os.Open(profile)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = src.Close() }()
+	copied = filepath.Join(filepath.Dir(profile), "measured.out")
+	dst, err := os.Create(copied)
+	if err != nil {
+		return "", err
+	}
+	// A failure to close the copy is the copy's error, unless one came first.
+	defer func() {
+		if cerr := dst.Close(); err == nil && cerr != nil {
+			copied, err = "", cerr
+		}
+	}()
+	r, w := bufio.NewReader(src), bufio.NewWriter(dst)
+	for {
+		line, rerr := r.ReadString('\n')
+		if i := strings.LastIndex(line, ":"); i < 0 || !builds[path.Dir(line[:i])] {
+			if _, werr := w.WriteString(line); werr != nil {
+				return "", werr
 			}
 		}
-		if leaf {
-			leaves = append(leaves, name)
+		if errors.Is(rerr, io.EOF) {
+			break
+		}
+		if rerr != nil {
+			return "", rerr
 		}
 	}
-	slices.Sort(leaves)
-	return leaves
+	if ferr := w.Flush(); ferr != nil {
+		return "", ferr
+	}
+	return copied, nil
 }
