@@ -21,11 +21,14 @@ claim, most of them with a trial record; section 10 says who ran each trial. A d
 this rewrite from the main session's verdict on each finding, and the main session read it whole
 against the parts of round 2 and corrected six places. Two independent readers then read it, one
 half each, and found eighteen points, among them two states that the text did not cover: a host
-on which no package of the module builds, and a package that fails in the measuring run with no
-failed test. The text is written to them. A third reader checked those corrections and found
-nine more points, most of them places where a correction said more than its trial showed; the
-text is written to those too. Nobody but the main session has read that last batch. No code is
-written. macOS and Windows were not tried. This
+on which nothing of the module compiles for the measuring run, and a package that fails in that
+run with no failed test. The text is written to them. A third reader checked those corrections
+and found nine more points, several of them places where a correction said more than its trial
+showed, and a fourth reader checked that batch and found eight points of wording. All are in the
+text, the last eight in that reader's words where it gave them. Nobody but the main session has
+read those last eight corrections: in section 2, points 20 and 21; in section 4.6, the heading
+on a test that fails in the measuring run; in sections 5.2, 5.6 and 6.1, one sentence each; and
+trials 43 and 46. No code is written. macOS and Windows were not tried. This
 document amends `docs/specs/2026-11-18-gofloor-design.md`, called "the 0.1 design" below; a
 section number without another name is a section of this document, and section 9 lists each
 place of the 0.1 design that it changes.
@@ -249,10 +252,10 @@ These points are in the text and neither round showed them to the maintainer.
     runner to print on the `crap` line. Part 3 said "`test`: nothing"; its function and its
     output do not change.
 20. **A package that fails in the measuring run with no failed test is counted and named**
-    (sections 5.1 and 5.2), as when a test calls `os.Exit`. Part 3 named only the tests that
-    failed.
-21. **When no package of the module builds on the host, `crap` starts no run** and names the gap
-    (section 6.1).
+    (sections 5.1 and 5.2), as when a test calls `os.Exit` with a code other than 0. Part 3
+    named only the tests that failed.
+21. **When no file of the module compiles on the host with cgo off and no tags, `crap` starts
+    no run** and names the gap (section 6.1).
 
 ## 3. Background
 
@@ -574,8 +577,8 @@ A unit with no statement passes on every host, whatever the profile names: it ha
   verdict that gates is CI's, on the target.
 - **Tests that build only with the race detector or cgo do not count,** since the measuring run
   has neither.
-- **A test that fails in the measuring run counts for what it ran, unless its test binary
-  dies.** It does not fail the floor by itself (section 2, part 1 of round 2); `crap` names it
+- **A test that fails in the measuring run counts for what it ran, unless it panics or
+  exits.** It does not fail the floor by itself (section 2, part 1 of round 2); `crap` names it
   (section 5.2). A package with a failing test is named in the profile with what the test ran
   before it failed (trial 22). A test that panics, or that calls `os.Exit` or `log.Fatal`, ends
   its test binary before it writes coverage, so every test of that package counts for nothing on
@@ -702,12 +705,12 @@ run's command, without `-json` and with `-cover` in place of `-coverprofile=<fil
 author's rerun writes no file (trial 44), for the packages of the failed tests. These lines
 print with any outcome of `crap`, below its findings when it has some.
 
-A package can fail in the measuring run with no failed test. When a test calls `os.Exit` or
-`log.Fatal`, the Go command reports the package as failed and names no test, and the test binary
-writes no coverage, so its functions can read as run by no test (trial 43). The time limit also
-fails a package with no failed test, but that binary writes what ran (trial 46). Such a package
-is named in the same list, by its package alone, and joins the packages of the `Reproduce:`
-line, so that the author sees why functions were refused.
+A package can fail in the measuring run with no failed test. When a test calls `os.Exit` with a
+code other than 0, or `log.Fatal`, the Go command reports the package as failed and names no
+test, and the test binary writes no coverage, so its functions can read as run by no test (trial
+43). The time limit also fails a package with no failed test, but that binary writes what ran
+(trial 46). Such a package is named in the same list, by its package alone, and joins the
+packages of the `Reproduce:` line, so that the author sees why functions were refused.
 
 ### 5.3 The suppression
 
@@ -861,8 +864,8 @@ The first row that applies decides:
 
 "Linux" here means the target, linux/amd64, as the field `OnTarget` of section 6.2 says. A
 finding is a refused unit that no suppression silences, or a suppression of `crap` that section
-5.3 reports. A test or a package that failed in the measuring run is not a finding (section
-4.6).
+5.3 reports. A test or a package that failed in the measuring run is not a finding (sections
+4.6 and 6.1).
 
 The gap names each function that could not be measured, under the check, as
 `<file>:<line>:<col>  <name> has <n> branches; not measured on this host`, and gives one entry
@@ -892,13 +895,13 @@ env GOTOOLCHAIN=<the module's> CGO_ENABLED=0 go test -json -shuffle=<seed> -cove
 - When no file of the module compiles on the host with cgo off and no tags, `crap` starts no
   run. It judges that from the host's plan, as `test` does before it starts any command:
   `repo.PlanHost` with cgo and the race detector off gives no package. This includes the case in
-  which `test` reads a gap without a command, and one more: a host whose only files of the
-  module import `"C"`, where `test` runs with cgo and the measuring run has nothing to compile
-  (trial 46). The Go command would find no package to test: it prints nothing on standard
-  output, exits with failure and writes no profile (trial 43), which would read as a run that
-  could not run. The check then gives `Judge` an empty `Profile`, and each unit of 5 branches or
-  more is the gap of section 4.5. This cannot happen on the target, where such a module has no
-  packages.
+  which `test` reads a gap without a command, and the hosts where `test`'s first run compiles
+  only files that need cgo or `race`, such as macOS when the module's files for it import `"C"`:
+  there `test` runs, and the measuring run has nothing to compile (trial 46). The Go command
+  would find no package to test: it prints nothing on standard output, exits with failure and
+  writes no profile (trial 43), which would read as a run that could not run. The check then
+  gives `Judge` an empty `Profile`, and each unit of 5 branches or more is the gap of section
+  4.5. On the target no file is then judged.
 - What it reads from the run: the profile, and the names of the tests that failed and of the
   packages that failed with no failed test (section 5.2). It reads the
   stream with the reader `test` already has (`decodeEvents` and `readFailures` in
@@ -1605,7 +1608,8 @@ reviewer is named by the section it reviewed.
 43. **Four states of the measuring run.** The first reader of the rewrite (`adv/reread-a`,
     folders `t1` to `t4`), under go1.26.0 and go1.27.3. When no test binary writes coverage, the
     Go command still writes the profile, with its mode line alone. A test that calls
-    `os.Exit(3)` gave a `fail` event of its package and no `fail` event of a test. With no
+    `os.Exit(3)` gave a `fail` event of its package and no `fail` event of a test, and its test
+    binary wrote no coverage. With no
     package to test, `go test ./...` printed nothing on standard output, printed
     `no packages to test` on standard error, exited with 1 and wrote no profile. A package that
     does not compile also failed a package with no test, and the profile held its mode line
@@ -1623,9 +1627,12 @@ reviewer is named by the section it reviewed.
     (`adv/reread-c`, folders `timeout`, `panic` and `cgoonly`). Under go1.26.0 and go1.27.3: a
     test that runs a function and then sleeps past `-timeout=1s` failed its package with no
     failed test, and the profile marked the function's blocks as run; a test that panics after
-    it ran a function got a `fail` event of its own, and the function's blocks read 0. And,
-    with no toolchain stated: for a module whose only files import `"C"`,
-    `CGO_ENABLED=0 go test ./...` printed `no packages to test` and exited with 1.
+    it ran a function got a `fail` event of its own, and the function's blocks read 0; and for a
+    module whose only files import `"C"`, `CGO_ENABLED=0 go test ./...` printed
+    `no packages to test`. The fourth reader of the rewrite ran the three again under both
+    releases (`adv/reread-d`), with the same results and exit code 1 for the last, and added
+    two: `log.Fatal` in a test fails the package and names no test, and `os.Exit(0)` in a test
+    gives the test a `fail` event of its own, since Go turns that call into a panic.
 
 Not tried:
 
