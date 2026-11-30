@@ -1194,17 +1194,17 @@
             "name": "rollproof",
             "commit": "f4fdd61",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured: the evidence of this row is not taken yet"},
-            "read_sample": {"not_measured": "not measured: the evidence of this row is not taken yet"},
-            "time": {"not_measured": "not measured: the evidence of this row is not taken yet"}
+            "findings": {"number": 138},
+            "read_sample": {"read": 10, "would_fix": 10},
+            "time": {"number": 39800}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "toolchain go1.27.3",
-            "findings": {"not_measured": "not measured: the evidence of this row is not taken yet"},
-            "read_sample": {"not_measured": "not measured: the evidence of this row is not taken yet"},
-            "time": {"not_measured": "not measured: the evidence of this row is not taken yet"}
+            "findings": {"number": 26},
+            "read_sample": {"read": 10, "would_fix": 10},
+            "time": {"not_measured": "not measured: a module that github/gh-actions-lock needs is not in the machine's module cache"}
           }
         ]
       }
