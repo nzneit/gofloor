@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/nzneit/gofloor/internal/checks"
+	"github.com/nzneit/gofloor/internal/crap"
 	"github.com/nzneit/gofloor/internal/floortest"
 	"github.com/nzneit/gofloor/internal/ledger"
 	"github.com/nzneit/gofloor/internal/repo"
@@ -822,5 +823,111 @@ func TestTheCountIsTheSumOverEveryModule(t *testing.T) {
 	code, out := runFloor(t, root, ledger.Embedded(), floortest.Env(t), "check", "tidy")
 	if code != 0 || !strings.HasSuffix(out, "\nSuppressions in this repo: 2\n  unused 2\nResult: PASS\n") {
 		t.Fatalf("code %d, output:\n%s", code, out)
+	}
+}
+
+// exemptReason is the reason in exemptModule's floor.json; toolsFiles is a folder tools of two functions.
+const exemptReason = "Programs run by hand."
+
+var toolsFiles = map[string]string{"tools/gen.go": "// Package tools holds programs run by hand.\npackage tools\n\n// A is one step.\nfunc A() {}\n\n// B is another.\nfunc B() {}\n"}
+
+// exemptModule writes the module example.com/r of r.go and files (slash path to content), with a
+// floor.json whose object crap exempts entries, a JSON list's items, for exemptReason.
+func exemptModule(t *testing.T, entries string, files map[string]string) string {
+	t.Helper()
+	all := map[string]string{
+		"go.mod": "module example.com/r\n\n" + floortest.GoLines(t, "1.26.0"), "r.go": "// Package r is the root package.\npackage r\n",
+		"floor.json": `{"crap": {"exempt": [` + entries + `], "reason": "` + exemptReason + `"}}`,
+	}
+	maps.Copy(all, files)
+	return floortest.WriteModule(t, all)
+}
+
+// refusedEntry: with the ledger l, an entry with no Go file below it stops check and fix after the
+// header, before any check, with exit code 2 and V15's message.
+func refusedEntry(t *testing.T, l *ledger.Ledger) {
+	t.Helper()
+	want := "floor v0.0.0-test · profile standard · " + floortest.Toolchain(t) + " · target linux/amd64\n\n" +
+		"Result: ERROR (floor.json: crap.exempt entry \"proofs\" names no folder that holds a Go file that is not a test file)\n"
+	for _, command := range []string{"check", "fix"} {
+		if code, out := runFloor(t, exemptModule(t, `"proofs"`, nil), l, floortest.Env(t), command); code != 2 || out != want {
+			t.Errorf("%s: code %d, output\n%s\nwant\n%s", command, code, out, want)
+		}
+	}
+}
+func TestTheEntryCheckOnCheckAndFix(t *testing.T) { refusedEntry(t, ledger.Embedded()) }
+func TestTheEntryCheckWithTheRowOff(t *testing.T) { refusedEntry(t, ledger.Embedded().Without("crap")) }
+
+func TestTheListingOnEveryRun(t *testing.T) {
+	code, out := runFloor(t, exemptModule(t, `"tools"`, toolsFiles), ledger.Embedded(), floortest.Env(t), "check", "tidy")
+	want := "\n\nNot verified, allowed by floor.json\n  crap: 2 functions in tools are exempt\n    Reason: " + exemptReason + "\n" +
+		"    Left unchecked: whether tests run the branches of those functions.\n\nSuppressions in this repo: 0\nResult: PASS\n"
+	if code != 0 || !strings.HasSuffix(out, want) {
+		t.Fatalf("code %d, output:\n%s\nwant it to end %q", code, out, want)
+	}
+}
+
+func TestTheExemptCountOverSeveralModules(t *testing.T) {
+	code, out := runFloor(t, exemptModule(t, `"tools"`, map[string]string{
+		"tools/a.go":       "// Package tools holds one step.\npackage tools\n\n// A is one step.\nfunc A() {}\n",
+		"tools/sub/go.mod": "module example.com/r/tools/sub\n\n" + floortest.GoLines(t, "1.26.0"),
+		"tools/sub/s.go":   "// Package sub holds two steps.\npackage sub\n\n// S is one step.\nfunc S() {}\n\n// T is another.\nfunc T() {}\n",
+	}), ledger.Embedded(), floortest.Env(t), "check", "tidy")
+	if code != 0 || !strings.Contains(out, "\n  crap: 3 functions in tools are exempt\n") || strings.Count(out, " are exempt\n") != 1 {
+		t.Fatalf("code %d; want 0 and one entry of 3 functions, output:\n%s", code, out)
+	}
+}
+
+func TestAnExemptCountThatCannotReadAFileStopsTheRun(t *testing.T) {
+	dir := exemptModule(t, `"tools"`, toolsFiles)
+	if err := os.Symlink("missing.go", filepath.Join(dir, "tools", "b.go")); err != nil {
+		t.Skipf("this system refuses a symbolic link: %v", err)
+	}
+	r, err := repo.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, cause := crap.Exempt(r.Modules[0], []string{"tools"})
+	// The count of suppressions reads the link too; its cause here would mean the other order (V14).
+	code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "check")
+	if want := "\n\nResult: ERROR (exempt functions could not be counted: " + checks.Printable(cause.Error()) + ")\n"; code != 2 || !strings.HasSuffix(out, want) {
+		t.Fatalf("code %d, output:\n%s\nwant it to end %q", code, out, want)
+	}
+}
+
+func TestNoListingWithTheRowOff(t *testing.T) {
+	code, out := runFloor(t, exemptModule(t, `"tools"`, toolsFiles), ledger.Embedded().Without("crap"), floortest.Env(t), "check", "tidy")
+	if code != 0 || strings.Contains(out, "Not verified, allowed by floor.json") || lastLine(out) != "Result: PASS" {
+		t.Fatalf("code %d, output:\n%s", code, out)
+	}
+}
+
+// TestTheEntryCheckLeavesOutFoldersNotSearched: an entry that names a folder gofloor does not
+// search (0.1 design, 5, rule 7) is refused on check and fix, though a Go file that is not a test
+// file lies below it, since the entry check is given only the files the search found (5.4).
+func TestTheEntryCheckLeavesOutFoldersNotSearched(t *testing.T) {
+	for _, folder := range []string{"testdata", "vendor", "_tools", ".tools"} {
+		want := "\n\nResult: ERROR (floor.json: crap.exempt entry \"" + folder + "\" names no folder that holds a Go file that is not a test file)\n"
+		dir := exemptModule(t, `"`+folder+`"`, map[string]string{folder + "/x.go": "// Package x is not searched.\npackage x\n\n// X is one step.\nfunc X() {}\n"})
+		for _, command := range []string{"check", "fix"} {
+			if code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), command); code != 2 || !strings.HasSuffix(out, want) {
+				t.Errorf("%s %s: code %d, output\n%s\nwant it to end %q", folder, command, code, out, want)
+			}
+		}
+	}
+}
+
+// TestTheListingInTheOrderOfCrapExempt: the listing gives one entry for each folder of crap.exempt,
+// in the file's order and not in the order of the names (V17).
+func TestTheListingInTheOrderOfCrapExempt(t *testing.T) {
+	code, out := runFloor(t, exemptModule(t, `"tools", "gen"`, map[string]string{
+		"tools/gen.go": toolsFiles["tools/gen.go"],
+		"gen/a.go":     "// Package gen holds one step.\npackage gen\n\n// A is one step.\nfunc A() {}\n",
+	}), ledger.Embedded(), floortest.Env(t), "check", "tidy")
+	want := "\n  crap: 2 functions in tools are exempt\n    Reason: " + exemptReason + "\n" +
+		"    Left unchecked: whether tests run the branches of those functions.\n" +
+		"  crap: 1 function in gen is exempt\n"
+	if code != 0 || !strings.Contains(out, want) {
+		t.Fatalf("code %d, output:\n%s\nwant it to hold %q", code, out, want)
 	}
 }

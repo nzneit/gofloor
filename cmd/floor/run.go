@@ -4,12 +4,14 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
 
 	"github.com/nzneit/gofloor/internal/checks"
+	"github.com/nzneit/gofloor/internal/crap"
 	"github.com/nzneit/gofloor/internal/ledger"
 	"github.com/nzneit/gofloor/internal/osv"
 	"github.com/nzneit/gofloor/internal/repo"
@@ -68,18 +70,19 @@ func archiveSource(inv invocation) osv.Source {
 }
 
 // run does what the command line asks and returns the exit code. Besides
-// inv.stdout it writes only a temporary folder for each module's fetch,
-// removed after it; in the cache folder, the OSV archive through compromised
-// and the lint configuration through lint; and, in inv.toolsDir, the pinned
-// tools, built there when a check first needs them, with golangci-lint's own
-// cache beside them; through fix, each module's go.mod and go.sum, which
-// tidy's go mod tidy rewrites, and the module's own Go files, which lint's
-// golangci-lint fmt formats; through init, the module's starting files at its
-// folder and, when the module is at the git root, the two repository files
-// there, each only when no file and no link is at its path (8, "Where gofloor
-// writes"); and, through the Go commands and the tools it runs, Go's own
-// caches and Go's telemetry counters under the user's configuration folder. Its
-// commands are check, fix and init.
+// inv.stdout it writes only a temporary folder for each module's fetch, removed
+// after it; a temporary folder for each measuring run of crap, holding its
+// profile, removed when the check returns; in the cache folder, the OSV archive
+// through compromised and the lint configuration through lint; and, in
+// inv.toolsDir, the pinned tools, built there when a check first needs them,
+// with golangci-lint's own cache beside them; through fix, each module's go.mod
+// and go.sum, which tidy's go mod tidy rewrites, and the module's own Go files,
+// which lint's golangci-lint fmt formats; through init, the module's starting
+// files at its folder and, when the module is at the git root, the two
+// repository files there, each only when no file and no link is at its path (8,
+// "Where gofloor writes"); and, through the Go commands and the tools it runs,
+// Go's own caches and Go's telemetry counters under the user's configuration
+// folder. Its commands are check, fix and init.
 func run(ctx context.Context, inv invocation) int {
 	cmd, code, done := readCommandLine(inv)
 	if done {
@@ -112,6 +115,11 @@ func run(ctx context.Context, inv invocation) int {
 	header.Profile = policy.Profile
 	if cause := nestedFloorJSON(r); cause != "" {
 		return report.WriteError(inv.stdout, header, cause)
+	}
+	// An entry of crap.exempt is checked on check and on fix alike, whatever
+	// the ledger holds, so that it does not outlive its folder (5.4).
+	if err := settings.CheckExempt(policy, foundFiles(r)); err != nil {
+		return report.WriteError(inv.stdout, header, checks.Printable(err.Error()))
 	}
 	if cmd.name == "fix" {
 		return runFix(ctx, inv, header, r, policy)
@@ -212,6 +220,43 @@ func nestedFloorJSON(r *repo.Repo) string {
 	return ""
 }
 
+// foundFiles gives the slash path, from the root module's folder, of every Go
+// file the Go command may build in every module of r (BuildFiles), for
+// CheckExempt.
+func foundFiles(r *repo.Repo) []string {
+	var files []string
+	for _, m := range r.Modules {
+		for _, p := range m.BuildFiles() {
+			files = append(files, path.Join(m.Path, p))
+		}
+	}
+	return files
+}
+
+// exemptListing gives one entry for each folder of policy.CrapExempt, in order,
+// with crap.Exempt's counts summed over every module of r and the reason of the
+// object crap; nil with no folder. The error is crap.Exempt's.
+func exemptListing(r *repo.Repo, policy settings.Policy) ([]report.Exemption, error) {
+	if len(policy.CrapExempt) == 0 {
+		return nil, nil
+	}
+	sums := map[string]int{}
+	for _, m := range r.Modules {
+		counts, err := crap.Exempt(m, policy.CrapExempt)
+		if err != nil {
+			return nil, err
+		}
+		for folder, n := range counts {
+			sums[folder] += n
+		}
+	}
+	listing := make([]report.Exemption, 0, len(policy.CrapExempt))
+	for _, folder := range policy.CrapExempt {
+		listing = append(listing, report.Exemption{Folder: folder, Functions: sums[folder], Reason: policy.Reasons["crap"]})
+	}
+	return listing, nil
+}
+
 // runFix is the command fix, once the settings are read and accepted: each
 // check's Fix, every module, and WriteFix's lines and exit code.
 func runFix(ctx context.Context, inv invocation, header report.Header, r *repo.Repo, policy settings.Policy) int {
@@ -225,6 +270,16 @@ func runFix(ctx context.Context, inv invocation, header report.Header, r *repo.R
 // count of suppressions over every module, which stops the run on an error,
 // then the runner and report.Write.
 func runCheck(ctx context.Context, inv invocation, header report.Header, r *repo.Repo, policy settings.Policy, selected []checks.Check) int {
+	// The exempt units are counted before the suppressions, from the files
+	// alone and whatever checks are named, so that the listing is on every
+	// run; with the row crap off there is no listing (5.4; V14).
+	var exempt []report.Exemption
+	if inv.ledger.HasCheck("crap") {
+		var err error
+		if exempt, err = exemptListing(r, policy); err != nil {
+			return report.WriteError(inv.stdout, header, "exempt functions could not be counted: "+checks.Printable(err.Error()))
+		}
+	}
 	// Every module is scanned whatever checks are named, so that the count
 	// is on every run; a count that left a file out would be wrong, so an
 	// error stops the run before the checks (7, rule 7; W16).
@@ -253,6 +308,7 @@ func runCheck(ctx context.Context, inv invocation, header report.Header, r *repo
 		Dir:          inv.dir,
 		Ledger:       inv.ledger,
 		Suppressions: counts,
+		Exempt:       exempt,
 	})
 }
 
