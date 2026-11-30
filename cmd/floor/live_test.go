@@ -47,7 +47,7 @@ func TestLiveTheTyposquatIsReported(t *testing.T) {
 			t.Errorf("output lacks %q", want)
 		}
 	}
-	for _, other := range []string{"tidy", "build", "lint", "vulnerabilities", "test"} {
+	for _, other := range []string{"tidy", "build", "lint", "vulnerabilities", "test", "crap"} {
 		if strings.Contains(got, "\n"+fmt.Sprintf("%-18s", other)) {
 			t.Errorf("the summary holds the %s line, and only compromised was named:\n%s", other, got)
 		}

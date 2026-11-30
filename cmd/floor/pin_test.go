@@ -193,7 +193,7 @@ func TestTheModuleCanBePinned(t *testing.T) {
 		t.Errorf("the adopter's go.mod gained a toolchain line:\n%s", got)
 	}
 	code, out = runCommand(t, adopter, env, "go", "tool", "floor")
-	if code != 2 || !strings.Contains(out, "Valid checks: tidy, compromised, build, lint, vulnerabilities, test\n") ||
+	if code != 2 || !strings.Contains(out, "Valid checks: tidy, compromised, build, lint, vulnerabilities, test, crap\n") ||
 		!strings.HasSuffix(out, "Result: ERROR (no command)\n") {
 		t.Fatalf("go tool floor: %d\n%s", code, out)
 	}

@@ -101,7 +101,7 @@ func TestCheckOnTheCleanModule(t *testing.T) {
 	if code != 0 || !strings.HasPrefix(out, header) || !strings.HasPrefix(lastLine(out), "Result: PASS") {
 		t.Fatalf("code %d, output:\n%s", code, out)
 	}
-	for _, p := range []string{"\ntidy              ok", "\ncompromised       ok", "\nbuild             ok", "\nlint              ok", "\nvulnerabilities   ok"} {
+	for _, p := range []string{"\ntidy              ok", "\ncompromised       ok", "\nbuild             ok", "\nlint              ok", "\nvulnerabilities   ok", "\ncrap              ok"} {
 		if !strings.Contains(out, p) {
 			t.Errorf("output lacks %q", p)
 		}
@@ -143,7 +143,7 @@ func TestACheckWritesNothingInTheModule(t *testing.T) {
 }
 
 func TestCommandLinesGofloorDoesNotAccept(t *testing.T) {
-	valid := "Valid checks: tidy, compromised, build, lint, vulnerabilities, test\n"
+	valid := "Valid checks: tidy, compromised, build, lint, vulnerabilities, test, crap\n"
 	usage := "Usage: go tool floor check [check ...]\n       go tool floor fix\n       go tool floor init [--profile strict]\n"
 	tests := []struct {
 		args []string

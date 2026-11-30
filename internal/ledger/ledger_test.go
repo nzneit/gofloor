@@ -22,7 +22,7 @@ func TestEmbeddedParses(t *testing.T) {
 		"gocritic", "ineffassign", "nilerr", "bodyclose", "makezero", "unused", "wastedassign",
 		"recvcheck", "copyloopvar", "durationcheck", "gocheckcompilerdirectives", "goimports",
 		"misspell", "nilnesserr", "nolintlint", "reassign", "unconvert", "usetesting",
-		"vulnerabilities", "test",
+		"vulnerabilities", "test", "crap",
 	}
 	if !slices.Equal(rules, want) {
 		t.Fatalf("rules = %v, want %v", rules, want)
@@ -52,7 +52,7 @@ func TestTheToolsArePinned(t *testing.T) {
 // names golangci-lint and the vulnerabilities row govulncheck; and each lint row holds its fix.
 func TestEveryRowNamesAKnownTool(t *testing.T) {
 	l := Embedded()
-	fixed := map[string]string{"tidy": "go", "compromised": "gofloor", "build": "go", "test": "go"}
+	fixed := map[string]string{"tidy": "go", "compromised": "gofloor", "build": "go", "test": "go", "crap": "gofloor"}
 	byCheck := map[string]string{"lint": "golangci-lint", "vulnerabilities": "govulncheck"}
 	for _, r := range l.Rows {
 		if r.Check == "" || r.DefectClass == "" || r.Reason == "" || r.Fixture == "" || len(r.Expect) == 0 {
@@ -207,12 +207,19 @@ func TestEveryRowHasEvidence(t *testing.T) {
 			if re.Name != repos[i] || re.Commit == "" || re.Toolchain == "" {
 				t.Errorf("row %q: repository %d is %+v", r.Rule, i, re)
 			}
-			if r.Check == "lint" {
+			switch r.Check {
+			case "lint":
 				if re.Findings == nil || re.Read == nil || re.Time != nil || !measured(re.Findings) || !measuredRead(re.Read) {
 					t.Errorf("row %q: a lint row's cells are %+v", r.Rule, re)
 				}
-			} else if re.Time == nil || re.Findings != nil || re.Read != nil || !measured(re.Time) {
-				t.Errorf("row %q: another row's cells are %+v", r.Rule, re)
+			case "crap":
+				if re.Findings == nil || re.Read == nil || re.Time == nil || !measured(re.Findings) || !measuredRead(re.Read) || !measured(re.Time) {
+					t.Errorf("row %q: the row crap's cells are %+v", r.Rule, re)
+				}
+			default:
+				if re.Time == nil || re.Findings != nil || re.Read != nil || !measured(re.Time) {
+					t.Errorf("row %q: another row's cells are %+v", r.Rule, re)
+				}
 			}
 		}
 	}

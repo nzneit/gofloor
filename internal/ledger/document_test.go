@@ -95,3 +95,33 @@ func TestTheDocumentEscapesWhatMarkdownReads(t *testing.T) {
 		t.Errorf("a measured row is not written with its numbers and its read samples as <read>/<would fix>:\n%s", doc)
 	}
 }
+
+// TestTheDocumentColumnsFollowTheCells: a table has the findings, read-sample and time columns of
+// the cells its rows hold, in that order; a row's cell of a column it lacks is "-" (V16).
+func TestTheDocumentColumnsFollowTheCells(t *testing.T) {
+	n := func(v int) *int { return &v }
+	at := func(repos ...RepoEvidence) *Evidence { return &Evidence{Date: "2026-11-30", Repos: repos} }
+	doc := string((&Ledger{Rows: []Row{
+		{
+			Rule: "l", Check: "lint", Tool: "golangci-lint", DefectClass: "c", Reason: "r.", Fix: "f",
+			Evidence: at(RepoEvidence{Name: "rollproof", Findings: &Measurement{Number: n(1)}, Read: &ReadSample{Read: n(1), WouldFix: n(1)}}),
+		},
+		{Rule: "o", Check: "test", Tool: "go", DefectClass: "c", Reason: "r.", Evidence: at(RepoEvidence{Name: "rollproof", Time: &Measurement{Number: n(5)}})},
+		{Rule: "c", Check: "crap", Tool: "gofloor", DefectClass: "c", Reason: "r.", Fix: "f", Evidence: at(
+			RepoEvidence{Name: "rollproof", Findings: &Measurement{Number: n(3)}, Read: &ReadSample{Read: n(3), WouldFix: n(2)}, Time: &Measurement{Number: n(900)}},
+			RepoEvidence{Name: "github/gh-actions-lock", Findings: &Measurement{NotMeasured: "not measured: x"}, Read: &ReadSample{NotMeasured: "not measured: x"}, Time: &Measurement{Number: n(80)}})},
+	}}).Document())
+	sep := func(cols int) string { return "|" + strings.Repeat(" --- |", cols) + "\n" }
+	const head, findings, read, time = "| Rule | Tool | Defect class | Why | Fix | ", "Findings on rollproof | Findings on github/gh-actions-lock | ",
+		"Read sample on rollproof | Read sample on github/gh-actions-lock | ", "Time on rollproof (ms) | Time on github/gh-actions-lock (ms) | "
+	for _, want := range []string{
+		"## lint\n\n" + head + findings + read + "Date |\n" + sep(10) + "| l | golangci-lint | c | r. | f | 1 | - | 1/1 | - | 2026-11-30 |\n",
+		"## test\n\n" + head + time + "Date |\n" + sep(8) + "| o | go | c | r. | - | 5 | - | 2026-11-30 |\n",
+		"## crap\n\n" + head + findings + read + time + "Date |\n" + sep(12) +
+			"| c | gofloor | c | r. | f | 3 | not measured: x | 3/2 | not measured: x | 900 | 80 | 2026-11-30 |\n",
+	} {
+		if !strings.Contains(doc, want) {
+			t.Errorf("the document lacks\n%s\nin:\n%s", want, doc)
+		}
+	}
+}

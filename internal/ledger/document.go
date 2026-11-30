@@ -15,7 +15,10 @@ const documentIntro = "This file is generated from the ledger that gofloor ships
 // Document returns the readable ledger document: a title, sentences that say what
 // it is, the command that writes it again and what a repository's time covers,
 // the supported Go releases, the tools, and one section for each check in the
-// order of section 5, with a table of its rows. Every text is written as it is,
+// order of section 5, with a table of its rows. A check's table has the findings
+// columns when one of its rows holds findings, the read-sample columns when one
+// holds a read sample, and the time columns when one holds a time, in that order
+// (V16). Every text is written as it is,
 // with each character Markdown reads escaped by a backslash before it, and a cell
 // that does not apply is "-". It changes only when the ledger does (9.2).
 func (l *Ledger) Document() []byte {
@@ -33,7 +36,7 @@ func (l *Ledger) Document() []byte {
 	parts = append(parts, strings.Join(tools, "\n"))
 	for _, check := range l.checkNames() {
 		lines := []string{"## " + escape(check), ""}
-		lines = append(lines, table(check, l.rows(check))...)
+		lines = append(lines, table(l.rows(check))...)
 		parts = append(parts, strings.Join(lines, "\n"))
 	}
 	return []byte(strings.Join(parts, "\n\n") + "\n")
@@ -61,10 +64,30 @@ func (l *Ledger) rows(check string) []Row {
 	return rows
 }
 
+// cells is the kinds of cell a check's rows hold: findings, a read sample, a time.
+type cells struct{ findings, read, time bool }
+
+// cellsOf gives the kinds of cell that at least one repository of one of rows holds.
+func cellsOf(rows []Row) cells {
+	var c cells
+	for _, r := range rows {
+		if r.Evidence == nil {
+			continue
+		}
+		for _, re := range r.Evidence.Repos {
+			c.findings = c.findings || re.Findings != nil
+			c.read = c.read || re.Read != nil
+			c.time = c.time || re.Time != nil
+		}
+	}
+	return c
+}
+
 // table returns a check's table: the header row, its separator, and one line for
-// each of the check's rows.
-func table(check string, rows []Row) []string {
-	head := columns(check)
+// each of the check's rows, with the columns of the cells its rows hold.
+func table(rows []Row) []string {
+	c := cellsOf(rows)
+	head := columns(c)
 	sep := make([]string, len(head))
 	for i := range sep {
 		sep[i] = "---"
@@ -74,45 +97,47 @@ func table(check string, rows []Row) []string {
 		"| " + strings.Join(sep, " | ") + " |",
 	}
 	for _, r := range rows {
-		lines = append(lines, "| "+strings.Join(rowCells(r), " | ")+" |")
+		lines = append(lines, "| "+strings.Join(rowCells(r, c), " | ")+" |")
 	}
 	return lines
 }
 
-// columns returns a table's column names: the ten of a lint row, with the two
-// repositories of 9.1 point 4, or the eight of another check (9.2).
-func columns(check string) []string {
-	if check == "lint" {
-		return []string{
-			"Rule", "Tool", "Defect class", "Why", "Fix",
-			"Findings on rollproof", "Findings on github/gh-actions-lock",
-			"Read sample on rollproof", "Read sample on github/gh-actions-lock", "Date",
-		}
+// columns returns a table's column names: the five texts, then two columns, one
+// for each repository of 9.1 point 4, for each kind of cell c holds, findings,
+// read sample and time in that order, then the date (9.2; V16).
+func columns(c cells) []string {
+	head := []string{"Rule", "Tool", "Defect class", "Why", "Fix"}
+	if c.findings {
+		head = append(head, "Findings on rollproof", "Findings on github/gh-actions-lock")
 	}
-	return []string{
-		"Rule", "Tool", "Defect class", "Why", "Fix",
-		"Time on rollproof (ms)", "Time on github/gh-actions-lock (ms)", "Date",
+	if c.read {
+		head = append(head, "Read sample on rollproof", "Read sample on github/gh-actions-lock")
 	}
+	if c.time {
+		head = append(head, "Time on rollproof (ms)", "Time on github/gh-actions-lock (ms)")
+	}
+	return append(head, "Date")
 }
 
-func rowCells(r Row) []string {
-	cells := []string{cell(r.Rule), cell(r.Tool), cell(r.DefectClass), cell(r.Reason), cell(r.Fix)}
-	if r.Check == "lint" {
-		cells = append(cells,
-			measurementCell(evidenceAt(r.Evidence, 0).Findings),
-			measurementCell(evidenceAt(r.Evidence, 1).Findings),
-			readCell(evidenceAt(r.Evidence, 0).Read),
-			readCell(evidenceAt(r.Evidence, 1).Read))
-	} else {
-		cells = append(cells,
-			measurementCell(evidenceAt(r.Evidence, 0).Time),
-			measurementCell(evidenceAt(r.Evidence, 1).Time))
+// rowCells returns r's cells under the columns of c, with "-" where r holds no
+// cell of a column.
+func rowCells(r Row, c cells) []string {
+	out := []string{cell(r.Rule), cell(r.Tool), cell(r.DefectClass), cell(r.Reason), cell(r.Fix)}
+	first, second := evidenceAt(r.Evidence, 0), evidenceAt(r.Evidence, 1)
+	if c.findings {
+		out = append(out, measurementCell(first.Findings), measurementCell(second.Findings))
+	}
+	if c.read {
+		out = append(out, readCell(first.Read), readCell(second.Read))
+	}
+	if c.time {
+		out = append(out, measurementCell(first.Time), measurementCell(second.Time))
 	}
 	date := ""
 	if r.Evidence != nil {
 		date = r.Evidence.Date
 	}
-	return append(cells, cell(date))
+	return append(out, cell(date))
 }
 
 // evidenceAt returns the evidence of the repository at index i, or the zero value when
