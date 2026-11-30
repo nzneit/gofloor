@@ -28,7 +28,7 @@ at the end of the line the finding names.
 For a new project, three commands after `go mod init example.com/project`:
 
 ```sh
-go get -tool github.com/nzneit/gofloor/cmd/floor@v0.1.0
+go get -tool github.com/nzneit/gofloor/cmd/floor@v0.2.0
 go tool floor init
 go tool floor check
 ```
