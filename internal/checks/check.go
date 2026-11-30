@@ -125,13 +125,15 @@ type Input struct {
 const NoPackages = "no packages"
 
 // Check is one check. A FAIL of a check in After, in the same module, makes it
-// not run, and a named run adds those first. NeedsPackages: not run in a
-// module with no packages. NeedsDependencies: error, without running, in a
-// module whose dependencies could not be fetched (M2). StopNote: the note its
-// own FAIL gives the checks that list it. Fix: what the command fix runs for
-// this check, nil when the check repairs nothing (C14). It returns OK, with a
-// note of what it changed, or Error, with the cause in Text; it writes in the
-// module's folder. A Fix gets no TagPlan: neither fix loads packages.
+// not run with that check's StopNote, and a not run of one makes it not run
+// with that check's note, after the runner's test for a module with no
+// packages; a named run adds the checks of After first. NeedsPackages: not run
+// in a module with no packages. NeedsDependencies: error, without running, in
+// a module whose dependencies could not be fetched (M2). StopNote: the note
+// its own FAIL gives the checks that list it. Fix: what the command fix runs
+// for this check, nil when the check repairs nothing (C14). It returns OK,
+// with a note of what it changed, or Error, with the cause in Text; it writes
+// in the module's folder. A Fix gets no TagPlan: neither fix loads packages.
 type Check struct {
 	Name                             string
 	NeedsPackages, NeedsDependencies bool
