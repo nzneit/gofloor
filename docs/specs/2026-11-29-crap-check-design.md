@@ -30,11 +30,11 @@ place of the 0.1 design that it changes.
 
 Every measurement in this document was made on 2026-11-29 on one Linux machine (linux/amd64),
 with the toolchains that section 10 names for each trial, on copies of the repositories in a
-session scratch folder with the network cut off. The raw outputs, the trials' modules, the probe's tool and the record
-of the reviews are in that scratch folder, which a reboot clears; none of them is committed. The
-counts of skipped tests in section 4.6 do not come from this machine: they are the line counts
-of the files of expected skips in `.github/skips`, which gofloor's CI jobs compare against.
-Measure again before relying on a number.
+session scratch folder with the network cut off. The raw outputs, the trials' modules, the
+probe's tool and the record of the reviews are in that scratch folder, which a reboot clears;
+none of them is committed. The counts of skipped tests in section 4.6 do not come from this
+machine: they are the line counts of the files of expected skips in `.github/skips`, which
+gofloor's CI jobs compare against. Measure again before relying on a number.
 
 ## 1. Purpose
 
@@ -1406,9 +1406,9 @@ record itself was not read for it. A reviewer is named by the section it reviewe
     `//nolint:crap // <reason>` and `//nolint:errcheck,crap // <reason>`: golangci-lint reported
     the second as unused for `errcheck` and reported no issue for `crap`; gofloor's own scan
     refused the name in both; and the count listed `crap 2`. The earlier text said that
-    golangci-lint said nothing about `crap`. It does: on standard error it logs
-    `level=warning msg="[runner/nolint_filter] Found unknown linters in //nolint directives: crap"`,
-    which `lint` does not read (the reviewers of sections 5, 10 and 13; record
+    golangci-lint said nothing about `crap`. It does: on standard error it logs `level=warning
+    msg="[runner/nolint_filter] Found unknown linters in //nolint directives: crap"`, which
+    `lint` does not read (the reviewers of sections 5, 10 and 13; record
     `adv/13/m2/stderr.txt`).
 12. **The race that failed one run of rollproof's tests** in the probe was in a run without
     coverage. Every run of the probe with coverage passed. Trial 20 shows one way coverage
@@ -1470,25 +1470,25 @@ record itself was not read for it. A reviewer is named by the section it reviewe
     at 0. A package whose `TestMain` exits 0 without `m.Run` is named at 0, since the other test
     binaries write its blocks. A package with a failing test is named with what the test ran
     before it failed, and the Go command exits with failure.
-23. **The three repositories under the measuring form.** The main session's trial
-    (`adv/plain`; the script sets no toolchain, as in trial 21): the probe's tool on the profile of one run of each module in the measuring
-    form, against its records of the race form: gofloor 334 units and 6 refused in both;
-    rollproof's root 655 and 13; `proofs` 354 and 125; the canary 752 and 26; the same units
-    refused; one unit in all four modules differs in its statements run, rollproof's
-    `(*marks).sync`, 7 against 8 of 8. All four runs passed.
+23. **The three repositories under the measuring form.** The main session's trial (`adv/plain`;
+    the script sets no toolchain, as in trial 21): the probe's tool on the profile of one run of
+    each module in the measuring form, against its records of the race form: gofloor 334 units
+    and 6 refused in both; rollproof's root 655 and 13; `proofs` 354 and 125; the canary 752 and
+    26; the same units refused; one unit in all four modules differs in its statements run,
+    rollproof's `(*marks).sync`, 7 against 8 of 8. All four runs passed.
 24. **A verdict that changes between runs.** The reviewer of section 9 (`adv/09/flip`): one
     function of 10 branches and 29 statements that ranges over a map, with a `break`, one
     passing test, a fixed `-shuffle` seed, `-coverpkg=./... -coverprofile`: 8 runs under
     go1.27.4 and 6 under go1.26.0 ran either 12 of the 29 statements, refused, or 22, passing.
     The main session ran it 6 times under go1.27.3 with a fixed seed: 22, 12, 12, 12, 12 and 12.
-25. **A test that rewrites the profile.** The reviewer of section 4 (`adv/04/forge`, under go1.26.0 and go1.27.3 by the reviewer's report): a
-    `TestMain` of about 20 lines in package `q` changes each trailing ` 0` of the file that the
-    flag `test.coverprofile` names to ` 1` after `m.Run`; `go tool cover -func` then shows 100%
-    for `p.Classify`, 13 branches, which no test calls. The main session ran it again under
-    go1.27.3 with `-race`: the Go command's own line said 5.9%, and `go tool cover -func` on the
-    profile said 100% for `Classify`. The reviewer of section 10 (`adv/10/forge`), under
-    go1.26.0 and go1.27.3: one package holding only such a `TestMain` gave 100% to
-    `big.Branchy`, 6 branches, which nothing calls.
+25. **A test that rewrites the profile.** The reviewer of section 4 (`adv/04/forge`, under
+    go1.26.0 and go1.27.3 by the reviewer's report): a `TestMain` of about 20 lines in package
+    `q` changes each trailing ` 0` of the file that the flag `test.coverprofile` names to ` 1`
+    after `m.Run`; `go tool cover -func` then shows 100% for `p.Classify`, 13 branches, which no
+    test calls. The main session ran it again under go1.27.3 with `-race`: the Go command's own
+    line said 5.9%, and `go tool cover -func` on the profile said 100% for `Classify`. The
+    reviewer of section 10 (`adv/10/forge`), under go1.26.0 and go1.27.3: one package holding
+    only such a `TestMain` gave 100% to `big.Branchy`, 6 branches, which nothing calls.
 26. **Package initialisation counts as a test.** The reviewer of section 4 (`adv/04/ex`), under
     go1.26.0 and go1.27.3: package `p` has no test, and its `init` calls `Classify` inside `if
     testing.Testing()`; package `q` imports `p`, and its only test is empty; `Classify` read
@@ -1500,37 +1500,38 @@ record itself was not read for it. A reviewer is named by the section it reviewe
     same under both releases. In that module no other test binary wrote `q`'s blocks; with one,
     the file is named at 0 (trial 22).
 28. **A loop under the race detector with coverage.** The reviewer of section 6 (`adv/06/td`,
-    under go1.26.0 and go1.27.3 by the reviewer's report): a loop test took 0.03 s without coverage and 3.69 s with
-    `-coverpkg=./... -coverprofile`, both with `-race`; a word counter over 2.2 MB 0.05 s and
-    1.15 s; without `-race` coverage added nothing. The main session ran it again under
-    go1.27.3: 1.09 s with `-race` alone, 5.85 s with `-race` and module-wide coverage (mode
-    `atomic`), 0.045 s with coverage and no `-race` (mode `set`).
-29. **Two correct tests fail under coverage.** The reviewer of section 10 (`adv/10/child2`, under go1.26.0 and go1.27.3 by the reviewer's report): a
-    test runs its own test binary as a child and expects `hiPASS\n`; `go test -race ./...`
-    passes; with `-coverpkg=./... -coverprofile` added it fails, since the output is
-    `hiPASS\ncoverage: 100.0% of statements in ./...\n`. The main session ran it again under
-    go1.27.3, with `-race`: with coverage added two tests failed, that one and one that gives
-    the child a clean environment and checks its standard error, which held
-    `warning: GOCOVERDIR not set, no coverage data emitted`. A helper that ends in `os.Exit(0)`,
-    the usual form, is not affected (the reviewer, `adv/10/child`). The main session then ran it
-    in the measuring form, with cgo off and no `-race`, under go1.26.0 and go1.27.3: the same
-    two tests failed, and the profile held the one function those children call with its block
-    at 0.
+    under go1.26.0 and go1.27.3 by the reviewer's report): a loop test took 0.03 s without
+    coverage and 3.69 s with `-coverpkg=./... -coverprofile`, both with `-race`; a word counter
+    over 2.2 MB 0.05 s and 1.15 s; without `-race` coverage added nothing. The main session ran
+    it again under go1.27.3: 1.09 s with `-race` alone, 5.85 s with `-race` and module-wide
+    coverage (mode `atomic`), 0.045 s with coverage and no `-race` (mode `set`).
+29. **Two correct tests fail under coverage.** The reviewer of section 10 (`adv/10/child2`,
+    under go1.26.0 and go1.27.3 by the reviewer's report): a test runs its own test binary as a
+    child and expects `hiPASS\n`; `go test -race ./...` passes; with `-coverpkg=./...
+    -coverprofile` added it fails, since the output is `hiPASS\ncoverage: 100.0% of statements
+    in ./...\n`. The main session ran it again under go1.27.3, with `-race`: with coverage added
+    two tests failed, that one and one that gives the child a clean environment and checks its
+    standard error, which held `warning: GOCOVERDIR not set, no coverage data emitted`. A helper
+    that ends in `os.Exit(0)`, the usual form, is not affected (the reviewer, `adv/10/child`).
+    The main session then ran it in the measuring form, with cgo off and no `-race`, under
+    go1.26.0 and go1.27.3: the same two tests failed, and the profile held the one function
+    those children call with its block at 0.
 30. **A helper process that runs the test binary is measured.** The reviewer of section 10
-    (`adv/10/child`, under go1.26.0 and go1.27.3 by the reviewer's report): the Go command sets `GOCOVERDIR` in the test's
-    environment, a child that ends in `os.Exit(0)` inherits it, and its counters are merged;
-    `Hello`'s block reads `1 0` without the child and `1 1` with it. The main session ran it
-    again under go1.27.3, with `-race` and in the measuring form: `1 1` in both. In trial 29 the
-    child that runs to the end of `m.Run` and the child with a clean environment added nothing.
+    (`adv/10/child`, under go1.26.0 and go1.27.3 by the reviewer's report): the Go command sets
+    `GOCOVERDIR` in the test's environment, a child that ends in `os.Exit(0)` inherits it, and
+    its counters are merged; `Hello`'s block reads `1 0` without the child and `1 1` with it.
+    The main session ran it again under go1.27.3, with `-race` and in the measuring form: `1 1`
+    in both. In trial 29 the child that runs to the end of `m.Run` and the child with a clean
+    environment added nothing.
 31. **Which build failures stop every test binary.** The reviewer of section 2 (`adv/02/depx`),
     under go1.26.0 and go1.27.4: package `r` imports a package whose only file is behind an
     unset tag; under `-coverpkg=./...` the `fail` event of `r` names a failed build, while a
     tested package ran, passed and wrote its profile. The main session ran it again under
-    go1.27.3, with the same result. The reviewer of section 10 (under go1.26.0 and go1.27.3 by the reviewer's report): a
-    compile failure in a package that the run only imports also fails every test binary
-    (`adv/10/t9b`: `go test -coverpkg=./... ./x ./y` gave both a failed build of `brk`, which
-    only `x` imports; without coverage `y` passed); a test file that does not compile, and a vet
-    failure in a race file, fail only their own package (`adv/10/t9v`).
+    go1.27.3, with the same result. The reviewer of section 10 (under go1.26.0 and go1.27.3 by
+    the reviewer's report): a compile failure in a package that the run only imports also fails
+    every test binary (`adv/10/t9b`: `go test -coverpkg=./... ./x ./y` gave both a failed build
+    of `brk`, which only `x` imports; without coverage `y` passed); a test file that does not
+    compile, and a vet failure in a race file, fail only their own package (`adv/10/t9v`).
 32. **A `//line` directive that names a Go file of its package.** The reviewer of section 7
     (`adv/07/fx/linedir`): a generated `gen.go` puts `//line hand.go:5` over a function a test
     runs; the profile names only `p/hand.go`; an untested function of 5 branches in `hand.go`
@@ -1551,14 +1552,16 @@ record itself was not read for it. A reviewer is named by the section it reviewe
     without the race detector and `atomic` with it; code that only another process runs is not
     measured, for a program built without coverage; `go tool cover -func` folds closures into
     their function; and coverage does not see inside `&&`. The record names no folder.
-36. **A file name with spaces and colons.** The reviewer of section 6 (`adv/06/tj`, under go1.26.0 and go1.27.3 by the reviewer's report): for the file `a:1.2,3.4 5 6.go`, Go wrote
+36. **A file name with spaces and colons.** The reviewer of section 6 (`adv/06/tj`, under
+    go1.26.0 and go1.27.3 by the reviewer's report): for the file `a:1.2,3.4 5 6.go`, Go wrote
     `example.com/tj/p/a:1.2,3.4 5 6.go:4.2,4.11 1 1`.
 37. **A test that skips after it ran code.** The reviewer of section 13 (`adv/13/m3`), under
     go1.26.0 and go1.27.3: what the test ran before it skipped is counted.
 38. **Go's figure against basis paths.** The reviewer of section 13 (`adv/13/m1`), under
     go1.26.0 and go1.27.3: one `if` around ten statements, which the test does not take, gives
-    Go 23.1% and basis paths 50%. The reviewer of section 4 (`adv/04/paths`, under go1.26.0 and go1.27.3 by the reviewer's report): 6 branches, the sixth `if` holding 200 statements: Go 6.1%, a score of 35.8,
-    refused; 5 of 6 basis paths gives 6.17.
+    Go 23.1% and basis paths 50%. The reviewer of section 4 (`adv/04/paths`, under go1.26.0 and
+    go1.27.3 by the reviewer's report): 6 branches, the sixth `if` holding 200 statements: Go
+    6.1%, a score of 35.8, refused; 5 of 6 basis paths gives 6.17.
 39. **A profile that cannot be written.** The reviewer of section 6 (`adv/06/th`), under
     go1.26.0 and go1.27.3: the Go command exits with 1, prints one line on standard error,
     `open …/c.out: permission denied`, and writes no event.
@@ -1567,19 +1570,19 @@ record itself was not read for it. A reviewer is named by the section it reviewe
     gives the stub and ignores the real file, and with cgo on gives the real file. The reviewer
     of section 2 (`adv/02/cgotag`), under both releases: a file behind `//go:build cgo` is
     compiled and measured by a run with cgo, and is outside the floor's build. The reviewer of
-    section 4 (`adv/04/cg`, under go1.26.0 and go1.27.3 by the reviewer's report): a pure-Go file behind `cgo` beside a
-    one-line `!cgo` stub; the floor's form lists the stub, a default build with cgo lists the
-    real file. Trial 22 shows the measuring form.
+    section 4 (`adv/04/cg`, under go1.26.0 and go1.27.3 by the reviewer's report): a pure-Go
+    file behind `cgo` beside a one-line `!cgo` stub; the floor's form lists the stub, a default
+    build with cgo lists the real file. Trial 22 shows the measuring form.
 41. **A literal outside every function declaration.** The reviewer of section 4 (`adv/04/g`),
     under go1.26.0 and go1.27.3: Go instruments `const c = unsafe.Sizeof(func() int {…})` and
     `type A [unsafe.Sizeof(func(){…})]byte`, which are in no variable's value.
 42. **Three cases the earlier text listed as not tried.** The reviewer of section 10 (folders
-    `repl`, `ign` and `bodies` under `adv/10`, each with a record under go1.26.0 and go1.27.3): a nested module that a `replace` brings in under a
-    path that is not below the root's, and one in a folder whose name begins with `_`, are in
-    the profile, and their lines are dropped; a package in a folder that an `ignore` directive
-    names, which a test imports, is in the profile, and its lines are dropped; and of about 30
-    kinds of function body, only `func _()` and methods named `_` have no block, and none gave a
-    block outside a unit.
+    `repl`, `ign` and `bodies` under `adv/10`, each with a record under go1.26.0 and go1.27.3):
+    a nested module that a `replace` brings in under a path that is not below the root's, and
+    one in a folder whose name begins with `_`, are in the profile, and their lines are dropped;
+    a package in a folder that an `ignore` directive names, which a test imports, is in the
+    profile, and its lines are dropped; and of about 30 kinds of function body, only `func _()`
+    and methods named `_` have no block, and none gave a block outside a unit.
 43. **Four states of the measuring run.** The first reader of the rewrite (`adv/reread-a`,
     folders `t1` to `t4`), under go1.26.0 and go1.27.3. When no test binary writes coverage, the
     Go command still writes the profile, with its mode line alone. A test that calls
@@ -1626,12 +1629,12 @@ Each line names where its exclusion comes from.
 - A complexity rule below 30 branches, or one of another measure, that does not look at the
   tests: the 0.1 design's section 3. From 30 branches this rule is a cap on branches (section
   4.6), by the maintainer's choice (section 2, decision 3 and ruling 2).
-- fallow's other uses of the score: its ranking of files, its refactoring targets, its
-  severity bands and its hot-path joins: the maintainer's decision (the second assumption). Its
+- fallow's other uses of the score: its ranking of files, its refactoring targets, its severity
+  bands and its hot-path joins: the maintainer's decision (the second assumption). Its
   thresholds for one path, and its gate that judges only new code, were not in the brief; the
-  gate is ruled out by the 0.1 design's section 2, point 6. The cost of having no such gate: an upgrade that adds findings carries its own fixes
-  in the same change (0.1 design, section 11), so rollproof's root must clear its 13 findings,
-  four of them by a split or a suppression only.
+  gate is ruled out by the 0.1 design's section 2, point 6. The cost of having no such gate: an
+  upgrade that adds findings carries its own fixes in the same change (0.1 design, section 11),
+  so rollproof's root must clear its 13 findings, four of them by a split or a suppression only.
 - A file of exempted old findings: the 0.1 design's section 2, point 6, and section 15, and the
   maintainer's decision 4.
 - Path coverage, and coverage inside `&&` and `||`: limits of Go.
