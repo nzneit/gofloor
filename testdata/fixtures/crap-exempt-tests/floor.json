@@ -1,0 +1,6 @@
+{
+  "crap": {
+    "exempt": ["tools"],
+    "reason": "Helpers run by hand."
+  }
+}
