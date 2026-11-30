@@ -32,6 +32,8 @@ func TestBranches(t *testing.T) {
 		{"func f(s []int) { for range s { } }", 2},
 		{"func f(x int) { switch x { case 1: case 2: case 3: default: } }", 4},
 		{"func f(x any) { switch x.(type) { case int: case string: } }", 3},
+		{"func f(x int) { switch x { case 1, 2, 3: case 4, 5: default: } }", 3},
+		{"func f(x any) { switch x.(type) { case int, string: case bool: default: } }", 3},
 		{"func f(a, b chan int) { select { case <-a: case <-b: default: } }", 3},
 		{"func f(a, b, c bool) bool { return a && b || c }", 3},
 		{"func f(a, b bool) func() { if a { return nil }; if b { return nil }; return func() { if a { }; if b { } } }", 5},

@@ -21,9 +21,14 @@ func blockOf(out, module string) string {
 	return ""
 }
 
-// sectionOf is the part of out headed by the line heading, that line included, up to its end.
-func sectionOf(out, heading string) string {
-	_, rest, _ := strings.Cut(out, "\n\n"+heading+"\n")
+// sectionOf is the part of out headed by the line heading, that line included, up to its end; it
+// fails the test when out has no such part.
+func sectionOf(t *testing.T, out, heading string) string {
+	t.Helper()
+	_, rest, ok := strings.Cut(out, "\n\n"+heading+"\n")
+	if !ok {
+		t.Fatalf("the output has no part headed %q:\n%s", heading, out)
+	}
 	part, _, _ := strings.Cut(rest, "\n\n")
 	return heading + "\n" + part + "\n"
 }
@@ -49,7 +54,7 @@ func TestCrapCountsTheTestsOfAnExemptFolder(t *testing.T) {
 func TestCrapSuppressions(t *testing.T) {
 	t.Parallel()
 	code, out := runFloor(t, floortest.Fixture(t, "crap-suppress"), ledger.Embedded(), floortest.Env(t), "check", "lint", "crap")
-	lintPart, crapPart := sectionOf(out, "lint"), sectionOf(out, "crap")
+	lintPart, crapPart := sectionOf(t, out, "lint"), sectionOf(t, out, "crap")
 	unused := "\n    " + filePos("s/s.go", 42, 24) + "  directive `//nolint:crap // four branches are never refused` is unused for linter \"crap\"\n"
 	if code != 1 || !lineReads(lineOf(out, "crap"), "crap", "FAIL", "2 findings; 4 functions judged") ||
 		!strings.Contains(crapPart, "\n  nolintlint (2): ") || !strings.Contains(crapPart, unused) || strings.Contains(crapPart, "\n  crap (") ||
@@ -66,8 +71,8 @@ func TestCrapAndLintBothReportABrokenSuppression(t *testing.T) {
 	t.Parallel()
 	code, out := runFloor(t, floortest.Fixture(t, "crap-suppress"), ledger.Embedded(), floortest.Env(t), "check", "lint", "crap")
 	at := "\n    " + filePos("s/s.go", 5, 17)
-	if code != 1 || !strings.Contains(sectionOf(out, "lint"), at+noReason) ||
-		!strings.Contains(sectionOf(out, "crap"), at+"  directive `//nolint:crap` is unused for linter \"crap\"\n") {
+	if code != 1 || !strings.Contains(sectionOf(t, out, "lint"), at+noReason) ||
+		!strings.Contains(sectionOf(t, out, "crap"), at+"  directive `//nolint:crap` is unused for linter \"crap\"\n") {
 		t.Fatalf("code %d, output:\n%s", code, out)
 	}
 }
@@ -88,7 +93,7 @@ func TestCrapExemptFolderOnCheckLintAlone(t *testing.T) {
 	t.Parallel()
 	code, out := runFloor(t, floortest.Fixture(t, "crap-exempt"), ledger.Embedded(), floortest.Env(t), "check", "lint")
 	if code != 0 || !strings.Contains(out, proofsListing) || lineOf(blockOf(out, "proofs"), "lint") == "" ||
-		lineOf(blockOf(out, "proofs"), "crap") != "" || !strings.HasPrefix(lastLine(out), "Result: PASS") {
+		lineOf(blockOf(out, "proofs"), "crap") != "" || lastLine(out) != "Result: PASS" {
 		t.Fatalf("code %d, output:\n%s", code, out)
 	}
 }

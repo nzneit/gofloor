@@ -516,6 +516,25 @@ func TestUntaggedWithNoDiscoveredTag(t *testing.T) {
 	}
 }
 
+// TestUntaggedWithANegatedDiscoveredTag: a file behind !integration is in the target's untagged
+// build beside the file behind integration, which is not.
+func TestUntaggedWithANegatedDiscoveredTag(t *testing.T) {
+	got := untaggedOf(t, map[string]string{
+		"stub.go": "//go:build !integration\n\npackage p\n", "real.go": "//go:build integration\n\npackage p\n",
+	})
+	if want := []string{"stub.go"}; !slices.Equal(got, want) {
+		t.Errorf("Untagged() = %q, want %q", got, want)
+	}
+}
+
+// TestUntaggedWithNotCgo: the target builds with cgo off, so a file behind !cgo is untagged.
+func TestUntaggedWithNotCgo(t *testing.T) {
+	got := untaggedOf(t, map[string]string{"a.go": "package p\n", "nocgo.go": "//go:build !cgo\n\npackage p\n"})
+	if want := []string{"a.go", "nocgo.go"}; !slices.Equal(got, want) {
+		t.Errorf("Untagged() = %q, want %q", got, want)
+	}
+}
+
 func TestUntaggedWhenEveryFileNeedsATag(t *testing.T) {
 	got := untaggedOf(t, map[string]string{"a.go": "//go:build integration\n\npackage p\n", "b.go": "//go:build integration\n\npackage p\n"})
 	if zero := (TagPlan{}).Untagged(); got != nil || zero != nil {

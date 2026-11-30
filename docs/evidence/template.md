@@ -57,9 +57,9 @@ of five runs after one warming run (`TestEvidenceTimes`), and the wall, user and
 command, the median of five runs (`TestEvidenceEachCheck`); the second table's rows overlap and are
 not summed, because each command runs the checks it needs first.
 
-The `crap` line's time is its measuring run's, which adds 71 to 95% to the test time of `test` as
-released (`docs/specs/2026-11-29-crap-check-design.md`, section 3), outside the 20% rule; the release
-explains it.
+In the release that adds `crap`, the `crap` line's time is its measuring run's, which adds 71 to 95%
+to the test time of `test` as released (`docs/specs/2026-11-29-crap-check-design.md`, section 3),
+outside the 20% rule; the release explains it.
 
 ### Cost of each lint rule
 

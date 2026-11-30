@@ -258,6 +258,9 @@ func TestParseRefusesACrapEntry(t *testing.T) {
 	tests := []struct{ in, want string }{
 		{`{"crap": {"exempt": "proofs", "reason": "r"}}`, "floor.json: crap.exempt must be a list of strings"},
 		{`{"crap": {"exempt": ["proofs", 1], "reason": "r"}}`, "floor.json: crap.exempt must be a list of strings"},
+		{`{"crap": {"exempt": ["/proofs", 1], "reason": "r"}}`, "floor.json: crap.exempt must be a list of strings"},
+		{`{"crap": {"exempt": ["proofs", null], "reason": "r"}}`, "floor.json: crap.exempt must be a list of strings"},
+		{`{"crap": {"exempt": ["proofs", "proofs/"], "reason": "r"}}`, form(`"proofs/"`)},
 		{`{"crap": {"exempt": [""]}}`, form(`""`)},
 		{`{"crap": {"exempt": ["proofs/"]}}`, form(`"proofs/"`)},
 		{`{"crap": {"exempt": ["./proofs"]}}`, form(`"./proofs"`)},

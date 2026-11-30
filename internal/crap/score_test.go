@@ -57,6 +57,16 @@ func TestAUnitWithNoStatement(t *testing.T) {
 	}
 }
 
+// TestFourBranchesAreNeverRefused: up to 4 branches nothing refuses a unit with statements, not
+// even none of them run (4.4's table).
+func TestFourBranchesAreNeverRefused(t *testing.T) {
+	for _, s := range []int{1, 1000} {
+		if refused(4, s, 0) {
+			t.Errorf("refused(4, %d, 0) = true, want false", s)
+		}
+	}
+}
+
 // TestNeeded: the Fixed texts' examples, V19's fixture and the table of 4.4 at s = 1000.
 func TestNeeded(t *testing.T) {
 	for _, c := range []struct{ b, s, want int }{

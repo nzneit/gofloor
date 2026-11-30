@@ -8,7 +8,7 @@ import (
 )
 
 // All returns tidy, compromised, build, lint, vulnerabilities, test and crap: the
-// order of section 5, crap after test (6.4).
+// order of section 5, crap after test (the crap design's 6.4).
 func All() []Check {
 	return []Check{Tidy, Compromised, Build, Lint, Vulnerabilities, Test, Crap}
 }

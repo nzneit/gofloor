@@ -397,11 +397,10 @@ func TestSuppressionsAtALineEndAndGeneratedLines(t *testing.T) {
 }
 
 // TestTheNameCrapWithTheRowOnAndOff: crap is a rule while the ledger holds its row, and only then
-// (5.3; V29). Without("crap") keeps the test true once task 18 puts the row in the embedded
-// ledger (V3).
+// (5.3; V29). The "on" half uses the embedded ledger, so that it holds that the shipped row turns
+// the name on; the "off" half takes the row out with Without("crap") (V3).
 func TestTheNameCrapWithTheRowOnAndOff(t *testing.T) {
-	on := ledger.Embedded().Without("crap")
-	on.Rows = append(on.Rows, ledger.Row{Rule: "crap", Check: "crap", Tool: "gofloor"})
+	on := ledger.Embedded()
 	m := load(t, map[string]string{"f.go": "package p\n\nimport \"os\"\n\nfunc F() {\n" +
 		"\tos.Remove(\"x\") //nolint:crap // r\n\tos.Remove(\"y\") //nolint:errcheck,crap // r\n}\n"})
 	if res, err := Scan(m, on); err != nil || len(res.Findings) != 0 || res.Counts["crap"] != 2 {

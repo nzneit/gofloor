@@ -19,7 +19,8 @@ import (
 var namesForm = regexp.MustCompile(`^[a-z0-9-]+(,[a-z0-9-]+)*$`)
 
 // judge is what the row nolintlint holds the comments of a file against: the
-// rules of a ledger's lint rows, and their silencers, compiled, in row order.
+// rules of a ledger's lint rows and crap while the ledger holds its row, and
+// their silencers, compiled, in row order.
 type judge struct {
 	rules     map[string]bool
 	silencers []silencer

@@ -20,6 +20,8 @@ import (
 // higher, judged on one test run of its own without the race detector and cgo
 // (sections 4 to 6). A failed or not run test stops it; it repairs nothing;
 // it writes one folder in the system's temporary folder, removed after (6.3).
+// Every bare section number in this file is one of the crap design,
+// docs/specs/2026-11-29-crap-check-design.md.
 var Crap = Check{Name: "crap", NeedsPackages: true, NeedsDependencies: true, After: []string{"test"}, Run: crapCheck}
 
 // measuringCommand is the measuring run's name in the result of a run that
@@ -69,14 +71,17 @@ func crapCheck(ctx context.Context, in Input) Result {
 			return *run.failed
 		}
 		// On the target the floor's build passed on the same files, so a package
-		// of the module that did not build means gofloor misread them (6.1).
+		// of the module that did not build means gofloor misread them, or that
+		// the Go command refuses under -cover a file it builds without it, as it
+		// refuses one that begins with a byte order mark ("invalid BOM in the
+		// middle of the file"); either way the check gives an error (6.1).
 		if onTarget && len(run.f.builds) != 0 {
 			text := append([]string{"go test could not build a package of this module in the measuring run:"}, indented(run.f.lines)...)
 			return Result{Outcome: Error, Note: measuringCommand + " could not build a package", Text: text}
 		}
-		// Off the target such a package was not measured, though the other
-		// test binaries wrote its blocks at 0: its lines go, so that its units
-		// are the gap of 4.5 and not findings (6.1).
+		// Off the target such a package was not measured on this host (6.1),
+		// whatever count another package's test binary wrote for its blocks:
+		// its lines go, so that its units are the gap of 4.5 and not findings.
 		if len(run.f.builds) != 0 {
 			if profile, err = withoutBuilds(profile, run.f.builds); err != nil {
 				return Result{Outcome: Error, Note: "the coverage or the files could not be read", Text: []string{Printable(err.Error())}}
@@ -225,13 +230,14 @@ func unmeasured(in Input, fs []crap.Finding) (lines []string, entry string) {
 // withoutBuilds writes, beside the profile at profile, a copy of it without
 // the block lines of the files of the packages in builds, the import paths of
 // the packages whose build failed in the measuring run, and gives the copy's
-// path. Off the target such a package was not measured, which is the gap of
-// 4.5 (6.1), but the test binaries of the other packages still name its files,
-// with every block at 0, so Judge would refuse its units as run by no test. A
-// line's file name is read up to its last colon, since a file name can hold
-// spaces and colons and the span after it holds neither; the line goes when
-// the import path before the file's base name is one of builds, as a whole. Any
-// other line, the mode line among them, is copied as it is, for Judge to read.
+// path. Off the target such a package was not measured on this host, which is
+// the gap of 4.5 (6.1), but the test binaries of the other packages still name
+// its files, with whatever count each wrote for its blocks, so Judge would
+// grade its units on counts that are no measurement of them. A line's file
+// name is read up to its last colon, since a file name can hold spaces and
+// colons and the span after it holds neither; the line goes when the import
+// path before the file's base name is one of builds, as a whole. Any other
+// line, the mode line among them, is copied as it is, for Judge to read.
 // The error is the system's, from reading the profile or writing the copy.
 func withoutBuilds(profile string, builds map[string]bool) (copied string, err error) {
 	src, err := os.Open(profile)

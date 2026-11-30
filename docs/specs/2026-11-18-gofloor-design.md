@@ -1245,7 +1245,8 @@ also leaves out the skipped tests and the packages tested without the race detec
 its entry under "Not verified, allowed by floor.json" are the crap design's examples (its sections
 5.1, 5.2 and 5.4), with rollproof's folder `proofs` exempt: the three findings are real functions
 of rollproof at `f4fdd61` (its section 5.2), where the rule refuses 13 in the root module (its
-section 3), and the `crap` line's time is made up.
+section 3), and the `crap` line's time is made up. The three findings stand in the order of the crap
+design's example; gofloor prints findings in the order of their file path, line and column.
 
 A second example, made up to show the other outcomes: a run outside CI on a Windows host with no
 C compiler, with one finding that has no published fix. It exits with code 0.
@@ -1491,7 +1492,7 @@ Rules:
 
 | Part | Its one job |
 |---|---|
-| `settings` | Read `floor.json` and resolve the profile and overrides into one policy value, and check each folder that `crap.exempt` names against the files found (the crap design, section 5.4) |
+| `settings` | Read `floor.json` and resolve the profile and overrides into one policy value, and check each folder that `crap.exempt` names against the files found (the crap design, sections 5.4 and 6.4) |
 | `repo` | Find the modules, the build tags and the targets, and what this host can run |
 | `tools` | Build each pinned tool when it is first needed and run it; tell "ran and found things" from "could not run" |
 | `checks` | One unit for each check; each takes the repository and the policy, returns its outcome and findings, decides whether it is a gap, and, for `tidy` and `lint`, applies its repair for `fix`: a tidy module file, or formatting (section 4.2); `compromised` asks the part `osv`, which refreshes, reads and matches the OSV archive (section 6.4) |

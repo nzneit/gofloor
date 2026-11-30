@@ -17,7 +17,7 @@ promise of support to anyone. It is licensed under the Apache License 2.0; see `
 | `lint` | Formatting and the fixed rule set. |
 | `vulnerabilities` | No dependency and no package of the standard library has a known vulnerability that counts for the profile, has a published fix and is past the profile's grace period. |
 | `test` | The tests pass with the race detector and, where files differ, without it and cgo, in a shuffled order that is the same for the same code. |
-| `crap` | No function scores 30 or higher by the published CRAP formula, from its branches and the share of its statements that a test run of gofloor's own ran; from 30 branches no test clears a function, only a split. |
+| `crap` | No function scores 30 or higher by the published CRAP formula, from its branches and the share of its statements that a test run that gofloor starts for it ran; from 30 branches no test clears a function, only a split. |
 
 The rules behind the checks, with their numbers on real repositories, are in
 [`docs/ledger.md`](docs/ledger.md). A finding of `crap` is silenced by `//nolint:crap // <reason>`

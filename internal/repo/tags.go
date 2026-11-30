@@ -137,10 +137,10 @@ func discoveredTags(files []*goFile, j judge) map[string]bool {
 }
 
 // candidateSets returns the candidate sets by their text, the tags joined by
-// spaces: the empty set, and the smallest set of each distinct build line that
-// names a discovered tag, of a file whose name allows Target. The error is the
-// cap's, for the first such line that names more than maxTagsInALine discovered
-// tags.
+// spaces: the empty set, and the smallest set of each distinct build line, of
+// a file whose name allows Target, that names a discovered tag. The error is
+// the cap's, for the first such line that names more than maxTagsInALine
+// discovered tags.
 func candidateSets(files []*goFile, discovered map[string]bool, j judge) (map[string][]string, error) {
 	// One set for each distinct constraint that names a discovered tag, and the
 	// empty set, merged by their text.

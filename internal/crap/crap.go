@@ -158,7 +158,7 @@ func buckets(in Input, files []moduleFile) ([]judgedFile, Counts, error) {
 			units = unitsOf(f.fset, f.file)
 		}
 		switch inBuild := build[f.path]; {
-		case slices.ContainsFunc(in.Exempt, func(folder string) bool { return under(f.fromRoot, folder) }):
+		case underAny(f.fromRoot, in.Exempt):
 			c.Exempt += len(units)
 		case f.file == nil:
 			if inBuild {

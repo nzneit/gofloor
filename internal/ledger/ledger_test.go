@@ -48,8 +48,9 @@ func TestTheToolsArePinned(t *testing.T) {
 }
 
 // TestEveryRowNamesAKnownTool: a row's tool is the Go command, gofloor itself or a pinned tool
-// (9.2; W1); the rows of tidy, build and test name the Go command, compromised gofloor; a lint row
-// names golangci-lint and the vulnerabilities row govulncheck; and each lint row holds its fix.
+// (9.2; W1); the rows of tidy, build and test name the Go command, compromised and crap gofloor; a
+// lint row names golangci-lint and the vulnerabilities row govulncheck; and each lint row holds its
+// fix.
 func TestEveryRowNamesAKnownTool(t *testing.T) {
 	l := Embedded()
 	fixed := map[string]string{"tidy": "go", "compromised": "gofloor", "build": "go", "test": "go", "crap": "gofloor"}

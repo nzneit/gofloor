@@ -183,7 +183,8 @@ func TestCrapATestThatFailsOnlyUnderCoverage(t *testing.T) {
 	}
 }
 
-// One function judged, the literal: func _ is no unit (4.1).
+// TestCrapAFunctionLiteralAndAFunctionNamedUnderscore: one function judged, the literal: func _ is
+// no unit (4.1).
 func TestCrapAFunctionLiteralAndAFunctionNamedUnderscore(t *testing.T) {
 	t.Parallel()
 	crapRefuses(t, floortest.Fixture(t, "crap-literal"), "1 finding; 1 function judged",

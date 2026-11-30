@@ -18,9 +18,9 @@ const documentIntro = "This file is generated from the ledger that gofloor ships
 // order of section 5, with a table of its rows. A check's table has the findings
 // columns when one of its rows holds findings, the read-sample columns when one
 // holds a read sample, and the time columns when one holds a time, in that order
-// (V16). Every text is written as it is,
-// with each character Markdown reads escaped by a backslash before it, and a cell
-// that does not apply is "-". It changes only when the ledger does (9.2).
+// (V16). Every text is written as it is, with each character Markdown reads
+// escaped by a backslash before it, and a cell that does not apply is "-". It
+// changes only when the ledger does (9.2).
 func (l *Ledger) Document() []byte {
 	parts := []string{"# The ledger", documentIntro}
 	releases := []string{"## Supported Go releases", ""}

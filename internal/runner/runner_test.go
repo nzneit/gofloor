@@ -159,7 +159,7 @@ func TestTheFirstCauseIsNamed(t *testing.T) {
 	}
 }
 
-func TestOnlyAFailureStops(t *testing.T) {
+func TestAnErrorAGapOrUnverifiedDoesNotStop(t *testing.T) {
 	for _, o := range []checks.Outcome{checks.Error, checks.Gap, checks.Unverified} {
 		cs, runs := floor(map[string]checks.Outcome{"compromised": o, "build": o})
 		run(t, cs, module(t, ".", "1.27.3", "main.go"))

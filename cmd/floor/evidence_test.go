@@ -73,7 +73,7 @@ func printTable(tb testing.TB, title string, rows [][]string) {
 
 // checkSummaryLine matches one check's line of the summary: the check's name, its outcome, its printed
 // duration and, when it has one, its note, with crap among the seven names, so that
-// TestEvidenceTimes reads the crap line and its time (6.4).
+// TestEvidenceTimes reads the crap line and its time (the crap design's 6.4).
 var checkSummaryLine = regexp.MustCompile(`^(tidy|compromised|build|lint|vulnerabilities|test|crap) +(ok|FAIL|gap|not run|error|unverified) +([0-9]+\.[0-9]) s(?:   (.*))?$`)
 
 // summaryLineStart matches the start of a summary line: a check's name and a space. A line
@@ -528,7 +528,7 @@ func TestEvidenceCrap(t *testing.T) {
 						t.Fatalf("the finding line %q has a line number that cannot be read: %v", line, err)
 					}
 					findings[section][rule] = append(findings[section][rule], lintFinding{file: m[1], line: lineNo, message: m[4]})
-				case strings.HasPrefix(line, "  ") && line[2] != ' ':
+				case strings.HasPrefix(line, "  ") && len(line) > 2 && line[2] != ' ':
 					m := lintRuleLine.FindStringSubmatch(line)
 					if m == nil {
 						inText = true

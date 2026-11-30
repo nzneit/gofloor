@@ -22,6 +22,7 @@ import (
 	"github.com/nzneit/gofloor/internal/floortest"
 	"github.com/nzneit/gofloor/internal/ledger"
 	"github.com/nzneit/gofloor/internal/repo"
+	"github.com/nzneit/gofloor/internal/settings"
 	"github.com/nzneit/gofloor/internal/tools"
 )
 
@@ -922,13 +923,34 @@ func TestTheEntryCheckLeavesOutFoldersNotSearched(t *testing.T) {
 }
 
 // TestTheListingInTheOrderOfCrapExempt: the listing gives one entry for each folder of crap.exempt,
-// in the file's order, which is neither the order of the names nor its reverse (V17).
+// in the file's order, which is neither the order of the names nor its reverse (V17). The order is
+// also held on exemptListing itself over 50 calls, since a listing that ranged over a map could
+// give the file's order in one run by chance.
 func TestTheListingInTheOrderOfCrapExempt(t *testing.T) {
-	code, out := runFloor(t, exemptModule(t, `"tools", "gen", "lib"`, map[string]string{
+	dir := exemptModule(t, `"tools", "gen", "lib"`, map[string]string{
 		"tools/gen.go": toolsFiles["tools/gen.go"],
 		"gen/a.go":     "// Package gen holds one step.\npackage gen\n\n// A is one step.\nfunc A() {}\n",
 		"lib/l.go":     "// Package lib holds three steps.\npackage lib\n\n// L is one step.\nfunc L() {}\n\n// M is another.\nfunc M() {}\n\n// N is the last.\nfunc N() {}\n",
-	}), ledger.Embedded(), floortest.Env(t), "check", "tidy")
+	})
+	r, err := repo.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy, err := settings.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 50 {
+		listing, err := exemptListing(r, policy)
+		var folders []string
+		for _, e := range listing {
+			folders = append(folders, e.Folder)
+		}
+		if err != nil || !slices.Equal(folders, []string{"tools", "gen", "lib"}) {
+			t.Fatalf("exemptListing = %+v, %v; want tools, gen, lib in that order", listing, err)
+		}
+	}
+	code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "check", "tidy")
 	left := "    Reason: " + exemptReason + "\n    Left unchecked: whether tests run the branches of those functions.\n"
 	want := "\n  crap: 2 functions in tools are exempt\n" + left +
 		"  crap: 1 function in gen is exempt\n" + left +

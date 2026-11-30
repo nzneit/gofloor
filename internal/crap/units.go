@@ -21,9 +21,9 @@ type unit struct {
 
 // unitsOf gives the units of the parsed file f in source order: each function
 // or method declaration with a body whose name is not _, and each outermost
-// function literal outside every declaration, in a variable's value, a
-// constant's expression or a type. A literal inside a declaration is part of
-// it.
+// function literal outside every function declaration, in a variable's value,
+// a constant's expression or a type. A literal inside a function declaration
+// is part of it.
 func unitsOf(fset *token.FileSet, f *ast.File) []unit {
 	at := func(p token.Pos) position {
 		q := fset.PositionFor(p, false)
@@ -55,20 +55,20 @@ func unitsOf(fset *token.FileSet, f *ast.File) []unit {
 // included: gocyclo v0.6.0's count (4.2).
 func branches(n ast.Node) int {
 	count := 1
-	ast.Inspect(n, func(n ast.Node) bool {
-		switch n := n.(type) {
+	ast.Inspect(n, func(node ast.Node) bool {
+		switch node := node.(type) {
 		case *ast.IfStmt, *ast.ForStmt, *ast.RangeStmt:
 			count++
 		case *ast.CaseClause:
-			if n.List != nil {
+			if node.List != nil {
 				count++
 			}
 		case *ast.CommClause:
-			if n.Comm != nil {
+			if node.Comm != nil {
 				count++
 			}
 		case *ast.BinaryExpr:
-			if n.Op == token.LAND || n.Op == token.LOR {
+			if node.Op == token.LAND || node.Op == token.LOR {
 				count++
 			}
 		}

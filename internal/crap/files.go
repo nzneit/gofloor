@@ -28,7 +28,8 @@ type moduleFile struct {
 // and whose path from the root module's folder keep accepts, in BuildFiles
 // order. The error names a file that cannot be read; one that does not parse is
 // kept with its parseErr. Its read of a file repeats readBuildFile of
-// internal/suppress, so that a change to one is made to the other.
+// internal/suppress: a change to one must be made to the other. readGoFiles of
+// internal/repo is a third guard of the same kind.
 func readFiles(m *repo.Module, keep func(fromRoot string) bool) ([]moduleFile, error) {
 	fset := token.NewFileSet()
 	var files []moduleFile
@@ -77,6 +78,13 @@ func readFiles(m *repo.Module, keep func(fromRoot string) bool) ([]moduleFile, e
 // at some depth, compared by whole path elements with exact case (5.4).
 func under(fromRoot, folder string) bool {
 	return strings.HasPrefix(fromRoot, folder+"/")
+}
+
+// underAny reports whether the file at the slash path fromRoot lies below any
+// of folders. Exempt's listing and Judge's count of exempt units both ask it,
+// so that the count the listing gives a folder and the line's count agree.
+func underAny(fromRoot string, folders []string) bool {
+	return slices.ContainsFunc(folders, func(folder string) bool { return under(fromRoot, folder) })
 }
 
 // directiveFiles gives the base names the //line and /*line directives of f,

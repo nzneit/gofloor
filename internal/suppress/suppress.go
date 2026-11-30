@@ -66,14 +66,14 @@ const (
 )
 
 // Scan reads each of m's BuildFiles and judges its comments against l's lint
-// rows. While l holds a row of the check crap, a suppression may name crap as
-// it names a lint rule; without that row crap is not a rule (5.3). It also
-// fills Findings, when l has a row nolintlint: each suppression not in the one
-// form, by its first fault, and each comment or line that silences a rule
-// outside //nolint (W10, W15). The error names a file that could not be read or
-// is not a regular file, or a silencer that is not a regular expression;
-// nothing else stops it, and a file that does not parse is still read for its
-// comments.
+// rows. It also fills Findings, when l has a row nolintlint: each suppression
+// not in the one form, by its first fault, and each comment or line that
+// silences a rule outside //nolint (W10, W15). The error names a file that
+// could not be read or is not a regular file, or a silencer that is not a
+// regular expression; nothing else stops it, and a file that does not parse is
+// still read for its comments. While l holds a row of the check crap, a
+// suppression may name crap as it names a lint rule; without that row crap is
+// not a rule (5.3).
 func Scan(m *repo.Module, l *ledger.Ledger) (Result, error) {
 	j, err := newJudge(l)
 	if err != nil {
@@ -115,7 +115,10 @@ func Scan(m *repo.Module, l *ledger.Ledger) (Result, error) {
 }
 
 // readBuildFile gives the content of name, a build file. The error names a
-// file that could not be read or is not a regular file.
+// file that could not be read or is not a regular file. Its twin is readFiles
+// of internal/crap, which guards its read the same way: a change to one must
+// be made to the other. readGoFiles of internal/repo is a third guard of the
+// same kind.
 func readBuildFile(name string) ([]byte, error) {
 	// Lstat asks what the entry itself is before the file is opened: a
 	// named pipe or any other kind is not read, since reading one might

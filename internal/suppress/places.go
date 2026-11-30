@@ -20,8 +20,8 @@ type Place struct {
 // Places gives the suppressions in m's BuildFiles that golangci-lint's filter
 // reads as naming rule by name, not as every rule, whatever their form breaks;
 // none in a generated file. In BuildFiles order, then line order. The error is
-// Scan's: a file that cannot be read or is not a regular file (section 14;
-// V26).
+// Scan's: a file that cannot be read or is not a regular file (the crap
+// design's section 14; V26).
 func Places(m *repo.Module, rule string) ([]Place, error) {
 	var places []Place
 	fset := token.NewFileSet()

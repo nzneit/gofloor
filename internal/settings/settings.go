@@ -25,8 +25,8 @@ import (
 // compromised may be unverified (6.3), false in both profiles. CrapExempt: the
 // folders of crap.exempt, each a slash path from the root module's folder, in
 // the file's order; nil when there is none. Its reason is Reasons["crap"]
-// (5.4). Reasons maps an object name such as "compromised" to the reason for
-// its looser values.
+// (the crap design's 5.4). Reasons maps an object name such as "compromised"
+// to the reason for its looser values.
 type Policy struct {
 	Profile         string
 	GraceDays       int
@@ -296,8 +296,8 @@ func notValid(err error) error {
 // CheckExempt returns nil when each entry of p.CrapExempt has, among files, one
 // at some depth below it whose base name does not end in _test.go; files are
 // the slash paths, from the root module's folder, of the Go files the search
-// found that the Go command may build. Else V15's error for the first such
-// entry in order.
+// found that the Go command may build. Else V15's error for the first entry
+// with no such file.
 func CheckExempt(p Policy, files []string) error {
 	for _, e := range p.CrapExempt {
 		if !slices.ContainsFunc(files, func(f string) bool {

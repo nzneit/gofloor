@@ -6,8 +6,8 @@ import "strings"
 // held by `TestTheOwnFilesAreWhatInitWrites`.
 const (
 	// AgentsMD is the instruction file init writes: the floor's items, with the
-	// item of the check crap from "Fixed texts" as its last item, each line as
-	// given (section 9; V21).
+	// item of the check crap from the crap check plan's "Fixed texts" as its
+	// last item, each line as given (the crap design's section 9; V21).
 	AgentsMD = "## Quality floor\n" +
 		"Before every commit, run `go tool floor check` and make it pass.\n" +
 		"- Run `go tool floor fix` first. It tidies `go.mod` and `go.sum` and formats the code.\n" +

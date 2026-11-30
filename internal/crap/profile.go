@@ -83,6 +83,8 @@ func parseBlockLine(line string) (name string, b block, ok bool) {
 	i := strings.LastIndexByte(line, ' ')
 	j := strings.LastIndexByte(line[:max(i, 0)], ' ')
 	k := strings.LastIndexByte(line[:max(j, 0)], ':')
+	// With fewer than two spaces i or j is -1, so k is searched in "" and is -1:
+	// the one check k <= 0 refuses that line as it refuses an empty name.
 	if k <= 0 || !digits(line[i+1:]) {
 		return "", block{}, false
 	}

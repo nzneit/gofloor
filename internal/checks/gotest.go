@@ -19,7 +19,7 @@ import (
 // and a file that compiles without them and that run leaves out (rule 13). A
 // failure in either run fails; what the host lacks is a named gap (5.1),
 // whatever the outcome. After: compromised and build. StopNote is what a check
-// that lists test prints when test fails (6.4).
+// that lists test prints when test fails (the crap design's 6.4).
 var Test = Check{
 	Name: "test", NeedsPackages: true, NeedsDependencies: true,
 	After: []string{"compromised", "build"}, StopNote: "the tests failed", Run: test,
@@ -675,11 +675,11 @@ func leaves(tests map[string]bool) int {
 	return len(leafNames(tests))
 }
 
-// leafNames gives the names of names that no other name of names extends with
-// /, sorted: the failed tests that the failed-run block of crap names, and
-// that leaves counts.
+// leafNames gives the names in names that no other of them extends with /,
+// sorted: the failed tests that the failed-run block of crap names, and that
+// leaves counts.
 func leafNames(names map[string]bool) []string {
-	var leaves []string
+	var found []string
 	for name := range names {
 		leaf := true
 		for other := range names {
@@ -689,11 +689,11 @@ func leafNames(names map[string]bool) []string {
 			}
 		}
 		if leaf {
-			leaves = append(leaves, name)
+			found = append(found, name)
 		}
 	}
-	slices.Sort(leaves)
-	return leaves
+	slices.Sort(found)
+	return found
 }
 
 // outputLines splits an event's output into lines, its final newline dropped.
