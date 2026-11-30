@@ -413,9 +413,12 @@ func gaps(r runner.Results, several bool) []string {
 	return append([]string{"Not verified on this host"}, lines...)
 }
 
-// allowed is the part headed "Not verified, allowed by floor.json": each
-// unverified check's entry as today, then one entry for each exemption in
-// order, its folder and reason escaped; nil when there is neither (V17).
+// allowed is the part that lists every check whose outcome is unverified by its
+// Allowed: the first line after the check's name, with its module's path first
+// when the run has several modules, and each later line with four spaces
+// before it. It is headed "Not verified, allowed by floor.json", and after
+// those entries gives one entry for each exemption in order, its folder and
+// reason escaped; nil when there is neither (V17).
 func allowed(r runner.Results, several bool, exempt []Exemption) []string {
 	var lines []string
 	for _, mr := range r.Modules {
