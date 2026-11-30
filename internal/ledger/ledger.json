@@ -1204,7 +1204,7 @@
             "toolchain": "toolchain go1.27.3",
             "findings": {"number": 26},
             "read_sample": {"read": 10, "would_fix": 10},
-            "time": {"not_measured": "not measured: a module that github/gh-actions-lock needs is not in the machine's module cache"}
+            "time": {"number": 2900}
           }
         ]
       }
