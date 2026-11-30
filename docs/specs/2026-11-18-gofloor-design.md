@@ -48,7 +48,13 @@ darwin/arm64 and windows/amd64. The release is not built, and the repository is 
 2026-11-30 the check `crap` was built, as `docs/specs/2026-11-29-crap-check-design.md` designs it,
 amending this text at the places its section 9 lists (end of section 2); its tests have run on
 linux/amd64 only, and its release waits for rollproof's adoption and the maintainer's decision
-(that design, section 8).
+(that design, section 8). Later that day the maintainer made two decisions, which the end of section
+2 records. The maintainer gave that release the number 0.2, which moved the versions of the roadmap:
+version 0.3 is the template for new projects, and version 0.4 is the first real upgrade. The
+maintainer also confirmed one more variable of every Go command gofloor runs, `PWD`, set to the
+folder the command runs in. After that, the job `proofs` ran the whole suite, the tests of `crap`
+among it, on linux/amd64, darwin/arm64 and windows/amd64, under go1.26.11 and go1.27.4, and the job
+`floor` passed, with `crap` among gofloor's own checks.
 
 `gofloor` is a working name for the repository and the module. `floor` is the working name of the
 command. Until version 1 only the maintainer's own projects pin it, so a rename stays cheap.

@@ -1349,6 +1349,18 @@ section 13.3). This release is an upgrade that adds findings; an adopter with fi
 or suppress them, which the 0.1 design's section 13.4 counts as hand repair. The maintainer
 chooses the number at the release.
 
+On 2026-11-30 the maintainer chose the number: the release that holds the check `crap` is version
+0.2. The 0.1 design's roadmap moved with it: version 0.2 is this release, version 0.3 is the
+template for new projects, and version 0.4 is the first real upgrade. The 0.1 design records this in
+the paragraph of that date at the end of its section 2, which amends its point 15, and in its
+section 13.3. This amends two sentences of the paragraph above: "The 0.1 design gives version 0.2 to
+the template for new projects and 0.3 to the first real upgrade", and "The maintainer chooses the
+number at the release." It also amends the item "Section 2, point 6, amended" in section 9, at the
+two places of the 0.1 design that it describes by version 0.3: the end of section 11 ("0.3 decides
+whether it is needed") and section 13.4 ("from what 0.3 showed"). Both places of the 0.1 design now
+name version 0.4. Those sentences and that item stand as they were approved, and nothing else of
+this document changes.
+
 ## 9. What this changes in other documents
 
 The 0.1 design is edited in the build, and an independent reader checks the edits. Each changed
