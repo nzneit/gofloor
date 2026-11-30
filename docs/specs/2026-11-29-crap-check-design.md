@@ -18,16 +18,19 @@ rewrite to the design of round 2. The main session checked fourteen findings its
 the trial again or by reading the source, and found each true: 1.1, 2.1, 3.1 (with 13.1), 3.2,
 3.4, 4.1, 4.2, 4.4, 6.1, 8.1, 9.1, 10.2, 12.1 and 12.5. Every other finding is a reviewer's
 claim, most of them with a trial record; section 10 says who ran each trial. A drafter wrote
-this rewrite from the main session's verdict on each finding; the main session read it whole
-against the parts of round 2 and corrected six places; no independent reader has read it yet.
-No code is written. macOS and Windows were not tried. This
+this rewrite from the main session's verdict on each finding, and the main session read it whole
+against the parts of round 2 and corrected six places. Two independent readers then read it, one
+half each, and found eighteen points, among them two states that the text did not cover: a host
+on which no package of the module builds, and a package that fails in the measuring run with no
+failed test. The text is written to them. Nobody but the main session has read those
+corrections. No code is written. macOS and Windows were not tried. This
 document amends `docs/specs/2026-11-18-gofloor-design.md`, called "the 0.1 design" below; a
 section number without another name is a section of this document, and section 9 lists each
 place of the 0.1 design that it changes.
 
 Every measurement in this document was made on 2026-11-29 on one Linux machine (linux/amd64),
-with the toolchains named beside it, on copies of the repositories in a session scratch folder
-with the network cut off. The raw outputs, the trials' modules, the probe's tool and the record
+with the toolchains that section 10 names for each trial, on copies of the repositories in a
+session scratch folder with the network cut off. The raw outputs, the trials' modules, the probe's tool and the record
 of the reviews are in that scratch folder, which a reboot clears; none of them is committed. The
 counts of skipped tests in section 4.6 do not come from this machine: they are the line counts
 of the files of expected skips in `.github/skips`, which gofloor's CI jobs compare against.
@@ -46,9 +49,10 @@ split clears it, so the author needs to know nothing about the formula.
 
 The model is the CRAP score of the tool `fallow`, for JavaScript and TypeScript, which the
 maintainer named. This design takes its gate for one function and nothing else of its uses
-(section 11). It departs from fallow in two ways: a closure counts into the function that holds
-it, where fallow scores each function and closure alone; and coverage is always measured, by a
-test run that gofloor makes itself, where fallow can fall back to an estimate (section 3).
+(section 11). It departs from fallow in three ways: a closure counts into the function that
+holds it, where fallow scores each function and closure alone; coverage is always measured, by a
+test run that gofloor makes itself, where fallow can fall back to an estimate; and the score is
+compared exactly, where fallow compares it after rounding to one decimal (section 3).
 
 ## 2. Decisions that shaped the design
 
@@ -72,7 +76,7 @@ Each point is the maintainer's answer to one question, in the order asked.
    - coverage is always measured, by gofloor's own test run; there is no estimate and no
      coverage file from outside;
    - only the gate for one function: no ranking of files, no refactoring targets, no severity
-     bands;
+     bands and no hot-path joins;
    - no coverage percentage for a project; only a function's own score can fail;
    - the whole repository, with no file of exempted old findings (0.1 design, section 2,
      point 6), to be brought back once the counts were in;
@@ -100,10 +104,11 @@ Each point is the maintainer's answer to one question, in the order asked.
 5. **A seventh check, with coverage recorded in the runs `test` already makes.** `crap` was to
    be a check of its own, after `test`, and `test` was to hand it the coverage. The
    recommendation rested on three claims: the approach adds no measured time; module-wide
-   coverage survived a package that does not build (trial 4); and merging the profiles of
-   `test`'s two runs covers the 0.1 design's section 5, rule 13. Later trials overturned the
-   second (trial 9) and the third (trial 13) (finding 12.1), and the first holds for wall time
-   only (section 3). Ruling 1 below replaced this decision.
+   coverage survived a package that does not build on Linux (trial 4); and merging the profiles
+   of `test`'s two runs covers the 0.1 design's section 5, rule 13. Trial 9 then showed that a
+   package that does not compile stops every test binary, which the second claim did not cover;
+   trial 13 overturned the third (finding 12.1); and the first holds for wall time only (section
+   3). Ruling 1 below replaced this decision.
 
 The four parts the maintainer then approved: the rule, with the limit at "30 or higher"
 (section 4); what the adopter sees and touches (section 5); the hand-off of coverage from `test`
@@ -207,9 +212,9 @@ These points are in the text and neither round showed them to the maintainer.
    name `crap`.
 9. **The limits of section 4.6 beyond those that part 1 of either round listed** (round 1's
    showed statements, not paths; a test that checks nothing; splitting; and a function near the
-   limit that changes sides): package initialisation counts; coverage is this host's; a test
-   that fails in the measuring run counts for what it ran; a child that runs the test binary is
-   measured; an example with no output line is not; each module alone; tests behind a
+   limit that changes sides): package initialisation counts; coverage is this host's; a helper
+   process that runs the test binary is measured; an example with no output line is not; each
+   module alone; tests behind a
    discovered tag; a file edited during the run; and, among the ways past, a file
    behind a discovered tag beside a stub, a hand-written file under a generated header, a
    `//line` directive that names a hand-written file, code in a folder gofloor does not search,
@@ -232,6 +237,21 @@ These points are in the text and neither round showed them to the maintainer.
 15. **When `test` could not run, `crap` still runs** (section 5.5), since only a failed or
     not-run `test` stops it in the table of outcomes.
 16. **The further fixtures and tests of section 7** beyond those part 4 named.
+17. **How an unused suppression is reported** (section 5.3). Part 2 of round 2 showed which
+    suppression counts as unused. The text adds: it is a finding of the row `nolintlint`,
+    printed under the check `crap`, in golangci-lint's form of message; a comment that also
+    breaks the one form is reported by `lint` as well; and it is not reported in a generated
+    file, nor with the row `nolintlint` switched off.
+18. **With the row `test` switched off, `crap` runs** (section 5.5). Only the harness does
+    that. The earlier text made `crap` `not run` there.
+19. **The declaration of `test` gains the note `the tests failed`** (section 6.4), for the
+    runner to print on the `crap` line. Part 3 said "`test`: nothing"; its function and its
+    output do not change.
+20. **A package that fails in the measuring run with no failed test is counted and named**
+    (sections 5.1 and 5.2), as when a test calls `os.Exit`. Part 3 named only the tests that
+    failed.
+21. **When no package of the module builds on the host, `crap` starts no run** and names the gap
+    (section 6.1).
 
 ## 3. Background
 
@@ -480,9 +500,11 @@ more than one applies is counted under the first:
   position and count (trial 32). `lint` already refuses such a directive outside a generated
   file (0.1 design, section 7, rule 6), so there the run fails on it whatever `crap` does.
 - **A unit in a file outside the floor's build:** a file for another system or architecture,
-  one that imports `"C"`, or one behind any build tag: a discovered tag, the tags `ignore` and
-  `tools`, or a tag the Go command sets, such as `cgo` or `race`. This holds on every host, also
-  on one whose test runs compile the file. A file behind a discovered tag is analysed by `build`
+  one that imports `"C"`, or one whose build line needs a tag that the floor's build does not
+  set: a discovered tag, `ignore`, `tools`, or a tag the Go command sets for other builds, such
+  as `cgo` or `race`. A file whose build line the target meets, such as `linux` or `amd64`, is
+  in the build and is judged. This holds on every host, also on one whose test runs compile the
+  file. A file behind a discovered tag is analysed by `build`
   and `lint` (0.1 design, section 5, rule 3), but no test runs with such a tag (rule 4), so
   there is no coverage to judge. A file that does not parse among them adds nothing to the
   count.
@@ -626,9 +648,11 @@ rollproof's two modules drawn as one. The `crap` line's time is the measuring ru
 cost shows on every run. The note gives the findings when there are some, then the units judged,
 then each of these when it is not zero, in this order: `<n> exempt`, `<n> in generated files`,
 `<n> in files a line directive touches`, `<n> outside the target's build`, off the target
-`<n> not measured on this host`, and, when tests failed in the measuring run,
-`<n> tests failed in the measuring run` (`1 test failed` for one). With several modules each
-module has its own line, as for every check.
+`<n> not measured on this host`, and, when the measuring run had failures,
+`<n> tests failed in the measuring run`, `<n> packages failed in the measuring run`, or
+`<n> tests and <n> packages failed in the measuring run` (`1 test` and `1 package` for one). A
+package is counted there when it failed with no failed test (section 5.2). With several modules
+each module has its own line, as for every check.
 
 ### 5.2 A finding
 
@@ -672,8 +696,14 @@ The example is made up. Each failed test is named by its package, written as the
 line writes a package, and its name. The `Reproduce:` line has the form of `test`'s
 (`reproduceLine` in `internal/checks/gotest.go`; 0.1 design, section 7, rule 9): the measuring
 run's command, without `-json` and with `-cover` in place of `-coverprofile=<file>`, so that the
-author's rerun writes no file, for the packages of the failed tests. These lines print with any
-outcome of `crap`, below its findings when it has some.
+author's rerun writes no file (trial 44), for the packages of the failed tests. These lines
+print with any outcome of `crap`, below its findings when it has some.
+
+A package can fail in the measuring run with no failed test, as when a test calls `os.Exit` or
+`log.Fatal`, or the time limit ends the test binary: the Go command then reports the package as
+failed and names no test (trial 43). Its test binary wrote no coverage, so its functions can
+read as run by no test. Such a package is named in the same list, by its package alone, and
+joins the packages of the `Reproduce:` line, so that the author sees why functions were refused.
 
 ### 5.3 The suppression
 
@@ -708,8 +738,9 @@ func (s *runState) setUp(ctx context.Context) bool { //nolint:crap // <reason>
   differs between a machine and CI wherever a test skips (section 4.6), and a report here would
   leave a repository with no way to pass on both.
 - It is not reported in a generated file, where no suppression is counted or judged today,
-  nor in an exempt folder, nor with the row `nolintlint` switched off, as no suppression is
-  judged then. It is reported only by a run in which `crap` judges.
+  nor with the row `nolintlint` switched off, as no suppression is judged then. In an exempt
+  folder it is reported: no file there is judged, so a suppression of `crap` there can suppress
+  nothing while the folder is exempt. It is reported only by a run in which `crap` judges.
 - The count under "Suppressions in this repo" lists `crap` by name with no change (tried,
   section 10, trial 11).
 
@@ -823,7 +854,8 @@ The first row that applies decides:
 
 "Linux" here means the target, linux/amd64, as the field `OnTarget` of section 6.2 says. A
 finding is a refused unit that no suppression silences, or a suppression of `crap` that section
-5.3 reports. A test that failed in the measuring run is not a finding (section 4.6).
+5.3 reports. A test or a package that failed in the measuring run is not a finding (section
+4.6).
 
 The gap names each function that could not be measured, under the check, as
 `<file>:<line>:<col>  <name> has <n> branches; not measured on this host`, and gives one entry
@@ -850,7 +882,14 @@ env GOTOOLCHAIN=<the module's> CGO_ENABLED=0 go test -json -shuffle=<seed> -cove
 - The profile goes in a folder of the run's own under the system's temporary folder, made as the
   fetch makes its folder (`os.MkdirTemp`, `internal/tools/gocmd.go`), and is removed when the
   check returns (section 6.3).
-- What it reads from the run: the profile, and the names of any tests that failed. It reads the
+- When no package of the module builds on the host, `crap` starts no run. `test` judges that
+  case from the host's plan before it starts any command (`repo.PlanHost`), and reads as a gap.
+  The Go command would find no package to test: it prints nothing on standard output, exits with
+  failure and writes no profile (trial 43), which would read as a run that could not run. Each
+  unit of 5 branches or more is then the gap of section 4.5. This cannot happen on the target,
+  where such a module has no packages.
+- What it reads from the run: the profile, and the names of the tests that failed and of the
+  packages that failed with no failed test (section 5.2). It reads the
   stream with the reader `test` already has (`decodeEvents` and `readFailures` in
   `internal/checks/gotest.go`) and judges the run as `test` judges each of its runs
   (`judgeRun`; 0.1 design, section 5, rule 10). A run that could not start or was stopped,
@@ -866,8 +905,9 @@ env GOTOOLCHAIN=<the module's> CGO_ENABLED=0 go test -json -shuffle=<seed> -cove
   its mode line alone (the record of trial 9); every function of 5 branches or more is then
   named in the gap. A setup failure, such as a package whose files the host's constraints
   exclude, and a test file that does not compile fail only their own package (trial 31).
-- A failed test is not a failure of `crap` (section 4.6). Its name goes into the check's
-  section with the `Reproduce:` line (section 5.2), and the count into the note.
+- A failed test is not a failure of `crap` (section 4.6), and neither is a package that failed
+  with no failed test. Its name goes into the check's section with the `Reproduce:` line
+  (section 5.2), and the count into the note.
 
 The profile holds one line for each block for each test binary (trial 2): the probe's gofloor
 profile holds its 3,024 blocks in 34,672 lines (2.4 MB) and the canary's its 6,072 blocks in
@@ -1062,8 +1102,9 @@ A fixture proven as a passing run must read `crap ok` on every job it applies to
 not count as a pass there.
 
 Proof 2 of the row `test` needs no change: with that row switched off `crap` runs (section 5.5).
-Its fixture's failing test fails in the measuring run too, which `crap` names, and the fixture
-holds no function of 5 branches or more, so `crap` reads `ok`, which that proof allows.
+Its fixture's test races, and passes without the race detector, so it passes in the measuring
+run (trial 45); the fixture holds no function of 5 branches or more, so `crap` reads `ok`, which
+that proof allows.
 
 ### 7.3 More fixtures, each proven by proof 1 or as a passing run
 
@@ -1088,6 +1129,13 @@ None needs a C compiler on any job.
   the `Reproduce:` line.
 - A function literal outside every function declaration is refused, and a function named `_`
   is not judged.
+- A declaration with two `if`s that holds a function literal with two more, and that no test
+  runs, is refused as one unit of 5 branches. A check that scored each closure alone would pass
+  it.
+- A refused method prints its name without its receiver; a function of 30 branches in a file
+  that no test binary wrote coverage for gets the message of the cap.
+- A function of 5 branches that only a test in an exempt folder runs passes: the tests of an
+  exempt folder count for every other function.
 - A suppressed function passes; a suppression at a function of 5 branches that the tests run
   passes; a suppression at a function of 4 branches, and one at a line that holds no function,
   each fail under `nolintlint`; a suppression of `crap` with no reason silences `crap` and is
@@ -1098,11 +1146,13 @@ None needs a C compiler on any job.
   `check` and on `fix`.
 - A unit in a generated file, one in a file for Windows, one in a file that imports `"C"`, and
   one in a file behind the `cgo` tag beside a `!cgo` stub are counted and not judged, on every
-  job; the stub is judged.
+  job; the stub is judged. The stub holds a function of 5 branches that a test runs, so `ok`
+  shows that the measuring run compiled the stub, with cgo off, on a job that has a C compiler
+  too.
 - A generated file whose `//line` directive names a grammar file leaves the run `ok`.
 - A generated file whose `//line` directive names a hand-written file of its package, which
-  holds a function of 30 branches: `ok`, with both files counted under
-  `in files a line directive touches`.
+  holds a function of 30 branches: `ok`, with the generated file's units counted under
+  `in generated files` and the hand-written file's under `in files a line directive touches`.
 - A root module that requires a nested module through a local `replace`, with a root test
   that runs a function of 5 branches of the nested module, which has no test of its own: the
   root module's line is `ok`, and the nested module's line refuses that function with 0 of
@@ -1112,11 +1162,12 @@ None needs a C compiler on any job.
 
 ### 7.4 Tests of the parts
 
-Each rule of sections 4 to 6 has a fixture above or a test here; the text says where it has
-none.
+Each rule of sections 4 to 6 has a fixture above or a test here, as far as two readers could
+find; the end of this section names what has none.
 
 - `internal/crap`: branch counts against counts made by hand, for each construct of section
-  4.2; the assignment of blocks from recorded profiles of both supported Go releases; the
+  4.2 and for a function literal inside a declaration; the assignment of blocks from recorded
+  profiles of both supported Go releases; the
   comparison at every exact point of the limit (5, 12, 18 and 25 branches) against exact
   arithmetic, one statement either side, and with numbers too large for 64 bits; each bucket of
   section 4.5 and its order; each of the five errors and each dropped line of section 6.2; a
@@ -1129,15 +1180,28 @@ none.
   tests, with their names, the note and the `Reproduce:` line; a failed build on the target,
   `error`; a failed build off it, a gap; a run that could not run, `error`; a run that exits
   with failure and no event, as when the profile cannot be written, `error`; and the folder of
-  the profile, removed when the check returns. No fixture makes the measuring run fail to run or
-  the profile fail to read: neither can be caused without breaking the job.
+  the profile, removed when the check returns; a package that failed with no failed test, named
+  with the tests; no run when no package builds on the host, a gap; `crap` running after a
+  `test` that could not run; no report of an unused suppression with the row `nolintlint` off;
+  and a comment that breaks the one form, reported by `lint` and by `crap` both. No fixture
+  makes the measuring run fail to run or the profile fail to read: neither can be caused without
+  breaking the job.
 - `runner`: a check that lists a check that was `not run`, for each of its three notes.
+- `checks`: that a named `crap` selects `compromised`, `build` and `test` before it.
 - `settings`: each rule of section 5.4 for an entry, and the check against the files found.
 - `suppress`: the name `crap` with the row on and off, alone and beside a lint rule's name; and
   `Places`, with a comment that names every rule.
-- `report`: the listing, with several entries and with none.
+- `report`: the listing, with several entries and with none, and with a folder and a reason
+  that need escaping; a gap of `crap` in CI, which is exit code 2.
+- `repo`: `Untagged`, on a module with a discovered tag and on one with none.
+- `ledger` and `scaffold`: a row that holds findings, a run time and a read sample together;
+  the instruction file with its new item.
 - `cmd/floor`: the entry check on `check` and on `fix`; the count over several modules; a file
-  that cannot be read for the count; no listing with the row off.
+  that cannot be read for the count; no listing with the row off. Its tests that hold the
+  number of checks as six change with the row (`proofs_test.go` and `run_test.go`).
+
+Without a test: the mode of the profile's folder, which is `os.MkdirTemp`'s own; and macOS and
+Windows in every fixture, until the six jobs run.
 
 The proofs run on the six jobs of the 0.1 design's section 9.4. A proof that holds on some
 jobs only skips on the others, and its name joins that system's file of expected skips
@@ -1252,9 +1316,18 @@ is out of date. The 0.1 text as released stays readable at the tag `v0.1.0`. The
   that `crap.exempt` names against the files found; one more check where mechanic 3 says six;
   and "Where gofloor writes" gains the folder of section 6.3.
 - **Sections 9.1 and 9.2.** The evidence of the row `crap` holds findings, run time and a read
-  sample, where point 4 of section 9.1 gives a read sample to a lint row only; the row names
-  gofloor; and 9.2's sentence on the five checks that are not lint rules becomes six, of which
-  `crap` takes its fix from its row.
+  sample, where point 4 of section 9.1 gives a read sample to a lint row only, and where
+  section 9.2 gives findings and a read sample to a lint row and a run time to a row of another
+  check; the row names gofloor; and 9.2's sentence on the five checks that are not lint rules
+  becomes six, of which `crap` takes its fix from its row.
+- **Section 9.3.** The list of gaps that are tested by provoking them gains the gap of `crap`,
+  with a fixture that builds only for Linux, on the macOS and Windows jobs. Its proofs 2 and 3
+  accept `ok` or a gap for every other row; a fixture of section 7 that is proven as a passing
+  run must read `crap ok` (section 7.2).
+- **Section 6.4, the fixture of `compromised`.** Its `test` is `not run` for a compromised
+  dependency; so is its `crap`, through `test`.
+- **Section 8, the environment of the Go commands.** The list names the test run, "both its
+  runs"; the measuring run joins it, with the host's `GOOS` and `GOARCH` and `CGO_ENABLED=0`.
 - **Section 9.4.** The files of expected skips gain the proofs of section 7 that hold on some
   jobs only.
 - **Section 10.** The instruction file gains one item:
@@ -1282,11 +1355,13 @@ sample and time (section 6.4).
 
 All on 2026-11-29, on linux/amd64, with the network cut off, on throwaway modules unless a
 repository is named. Trials 1 to 19 are the earlier text's, under go1.27.3 unless another
-toolchain is named. Trials 5, 13, 18 and 19 concern only the approach that round 2 turned down,
-coverage in `test`'s two runs (section 12). Trials 20 to 42 came after the reviews; each names
-who ran it, its toolchains and the folder of its record in the session scratch folder, and a
-toolchain that the record does not show is said to be not recorded. A reviewer is named by the
-section it reviewed.
+toolchain is named. Trials 5, 13, 18 and 19 were made for the approach that round 2 turned
+down, coverage in `test`'s two runs (section 12); the design still cites trial 5 for a
+`testdata` package that a profile names and trial 18 for a package that a run only imports.
+Trials 20 to 45 came after the reviews; each names who ran it, its toolchains and the folder of
+its record in the session scratch folder. Where a toolchain is given "by the reviewer's report",
+the reviewer's report says that every trial of that review ran under those releases, and the
+record itself was not read for it. A reviewer is named by the section it reviewed.
 
 1. **A package with no tests is in the profile,** with every block at 0. Tried under go1.26.0
    too.
@@ -1396,7 +1471,7 @@ section it reviewed.
     binaries write its blocks. A package with a failing test is named with what the test ran
     before it failed, and the Go command exits with failure.
 23. **The three repositories under the measuring form.** The main session's trial
-    (`adv/plain`): the probe's tool on the profile of one run of each module in the measuring
+    (`adv/plain`; the script sets no toolchain, as in trial 21): the probe's tool on the profile of one run of each module in the measuring
     form, against its records of the race form: gofloor 334 units and 6 refused in both;
     rollproof's root 655 and 13; `proofs` 354 and 125; the canary 752 and 26; the same units
     refused; one unit in all four modules differs in its statements run, rollproof's
@@ -1406,7 +1481,7 @@ section it reviewed.
     passing test, a fixed `-shuffle` seed, `-coverpkg=./... -coverprofile`: 8 runs under
     go1.27.4 and 6 under go1.26.0 ran either 12 of the 29 statements, refused, or 22, passing.
     The main session ran it 6 times under go1.27.3 with a fixed seed: 22, 12, 12, 12, 12 and 12.
-25. **A test that rewrites the profile.** The reviewer of section 4 (`adv/04/forge`): a
+25. **A test that rewrites the profile.** The reviewer of section 4 (`adv/04/forge`, under go1.26.0 and go1.27.3 by the reviewer's report): a
     `TestMain` of about 20 lines in package `q` changes each trailing ` 0` of the file that the
     flag `test.coverprofile` names to ` 1` after `m.Run`; `go tool cover -func` then shows 100%
     for `p.Classify`, 13 branches, which no test calls. The main session ran it again under
@@ -1425,12 +1500,12 @@ section it reviewed.
     same under both releases. In that module no other test binary wrote `q`'s blocks; with one,
     the file is named at 0 (trial 22).
 28. **A loop under the race detector with coverage.** The reviewer of section 6 (`adv/06/td`,
-    toolchain not recorded): a loop test took 0.03 s without coverage and 3.69 s with
+    under go1.26.0 and go1.27.3 by the reviewer's report): a loop test took 0.03 s without coverage and 3.69 s with
     `-coverpkg=./... -coverprofile`, both with `-race`; a word counter over 2.2 MB 0.05 s and
     1.15 s; without `-race` coverage added nothing. The main session ran it again under
     go1.27.3: 1.09 s with `-race` alone, 5.85 s with `-race` and module-wide coverage (mode
     `atomic`), 0.045 s with coverage and no `-race` (mode `set`).
-29. **Two correct tests fail under coverage.** The reviewer of section 10 (`adv/10/child2`): a
+29. **Two correct tests fail under coverage.** The reviewer of section 10 (`adv/10/child2`, under go1.26.0 and go1.27.3 by the reviewer's report): a
     test runs its own test binary as a child and expects `hiPASS\n`; `go test -race ./...`
     passes; with `-coverpkg=./... -coverprofile` added it fails, since the output is
     `hiPASS\ncoverage: 100.0% of statements in ./...\n`. The main session ran it again under
@@ -1442,7 +1517,7 @@ section it reviewed.
     two tests failed, and the profile held the one function those children call with its block
     at 0.
 30. **A helper process that runs the test binary is measured.** The reviewer of section 10
-    (`adv/10/child`, toolchain not recorded): the Go command sets `GOCOVERDIR` in the test's
+    (`adv/10/child`, under go1.26.0 and go1.27.3 by the reviewer's report): the Go command sets `GOCOVERDIR` in the test's
     environment, a child that ends in `os.Exit(0)` inherits it, and its counters are merged;
     `Hello`'s block reads `1 0` without the child and `1 1` with it. The main session ran it
     again under go1.27.3, with `-race` and in the measuring form: `1 1` in both. In trial 29 the
@@ -1451,7 +1526,7 @@ section it reviewed.
     under go1.26.0 and go1.27.4: package `r` imports a package whose only file is behind an
     unset tag; under `-coverpkg=./...` the `fail` event of `r` names a failed build, while a
     tested package ran, passed and wrote its profile. The main session ran it again under
-    go1.27.3, with the same result. The reviewer of section 10 (toolchain not recorded): a
+    go1.27.3, with the same result. The reviewer of section 10 (under go1.26.0 and go1.27.3 by the reviewer's report): a
     compile failure in a package that the run only imports also fails every test binary
     (`adv/10/t9b`: `go test -coverpkg=./... ./x ./y` gave both a failed build of `brk`, which
     only `x` imports; without coverage `y` passed); a test file that does not compile, and a vet
@@ -1476,15 +1551,13 @@ section it reviewed.
     without the race detector and `atomic` with it; code that only another process runs is not
     measured, for a program built without coverage; `go tool cover -func` folds closures into
     their function; and coverage does not see inside `&&`. The record names no folder.
-36. **A file name with spaces and colons.** The reviewer of section 6 (`adv/06/tj`, toolchain
-    not recorded): for the file `a:1.2,3.4 5 6.go`, Go wrote
+36. **A file name with spaces and colons.** The reviewer of section 6 (`adv/06/tj`, under go1.26.0 and go1.27.3 by the reviewer's report): for the file `a:1.2,3.4 5 6.go`, Go wrote
     `example.com/tj/p/a:1.2,3.4 5 6.go:4.2,4.11 1 1`.
 37. **A test that skips after it ran code.** The reviewer of section 13 (`adv/13/m3`), under
     go1.26.0 and go1.27.3: what the test ran before it skipped is counted.
 38. **Go's figure against basis paths.** The reviewer of section 13 (`adv/13/m1`), under
     go1.26.0 and go1.27.3: one `if` around ten statements, which the test does not take, gives
-    Go 23.1% and basis paths 50%. The reviewer of section 4 (`adv/04/paths`, toolchain not
-    recorded): 6 branches, the sixth `if` holding 200 statements: Go 6.1%, a score of 35.8,
+    Go 23.1% and basis paths 50%. The reviewer of section 4 (`adv/04/paths`, under go1.26.0 and go1.27.3 by the reviewer's report): 6 branches, the sixth `if` holding 200 statements: Go 6.1%, a score of 35.8,
     refused; 5 of 6 basis paths gives 6.17.
 39. **A profile that cannot be written.** The reviewer of section 6 (`adv/06/th`), under
     go1.26.0 and go1.27.3: the Go command exits with 1, prints one line on standard error,
@@ -1494,19 +1567,36 @@ section it reviewed.
     gives the stub and ignores the real file, and with cgo on gives the real file. The reviewer
     of section 2 (`adv/02/cgotag`), under both releases: a file behind `//go:build cgo` is
     compiled and measured by a run with cgo, and is outside the floor's build. The reviewer of
-    section 4 (`adv/04/cg`, toolchain not recorded): a pure-Go file behind `cgo` beside a
+    section 4 (`adv/04/cg`, under go1.26.0 and go1.27.3 by the reviewer's report): a pure-Go file behind `cgo` beside a
     one-line `!cgo` stub; the floor's form lists the stub, a default build with cgo lists the
     real file. Trial 22 shows the measuring form.
 41. **A literal outside every function declaration.** The reviewer of section 4 (`adv/04/g`),
     under go1.26.0 and go1.27.3: Go instruments `const c = unsafe.Sizeof(func() int {…})` and
     `type A [unsafe.Sizeof(func(){…})]byte`, which are in no variable's value.
 42. **Three cases the earlier text listed as not tried.** The reviewer of section 10 (folders
-    under `adv/10`, toolchain not recorded): a nested module that a `replace` brings in under a
+    `repl`, `ign` and `bodies` under `adv/10`, each with a record under go1.26.0 and go1.27.3): a nested module that a `replace` brings in under a
     path that is not below the root's, and one in a folder whose name begins with `_`, are in
     the profile, and their lines are dropped; a package in a folder that an `ignore` directive
     names, which a test imports, is in the profile, and its lines are dropped; and of about 30
     kinds of function body, only `func _()` and methods named `_` have no block, and none gave a
     block outside a unit.
+43. **Four states of the measuring run.** The first reader of the rewrite (`adv/reread-a`,
+    folders `t1` to `t4`), under go1.26.0 and go1.27.3. When no test binary writes coverage, the
+    Go command still writes the profile, with its mode line alone. A test that calls
+    `os.Exit(3)` gave a `fail` event of its package and no `fail` event of a test. With no
+    package to test, `go test ./...` printed nothing on standard output, printed
+    `no packages to test` on standard error, exited with 1 and wrote no profile. A package that
+    does not compile also failed a package with no test, and the profile held its mode line
+    alone.
+44. **Two statements that cited no trial.** The main session's trial, on the module of trial 22
+    (`adv/form`). `go test -cover -coverpkg=./...` with no profile flag printed the coverage and
+    wrote no file, under go1.26.0 and go1.27.3. With `-coverprofile` and no `-coverpkg`, under
+    go1.27.3, the test of package `a`, which calls a function of package `b`, marked only `a`'s
+    own block as run: by default a test is credited only with its own package.
+45. **The fixture of the row `test` in the measuring form.** The second reader of the rewrite
+    (`adv/reread-b/testrace`, a copy of the fixture, under go1.27.3): its test passed in 3 runs
+    of 3 in the measuring form, with a profile that holds the mode line alone, and failed with
+    `-race`.
 
 Not tried:
 
@@ -1537,9 +1627,9 @@ Each line names where its exclusion comes from.
   tests: the 0.1 design's section 3. From 30 branches this rule is a cap on branches (section
   4.6), by the maintainer's choice (section 2, decision 3 and ruling 2).
 - fallow's other uses of the score: its ranking of files, its refactoring targets, its
-  severity bands and its thresholds for one path: the maintainer's decision (the second
-  assumption). Its gate that judges only new code: also ruled out by the 0.1 design's section 2,
-  point 6. The cost of having no such gate: an upgrade that adds findings carries its own fixes
+  severity bands and its hot-path joins: the maintainer's decision (the second assumption). Its
+  thresholds for one path, and its gate that judges only new code, were not in the brief; the
+  gate is ruled out by the 0.1 design's section 2, point 6. The cost of having no such gate: an upgrade that adds findings carries its own fixes
   in the same change (0.1 design, section 11), so rollproof's root must clear its 13 findings,
   four of them by a split or a suppression only.
 - A file of exempted old findings: the 0.1 design's section 2, point 6, and section 15, and the
@@ -1651,9 +1741,9 @@ beats the design. The reasons are the reviewer's:
 - `crap4go`, `github.com/unclebob/crap4go`, read on 2026-11-29 through a fetch agent, for
   section 12.
 - The Go command and `go tool cover`, go1.26.0, go1.27.3 and go1.27.4, by the trials of section
-  10. Each statement about them in this document cites a trial. The mode of the folder that
-  `os.MkdirTemp` makes (section 6.3) is taken from Go's documentation of the package `os`, and
-  is not tried.
+  10. Each statement about them in this document is meant to cite a trial; two readers found
+  two that did not, which trial 44 now covers. The mode of the folder that `os.MkdirTemp` makes
+  (section 6.3) is taken from Go's documentation of the package `os`, and is not tried.
 - The probe's tool, its records and the trials' modules are in the session scratch folder
   (Status), and are not committed.
 
@@ -1682,6 +1772,7 @@ if err := settings.CheckExempt(policy, found); err != nil { // in cmd/floor's ru
 **B. A reason for each folder**
 
 - `crap.exempt`: a list of objects, each with `folder` and `reason`
+- `Policy.CrapExempt []Exemption`, with `type Exemption struct { Folder, Reason string }`
 
 ```
 { "crap": { "exempt": [ { "folder": "proofs", "reason": "Programs run by hand against a cluster." } ] } }
@@ -1692,6 +1783,7 @@ if err := settings.CheckExempt(policy, found); err != nil { // in cmd/floor's ru
 **C. No setting; a comment in each file** (expected to lose)
 
 - `//floor:exempt crap // <reason>` at the end of a file's `package` line
+- no field of `Policy`; `func ExemptFiles(m *repo.Module) (map[string]string, error)` in `suppress`, each exempt file with its reason
 
 ```
 package main //floor:exempt crap // run by hand against a cluster
@@ -1702,6 +1794,7 @@ package gen //floor:exempt crap // run by its author, in every file of tools/gen
 **D. A map from each folder to its reason**
 
 - `crap.exempt`: an object whose keys are folders and whose values are reasons
+- `Policy.CrapExempt map[string]string`
 
 ```
 { "crap": { "exempt": { "proofs": "Programs run by hand against a cluster." } } }
@@ -1784,6 +1877,12 @@ for _, d := range file.Decls {
 		// one finding
 	}
 }
+
+ast.Inspect(file, func(n ast.Node) bool { // again, for each function literal outside every declaration
+	lit, ok := n.(*ast.FuncLit)
+	// is lit outside every declaration? then find its blocks and score it as above
+	return true
+})
 ```
 
 Third design: not needed; option A leaves the caller only the choice of the outcome from the verdict.
@@ -1791,7 +1890,7 @@ Third design: not needed; option A leaves the caller only the choice of the outc
 | Criterion | A | B | C |
 |---|---|---|---|
 | Ease of use for the common caller | One call, then the outcome from three lists | One call, then a loop that decides the host case, the suppressions and the messages | The caller parses files and assigns blocks itself |
-| Interface size | 2 operations, 3 types | 3 operations, 2 types, and fields of `Function` the check reads | 3 operations, 1 type, and the syntax tree in the caller's hands |
+| Interface size | 2 operations, 4 types (`Input`, `Verdict`, `Finding`, `Counts`) and the alias `Place` | 3 operations, 2 types, and fields of `Function` the check reads | 3 operations, 1 type, and the syntax tree in the caller's hands |
 | Generality | One module with its profile, which is every use | The same | Any use, none of which exists |
 | Information hidden | The syntax tree, block positions, the difference between two Go releases, the formula, "5 branches or more", the host case, the messages | The syntax tree, block positions and the formula; "5 branches or more" and the host case leak to the check | Only the formula and the profile's text |
 | Implementation simplicity | More inside the package, all of it tested there | The check needs "5 branches or more" in three places | Less inside, and the hard part in the check |
@@ -1817,6 +1916,8 @@ if err != nil {
 	return Result{Outcome: Error, Note: "the suppressions could not be read", Text: []string{Printable(err.Error())}}
 }
 v, err := crap.Judge(crap.Input{ /* ... */ Nolint: places})
+
+places, err := suppress.Places(m, "crap") // a module with no such comment: an empty list and no error
 ```
 
 **B. The scan's result carries every name's places, and the command hands them on**
@@ -1873,6 +1974,8 @@ for _, folder := range policy.CrapExempt {
 }
 return report.Write(w, report.Input{Header: header, Run: results, Skipped: r.Skipped, CI: inCI(inv.env),
 	Dir: inv.dir, Ledger: l, Suppressions: counts, Exempt: exempt})
+
+report.Write(w, report.Input{ /* ... */ Exempt: nil}) // no entry, or the row off: the part is not printed
 ```
 
 **B. The check `crap` returns the entries in its own result**
@@ -1911,4 +2014,4 @@ Pick: A.
 Losers: B, because there would be no listing on a run that does not reach `crap`, such as `check lint` alone.
 Losers: C, because the order of the parts is `report`'s to know.
 
-Design delta: better, because the new check adds no field to `Check` or `Input` and no coupling between checks, the scoring sits whole in one package with two operations, and the functions the rule refuses are split; against that, the runner gains a rule and `ledger` loses the rule that a row holds findings or a run time and never both.
+Design delta: better, because the new check adds no field to `Check` or `Input` and hands no data between checks (`crap` lists `test` only to be stopped by it, with a note that `test`'s declaration gains), the scoring sits whole in one package with two operations, and the functions the rule refuses are split; against that, the runner gains a rule and `ledger` loses the rule that a row holds findings or a run time and never both.
