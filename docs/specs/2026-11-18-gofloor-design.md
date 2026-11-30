@@ -357,6 +357,10 @@ first adopter needs it; the limit of 30 is not a dial. Point 9: a coverage thres
 stays out, and a function's own score, which rests on its coverage, now gates. Point 11: a passing
 run can also list the folders that `floor.json` exempts from `crap`.
 
+On 2026-11-30 the maintainer gave the release that holds the check `crap` the number 0.2. It amends
+point 15: version 0.2 is that release, version 0.3 is the template for new projects, and version 0.4
+is the first real upgrade.
+
 A limit stated plainly: "loosening needs a written reason" makes a bypass visible, not
 impossible. An agent can always write a reason. Judging the reason stays with review.
 
@@ -1642,7 +1646,7 @@ To get in, it needs a row with all of these:
    report almost every case of each other, each alone only on a narrow case (section 9.5).
 4. Numbers from real code: for a lint row its findings on each of rollproof and the canary, for a
    row of another check its run time on each, and for a lint row a read sample that says how many
-   findings would be fixed (from 0.2 also on the template's sample program). The row `crap`
+   findings would be fixed (from 0.3 also on the template's sample program). The row `crap`
    holds all three: its findings, its run time and a read sample (the crap design, section 7.1).
 5. A failure message the literal author can act on.
 6. It is built through Go and runs on all three hosts, or the row says it runs in CI only and
@@ -1694,7 +1698,7 @@ test fails when the two differ. Another test fails when a pinned tool's toolchai
    harness's ledger without that row. For `build` the fixture is a `go vet` defect; a compile
    error is proven by proof 1 alone.
 3. **The clean module still passes.** One shared module without defects stays green with every
-   row on, and its `test` line reads `ok` or `gap`. In 0.2 it becomes the template's sample
+   row on, and its `test` line reads `ok` or `gap`. In 0.3 it becomes the template's sample
    program.
 
 Proof 2 accepts `ok` or `gap` for the check of every other row, and proof 3 for the `test` line;
@@ -1850,7 +1854,7 @@ An agent prepares it, and the maintainer approves or rejects it:
 
 - The version changes.
 - The proofs green on all six jobs.
-- Findings before and after on rollproof and the canary (from 0.2 also on the template's sample
+- Findings before and after on rollproof and the canary (from 0.3 also on the template's sample
   program), and how many the tools fix themselves.
 - Suppressions for each rule in the adopters.
 - Upkeep: the maintainer's time spent on each tool since the previous release, against the
@@ -1999,7 +2003,7 @@ Two limits:
    projects adopt.
 
 An upgrade that adds findings carries its own fixes in the same change. Whether that makes
-adopters put upgrades off is what 0.3 is for; if it does, the file of exempted old findings
+adopters put upgrades off is what 0.4 is for; if it does, the file of exempted old findings
 (section 2, point 6) is designed then. The folder exemption of `crap` is not that file, and is
 looser: it takes in every new function, where that file freezes old findings (the crap design,
 section 5.4).
@@ -2128,12 +2132,12 @@ repository its scheduled scan is on manual trigger (a manual run executes the sc
 | 3 | Publish the repository and tag a release candidate | Yes: it becomes public |
 | 4 | rollproof adopts | The amendment in the hosting repository (13.2) |
 | 5 | Release 0.1 with its evidence pack | Approval of the pack |
-| 6 | 0.2, the template for new projects; 0.3, the first real upgrade | Approval of each release's pack (9.6) |
+| 6 | 0.2, the check `crap`; 0.3, the template for new projects; 0.4, the first real upgrade | Approval of each release's pack (9.6) |
 
 ### 13.4 Conditions for version 1
 
 - rollproof and one new project have each taken two upgrades without hand repair. The new
-  project is the first real Go project the maintainer starts after 0.2. An upgrade is a move to
+  project is the first real Go project the maintainer starts after 0.3. An upgrade is a move to
   a newer minor release. Hand repair is any change in the adopter beyond the version line and
   what `go tool floor fix` writes.
 - The run on a Windows machine without administrator rights.
@@ -2142,7 +2146,7 @@ repository its scheduled scan is on manual trigger (a manual run executes the sc
   `GOSUMDB=off` blocks every Go toolchain but the host's own (apart from one exception for the
   proxy's own use, section 12).
 - How suppression counts arrive from adopters the maintainer cannot read is decided.
-- The decision on the file of exempted old findings, from what 0.3 showed. The folder exemption
+- The decision on the file of exempted old findings, from what 0.4 showed. The folder exemption
   of `crap` is not that file, and is looser: it takes in every new function, where that file
   freezes old findings (the crap design, section 5.4).
 
@@ -2256,7 +2260,7 @@ repository its scheduled scan is on manual trigger (a manual run executes the sc
 
 14. **Peak memory.** It is read from `syscall.Wait4` on Linux and macOS, with the unit measured and
     not assumed, and is not reported on Windows.
-15. **The template's step that renames the module**, for 0.2.
+15. **The template's step that renames the module**, for 0.3.
 16. **The first evidence pack has no previous release** to compare with.
 17. **The README and the licence file**, written with the first code. The README says that
     `GOSUMDB=off` blocks every Go toolchain but the host's own, unless `GOPROXY` is one
@@ -2351,7 +2355,7 @@ repository its scheduled scan is on manual trigger (a manual run executes the sc
   report and never gate, because some surviving mutants are equivalent to the original code.
   Fuzzing will run on a schedule for a fixed time; a crash fails that run, and the saved input
   then fails the ordinary tests.
-- The template for new projects (0.2).
+- The template for new projects (0.3).
 - Layers.
 - A git hook.
 - Severity as a dial. The Go vulnerability database assigns none.

@@ -26,7 +26,7 @@ holding that job's result and the toolchain it ran (section 9.4); from the proof
 ## Findings before and after
 
 For each lint rule, the findings before and after `fix` on the first adopter and on the canary (from
-0.2 also on the template's sample program): before `fix`, on each module of the first adopter and
+0.3 also on the template's sample program): before `fix`, on each module of the first adopter and
 their sum, and on the canary; after `fix`, on both; then the total, the count the tools fix
 themselves, and the read sample of the first ten findings; from `TestEvidenceFindings`, from the run
 after `fix` and from the canary's run.
