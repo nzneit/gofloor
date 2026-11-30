@@ -1,0 +1,111 @@
+package crap
+
+import (
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/nzneit/gofloor/internal/repo"
+)
+
+// moduleFile is one Go file of a module as read: its slash path from the
+// module's folder, from the root module's folder, and its absolute path; its
+// syntax tree with comments, or nil with the error when it does not parse.
+type moduleFile struct {
+	path, fromRoot, abs string
+	fset                *token.FileSet
+	file                *ast.File
+	parseErr            error
+}
+
+// readFiles reads and parses each of m's BuildFiles that is not a test file
+// and whose path from the root module's folder keep accepts, in BuildFiles
+// order. The error names a file that cannot be read; one that does not parse is
+// kept with its parseErr. Its read of a file repeats readBuildFile of
+// internal/suppress, so that a change to one is made to the other.
+func readFiles(m *repo.Module, keep func(fromRoot string) bool) ([]moduleFile, error) {
+	fset := token.NewFileSet()
+	var files []moduleFile
+	for _, p := range m.BuildFiles() {
+		fromRoot := path.Join(m.Path, p)
+		if strings.HasSuffix(p, "_test.go") || !keep(fromRoot) {
+			continue
+		}
+		abs := filepath.Join(m.Dir, filepath.FromSlash(p))
+		// Lstat asks what the entry itself is before the file is opened: a
+		// named pipe or any other kind is not read, since reading one might
+		// never return. A symbolic link is followed, as the Go command may
+		// build the regular file it names.
+		info, err := os.Lstat(abs)
+		if err != nil {
+			return nil, err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			if target, err := os.Stat(abs); err == nil {
+				info = target
+			} else {
+				// A link whose target cannot be examined is not judged for
+				// its kind: the read below gives the system's own error.
+				info = nil
+			}
+		}
+		if info != nil && !info.Mode().IsRegular() {
+			return nil, fmt.Errorf("%s: not a regular file", abs)
+		}
+		content, err := os.ReadFile(abs)
+		if err != nil {
+			return nil, err
+		}
+		f := moduleFile{path: p, fromRoot: fromRoot, abs: abs, fset: fset}
+		if tree, err := parser.ParseFile(fset, abs, content, parser.ParseComments); err != nil {
+			f.parseErr = err
+		} else {
+			f.file = tree
+		}
+		files = append(files, f)
+	}
+	return files, nil
+}
+
+// under reports whether the file at the slash path fromRoot lies below folder
+// at some depth, compared by whole path elements with exact case (5.4).
+func under(fromRoot, folder string) bool {
+	return strings.HasPrefix(fromRoot, folder+"/")
+}
+
+// directiveFiles gives the base names the //line and /*line directives of f
+// give, each once, as Go writes them into a profile (trial 17); f holds a
+// directive when the list is not empty (4.5).
+func directiveFiles(f *ast.File) []string {
+	var names []string
+	for _, g := range f.Comments {
+		for _, c := range g.List {
+			// In any column, as suppress reads a directive (V33).
+			name, ok := strings.CutPrefix(c.Text, "//line ")
+			if !ok {
+				name, ok = strings.CutPrefix(c.Text, "/*line ")
+				name = strings.TrimSuffix(name, "*/")
+			}
+			if !ok {
+				continue
+			}
+			// name:line or name:line:col; the name itself may hold a colon.
+			if i := strings.LastIndexByte(name, ':'); i >= 0 {
+				name = name[:i]
+			}
+			if i := strings.LastIndexByte(name, ':'); i >= 0 && digits(name[i+1:]) {
+				name = name[:i]
+			}
+			if base := path.Base(name); !slices.Contains(names, base) {
+				names = append(names, base)
+			}
+		}
+	}
+	return names
+}
