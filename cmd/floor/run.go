@@ -81,45 +81,9 @@ func archiveSource(inv invocation) osv.Source {
 // caches and Go's telemetry counters under the user's configuration folder. Its
 // commands are check, fix and init.
 func run(ctx context.Context, inv invocation) int {
-	w, l := inv.stdout, inv.ledger
-	var valid []string
-	for _, c := range checks.All() {
-		valid = append(valid, c.Name)
-	}
-	// The command line (C14): the usage goes with a missing or unknown command
-	// or flag before it and with any word after fix, not with an unknown
-	// argument of check.
-	switch {
-	case len(inv.args) == 0:
-		return report.WriteUsage(w, report.UsageAll, valid, "no command")
-	case strings.HasPrefix(inv.args[0], "-"):
-		return report.WriteUsage(w, report.UsageAll, valid, fmt.Sprintf("unknown flag %q", inv.args[0]))
-	case inv.args[0] == "fix" && len(inv.args) > 1:
-		return report.WriteUsage(w, report.UsageAll, valid, fmt.Sprintf("fix takes no argument: %q", inv.args[1]))
-	case inv.args[0] != "check" && inv.args[0] != "fix" && inv.args[0] != "init":
-		return report.WriteUsage(w, report.UsageAll, valid, fmt.Sprintf("unknown command %q", inv.args[0]))
-	}
-	fix := inv.args[0] == "fix"
-	initCmd := inv.args[0] == "init"
-	strict := false
-	if initCmd {
-		var cause string
-		if strict, cause = initCommandLine(inv.args[1:]); cause != "" {
-			return report.WriteUsage(w, report.UsageInit, valid, cause)
-		}
-	}
-	var selected []checks.Check
-	if !fix && !initCmd {
-		for _, a := range inv.args[1:] {
-			if strings.HasPrefix(a, "-") {
-				return report.WriteUsage(w, report.NoUsage, valid, fmt.Sprintf("unknown flag %q", a))
-			}
-		}
-		var err error
-		selected, err = checks.Select(checks.Enabled(l), inv.args[1:])
-		if err != nil {
-			return report.WriteUsage(w, report.NoUsage, valid, err.Error())
-		}
+	cmd, code, done := readCommandLine(inv)
+	if done {
+		return code
 	}
 
 	header := report.Header{Version: inv.version}
@@ -127,54 +91,145 @@ func run(ctx context.Context, inv invocation) int {
 	if err != nil {
 		// The error names a folder of the repository, or the one the command
 		// ran in; repo cannot import checks, so it is escaped here (P12).
-		return report.WriteError(w, header, checks.Printable(err.Error()))
+		return report.WriteError(inv.stdout, header, checks.Printable(err.Error()))
 	}
 	root := r.Modules[0]
-	if initCmd {
-		// A git root that cannot be found stops init before it writes anything;
-		// the system's error names a folder of the repository, so it is escaped
-		// here, and the command ends with exit 2 and no usage line.
-		gitRoot, ok, err := repo.GitRoot(root.Dir)
-		if err != nil {
-			return report.WriteUsage(w, report.NoUsage, valid, checks.Printable("the git root could not be found: "+err.Error()))
-		}
-		if !ok {
-			gitRoot = root.Dir
-		}
-		return report.WriteInit(w, scaffold.Init(root.Dir, gitRoot, inv.dir, strict))
+	if cmd.name == "init" {
+		return runInit(inv, root, cmd.strict)
 	}
 	// A root module that is refused, or whose go.mod cannot be read, has no
 	// toolchain in the header; the runner gives the cause on each of its checks.
 	if root.GoModErr == nil {
-		header.Toolchain = repo.ChooseToolchain(root.GoMod, l.SupportedGoReleases).Toolchain
+		header.Toolchain = repo.ChooseToolchain(root.GoMod, inv.ledger.SupportedGoReleases).Toolchain
 	}
 	policy, err := settings.Load(root.Dir)
 	if err != nil {
 		// A floor.json that cannot be read gives an error naming the root module's
 		// folder: the system's, or, for an entry that is not a regular file,
 		// gofloor's own; settings cannot import checks.
-		return report.WriteError(w, header, checks.Printable(err.Error()))
+		return report.WriteError(inv.stdout, header, checks.Printable(err.Error()))
 	}
 	header.Profile = policy.Profile
-	for _, m := range r.Modules[1:] {
-		if m.HasFloorJSON {
-			return report.WriteError(w, header, "floor.json in "+checks.Printable(m.Path)+" is not read; only the root module's floor.json is")
+	if cause := nestedFloorJSON(r); cause != "" {
+		return report.WriteError(inv.stdout, header, cause)
+	}
+	if cmd.name == "fix" {
+		return runFix(ctx, inv, header, r, policy)
+	}
+	return runCheck(ctx, inv, header, r, policy, cmd.selected)
+}
+
+// What the command line asks for: name is "check", "fix" or "init"; selected
+// is check's checks in run order, with the checks they need (checks.Select);
+// strict is init's --profile strict.
+type command struct {
+	name     string
+	selected []checks.Check
+	strict   bool
+}
+
+// Reads inv.args against the checks of inv.ledger (C14). done is true when it
+// refused the command line, and then it has written report.WriteUsage's lines
+// to inv.stdout and code is the exit code, 2; else cmd is what the line asks
+// for.
+func readCommandLine(inv invocation) (cmd command, code int, done bool) {
+	valid := checkNames()
+	// The command line (C14): the usage goes with a missing or unknown command
+	// or flag before it and with any word after fix, not with an unknown
+	// argument of check.
+	switch {
+	case len(inv.args) == 0:
+		return command{}, report.WriteUsage(inv.stdout, report.UsageAll, valid, "no command"), true
+	case strings.HasPrefix(inv.args[0], "-"):
+		return command{}, report.WriteUsage(inv.stdout, report.UsageAll, valid, fmt.Sprintf("unknown flag %q", inv.args[0])), true
+	case inv.args[0] == "fix" && len(inv.args) > 1:
+		return command{}, report.WriteUsage(inv.stdout, report.UsageAll, valid, fmt.Sprintf("fix takes no argument: %q", inv.args[1])), true
+	case inv.args[0] != "check" && inv.args[0] != "fix" && inv.args[0] != "init":
+		return command{}, report.WriteUsage(inv.stdout, report.UsageAll, valid, fmt.Sprintf("unknown command %q", inv.args[0])), true
+	}
+	fix := inv.args[0] == "fix"
+	initCmd := inv.args[0] == "init"
+	strict := false
+	if initCmd {
+		var cause string
+		if strict, cause = initCommandLine(inv.args[1:]); cause != "" {
+			return command{}, report.WriteUsage(inv.stdout, report.UsageInit, valid, cause), true
 		}
 	}
-	if fix {
-		// fix stops where check stops before its checks (J16), but for the count
-		// of suppressions, which is check's (W16).
-		results := runner.Fix(ctx, runner.Input{Repo: r, Checks: checks.Enabled(l), Shared: shared(inv, policy, root), Supported: l.SupportedGoReleases})
-		return report.WriteFix(w, report.Input{Header: header, Run: results, Skipped: r.Skipped, Dir: inv.dir, Ledger: l})
+	var selected []checks.Check
+	if !fix && !initCmd {
+		for _, a := range inv.args[1:] {
+			if strings.HasPrefix(a, "-") {
+				return command{}, report.WriteUsage(inv.stdout, report.NoUsage, valid, fmt.Sprintf("unknown flag %q", a)), true
+			}
+		}
+		var err error
+		selected, err = checks.Select(checks.Enabled(inv.ledger), inv.args[1:])
+		if err != nil {
+			return command{}, report.WriteUsage(inv.stdout, report.NoUsage, valid, err.Error()), true
+		}
 	}
+	cmd = command{name: inv.args[0], selected: selected, strict: strict}
+	return cmd, 0, false
+}
+
+// The names of checks.All(), in order, for the usage's line of valid checks.
+func checkNames() []string {
+	var valid []string
+	for _, c := range checks.All() {
+		valid = append(valid, c.Name)
+	}
+	return valid
+}
+
+// The command init in the root module root: the git root, or the stop with
+// exit code 2 when it cannot be found, then scaffold.Init and its lines.
+func runInit(inv invocation, root *repo.Module, strict bool) int {
+	// A git root that cannot be found stops init before it writes anything;
+	// the system's error names a folder of the repository, so it is escaped
+	// here, and the command ends with exit 2 and no usage line.
+	gitRoot, ok, err := repo.GitRoot(root.Dir)
+	if err != nil {
+		return report.WriteUsage(inv.stdout, report.NoUsage, checkNames(), checks.Printable("the git root could not be found: "+err.Error()))
+	}
+	if !ok {
+		gitRoot = root.Dir
+	}
+	return report.WriteInit(inv.stdout, scaffold.Init(root.Dir, gitRoot, inv.dir, strict))
+}
+
+// The cause that stops check and fix when a module other than the root holds
+// a floor.json, its path escaped; empty when none does (0.1 design, 5, rule 7).
+func nestedFloorJSON(r *repo.Repo) string {
+	for _, m := range r.Modules[1:] {
+		if m.HasFloorJSON {
+			return "floor.json in " + checks.Printable(m.Path) + " is not read; only the root module's floor.json is"
+		}
+	}
+	return ""
+}
+
+// The command fix, once the settings are read and accepted: each check's Fix,
+// every module, and WriteFix's lines and exit code.
+func runFix(ctx context.Context, inv invocation, header report.Header, r *repo.Repo, policy settings.Policy) int {
+	// fix stops where check stops before its checks (J16), but for the count
+	// of suppressions, which is check's (W16).
+	results := runner.Fix(ctx, runner.Input{Repo: r, Checks: checks.Enabled(inv.ledger), Shared: shared(inv, policy, r.Modules[0]), Supported: inv.ledger.SupportedGoReleases})
+	return report.WriteFix(inv.stdout, report.Input{Header: header, Run: results, Skipped: r.Skipped, Dir: inv.dir, Ledger: inv.ledger})
+}
+
+// The command check, once the settings are read and accepted: the count of
+// suppressions over every module, which stops the run on an error, then the
+// runner and report.Write.
+func runCheck(ctx context.Context, inv invocation, header report.Header, r *repo.Repo, policy settings.Policy, selected []checks.Check) int {
 	// Every module is scanned whatever checks are named, so that the count
 	// is on every run; a count that left a file out would be wrong, so an
 	// error stops the run before the checks (7, rule 7; W16).
 	counts := map[string]int{}
 	for _, m := range r.Modules {
-		res, err := suppress.Scan(m, l)
+		res, err := suppress.Scan(m, inv.ledger)
 		if err != nil {
-			return report.WriteError(w, header, "suppressions could not be counted: "+checks.Printable(err.Error()))
+			return report.WriteError(inv.stdout, header, "suppressions could not be counted: "+checks.Printable(err.Error()))
 		}
 		for name, n := range res.Counts {
 			counts[name] += n
@@ -184,16 +239,16 @@ func run(ctx context.Context, inv invocation) int {
 	results := runner.Run(ctx, runner.Input{
 		Repo:      r,
 		Checks:    selected,
-		Shared:    shared(inv, policy, root),
-		Supported: l.SupportedGoReleases,
+		Shared:    shared(inv, policy, r.Modules[0]),
+		Supported: inv.ledger.SupportedGoReleases,
 	})
-	return report.Write(w, report.Input{
+	return report.Write(inv.stdout, report.Input{
 		Header:       header,
 		Run:          results,
 		Skipped:      r.Skipped,
 		CI:           inCI(inv.env),
 		Dir:          inv.dir,
-		Ledger:       l,
+		Ledger:       inv.ledger,
 		Suppressions: counts,
 	})
 }
