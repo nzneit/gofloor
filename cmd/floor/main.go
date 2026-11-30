@@ -15,6 +15,7 @@ package main
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime/debug"
@@ -25,12 +26,23 @@ import (
 	"github.com/nzneit/gofloor/internal/report"
 )
 
-// The public OSV archive for Go (6.4, Data), which main gives every run.
+// The public OSV archive for Go (6.4, Data), which realMain gives every run.
 // No test the gate runs gives a run this address: only tests behind a build
 // tag do, and they need the network.
 const osvAddress = "https://osv-vulnerabilities.storage.googleapis.com/Go/all.zip"
 
+// Runs realMain on the command line after the program's name and on standard
+// output, and exits with its code; it holds no other statement (section 8).
 func main() {
+	os.Exit(realMain(os.Args[1:], os.Stdout))
+}
+
+// main's whole work, for a test to call: the build's version, the folder the
+// command runs in, the user's cache folder and the tools' folder, then run with
+// args, the machine's environment, stdout, real processes, the public archive
+// and database, and the real clock; returns run's exit code, or 2 after
+// writing the error, escaped, when the folder it runs in cannot be read (P12).
+func realMain(args []string, stdout io.Writer) int {
 	version := "(devel)"
 	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
 		version = info.Main.Version
@@ -39,18 +51,18 @@ func main() {
 	if err != nil {
 		// The error can name a folder, whose name the repository may set
 		// (P12); no test can make os.Getwd fail.
-		os.Exit(report.WriteError(os.Stdout, report.Header{Version: version}, checks.Printable(err.Error())))
+		return report.WriteError(stdout, report.Header{Version: version}, checks.Printable(err.Error()))
 	}
 	cacheDir, cacheDirErr := cacheFolder(os.UserCacheDir())
 	toolsDir := ""
 	if cacheDirErr == nil {
 		toolsDir = toolsFolder(cacheDir)
 	}
-	os.Exit(run(context.Background(), invocation{
-		args:        os.Args[1:],
+	return run(context.Background(), invocation{
+		args:        args,
 		dir:         dir,
 		env:         os.Environ(),
-		stdout:      os.Stdout,
+		stdout:      stdout,
 		ledger:      ledger.Embedded(),
 		version:     version,
 		cacheDir:    cacheDir,
@@ -60,7 +72,7 @@ func main() {
 		toolsDir:    toolsDir,
 		vulnDB:      checks.GoVulnDB,
 		dates:       checks.GoListDate,
-	}))
+	})
 }
 
 // userAgent is the User-Agent of the archive's requests: gofloor/<version>

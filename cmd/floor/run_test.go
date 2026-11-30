@@ -264,6 +264,22 @@ func TestRunFromASubfolder(t *testing.T) {
 	}
 }
 
+// TestRealMainRunsTheCommandLine: realMain is main's work but the exit. Given the unknown command
+// fx it returns 2 and ends its output with the Result line, which shows that its arguments reach
+// run, that its output goes to stdout and that its exit code is run's; it writes nothing in the
+// folder it runs in.
+func TestRealMainRunsTheCommandLine(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	var out strings.Builder
+	if code := realMain([]string{"fx"}, &out); code != 2 || lastLine(out.String()) != `Result: ERROR (unknown command "fx")` {
+		t.Fatalf("code %d, output:\n%s", code, out.String())
+	}
+	if tree := floortest.Tree(t, dir); len(tree) != 1 {
+		t.Errorf("realMain wrote in the folder it ran in: %q", slices.Sorted(maps.Keys(tree)))
+	}
+}
+
 func TestUserAgent(t *testing.T) {
 	for version, want := range map[string]string{"v0.1.0": "gofloor/v0.1.0", "(devel)": "gofloor/devel", "": "gofloor/devel"} {
 		if got := userAgent(version); got != want {
