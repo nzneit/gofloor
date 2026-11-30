@@ -634,7 +634,8 @@ func TestFixFetchesNothing(t *testing.T) {
 	}
 }
 
-// TestACheckIsNotRunWhenACheckItListsWasNotRun: for each note of a test not run, crap is not run with it (5.5).
+// TestACheckIsNotRunWhenACheckItListsWasNotRun: for each note of a test not run, crap is not run
+// with it (the crap design's 5.5).
 func TestACheckIsNotRunWhenACheckItListsWasNotRun(t *testing.T) {
 	for note, outs := range map[string]map[string]checks.Outcome{
 		checks.NoPackages:          nil,

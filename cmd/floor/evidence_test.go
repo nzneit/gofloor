@@ -480,7 +480,7 @@ var crapNote = regexp.MustCompile(`^([0-9]+) findings?(?:;|$)`)
 // TestEvidenceCrap, behind the tag evidence: one run of check crap on the copy
 // FLOOR_EVIDENCE_REPO names; per module the crap line's note, the findings of the rows crap and
 // nolintlint under the check and their sum; then each module's first ten findings as file:line
-// and message, for the read sample (7.1; V24).
+// and message, for the read sample (the crap design's 7.1; V24).
 func TestEvidenceCrap(t *testing.T) {
 	dir := evidenceRepo(t)
 	name := evidenceName(t)

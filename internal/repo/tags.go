@@ -119,9 +119,8 @@ func DiscoverTags(m *Module, toolchain string) (TagPlan, error) {
 }
 
 // discoveredTags returns the discovered tags: those that j does not judge and
-// that the build line of a file whose name allows Target names.
+// that the build line of a file whose name allows Target names (M5).
 func discoveredTags(files []*goFile, j judge) map[string]bool {
-	// The tags that the considered files name and that are not judged (M5).
 	discovered := map[string]bool{}
 	for _, f := range files {
 		if excludesTarget(f.name) {
@@ -142,8 +141,6 @@ func discoveredTags(files []*goFile, j judge) map[string]bool {
 // the cap's, for the first such line that names more than maxTagsInALine
 // discovered tags.
 func candidateSets(files []*goFile, discovered map[string]bool, j judge) (map[string][]string, error) {
-	// One set for each distinct constraint that names a discovered tag, and the
-	// empty set, merged by their text.
 	candidates := map[string][]string{"": {}}
 	seen := map[string]bool{}
 	for _, f := range files {
@@ -260,11 +257,12 @@ func compilesOf(sets [][]string, files []*goFile, j judge) map[string][]int {
 }
 
 // Untagged gives the sorted slash paths, from the module's folder, of the files
-// the floor's build compiles: each file of Compiles that is not a test file and
-// whose first set is Sets[0] while Sets[0] is the empty set; a file Go cannot
-// judge, such as one whose build line does not parse, is among them. Nil when
-// no file compiles with no tag. Reads no file.
+// the floor's build compiles with no tag, test files left out; a file Go
+// cannot judge, such as one whose build line does not parse, is among them.
+// Nil when no file compiles with no tag. Reads no file.
 func (p TagPlan) Untagged() []string {
+	// The empty set is Sets[0] when some file compiles under it, and Compiles
+	// lists a file's sets in the order of Sets, so such a file's first set is 0.
 	if len(p.Sets) == 0 || len(p.Sets[0]) != 0 {
 		return nil
 	}

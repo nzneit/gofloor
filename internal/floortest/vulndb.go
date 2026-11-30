@@ -150,9 +150,6 @@ func readAdvisory(tb testing.TB, src, name string) (adv advisory, data []byte, m
 // highest fix.
 func highestFixes(tb testing.TB, name string, adv advisory) (order []string, fixed map[string]string) {
 	tb.Helper()
-	// One entry for each module the advisory names, with the last fixed
-	// event of all that module's ranges, which the checks below make its
-	// highest fix.
 	fixed = map[string]string{}
 	for _, a := range adv.Affected {
 		path := a.Package.Name

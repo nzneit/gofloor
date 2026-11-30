@@ -73,7 +73,7 @@ const (
 // regular expression; nothing else stops it, and a file that does not parse is
 // still read for its comments. While l holds a row of the check crap, a
 // suppression may name crap as it names a lint rule; without that row crap is
-// not a rule (5.3).
+// not a rule (the crap design's 5.3).
 func Scan(m *repo.Module, l *ledger.Ledger) (Result, error) {
 	j, err := newJudge(l)
 	if err != nil {
@@ -134,8 +134,7 @@ func readBuildFile(name string) ([]byte, error) {
 		} else {
 			// A link whose target cannot be examined is not judged for its
 			// kind, as repo treats a file it cannot judge: the read below
-			// gives the system's own error for it, as it did before the
-			// scan asked what kind the entry is.
+			// gives the system's own error for it.
 			info = nil
 		}
 	}

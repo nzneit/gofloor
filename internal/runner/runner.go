@@ -231,9 +231,9 @@ func stoppedModule(p *prepared, cs []checks.Check) ModuleRun {
 
 // stoppedBy gives the note that keeps c from running, and whether there is
 // one: that of the earliest check in run order that c.After lists and that
-// gave Fail, its StopNote, or was not run, its own Note (5.5). done holds the
-// results of the checks before c, in the order of all; a listed check not in
-// done is passed over, as a switched-off check must be.
+// gave Fail, its StopNote, or was not run, its own Note (the crap design's
+// 5.5). done holds the results of the checks before c, in the order of all; a
+// listed check not in done is passed over, as a switched-off check must be.
 func stoppedBy(c checks.Check, all []checks.Check, done []CheckRun) (string, bool) {
 	for i, d := range done {
 		if !slices.Contains(c.After, d.Name) {

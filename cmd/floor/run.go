@@ -117,7 +117,8 @@ func run(ctx context.Context, inv invocation) int {
 		return report.WriteError(inv.stdout, header, cause)
 	}
 	// An entry of crap.exempt is checked on check and on fix alike, whatever
-	// the ledger holds, so that it does not outlive its folder (5.4).
+	// the ledger holds, so that it does not outlive its folder (the crap
+	// design's 5.4).
 	if err := settings.CheckExempt(policy, foundFiles(r)); err != nil {
 		return report.WriteError(inv.stdout, header, checks.Printable(err.Error()))
 	}
@@ -275,7 +276,9 @@ func runFix(ctx context.Context, inv invocation, header report.Header, r *repo.R
 func runCheck(ctx context.Context, inv invocation, header report.Header, r *repo.Repo, policy settings.Policy, selected []checks.Check) int {
 	// The exempt units are counted before the suppressions, from the files
 	// alone and whatever checks are named, so that the listing is on every
-	// run; with the row crap off there is no listing (5.4; V14).
+	// run; a count that left a file out would be wrong, so an error stops the
+	// run before the checks. With the row crap off there is no listing (the
+	// crap design's 5.4; V14).
 	var exempt []report.Exemption
 	if inv.ledger.HasCheck("crap") {
 		var err error

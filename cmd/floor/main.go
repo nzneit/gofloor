@@ -34,8 +34,8 @@ import (
 const osvAddress = "https://osv-vulnerabilities.storage.googleapis.com/Go/all.zip"
 
 // main runs realMain on the command line after the program's name and on
-// standard output, and exits with its code; it holds no other statement
-// (section 8).
+// standard output, and exits with its code; it holds no other statement (the
+// crap design's section 8).
 func main() {
 	os.Exit(realMain(os.Args[1:], os.Stdout))
 }

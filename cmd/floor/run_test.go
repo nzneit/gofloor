@@ -908,7 +908,7 @@ func TestNoListingWithTheRowOff(t *testing.T) {
 // search (0.1 design, 5, rule 7), or a folder whose only Go file has a name that begins with _,
 // which the Go command does not build, is refused on check and fix, though a Go file that is not a
 // test file lies below it, since the entry check is given only the files the search found that
-// the Go command may build (5.4).
+// the Go command may build (the crap design's 5.4).
 func TestTheEntryCheckLeavesOutFoldersNotSearched(t *testing.T) {
 	for _, file := range []string{"testdata/x.go", "vendor/x.go", "_tools/x.go", ".tools/x.go", "gen/_x.go"} {
 		folder := path.Dir(file)

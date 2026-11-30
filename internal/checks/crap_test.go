@@ -512,7 +512,8 @@ func TestCrapNoteInFull(t *testing.T) {
 	}
 }
 
-// TestCrapErrorsOfJudgeAndPlaces: each cause comes from the operation, in its own task's words (V27).
+// TestCrapErrorsOfJudgeAndPlaces: the check gives the error of Judge and of Places as each words
+// it, escaped (V27).
 func TestCrapErrorsOfJudgeAndPlaces(t *testing.T) {
 	in := crapModule(t, repo.Target)
 	var cause error

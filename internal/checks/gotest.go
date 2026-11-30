@@ -128,8 +128,6 @@ type testPlan struct {
 // the plain run when there is no first run and the plain run would start, else
 // for the first run; its text names the error, escaped (R8, point 4; X18).
 func seedError(hp repo.HostPlan, err error) Result {
-	// The result names the plain run when there is no first run and the
-	// plain run would start, and the first run otherwise (R8, point 4).
 	name := testCommand
 	if hp.Packages == 0 && len(hp.Plain) != 0 {
 		name = secondCommand
@@ -146,10 +144,8 @@ func seedError(hp repo.HostPlan, err error) Result {
 // race gap (R7).
 func (p testPlan) withoutRuns() Result {
 	note := testNoteParts{host: p.in.Host, seed: p.seed, leftFiles: p.hp.LeftFiles, raceOrCgoFiles: p.hp.RaceOrCgoFiles}
-	// No test runs, so the race gap is not named; the gaps of the test files
-	// that no run reaches are named beside the host gap (R7). The host gap
-	// always has a package to name here: with Left empty too, test returned no
-	// packages before it called this.
+	// The host gap always has a package to name here: with Left empty too, test
+	// returned no packages before it called this.
 	note.notBuilt = len(p.hp.Left)
 	gap := append([]string{hostGap(p.in.Host, len(p.hp.Left))}, testFileGaps(p.in.Host, p.hp)...)
 	return Result{Outcome: Gap, Note: testNote(note), Gap: strings.Join(gap, "; ")}
@@ -229,9 +225,8 @@ func (p testPlan) gaps(runs []testRun) (gap string, notBuilt int) {
 func (p testPlan) readings(runs []testRun) (all failures, second *Result) {
 	// A run that could not run gives the note no counts (N6).
 	var ran []failures
-	// second is the result of the run without the race detector and cgo, the
-	// second or the one plain run, when it could not run; nil otherwise. Only
-	// that run can be one that could not run here.
+	// Only the second of two runs can be one that could not run here: test
+	// returns before it calls this when the first run it started could not run.
 	for _, r := range runs {
 		if r.failed != nil {
 			second = r.failed

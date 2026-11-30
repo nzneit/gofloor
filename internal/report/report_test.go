@@ -997,14 +997,16 @@ func TestWriteFixNamesEachCheckOnce(t *testing.T) {
 	}
 }
 
-// proofs is the spec's example entry, and proofsLines its three lines in the listing (5.4).
+// proofs is the spec's example entry, and proofsLines its three lines in the listing (the crap
+// design's 5.4).
 var proofs = Exemption{Folder: "proofs", Functions: 354, Reason: "Programs run by hand against a cluster."}
 
 const proofsLines = "  crap: 354 functions in proofs are exempt\n" +
 	"    Reason: Programs run by hand against a cluster.\n" +
 	"    Left unchecked: whether tests run the branches of those functions.\n"
 
-// TestTheExemptListing: after the unverified entries, one entry per folder in order, no module path (5.4; V17).
+// TestTheExemptListing: after the unverified entries, one entry per folder in order, no module
+// path (the crap design's 5.4; V17).
 func TestTheExemptListing(t *testing.T) {
 	unv := checks.Result{Outcome: checks.Unverified, Allowed: []string{"a", "Reason: r", "Left unchecked: u"}}
 	cr := func(r checks.Result) []runner.CheckRun { return []runner.CheckRun{{Name: "compromised", Result: r}} }
@@ -1062,7 +1064,8 @@ func TestTheExemptListingIsEscaped(t *testing.T) {
 	}
 }
 
-// TestAGapOfCrapInCI: a gap of crap is exit code 2 in CI and 0 outside it; the listing prints in both (5.6).
+// TestAGapOfCrapInCI: a gap of crap is exit code 2 in CI and 0 outside it; the listing prints in
+// both (the crap design's 5.6).
 func TestAGapOfCrapInCI(t *testing.T) {
 	gap := checks.Result{Outcome: checks.Gap, Gap: "1 function of 5 branches or more was not measured on this host (darwin/arm64)"}
 	run := one([]string{"test", "crap"}, []checks.Result{{}, gap}, []time.Duration{0, 0})
@@ -1081,7 +1084,8 @@ func TestAGapOfCrapInCI(t *testing.T) {
 	}
 }
 
-// TestTheExemptListingWhateverTheOutcome: no outcome of crap hides the listing (5.4, 5.6).
+// TestTheExemptListingWhateverTheOutcome: no outcome of crap hides the listing (the crap design's
+// 5.4, 5.6).
 func TestTheExemptListingWhateverTheOutcome(t *testing.T) {
 	for _, o := range []checks.Outcome{checks.OK, checks.Fail, checks.NotRun, checks.Error} {
 		var b strings.Builder

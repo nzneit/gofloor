@@ -230,15 +230,12 @@ func unmeasured(in Input, fs []crap.Finding) (lines []string, entry string) {
 // withoutBuilds writes, beside the profile at profile, a copy of it without
 // the block lines of the files of the packages in builds, the import paths of
 // the packages whose build failed in the measuring run, and gives the copy's
-// path. Off the target such a package was not measured on this host, which is
-// the gap of 4.5 (6.1), but the test binaries of the other packages still name
-// its files, with whatever count each wrote for its blocks, so Judge would
-// grade its units on counts that are no measurement of them. A line's file
-// name is read up to its last colon, since a file name can hold spaces and
-// colons and the span after it holds neither; the line goes when the import
-// path before the file's base name is one of builds, as a whole. Any other
-// line, the mode line among them, is copied as it is, for Judge to read.
-// The error is the system's, from reading the profile or writing the copy.
+// path; every other line, the mode line among them, is copied as it is. Off the
+// target such a package was not measured on this host, which is the gap of 4.5
+// (6.1), but the test binaries of the other packages still name its files, with
+// whatever count each wrote for its blocks, so Judge would grade its units on
+// counts that are no measurement of them. The error is the system's, from
+// reading the profile or writing the copy.
 func withoutBuilds(profile string, builds map[string]bool) (copied string, err error) {
 	src, err := os.Open(profile)
 	if err != nil {
@@ -259,6 +256,10 @@ func withoutBuilds(profile string, builds map[string]bool) (copied string, err e
 	r, w := bufio.NewReader(src), bufio.NewWriter(dst)
 	for {
 		line, rerr := r.ReadString('\n')
+		// A line's file name is read up to its last colon, since a file name can
+		// hold spaces and colons and the span after it holds neither; the line goes
+		// when the import path before the file's base name is one of builds, as a
+		// whole.
 		if i := strings.LastIndex(line, ":"); i < 0 || !builds[path.Dir(line[:i])] {
 			if _, werr := w.WriteString(line); werr != nil {
 				return "", werr

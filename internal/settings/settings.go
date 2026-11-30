@@ -157,10 +157,10 @@ func applyCrap(p *Policy, base Policy, values map[string]json.RawMessage) ([]str
 
 // Parse returns the policy that the content of a floor.json gives. It reads the
 // object crap, with the keys exempt and reason: exempt is a list of entries in
-// the form of 5.4, none twice and none inside another, and an entry needs the
-// reason; each refusal is a message of V15. Every error message begins
-// "floor.json: " and names the key at fault, or says what is wrong where no key
-// is at fault (not valid JSON, not one object, text after it).
+// the form of the crap design's 5.4, none twice and none inside another, and an
+// entry needs the reason; each refusal is a message of V15. Every error message
+// begins "floor.json: " and names the key at fault, or says what is wrong where
+// no key is at fault (not valid JSON, not one object, text after it).
 func Parse(data []byte) (Policy, error) {
 	topKeys := []string{"profile"}
 	for _, o := range objects {

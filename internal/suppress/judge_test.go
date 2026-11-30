@@ -397,8 +397,8 @@ func TestSuppressionsAtALineEndAndGeneratedLines(t *testing.T) {
 }
 
 // TestTheNameCrapWithTheRowOnAndOff: crap is a rule while the ledger holds its row, and only then
-// (5.3; V29). The "on" half uses the embedded ledger, so that it holds that the shipped row turns
-// the name on; the "off" half takes the row out with Without("crap") (V3).
+// (the crap design's 5.3; V29). The "on" half uses the embedded ledger, so that it holds that the
+// shipped row turns the name on; the "off" half takes the row out with Without("crap") (V3).
 func TestTheNameCrapWithTheRowOnAndOff(t *testing.T) {
 	on := ledger.Embedded()
 	m := load(t, map[string]string{"f.go": "package p\n\nimport \"os\"\n\nfunc F() {\n" +

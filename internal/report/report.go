@@ -37,7 +37,7 @@ type Header struct {
 // each name over the whole run (7, rule 7); nil is a count of none, and the
 // line "Suppressions in this repo: 0" is printed for it too. Exempt: the
 // entries to list under "Not verified, allowed by floor.json" in this order,
-// whatever the results; nil lists none (5.4).
+// whatever the results; nil lists none (the crap design's 5.4).
 type Input struct {
 	Header       Header
 	Run          runner.Results
@@ -51,7 +51,7 @@ type Input struct {
 
 // Exemption is one entry of crap.exempt as the listing prints it: the folder as
 // floor.json gives it, the units at or below it summed over every module, and
-// the reason of the object crap (5.4).
+// the reason of the object crap (the crap design's 5.4).
 type Exemption struct {
 	Folder    string
 	Functions int
