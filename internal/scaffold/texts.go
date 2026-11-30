@@ -5,6 +5,9 @@ import "strings"
 // The four texts of "Fixed texts"; the copies gofloor's own tree carries are
 // held by `TestTheOwnFilesAreWhatInitWrites`.
 const (
+	// AgentsMD is the instruction file init writes: the floor's items, with the
+	// item of the check crap from "Fixed texts" as its last item, each line as
+	// given (section 9; V21).
 	AgentsMD = "## Quality floor\n" +
 		"Before every commit, run `go tool floor check` and make it pass.\n" +
 		"- Run `go tool floor fix` first. It tidies `go.mod` and `go.sum` and formats the code.\n" +
@@ -14,7 +17,10 @@ const (
 		"- Exit code 2 means the check could not run. Do not change code to fix it.\n" +
 		"  Report the output.\n" +
 		"- If `go tool floor check` prints no `Result:` line, it did not start. Do not change\n" +
-		"  code to fix it. Report the output.\n"
+		"  code to fix it. Report the output.\n" +
+		"- `crap` names a function with too many branches for the share of it that tests\n" +
+		"  run. Add tests that run those branches and check their results, or split the\n" +
+		"  function. From 30 branches, split it.\n"
 	ClaudeMD      = "@AGENTS.md\n"
 	GitAttributes = "* text=auto eol=lf\n"
 	FloorJSON     = "{\n  \"profile\": \"strict\"\n}\n"

@@ -7,7 +7,7 @@ promise of support to anyone. It is licensed under the Apache License 2.0; see `
 
 ## What it checks
 
-`go tool floor check` runs six checks, in this order:
+`go tool floor check` runs seven checks, in this order:
 
 | Check | What it verifies |
 | --- | --- |
@@ -17,9 +17,11 @@ promise of support to anyone. It is licensed under the Apache License 2.0; see `
 | `lint` | Formatting and the fixed rule set. |
 | `vulnerabilities` | No dependency and no package of the standard library has a known vulnerability that counts for the profile, has a published fix and is past the profile's grace period. |
 | `test` | The tests pass with the race detector and, where files differ, without it and cgo, in a shuffled order that is the same for the same code. |
+| `crap` | No function scores 30 or higher by the published CRAP formula, from its branches and the share of its statements that a test run of gofloor's own ran; from 30 branches no test clears a function, only a split. |
 
 The rules behind the checks, with their numbers on real repositories, are in
-[`docs/ledger.md`](docs/ledger.md).
+[`docs/ledger.md`](docs/ledger.md). A finding of `crap` is silenced by `//nolint:crap // <reason>`
+at the end of the line the finding names.
 
 ## How to start
 
@@ -48,6 +50,9 @@ files and prints the two repository files to place at the root, with the working
 - `vulnerabilities.grace_days` and `vulnerabilities.counts` override the profile's two dials. A
   value looser than its profile needs a `reason` in the same object, or the run exits 2.
 - `compromised.allow_unverified` is described under "The day the OSV archive breaks".
+- `crap.exempt` lists folders, from the root module's folder, whose functions `crap` does not judge.
+  It needs a `reason`, and every run of `check` that reaches the checks lists each folder with its
+  number of functions.
 - The schedule is not a setting. It is the `cron` line of `.github/workflows/floor.yml`: an adopter
   who wants another frequency edits that line, and one who changes the profile changes it too.
 
