@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/nzneit/gofloor/internal/ledger"
+	"github.com/nzneit/gofloor/internal/repo"
 	"github.com/nzneit/gofloor/internal/suppress"
 	"github.com/nzneit/gofloor/internal/tools"
 )
@@ -106,35 +107,84 @@ func lint(ctx context.Context, in Input) Result {
 	if k := len(setup.scan.Generated); k != 0 {
 		generated = fmt.Sprintf("%d generated %s not linted", k, plural(k, "file", "files"))
 	}
-	note := func(first string) string {
-		if generated == "" {
-			return first
-		}
-		return first + "; " + generated
+
+	runs, notHad, stop := lintRunSets(ctx, in, setup)
+	if stop {
+		return Result{Outcome: Error, Note: lintNote(lintNotHad, generated), Text: notHad}
+	}
+	runs.keepUnused(in.Tags)
+	for _, f := range setup.scan.Findings {
+		runs.add("nolintlint", Finding{File: f.File, Line: f.Line, Col: f.Col, Message: suppressionMessage(f)})
 	}
 
+	groups, count, fixable := lintGroups(in.Ledger.Rows, runs.found)
+	var text []string
+	if len(runs.failed) != 0 {
+		last := "The tool is in " + Printable(in.Tools.Folder(in.Go, setup.tool)) + "; removing that folder makes the next run build it again."
+		for _, lines := range runs.failed {
+			text = append(append(text, lines...), last)
+		}
+	}
+	switch {
+	case count != 0:
+		n := fmt.Sprintf("%d %s", count, plural(count, "finding", "findings"))
+		if fixable != 0 {
+			n += fmt.Sprintf(", %d fixable with: go tool floor fix", fixable)
+		}
+		return Result{Outcome: Fail, Note: lintNote(n, generated), Groups: groups, Text: text}
+	case text != nil:
+		return Result{Outcome: Error, Note: lintNote(lintNotRun, generated), Text: text}
+	}
+	return Result{Outcome: OK, Note: generated}
+}
+
+// lintNote gives lint's note: first, then the count of generated files if any.
+func lintNote(first, generated string) string {
+	if generated == "" {
+		return first
+	}
+	return first + "; " + generated
+}
+
+// lintRuns is what lint gathers from its runs of golangci-lint.
+type lintRuns struct {
+	found    map[string][]Finding // by rule
+	seen     map[string]map[Finding]bool
+	read     []bool // the sets whose run was read
+	reported map[unusedReport]map[int]bool
+	first    map[unusedReport]Finding
+	failed   [][]string // the text of each run that could not run
+}
+
+// add keeps f as a finding of rule, unless it is kept already.
+func (r *lintRuns) add(rule string, f Finding) {
+	if r.seen[rule] == nil {
+		r.seen[rule] = map[Finding]bool{}
+	}
+	// A finding that several tag sets show is kept once (5, rule 3).
+	if !r.seen[rule][f] {
+		r.seen[rule][f] = true
+		r.found[rule] = append(r.found[rule], f)
+	}
+}
+
+// lintRunSets gives what golangci-lint's runs, one for each tag set, gathered;
+// or stop true and the tool's error text when it could not be had before a run
+// was read and the scan found nothing.
+func lintRunSets(ctx context.Context, in Input, setup lintSetup) (runs *lintRuns, notHad []string, stop bool) {
 	rules := map[string]bool{}
 	for _, r := range in.Ledger.Rows {
 		if r.Check == "lint" {
 			rules[r.Rule] = true
 		}
 	}
-	found := map[string][]Finding{} // by rule
-	seen := map[string]map[Finding]bool{}
-	add := func(rule string, f Finding) {
-		if seen[rule] == nil {
-			seen[rule] = map[Finding]bool{}
-		}
-		// A finding that several tag sets show is kept once (5, rule 3).
-		if !seen[rule][f] {
-			seen[rule][f] = true
-			found[rule] = append(found[rule], f)
-		}
+	runs = &lintRuns{
+		found:    map[string][]Finding{},
+		seen:     map[string]map[Finding]bool{},
+		read:     make([]bool, len(in.Tags.Sets)),
+		reported: map[unusedReport]map[int]bool{},
+		first:    map[unusedReport]Finding{},
 	}
-	read := make([]bool, len(in.Tags.Sets)) // the sets whose run was read
-	reported := map[unusedReport]map[int]bool{}
-	first := map[unusedReport]Finding{}
-	var failed [][]string // the text of each run that could not run
 	for i, set := range in.Tags.Sets {
 		command := "golangci-lint run"
 		args := []string{"run", "--config", setup.config}
@@ -147,56 +197,62 @@ func lint(ctx context.Context, in Input) Result {
 		if err != nil {
 			// A tool that could not be had after a set was read or a finding exists is
 			// shown beside the findings, as a run that could not run is (5, rule
-			// 10); with neither, no finding is lost, and it ends the check.
-			if !slices.Contains(read, true) && len(setup.scan.Findings) == 0 {
-				return Result{Outcome: Error, Note: note(lintNotHad), Text: GoCommandText(strings.Split(err.Error(), "\n"))}
+			// 10); with neither, no finding is lost, and lint then ends the check.
+			if !slices.Contains(runs.read, true) && len(setup.scan.Findings) == 0 {
+				return nil, GoCommandText(strings.Split(err.Error(), "\n")), true
 			}
-			failed = append(failed, GoCommandText(strings.Split(err.Error(), "\n")))
+			runs.failed = append(runs.failed, GoCommandText(strings.Split(err.Error(), "\n")))
 			break
 		}
 		issues, text := readLintRun(command, out, rules, in.Module.Dir)
 		if text != nil {
-			failed = append(failed, GoCommandText(text))
+			runs.failed = append(runs.failed, GoCommandText(text))
 			continue
 		}
-		read[i] = true
+		runs.read[i] = true
 		for _, is := range issues {
 			f := Finding{File: abs(in.Module.Dir, is.Pos.Filename), Line: is.Pos.Line, Col: is.Pos.Column, Message: is.Text}
 			if is.FromLinter != "nolintlint" || !is.ExpectNoLint {
-				add(is.FromLinter, f)
+				runs.add(is.FromLinter, f)
 				continue
 			}
 			file, _ := moduleSlashPath(in.Module.Dir, f.File) // readLintRun refused a file outside the module
 			key := unusedReport{file: file, line: f.Line, col: f.Col, rule: is.ExpectedNoLintLinter}
-			if reported[key] == nil {
-				reported[key] = map[int]bool{}
-				first[key] = f
+			if runs.reported[key] == nil {
+				runs.reported[key] = map[int]bool{}
+				runs.first[key] = f
 			}
-			reported[key][i] = true
+			runs.reported[key][i] = true
 		}
 	}
+	return runs, nil, false
+}
+
+// keepUnused adds to the findings each suppression reported as matching nothing
+// by the runs of every set that compiles its file.
+func (r *lintRuns) keepUnused(tags repo.TagPlan) {
 	// A suppression matches nothing only when every set that compiles its file
 	// ran and reported it; a file absent from Compiles takes every set (W13,
 	// J10).
-	for key, by := range reported {
-		sets, ok := in.Tags.Compiles[key.file]
+	for key, by := range r.reported {
+		sets, ok := tags.Compiles[key.file]
 		if !ok {
-			sets = make([]int, len(in.Tags.Sets))
+			sets = make([]int, len(tags.Sets))
 			for i := range sets {
 				sets[i] = i
 			}
 		}
-		if !slices.ContainsFunc(sets, func(i int) bool { return !read[i] || !by[i] }) {
-			add("nolintlint", first[key])
+		if !slices.ContainsFunc(sets, func(i int) bool { return !r.read[i] || !by[i] }) {
+			r.add("nolintlint", r.first[key])
 		}
 	}
-	for _, f := range setup.scan.Findings {
-		add("nolintlint", Finding{File: f.File, Line: f.Line, Col: f.Col, Message: suppressionMessage(f)})
-	}
+}
 
-	var groups []Group
-	count, fixable := 0, 0
-	for _, r := range in.Ledger.Rows {
+// lintGroups gives the groups of found in the lint rows' order, with the count
+// of their findings and of those a formatter fixes. It removes from found each
+// rule it groups, and sorts that rule's findings in place.
+func lintGroups(rows []ledger.Row, found map[string][]Finding) (groups []Group, count, fixable int) {
+	for _, r := range rows {
 		fs := found[r.Rule]
 		if r.Check != "lint" || len(fs) == 0 {
 			continue
@@ -209,24 +265,7 @@ func lint(ctx context.Context, in Input) Result {
 			fixable += len(fs)
 		}
 	}
-	var text []string
-	if len(failed) != 0 {
-		last := "The tool is in " + Printable(in.Tools.Folder(in.Go, setup.tool)) + "; removing that folder makes the next run build it again."
-		for _, lines := range failed {
-			text = append(append(text, lines...), last)
-		}
-	}
-	switch {
-	case count != 0:
-		n := fmt.Sprintf("%d %s", count, plural(count, "finding", "findings"))
-		if fixable != 0 {
-			n += fmt.Sprintf(", %d fixable with: go tool floor fix", fixable)
-		}
-		return Result{Outcome: Fail, Note: note(n), Groups: groups, Text: text}
-	case text != nil:
-		return Result{Outcome: Error, Note: note(lintNotRun), Text: text}
-	}
-	return Result{Outcome: OK, Note: generated}
+	return groups, count, fixable
 }
 
 // readLintRun reads one run of golangci-lint in the module's folder dir,

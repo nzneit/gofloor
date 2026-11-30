@@ -11,6 +11,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -21,13 +22,17 @@ import (
 // Policy is the policy of one run, from a profile and its overrides. Profile is
 // "standard" or "strict"; GraceDays the grace period in days, 0 for none;
 // Counts "called", "imported" or "required"; AllowUnverified whether
-// compromised may be unverified (6.3), false in both profiles. Reasons maps an
-// object name such as "compromised" to the reason for its looser values.
+// compromised may be unverified (6.3), false in both profiles. CrapExempt: the
+// folders of crap.exempt, each a slash path from the root module's folder, in
+// the file's order; nil when there is none. Its reason is Reasons["crap"]
+// (the crap design's 5.4). Reasons maps an object name such as "compromised"
+// to the reason for its looser values.
 type Policy struct {
 	Profile         string
 	GraceDays       int
 	Counts          string
 	AllowUnverified bool
+	CrapExempt      []string
 	Reasons         map[string]string
 }
 
@@ -61,6 +66,7 @@ type object struct {
 var objects = []object{
 	{name: "vulnerabilities", keys: []string{"grace_days", "counts"}, apply: applyVulnerabilities},
 	{name: "compromised", keys: []string{"allow_unverified"}, apply: applyCompromised},
+	{name: "crap", keys: []string{"exempt"}, apply: applyCrap},
 }
 
 func applyVulnerabilities(p *Policy, base Policy, values map[string]json.RawMessage) ([]string, error) {
@@ -104,10 +110,57 @@ func applyCompromised(p *Policy, base Policy, values map[string]json.RawMessage)
 	return nil, refuse("compromised.allow_unverified must be true or false")
 }
 
-// Parse returns the policy that the content of a floor.json gives. Every error
-// message begins "floor.json: " and names the key at fault, or says what is
-// wrong where no key is at fault (not valid JSON, not one object, text after
-// it).
+func applyCrap(p *Policy, base Policy, values map[string]json.RawMessage) ([]string, error) {
+	raw, ok := values["exempt"]
+	if !ok {
+		return nil, nil
+	}
+	// A list of any values, so that null in the list is refused as a value
+	// that is not a string, where a list of strings would read it as "".
+	var list []any
+	if json.Unmarshal(raw, &list) != nil {
+		return nil, refuse("crap.exempt must be a list of strings")
+	}
+	exempt := make([]string, len(list))
+	for i, v := range list {
+		s, ok := v.(string)
+		if !ok {
+			return nil, refuse("crap.exempt must be a list of strings")
+		}
+		exempt[i] = s
+	}
+	for i, e := range exempt {
+		if path.Clean(e) != e || e == "." || strings.HasPrefix(e, "/") || strings.Contains(e, `\`) || slices.Contains(strings.Split(e, "/"), "..") {
+			return nil, refuse(`crap.exempt entry %q must be a folder's path from the root module's folder, written with slashes as path.Clean leaves it, not ".", with no ".." and no backslash`, e)
+		}
+		for _, f := range exempt[:i] {
+			switch {
+			case e == f:
+				return nil, refuse("crap.exempt entry %q is listed twice", e)
+			case strings.HasPrefix(e, f+"/"):
+				return nil, refuse("crap.exempt entry %q lies inside the entry %q", e, f)
+			case strings.HasPrefix(f, e+"/"):
+				return nil, refuse("crap.exempt entry %q lies inside the entry %q", f, e)
+			}
+		}
+	}
+	if len(exempt) == 0 {
+		return nil, nil
+	}
+	p.CrapExempt = exempt
+	folders := "folders"
+	if len(exempt) == 1 {
+		folders = "folder"
+	}
+	return []string{fmt.Sprintf("exempt names %d %s, where the %s profile names none", len(exempt), folders, base.Profile)}, nil
+}
+
+// Parse returns the policy that the content of a floor.json gives. It reads the
+// object crap, with the keys exempt and reason: exempt is a list of entries in
+// the form of the crap design's 5.4, none twice and none inside another, and an
+// entry needs the reason; each refusal is a message of V15. Every error message
+// begins "floor.json: " and names the key at fault, or says what is wrong where
+// no key is at fault (not valid JSON, not one object, text after it).
 func Parse(data []byte) (Policy, error) {
 	topKeys := []string{"profile"}
 	for _, o := range objects {
@@ -238,6 +291,22 @@ func notValid(err error) error {
 		err = io.ErrUnexpectedEOF
 	}
 	return refuse("not valid JSON: %v", err)
+}
+
+// CheckExempt returns nil when each entry of p.CrapExempt has, among files, one
+// at some depth below it whose base name does not end in _test.go; files are
+// the slash paths, from the root module's folder, of the Go files the search
+// found that the Go command may build. Else V15's error for the first entry
+// with no such file.
+func CheckExempt(p Policy, files []string) error {
+	for _, e := range p.CrapExempt {
+		if !slices.ContainsFunc(files, func(f string) bool {
+			return strings.HasPrefix(f, e+"/") && !strings.HasSuffix(f, "_test.go")
+		}) {
+			return refuse("crap.exempt entry %q names no folder that holds a Go file that is not a test file", e)
+		}
+	}
+	return nil
 }
 
 func refuse(format string, args ...any) error {

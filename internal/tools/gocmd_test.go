@@ -95,6 +95,26 @@ func TestEnvironmentOfEachMode(t *testing.T) {
 	}
 }
 
+// TestTheGoCommandsPWDIsTheModulesFolder: a PWD in the environment that names another folder is
+// replaced by the folder the Go command runs in, in every mode, so that on Unix the Go command's
+// working folder keeps that folder's form when a symbolic link is in its path.
+func TestTheGoCommandsPWDIsTheModulesFolder(t *testing.T) {
+	var calls []call
+	g := Go{Dir: "/m", Toolchain: "go1.27.3", Env: []string{"PATH=/bin", "PWD=/elsewhere"}, Exec: fake(&calls, nil)}
+	ctx := context.Background()
+	g.Plain(ctx, "mod", "tidy", "-diff")
+	g.Analyse(ctx, "vet", "./...")
+	g.OnHost(ctx, false, "test", "./...")
+	if len(calls) != 3 {
+		t.Fatalf("%d calls, want 3", len(calls))
+	}
+	for i, c := range calls {
+		if got, n := lookup(c.env, "PWD"); got != "/m" || n != 1 {
+			t.Errorf("call %d (%q): PWD = %q in %d entries, want %q in 1", i, c.argv, got, n, "/m")
+		}
+	}
+}
+
 func TestPrinted(t *testing.T) {
 	tests := []struct {
 		out  Output

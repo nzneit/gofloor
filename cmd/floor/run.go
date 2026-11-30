@@ -4,12 +4,14 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
 
 	"github.com/nzneit/gofloor/internal/checks"
+	"github.com/nzneit/gofloor/internal/crap"
 	"github.com/nzneit/gofloor/internal/ledger"
 	"github.com/nzneit/gofloor/internal/osv"
 	"github.com/nzneit/gofloor/internal/repo"
@@ -68,58 +70,23 @@ func archiveSource(inv invocation) osv.Source {
 }
 
 // run does what the command line asks and returns the exit code. Besides
-// inv.stdout it writes only a temporary folder for each module's fetch,
-// removed after it; in the cache folder, the OSV archive through compromised
-// and the lint configuration through lint; and, in inv.toolsDir, the pinned
-// tools, built there when a check first needs them, with golangci-lint's own
-// cache beside them; through fix, each module's go.mod and go.sum, which
-// tidy's go mod tidy rewrites, and the module's own Go files, which lint's
-// golangci-lint fmt formats; through init, the module's starting files at its
-// folder and, when the module is at the git root, the two repository files
-// there, each only when no file and no link is at its path (8, "Where gofloor
-// writes"); and, through the Go commands and the tools it runs, Go's own
-// caches and Go's telemetry counters under the user's configuration folder. Its
-// commands are check, fix and init.
+// inv.stdout it writes only a temporary folder for each module's fetch, removed
+// after it; a temporary folder for each measuring run of crap, holding its
+// profile, removed when the check returns; in the cache folder, the OSV archive
+// through compromised and the lint configuration through lint; and, in
+// inv.toolsDir, the pinned tools, built there when a check first needs them,
+// with golangci-lint's own cache beside them; through fix, each module's go.mod
+// and go.sum, which tidy's go mod tidy rewrites, and the module's own Go files,
+// which lint's golangci-lint fmt formats; through init, the module's starting
+// files at its folder and, when the module is at the git root, the two
+// repository files there, each only when no file and no link is at its path (8,
+// "Where gofloor writes"); and, through the Go commands and the tools it runs,
+// Go's own caches and Go's telemetry counters under the user's configuration
+// folder. Its commands are check, fix and init.
 func run(ctx context.Context, inv invocation) int {
-	w, l := inv.stdout, inv.ledger
-	var valid []string
-	for _, c := range checks.All() {
-		valid = append(valid, c.Name)
-	}
-	// The command line (C14): the usage goes with a missing or unknown command
-	// or flag before it and with any word after fix, not with an unknown
-	// argument of check.
-	switch {
-	case len(inv.args) == 0:
-		return report.WriteUsage(w, report.UsageAll, valid, "no command")
-	case strings.HasPrefix(inv.args[0], "-"):
-		return report.WriteUsage(w, report.UsageAll, valid, fmt.Sprintf("unknown flag %q", inv.args[0]))
-	case inv.args[0] == "fix" && len(inv.args) > 1:
-		return report.WriteUsage(w, report.UsageAll, valid, fmt.Sprintf("fix takes no argument: %q", inv.args[1]))
-	case inv.args[0] != "check" && inv.args[0] != "fix" && inv.args[0] != "init":
-		return report.WriteUsage(w, report.UsageAll, valid, fmt.Sprintf("unknown command %q", inv.args[0]))
-	}
-	fix := inv.args[0] == "fix"
-	initCmd := inv.args[0] == "init"
-	strict := false
-	if initCmd {
-		var cause string
-		if strict, cause = initCommandLine(inv.args[1:]); cause != "" {
-			return report.WriteUsage(w, report.UsageInit, valid, cause)
-		}
-	}
-	var selected []checks.Check
-	if !fix && !initCmd {
-		for _, a := range inv.args[1:] {
-			if strings.HasPrefix(a, "-") {
-				return report.WriteUsage(w, report.NoUsage, valid, fmt.Sprintf("unknown flag %q", a))
-			}
-		}
-		var err error
-		selected, err = checks.Select(checks.Enabled(l), inv.args[1:])
-		if err != nil {
-			return report.WriteUsage(w, report.NoUsage, valid, err.Error())
-		}
+	cmd, code, done := readCommandLine(inv)
+	if done {
+		return code
 	}
 
 	header := report.Header{Version: inv.version}
@@ -127,54 +94,206 @@ func run(ctx context.Context, inv invocation) int {
 	if err != nil {
 		// The error names a folder of the repository, or the one the command
 		// ran in; repo cannot import checks, so it is escaped here (P12).
-		return report.WriteError(w, header, checks.Printable(err.Error()))
+		return report.WriteError(inv.stdout, header, checks.Printable(err.Error()))
 	}
 	root := r.Modules[0]
-	if initCmd {
-		// A git root that cannot be found stops init before it writes anything;
-		// the system's error names a folder of the repository, so it is escaped
-		// here, and the command ends with exit 2 and no usage line.
-		gitRoot, ok, err := repo.GitRoot(root.Dir)
-		if err != nil {
-			return report.WriteUsage(w, report.NoUsage, valid, checks.Printable("the git root could not be found: "+err.Error()))
-		}
-		if !ok {
-			gitRoot = root.Dir
-		}
-		return report.WriteInit(w, scaffold.Init(root.Dir, gitRoot, inv.dir, strict))
+	if cmd.name == "init" {
+		return runInit(inv, root, cmd.strict)
 	}
 	// A root module that is refused, or whose go.mod cannot be read, has no
 	// toolchain in the header; the runner gives the cause on each of its checks.
 	if root.GoModErr == nil {
-		header.Toolchain = repo.ChooseToolchain(root.GoMod, l.SupportedGoReleases).Toolchain
+		header.Toolchain = repo.ChooseToolchain(root.GoMod, inv.ledger.SupportedGoReleases).Toolchain
 	}
 	policy, err := settings.Load(root.Dir)
 	if err != nil {
 		// A floor.json that cannot be read gives an error naming the root module's
 		// folder: the system's, or, for an entry that is not a regular file,
 		// gofloor's own; settings cannot import checks.
-		return report.WriteError(w, header, checks.Printable(err.Error()))
+		return report.WriteError(inv.stdout, header, checks.Printable(err.Error()))
 	}
 	header.Profile = policy.Profile
-	for _, m := range r.Modules[1:] {
-		if m.HasFloorJSON {
-			return report.WriteError(w, header, "floor.json in "+checks.Printable(m.Path)+" is not read; only the root module's floor.json is")
+	if cause := nestedFloorJSON(r); cause != "" {
+		return report.WriteError(inv.stdout, header, cause)
+	}
+	// An entry of crap.exempt is checked on check and on fix alike, whatever
+	// the ledger holds, so that it does not outlive its folder (the crap
+	// design's 5.4).
+	if err := settings.CheckExempt(policy, foundFiles(r)); err != nil {
+		return report.WriteError(inv.stdout, header, checks.Printable(err.Error()))
+	}
+	if cmd.name == "fix" {
+		return runFix(ctx, inv, header, r, policy)
+	}
+	return runCheck(ctx, inv, header, r, policy, cmd.selected)
+}
+
+// command is what the command line asks for: name is "check", "fix" or "init";
+// selected is check's checks in run order, with the checks they need
+// (checks.Select); strict is init's --profile strict.
+type command struct {
+	name     string
+	selected []checks.Check
+	strict   bool
+}
+
+// readCommandLine reads inv.args against the checks of inv.ledger (C14). done
+// is true when it refused the command line, and then it has written
+// report.WriteUsage's lines to inv.stdout and code is the exit code, 2; else
+// cmd is what the line asks for.
+func readCommandLine(inv invocation) (cmd command, code int, done bool) {
+	valid := checkNames()
+	// The command line (C14): the usage goes with a missing or unknown command
+	// or flag before it and with any word after fix, not with an unknown
+	// argument of check.
+	switch {
+	case len(inv.args) == 0:
+		return command{}, report.WriteUsage(inv.stdout, report.UsageAll, valid, "no command"), true
+	case strings.HasPrefix(inv.args[0], "-"):
+		return command{}, report.WriteUsage(inv.stdout, report.UsageAll, valid, fmt.Sprintf("unknown flag %q", inv.args[0])), true
+	case inv.args[0] == "fix" && len(inv.args) > 1:
+		return command{}, report.WriteUsage(inv.stdout, report.UsageAll, valid, fmt.Sprintf("fix takes no argument: %q", inv.args[1])), true
+	case inv.args[0] != "check" && inv.args[0] != "fix" && inv.args[0] != "init":
+		return command{}, report.WriteUsage(inv.stdout, report.UsageAll, valid, fmt.Sprintf("unknown command %q", inv.args[0])), true
+	}
+	fix := inv.args[0] == "fix"
+	initCmd := inv.args[0] == "init"
+	strict := false
+	if initCmd {
+		var cause string
+		if strict, cause = initCommandLine(inv.args[1:]); cause != "" {
+			return command{}, report.WriteUsage(inv.stdout, report.UsageInit, valid, cause), true
 		}
 	}
-	if fix {
-		// fix stops where check stops before its checks (J16), but for the count
-		// of suppressions, which is check's (W16).
-		results := runner.Fix(ctx, runner.Input{Repo: r, Checks: checks.Enabled(l), Shared: shared(inv, policy, root), Supported: l.SupportedGoReleases})
-		return report.WriteFix(w, report.Input{Header: header, Run: results, Skipped: r.Skipped, Dir: inv.dir, Ledger: l})
+	var selected []checks.Check
+	if !fix && !initCmd {
+		for _, a := range inv.args[1:] {
+			if strings.HasPrefix(a, "-") {
+				return command{}, report.WriteUsage(inv.stdout, report.NoUsage, valid, fmt.Sprintf("unknown flag %q", a)), true
+			}
+		}
+		var err error
+		selected, err = checks.Select(checks.Enabled(inv.ledger), inv.args[1:])
+		if err != nil {
+			return command{}, report.WriteUsage(inv.stdout, report.NoUsage, valid, err.Error()), true
+		}
+	}
+	cmd = command{name: inv.args[0], selected: selected, strict: strict}
+	return cmd, 0, false
+}
+
+// checkNames gives the names of checks.All(), in order, for the usage's line of
+// valid checks.
+func checkNames() []string {
+	var valid []string
+	for _, c := range checks.All() {
+		valid = append(valid, c.Name)
+	}
+	return valid
+}
+
+// runInit is the command init in the root module root: the git root, or the
+// stop with exit code 2 when it cannot be found, then scaffold.Init and its
+// lines.
+func runInit(inv invocation, root *repo.Module, strict bool) int {
+	// A git root that cannot be found stops init before it writes anything;
+	// the system's error names a folder of the repository, so it is escaped
+	// here, and the command ends with exit 2 and no usage line.
+	gitRoot, ok, err := repo.GitRoot(root.Dir)
+	if err != nil {
+		return report.WriteUsage(inv.stdout, report.NoUsage, checkNames(), checks.Printable("the git root could not be found: "+err.Error()))
+	}
+	if !ok {
+		gitRoot = root.Dir
+	}
+	return report.WriteInit(inv.stdout, scaffold.Init(root.Dir, gitRoot, inv.dir, strict))
+}
+
+// nestedFloorJSON gives the cause that stops check and fix when a module other
+// than the root holds a floor.json, its path escaped; empty when none does (0.1
+// design, 5, rule 7).
+func nestedFloorJSON(r *repo.Repo) string {
+	for _, m := range r.Modules[1:] {
+		if m.HasFloorJSON {
+			return "floor.json in " + checks.Printable(m.Path) + " is not read; only the root module's floor.json is"
+		}
+	}
+	return ""
+}
+
+// foundFiles gives the slash path, from the root module's folder, of every Go
+// file the Go command may build in every module of r (BuildFiles), for
+// CheckExempt.
+func foundFiles(r *repo.Repo) []string {
+	var files []string
+	for _, m := range r.Modules {
+		for _, p := range m.BuildFiles() {
+			files = append(files, path.Join(m.Path, p))
+		}
+	}
+	return files
+}
+
+// exemptListing gives one entry for each folder of policy.CrapExempt, in order,
+// with crap.Exempt's counts summed over every module of r and the reason of the
+// object crap; nil with no folder. The error is crap.Exempt's.
+func exemptListing(r *repo.Repo, policy settings.Policy) ([]report.Exemption, error) {
+	if len(policy.CrapExempt) == 0 {
+		return nil, nil
+	}
+	sums := map[string]int{}
+	for _, m := range r.Modules {
+		counts, err := crap.Exempt(m, policy.CrapExempt)
+		if err != nil {
+			return nil, err
+		}
+		for folder, n := range counts {
+			sums[folder] += n
+		}
+	}
+	listing := make([]report.Exemption, 0, len(policy.CrapExempt))
+	for _, folder := range policy.CrapExempt {
+		listing = append(listing, report.Exemption{Folder: folder, Functions: sums[folder], Reason: policy.Reasons["crap"]})
+	}
+	return listing, nil
+}
+
+// runFix is the command fix, once the settings are read and accepted: each
+// check's Fix, every module, and WriteFix's lines and exit code.
+func runFix(ctx context.Context, inv invocation, header report.Header, r *repo.Repo, policy settings.Policy) int {
+	// fix stops where check stops before its checks (J16), but for the two
+	// counts, of the exempt units and of the suppressions, which are check's
+	// (V14; W16).
+	results := runner.Fix(ctx, runner.Input{Repo: r, Checks: checks.Enabled(inv.ledger), Shared: shared(inv, policy, r.Modules[0]), Supported: inv.ledger.SupportedGoReleases})
+	return report.WriteFix(inv.stdout, report.Input{Header: header, Run: results, Skipped: r.Skipped, Dir: inv.dir, Ledger: inv.ledger})
+}
+
+// runCheck is the command check, once the settings are read and accepted: the
+// count of suppressions over every module, which stops the run on an error,
+// then the runner and report.Write; and, while the ledger holds the row crap,
+// the exempt units counted before the suppressions (V14), a file that cannot
+// be read stopping the run with exit code 2, and the listing passed to report.
+func runCheck(ctx context.Context, inv invocation, header report.Header, r *repo.Repo, policy settings.Policy, selected []checks.Check) int {
+	// The exempt units are counted before the suppressions, from the files
+	// alone and whatever checks are named, so that the listing is on every
+	// run; a count that left a file out would be wrong, so an error stops the
+	// run before the checks. With the row crap off there is no listing (the
+	// crap design's 5.4; V14).
+	var exempt []report.Exemption
+	if inv.ledger.HasCheck("crap") {
+		var err error
+		if exempt, err = exemptListing(r, policy); err != nil {
+			return report.WriteError(inv.stdout, header, "exempt functions could not be counted: "+checks.Printable(err.Error()))
+		}
 	}
 	// Every module is scanned whatever checks are named, so that the count
 	// is on every run; a count that left a file out would be wrong, so an
 	// error stops the run before the checks (7, rule 7; W16).
 	counts := map[string]int{}
 	for _, m := range r.Modules {
-		res, err := suppress.Scan(m, l)
+		res, err := suppress.Scan(m, inv.ledger)
 		if err != nil {
-			return report.WriteError(w, header, "suppressions could not be counted: "+checks.Printable(err.Error()))
+			return report.WriteError(inv.stdout, header, "suppressions could not be counted: "+checks.Printable(err.Error()))
 		}
 		for name, n := range res.Counts {
 			counts[name] += n
@@ -184,17 +303,18 @@ func run(ctx context.Context, inv invocation) int {
 	results := runner.Run(ctx, runner.Input{
 		Repo:      r,
 		Checks:    selected,
-		Shared:    shared(inv, policy, root),
-		Supported: l.SupportedGoReleases,
+		Shared:    shared(inv, policy, r.Modules[0]),
+		Supported: inv.ledger.SupportedGoReleases,
 	})
-	return report.Write(w, report.Input{
+	return report.Write(inv.stdout, report.Input{
 		Header:       header,
 		Run:          results,
 		Skipped:      r.Skipped,
 		CI:           inCI(inv.env),
 		Dir:          inv.dir,
-		Ledger:       l,
+		Ledger:       inv.ledger,
 		Suppressions: counts,
+		Exempt:       exempt,
 	})
 }
 

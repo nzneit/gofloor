@@ -1,0 +1,24 @@
+mode: set
+example.com/crlf/c/c.go:6.2,6.11 1 1
+example.com/crlf/c/c.go:7.3,8.1 1 1
+example.com/crlf/c/c.go:9.2,9.9 1 0
+example.com/crlf/c/c.go:11.3,11.16 1 0
+example.com/crlf/c/c.go:13.3,13.17 1 0
+example.com/crlf/c/c.go:15.3,15.18 1 0
+example.com/crlf/c/c.go:17.3,17.17 1 0
+example.com/crlf/c/c.go:19.2,19.27 1 0
+example.com/crlf/c/c.go:20.3,21.1 1 0
+example.com/crlf/c/c.go:22.2,22.26 1 0
+example.com/crlf/c/c.go:23.3,24.1 1 0
+example.com/crlf/c/c.go:25.2,25.15 1 0
+example.com/crlf/c/c.go:30.2,31.21 2 0
+example.com/crlf/c/c.go:32.3,32.12 1 0
+example.com/crlf/c/c.go:33.4,34.1 1 0
+example.com/crlf/c/c.go:35.3,35.14 1 0
+example.com/crlf/c/c.go:36.4,37.1 1 0
+example.com/crlf/c/c.go:39.2,39.23 1 0
+example.com/crlf/c/c.go:40.3,41.1 1 0
+example.com/crlf/c/c.go:42.2,42.18 1 0
+example.com/crlf/c/c.go:43.3,44.1 1 0
+example.com/crlf/c/c.go:45.2,45.14 1 0
+example.com/crlf/c/c.go:49.15,49.15 0 1

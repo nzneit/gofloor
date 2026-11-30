@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/nzneit/gofloor/internal/repo"
@@ -17,10 +18,11 @@ import (
 // detector and cgo, each package with a test file that compiles without them
 // and a file that compiles without them and that run leaves out (rule 13). A
 // failure in either run fails; what the host lacks is a named gap (5.1),
-// whatever the outcome. After: compromised and build.
+// whatever the outcome. After: compromised and build. StopNote is what a check
+// that lists test prints when test fails (the crap design's 6.4).
 var Test = Check{
 	Name: "test", NeedsPackages: true, NeedsDependencies: true,
-	After: []string{"compromised", "build"}, Run: test,
+	After: []string{"compromised", "build"}, StopNote: "the tests failed", Run: test,
 }
 
 // testCommand names the first test run in the results of a run that could not
@@ -36,14 +38,7 @@ const secondCommand = "go test -json (without the race detector and cgo)"
 // detector and cgo where the host has them, then without both for the folders
 // of HostPlan.Plain. It judges each run alone and merges the two readings.
 func test(ctx context.Context, in Input) Result {
-	cc := in.Go.CCWorks(ctx)
-	noRace := "" // why the race detector cannot run; empty when it runs
-	switch {
-	case !repo.RaceSupported(in.Host):
-		noRace = "this platform has none"
-	case repo.RaceNeedsCgo(in.Host) && !cc:
-		noRace = "no working C compiler"
-	}
+	cc, noRace := raceDetector(ctx, in)
 	hp := repo.PlanHost(in.Module, in.Go.Toolchain, in.Host, cc, noRace == "")
 	if hp.Packages == 0 && len(hp.Left) == 0 && len(hp.Plain) == 0 {
 		return Result{Outcome: NotRun, Note: NoPackages}
@@ -52,106 +47,26 @@ func test(ctx context.Context, in Input) Result {
 	// could turn a failure into a pass (5, rule 11).
 	seed, err := repo.Seed(in.Module)
 	if err != nil {
-		// The result names the plain run when there is no first run and the
-		// plain run would start, and the first run otherwise (R8, point 4).
-		name := testCommand
-		if hp.Packages == 0 && len(hp.Plain) != 0 {
-			name = secondCommand
-		}
-		// The error names a file of the repository (X18).
-		return Result{
-			Outcome: Error, Note: name + " could not run",
-			Text: []string{"the shuffle seed could not be computed: " + Printable(err.Error())},
-		}
+		return seedError(hp, err)
 	}
-	note := testNoteParts{host: in.Host, seed: seed, leftFiles: hp.LeftFiles, raceOrCgoFiles: hp.RaceOrCgoFiles}
+	p := testPlan{in: in, hp: hp, cc: cc, noRace: noRace, seed: seed}
 	if hp.Packages == 0 && len(hp.Plain) == 0 {
-		// No test runs, so the race gap is not named; the gaps of the test files
-		// that no run reaches are named beside the host gap (R7). The host gap
-		// always has a package to name here: with Left empty too, the check
-		// returned no packages above.
-		note.notBuilt = len(hp.Left)
-		gap := append([]string{hostGap(in.Host, len(hp.Left))}, testFileGaps(in.Host, hp)...)
-		return Result{Outcome: Gap, Note: testNote(note), Gap: strings.Join(gap, "; ")}
+		return p.withoutRuns()
 	}
 
-	onTarget := in.Host == repo.Target
-	module := in.Module.GoMod.Module
-	shuffle := fmt.Sprintf("-shuffle=%d", seed)
-	var runs []testRun // the runs started, in order
-	if hp.Packages != 0 {
-		args := []string{"test", "-json"}
-		if noRace == "" {
-			args = append(args, "-race")
-		}
-		args = append(args, shuffle, "./...")
-		runs = append(runs, judgeRun(testCommand, cc, noRace == "", in.Go.OnHost(ctx, cc, args...), module, onTarget))
-	}
-	// gaps gives the gaps of runs, the runs started so far: the race gap, named
-	// since a command started, then the host gap and the gaps of the test files
-	// that no run reaches, each named once a stream was read (Q1).
-	// notBuilt is the host gap's number, which the note's part 5 also gives (R8,
-	// point 7). Off the target, test runs only after build has passed for the
-	// target, so a package that fails to build fails because of the host and
-	// counts with the packages that do not build here (M3), once over both runs,
-	// also from a run that could not run after its stream was read; on the
-	// target it is a failure.
-	gaps := func(runs []testRun) (gap string, notBuilt int) {
-		var named []string
-		if noRace != "" {
-			named = append(named, "the race detector cannot run ("+noRace+"), so the tests ran without it")
-		}
-		read := false
-		builds := map[string]bool{}
-		for _, r := range runs {
-			read = read || r.read
-			maps.Copy(builds, r.f.builds)
-		}
-		notBuilt = len(hp.Left)
-		if !onTarget {
-			notBuilt += len(builds)
-		}
-		if read {
-			if notBuilt != 0 {
-				named = append(named, hostGap(in.Host, notBuilt))
-			}
-			named = append(named, testFileGaps(in.Host, hp)...)
-		}
-		return strings.Join(named, "; "), notBuilt
-	}
-	// The first run could not run: the second is not started (R1, point 6).
+	runs := p.startRuns(ctx)
+	// The first run could not run, so the second is not started (R1, point 6); or,
+	// with no first run, the one plain run could not run.
 	if len(runs) == 1 && runs[0].failed != nil {
 		r := *runs[0].failed
-		r.Gap, _ = gaps(runs)
+		r.Gap, _ = p.gaps(runs)
 		return r
 	}
-	if len(hp.Plain) != 0 {
-		args := []string{"test", "-json", shuffle}
-		if hp.Packages == 0 {
-			args = append(args, "./...")
-		} else {
-			for _, dir := range hp.Plain {
-				args = append(args, folderArg(dir))
-			}
-		}
-		runs = append(runs, judgeRun(secondCommand, false, false, in.Go.OnHost(ctx, false, args...), module, onTarget))
-	}
-	gap, notBuilt := gaps(runs)
+	gap, notBuilt := p.gaps(runs)
 
-	// A run that could not run gives the note no counts (N6).
-	var ran []failures
-	// second is the result of the run without the race detector and cgo, the
-	// second or the one plain run, when it could not run; nil otherwise. Only
-	// that run can be one that could not run here.
-	var second *Result
-	for _, r := range runs {
-		if r.failed != nil {
-			second = r.failed
-			continue
-		}
-		ran = append(ran, r.f)
-	}
-	all := union(ran...)
+	all, second := p.readings(runs)
+	onTarget := in.Host == repo.Target
+	note := testNoteParts{host: in.Host, seed: seed, leftFiles: hp.LeftFiles, raceOrCgoFiles: hp.RaceOrCgoFiles}
 	note.failedTests = all.tests.leaves()
 	// On the target a package whose build failed is a failed package, and one
 	// that failed with no named test in one run and failed to build in the other
@@ -170,26 +85,7 @@ func test(ctx context.Context, in Input) Result {
 	note.testTags = in.Tags.TestTags
 
 	if count := note.failedTests + note.failedPackages; count != 0 {
-		var lines []string
-		for _, r := range runs {
-			if r.failed != nil || r.f.count(onTarget) == 0 {
-				continue
-			}
-			pkgs := make([]string, len(r.f.group))
-			for i, p := range r.f.group {
-				pkgs[i] = packageArg(module, p)
-			}
-			lines = append(lines, r.f.lines...)
-			lines = append(lines, fmt.Sprintf("Seed: %d", seed), reproduceLine(in, r.cgo, r.race, seed, pkgs))
-		}
-		// Beside the findings of the first run, a second run that could not run
-		// still shows how it ended and what it printed, as build shows a tag set
-		// that could not run (R1, point 6; R8, point 6).
-		if second != nil {
-			lines = append(lines, secondCommand+" could not run:")
-			lines = append(lines, second.Text...)
-		}
-		return Result{Outcome: Fail, Note: testNote(note), Gap: gap, Groups: []Group{{Rule: "test", Count: count, Lines: lines}}}
+		return Result{Outcome: Fail, Note: testNote(note), Gap: gap, Groups: []Group{{Rule: "test", Count: count, Lines: p.failedLines(runs, second)}}}
 	}
 	if second != nil {
 		r := *second
@@ -200,6 +96,174 @@ func test(ctx context.Context, in Input) Result {
 		return Result{Outcome: Gap, Note: testNote(note), Gap: gap}
 	}
 	return Result{Outcome: OK, Note: testNote(note)}
+}
+
+// raceDetector gives cc, which reports whether the host has a working C
+// compiler (Go.CCWorks), and noRace, which is why the race detector cannot run
+// on in.Host, "this platform has none" or "no working C compiler", and empty
+// when it runs (0.1 design, 5, rule 6).
+func raceDetector(ctx context.Context, in Input) (cc bool, noRace string) {
+	cc = in.Go.CCWorks(ctx)
+	switch {
+	case !repo.RaceSupported(in.Host):
+		noRace = "this platform has none"
+	case repo.RaceNeedsCgo(in.Host) && !cc:
+		noRace = "no working C compiler"
+	}
+	return cc, noRace
+}
+
+// testPlan is one run of test once its plan is made: the input, the host plan,
+// whether the host has a working C compiler, why the race detector cannot run
+// (empty when it runs), and the seed of 0.1 design 5, rule 11.
+type testPlan struct {
+	in     Input
+	hp     repo.HostPlan
+	cc     bool
+	noRace string
+	seed   int64
+}
+
+// seedError gives the error result of a seed that cannot be computed: noted for
+// the plain run when there is no first run and the plain run would start, else
+// for the first run; its text names the error, escaped (R8, point 4; X18).
+func seedError(hp repo.HostPlan, err error) Result {
+	name := testCommand
+	if hp.Packages == 0 && len(hp.Plain) != 0 {
+		name = secondCommand
+	}
+	// The error names a file of the repository (X18).
+	return Result{
+		Outcome: Error, Note: name + " could not run",
+		Text: []string{"the shuffle seed could not be computed: " + Printable(err.Error())},
+	}
+}
+
+// withoutRuns gives the gap of a host on which no test run starts: the host gap
+// and the gaps of the test files that no run reaches, with the note, and no
+// race gap (R7).
+func (p testPlan) withoutRuns() Result {
+	note := testNoteParts{host: p.in.Host, seed: p.seed, leftFiles: p.hp.LeftFiles, raceOrCgoFiles: p.hp.RaceOrCgoFiles}
+	// The host gap always has a package to name here: with Left empty too, test
+	// returned no packages before it called this.
+	note.notBuilt = len(p.hp.Left)
+	gap := append([]string{hostGap(p.in.Host, len(p.hp.Left))}, testFileGaps(p.in.Host, p.hp)...)
+	return Result{Outcome: Gap, Note: testNote(note), Gap: strings.Join(gap, "; ")}
+}
+
+// startRuns starts the first run when the host plan has packages, then the run
+// without the race detector and cgo when Plain is not empty and the first run
+// did not fail to run (R1, point 6); gives the runs started, in that order.
+func (p testPlan) startRuns(ctx context.Context) []testRun {
+	onTarget := p.in.Host == repo.Target
+	module := p.in.Module.GoMod.Module
+	shuffle := fmt.Sprintf("-shuffle=%d", p.seed)
+	var runs []testRun // the runs started, in order
+	if p.hp.Packages != 0 {
+		args := []string{"test", "-json"}
+		if p.noRace == "" {
+			args = append(args, "-race")
+		}
+		args = append(args, shuffle, "./...")
+		runs = append(runs, judgeRun(testCommand, p.cc, p.noRace == "", p.in.Go.OnHost(ctx, p.cc, args...), module, onTarget))
+		if runs[0].failed != nil {
+			return runs
+		}
+	}
+	if len(p.hp.Plain) != 0 {
+		args := []string{"test", "-json", shuffle}
+		if p.hp.Packages == 0 {
+			args = append(args, "./...")
+		} else {
+			for _, dir := range p.hp.Plain {
+				args = append(args, folderArg(dir))
+			}
+		}
+		runs = append(runs, judgeRun(secondCommand, false, false, p.in.Go.OnHost(ctx, false, args...), module, onTarget))
+	}
+	return runs
+}
+
+// gaps gives the gap of runs, the runs started: the race gap when the race
+// detector cannot run, then, once a stream was read, the host gap and the gaps
+// of the test files that no run reaches (Q1). notBuilt is the host gap's
+// number; off the target it also counts the packages that failed to build (M3;
+// R8, point 7).
+func (p testPlan) gaps(runs []testRun) (gap string, notBuilt int) {
+	onTarget := p.in.Host == repo.Target
+	var named []string
+	if p.noRace != "" {
+		named = append(named, "the race detector cannot run ("+p.noRace+"), so the tests ran without it")
+	}
+	read := false
+	builds := map[string]bool{}
+	for _, r := range runs {
+		read = read || r.read
+		maps.Copy(builds, r.f.builds)
+	}
+	notBuilt = len(p.hp.Left)
+	// Off the target, test runs only after build has passed for the target, so a
+	// package that fails to build fails because of the host and counts with the
+	// packages that do not build here (M3), once over both runs, also from a run
+	// that could not run after its stream was read; on the target it is a
+	// failure.
+	if !onTarget {
+		notBuilt += len(builds)
+	}
+	if read {
+		if notBuilt != 0 {
+			named = append(named, hostGap(p.in.Host, notBuilt))
+		}
+		named = append(named, testFileGaps(p.in.Host, p.hp)...)
+	}
+	return strings.Join(named, "; "), notBuilt
+}
+
+// readings gives the union of the readings of the runs that ran, and the result
+// of the run without the race detector and cgo when it could not run, nil
+// otherwise.
+func (p testPlan) readings(runs []testRun) (all failures, second *Result) {
+	// A run that could not run gives the note no counts (N6).
+	var ran []failures
+	// Only the second of two runs can be one that could not run here: test
+	// returns before it calls this when the first run it started could not run.
+	for _, r := range runs {
+		if r.failed != nil {
+			second = r.failed
+			continue
+		}
+		ran = append(ran, r.f)
+	}
+	return union(ran...), second
+}
+
+// failedLines gives the lines of the FAIL group: for each run that ran with
+// failures its lines, its Seed line and its Reproduce line; then, when the
+// plain run could not run, the line naming it and its text (R1, point 6; R8,
+// point 6).
+func (p testPlan) failedLines(runs []testRun, second *Result) []string {
+	onTarget := p.in.Host == repo.Target
+	module := p.in.Module.GoMod.Module
+	var lines []string
+	for _, r := range runs {
+		if r.failed != nil || r.f.count(onTarget) == 0 {
+			continue
+		}
+		pkgs := make([]string, len(r.f.group))
+		for i, pkg := range r.f.group {
+			pkgs[i] = packageArg(module, pkg)
+		}
+		lines = append(lines, r.f.lines...)
+		lines = append(lines, fmt.Sprintf("Seed: %d", p.seed), reproduceLine(p.in, r.cgo, r.race, p.seed, pkgs))
+	}
+	// Beside the findings of the first run, a second run that could not run
+	// still shows how it ended and what it printed, as build shows a tag set
+	// that could not run (R1, point 6; R8, point 6).
+	if second != nil {
+		lines = append(lines, secondCommand+" could not run:")
+		lines = append(lines, second.Text...)
+	}
+	return lines
 }
 
 // testRun is one go test command of test and what test read of it.
@@ -325,12 +389,13 @@ func testNote(p testNoteParts) string {
 // reproduceLine is the command that reproduces a failed run of in's module
 // from the folder gofloor was run in (C13): "Reproduce: [cd <folder> && ]env
 // GOTOOLCHAIN=<toolchain> CGO_ENABLED=<0|1> go test [-race ]-shuffle=<seed>
-// <pkgs>", with CGO_ENABLED=1 when cgo is true. The whole line goes through
-// Printable, since a folder's name comes from the repository and could forge
-// a Result line or hide one in a terminal (X18); report escapes it too but
-// keeps a tab (7, rule 11). For a folder or a package with a rune that is not
-// printable, the command does not run as printed.
-func reproduceLine(in Input, cgo, race bool, seed int64, pkgs []string) string {
+// <rest>", with CGO_ENABLED=1 when cgo is true and rest the words after the
+// seed's flag (V4). The whole line goes through Printable, since a folder's
+// name comes from the repository and could forge a Result line or hide one in
+// a terminal (X18); report escapes it too but keeps a tab (7, rule 11). For a
+// folder or a package with a rune that is not printable, the command does not
+// run as printed.
+func reproduceLine(in Input, cgo, race bool, seed int64, rest []string) string {
 	cd := ""
 	if rel := relative(in.Dir, in.Module.Dir); rel != "." {
 		cd = "cd " + shellWord(rel) + " && "
@@ -344,7 +409,7 @@ func reproduceLine(in Input, cgo, race bool, seed int64, pkgs []string) string {
 		raceFlag = "-race "
 	}
 	return Printable(fmt.Sprintf("Reproduce: %senv GOTOOLCHAIN=%s CGO_ENABLED=%d go test %s-shuffle=%d %s",
-		cd, in.Go.Toolchain, enabled, raceFlag, seed, strings.Join(pkgs, " ")))
+		cd, in.Go.Toolchain, enabled, raceFlag, seed, strings.Join(rest, " ")))
 }
 
 // shellWord writes the folder dir for a command that bash and fish read alike:
@@ -602,20 +667,28 @@ func foreignBuild(events []testEvent, module string) (path string, lines []strin
 
 // leaves counts the names of tests that no other name of tests extends with /.
 func leaves(tests map[string]bool) int {
-	n := 0
-	for name := range tests {
+	return len(leafNames(tests))
+}
+
+// leafNames gives the names in names that no other of them extends with /,
+// sorted: the failed tests that the failed-run block of crap names, and that
+// leaves counts.
+func leafNames(names map[string]bool) []string {
+	var found []string
+	for name := range names {
 		leaf := true
-		for other := range tests {
+		for other := range names {
 			if strings.HasPrefix(other, name+"/") {
 				leaf = false
 				break
 			}
 		}
 		if leaf {
-			n++
+			found = append(found, name)
 		}
 	}
-	return n
+	slices.Sort(found)
+	return found
 }
 
 // outputLines splits an event's output into lines, its final newline dropped.

@@ -258,3 +258,15 @@ func TestAYamlScalarKeepsItsLine(t *testing.T) {
 		}
 	}
 }
+
+// TestTheInstructionFileNamesCrap: the item of the check crap is the instruction file's last, each
+// line as the crap design's section 9 gives it (V21).
+func TestTheInstructionFileNamesCrap(t *testing.T) {
+	const tail = "  code to fix it. Report the output.\n" +
+		"- `crap` names a function with too many branches for the share of it that tests\n" +
+		"  run. Add tests that run those branches and check their results, or split the\n" +
+		"  function. From 30 branches, split it.\n"
+	if !strings.HasSuffix(AgentsMD, tail) {
+		t.Errorf("AgentsMD does not end with the item of crap after its last item:\n%s", AgentsMD)
+	}
+}

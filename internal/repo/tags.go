@@ -98,8 +98,29 @@ func tooManyTagsInLine(path string, n int) error {
 func DiscoverTags(m *Module, toolchain string) (TagPlan, error) {
 	files := readGoFiles(m)
 	j := newJudge(toolchain)
+	discovered := discoveredTags(files, j)
+	candidates, err := candidateSets(files, discovered, j)
+	if err != nil {
+		return TagPlan{}, err
+	}
+	testTags, err := testTagsOf(files, discovered, j)
+	if err != nil {
+		return TagPlan{}, err
+	}
+	sets, compiled := compiledSets(files, candidates, j)
+	plan := TagPlan{Sets: sets, TestTags: testTags}
+	plan.Compiles = compilesOf(sets, files, j)
+	for _, c := range compiled {
+		if !c {
+			plan.Uncompiled++
+		}
+	}
+	return plan, nil
+}
 
-	// The tags that the considered files name and that are not judged (M5).
+// discoveredTags returns the discovered tags: those that j does not judge and
+// that the build line of a file whose name allows Target names (M5).
+func discoveredTags(files []*goFile, j judge) map[string]bool {
 	discovered := map[string]bool{}
 	for _, f := range files {
 		if excludesTarget(f.name) {
@@ -111,9 +132,15 @@ func DiscoverTags(m *Module, toolchain string) (TagPlan, error) {
 			}
 		})
 	}
+	return discovered
+}
 
-	// One set for each distinct constraint that names a discovered tag, and the
-	// empty set, merged by their text.
+// candidateSets returns the candidate sets by their text, the tags joined by
+// spaces: the empty set, and the smallest set of each distinct build line, of
+// a file whose name allows Target, that names a discovered tag. The error is
+// the cap's, for the first such line that names more than maxTagsInALine
+// discovered tags.
+func candidateSets(files []*goFile, discovered map[string]bool, j judge) (map[string][]string, error) {
 	candidates := map[string][]string{"": {}}
 	seen := map[string]bool{}
 	for _, f := range files {
@@ -126,27 +153,33 @@ func DiscoverTags(m *Module, toolchain string) (TagPlan, error) {
 			continue
 		}
 		if len(named) > maxTagsInALine {
-			return TagPlan{}, tooManyTagsInLine(f.path, len(named))
+			return nil, tooManyTagsInLine(f.path, len(named))
 		}
 		if set, ok := smallestSet(f.expr, named, j); ok {
 			candidates[strings.Join(set, " ")] = set
 		}
 	}
+	return candidates, nil
+}
 
+// testTagsOf returns, sorted, the tags that the test files need, nil when
+// none. The error is the cap's, for a test file's build line that names more
+// than maxTagsInALine discovered tags; candidateSets gives it first.
+func testTagsOf(files []*goFile, discovered map[string]bool, j judge) ([]string, error) {
 	// The tags a test file needs: those of the smallest set of its build line,
-	// so a tag it only negates is not one (5, rule 4). A pass of its own, as the
-	// loop above skips a line that a non-test file may have shown first.
+	// so a tag it only negates is not one (5, rule 4). A pass of its own, as
+	// candidateSets's loop skips a line that a non-test file may have shown first.
 	testTags := map[string]bool{}
 	for _, f := range files {
 		if f.expr == nil || excludesTarget(f.name) || !strings.HasSuffix(f.name, "_test.go") {
 			continue
 		}
 		named := discoveredIn(f.expr, discovered)
-		// The count guards this loop's own call of smallestSet: the loop above
+		// The count guards this loop's own call of smallestSet: candidateSets's loop
 		// judges every distinct line today, and a change there could leave a
 		// line to this one.
 		if len(named) > maxTagsInALine {
-			return TagPlan{}, tooManyTagsInLine(f.path, len(named))
+			return nil, tooManyTagsInLine(f.path, len(named))
 		}
 		if set, ok := smallestSet(f.expr, named, j); ok {
 			for _, tag := range set {
@@ -154,11 +187,23 @@ func DiscoverTags(m *Module, toolchain string) (TagPlan, error) {
 			}
 		}
 	}
+	var tags []string
+	for tag := range testTags {
+		tags = append(tags, tag)
+	}
+	slices.Sort(tags)
+	return tags, nil
+}
 
+// compiledSets returns the candidates under which some file compiles for
+// Target, in the plan's order (the empty set first when it is one, then by
+// size and sorted order), sets nil when none; and, for each of files, whether
+// some set compiles it.
+func compiledSets(files []*goFile, candidates map[string][]string, j judge) (sets [][]string, compiled []bool) {
 	// The sets under which a file compiles: by a candidate's key, whether each
 	// file compiles under it. A file Go cannot judge compiles under the empty
 	// set alone (M7).
-	compiled := make([]bool, len(files))
+	compiled = make([]bool, len(files))
 	kept := map[string]bool{}
 	for i, f := range files {
 		if _, err := j.match(Target, nil, false, f); err != nil {
@@ -172,21 +217,27 @@ func DiscoverTags(m *Module, toolchain string) (TagPlan, error) {
 			}
 		}
 	}
-
-	var plan TagPlan
 	for key := range kept {
-		plan.Sets = append(plan.Sets, candidates[key])
+		sets = append(sets, candidates[key])
 	}
-	slices.SortFunc(plan.Sets, func(a, b []string) int {
+	slices.SortFunc(sets, func(a, b []string) int {
 		if len(a) != len(b) {
 			return len(a) - len(b)
 		}
 		return slices.Compare(a, b)
 	})
+	return sets, compiled
+}
+
+// compilesOf returns TagPlan.Compiles for sets, the plan's sets in its order:
+// for each of files that some set compiles for Target, the indexes in sets of
+// the sets that compile it, in order. Nil when no set compiles a file.
+func compilesOf(sets [][]string, files []*goFile, j judge) map[string][]int {
 	// Compiles is filled in a second pass over the sets, in their order, so
 	// that the memberships are kept where a caller reads them and no matrix of
 	// every set and file is held.
-	for k, set := range plan.Sets {
+	var compiles map[string][]int
+	for k, set := range sets {
 		for i, f := range files {
 			ok, err := j.match(Target, set, false, f)
 			if err != nil {
@@ -196,22 +247,33 @@ func DiscoverTags(m *Module, toolchain string) (TagPlan, error) {
 			if !ok {
 				continue
 			}
-			if plan.Compiles == nil {
-				plan.Compiles = map[string][]int{}
+			if compiles == nil {
+				compiles = map[string][]int{}
 			}
-			plan.Compiles[files[i].path] = append(plan.Compiles[files[i].path], k)
+			compiles[files[i].path] = append(compiles[files[i].path], k)
 		}
 	}
-	for _, c := range compiled {
-		if !c {
-			plan.Uncompiled++
+	return compiles
+}
+
+// Untagged gives the sorted slash paths, from the module's folder, of the files
+// the floor's build compiles with no tag, test files left out; a file Go
+// cannot judge, such as one whose build line does not parse, is among them.
+// Nil when no file compiles with no tag. Reads no file.
+func (p TagPlan) Untagged() []string {
+	// The empty set is Sets[0] when some file compiles under it, and Compiles
+	// lists a file's sets in the order of Sets, so such a file's first set is 0.
+	if len(p.Sets) == 0 || len(p.Sets[0]) != 0 {
+		return nil
+	}
+	var files []string
+	for file, sets := range p.Compiles {
+		if sets[0] == 0 && !strings.HasSuffix(file, "_test.go") {
+			files = append(files, file)
 		}
 	}
-	for tag := range testTags {
-		plan.TestTags = append(plan.TestTags, tag)
-	}
-	slices.Sort(plan.TestTags)
-	return plan, nil
+	slices.Sort(files)
+	return files
 }
 
 // PlanHost returns the HostPlan of module m on host when the first run has cgo

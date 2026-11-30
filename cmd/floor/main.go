@@ -1,20 +1,23 @@
 // The command an adopter pins and runs as `go tool floor` (4.1, 4.2). It has
 // three commands, check, fix and init, and writes its output; a temporary folder
-// for each module's fetch, removed after it; and its cache folder: the OSV
-// archive for compromised, the lint configuration for lint, and the pinned
-// tools, built there when a check first needs them, with golangci-lint's own
-// cache beside them; through fix, each module's go.mod and go.sum, which tidy's
-// go mod tidy rewrites, and the module's own Go files, which lint's
-// golangci-lint fmt formats; through init, the module's starting files at its
-// folder and, when the module is at the git root, the two repository files
-// there, each only when no file and no link is at its path; and, through the Go
-// commands and the tools it runs, Go's own caches and Go's telemetry counters
-// under the user's configuration folder (section 8, "Where gofloor writes").
+// for each module's fetch, removed after it; a temporary folder for each
+// measuring run of crap, holding its profile, removed when the check returns;
+// and its cache folder: the OSV archive for compromised, the lint configuration
+// for lint, and the pinned tools, built there when a check first needs them,
+// with golangci-lint's own cache beside them; through fix, each module's go.mod
+// and go.sum, which tidy's go mod tidy rewrites, and the module's own Go files,
+// which lint's golangci-lint fmt formats; through init, the module's starting
+// files at its folder and, when the module is at the git root, the two
+// repository files there, each only when no file and no link is at its path;
+// and, through the Go commands and the tools it runs, Go's own caches and Go's
+// telemetry counters under the user's configuration folder (section 8, "Where
+// gofloor writes").
 package main
 
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime/debug"
@@ -25,12 +28,25 @@ import (
 	"github.com/nzneit/gofloor/internal/report"
 )
 
-// The public OSV archive for Go (6.4, Data), which main gives every run.
+// The public OSV archive for Go (6.4, Data), which realMain gives every run.
 // No test the gate runs gives a run this address: only tests behind a build
 // tag do, and they need the network.
 const osvAddress = "https://osv-vulnerabilities.storage.googleapis.com/Go/all.zip"
 
+// main runs realMain on the command line after the program's name and on
+// standard output, and exits with its code; it holds no other statement (the
+// crap design's section 8).
 func main() {
+	os.Exit(realMain(os.Args[1:], os.Stdout))
+}
+
+// realMain is main's whole work, for a test to call: the build's version, the
+// folder the command runs in, the user's cache folder and the tools' folder,
+// then run with args, the machine's environment, stdout, real processes, the
+// public archive and database, and the real clock; returns run's exit code, or
+// 2 after writing the error, escaped, when the folder it runs in cannot be read
+// (P12).
+func realMain(args []string, stdout io.Writer) int {
 	version := "(devel)"
 	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
 		version = info.Main.Version
@@ -39,18 +55,18 @@ func main() {
 	if err != nil {
 		// The error can name a folder, whose name the repository may set
 		// (P12); no test can make os.Getwd fail.
-		os.Exit(report.WriteError(os.Stdout, report.Header{Version: version}, checks.Printable(err.Error())))
+		return report.WriteError(stdout, report.Header{Version: version}, checks.Printable(err.Error()))
 	}
 	cacheDir, cacheDirErr := cacheFolder(os.UserCacheDir())
 	toolsDir := ""
 	if cacheDirErr == nil {
 		toolsDir = toolsFolder(cacheDir)
 	}
-	os.Exit(run(context.Background(), invocation{
-		args:        os.Args[1:],
+	return run(context.Background(), invocation{
+		args:        args,
 		dir:         dir,
 		env:         os.Environ(),
-		stdout:      os.Stdout,
+		stdout:      stdout,
 		ledger:      ledger.Embedded(),
 		version:     version,
 		cacheDir:    cacheDir,
@@ -60,7 +76,7 @@ func main() {
 		toolsDir:    toolsDir,
 		vulnDB:      checks.GoVulnDB,
 		dates:       checks.GoListDate,
-	}))
+	})
 }
 
 // userAgent is the User-Agent of the archive's requests: gofloor/<version>

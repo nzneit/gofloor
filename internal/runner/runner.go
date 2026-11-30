@@ -1,10 +1,10 @@
 // Package runner runs a list of checks on every module of a repository, in
 // order, once each module's toolchain is chosen and probed and, when a check
 // of the run needs them, its dependencies are fetched, and keeps a check from
-// running where rules 1, 2, 7 and 12 of section 5 say; or, for the command
-// fix, runs the Fix of each check that has one after the same choice and
-// probe, and fetches nothing. Knows no check by name, only what each
-// declares, so a new check needs no change.
+// running where rules 1, 2, 7 and 12 of section 5 say, and where a check it
+// lists was not run; or, for the command fix, runs the Fix of each check that
+// has one after the same choice and probe, and fetches nothing. Knows no check
+// by name, only what each declares, so a new check needs no change.
 package runner
 
 import (
@@ -229,15 +229,21 @@ func stoppedModule(p *prepared, cs []checks.Check) ModuleRun {
 	return run
 }
 
-// stoppedBy returns the StopNote of the earliest check in run order that is in
-// c.After and gave Fail, and whether there is one; done holds the results of
-// the checks before c, in the order of all.
+// stoppedBy gives the note that keeps c from running, and whether there is
+// one: that of the earliest check in run order that c.After lists and that
+// gave Fail, its StopNote, or was not run, its own Note (the crap design's
+// 5.5). done holds the results of the checks before c, in the order of all; a
+// listed check not in done is passed over, as a switched-off check must be.
 func stoppedBy(c checks.Check, all []checks.Check, done []CheckRun) (string, bool) {
 	for i, d := range done {
-		for _, name := range c.After {
-			if d.Name == name && d.Result.Outcome == checks.Fail {
-				return all[i].StopNote, true
-			}
+		if !slices.Contains(c.After, d.Name) {
+			continue
+		}
+		if d.Result.Outcome == checks.Fail {
+			return all[i].StopNote, true
+		}
+		if d.Result.Outcome == checks.NotRun {
+			return d.Result.Note, true
 		}
 	}
 	return "", false

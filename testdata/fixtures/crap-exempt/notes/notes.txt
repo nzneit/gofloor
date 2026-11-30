@@ -1,0 +1,1 @@
+Notes on how the programs in proofs are run. This folder holds no Go file.

@@ -1,0 +1,34 @@
+{"Time":"2026-11-30T07:48:40.893858687-05:00","Action":"start","Package":"example.com/crapcheck/a"}
+{"Time":"2026-11-30T07:48:40.893980566-05:00","Action":"start","Package":"example.com/crapcheck/b"}
+{"Time":"2026-11-30T07:48:40.89405249-05:00","Action":"start","Package":"example.com/crapcheck/c"}
+{"Time":"2026-11-30T07:48:40.894770026-05:00","Action":"output","Package":"example.com/crapcheck/a","Output":"-test.shuffle 1\n"}
+{"Time":"2026-11-30T07:48:40.894791587-05:00","Action":"run","Package":"example.com/crapcheck/a","Test":"TestA"}
+{"Time":"2026-11-30T07:48:40.894794402-05:00","Action":"output","Package":"example.com/crapcheck/a","Test":"TestA","Output":"=== RUN   TestA\n"}
+{"Time":"2026-11-30T07:48:40.894798139-05:00","Action":"output","Package":"example.com/crapcheck/a","Test":"TestA","Output":"--- PASS: TestA (0.00s)\n"}
+{"Time":"2026-11-30T07:48:40.894800163-05:00","Action":"pass","Package":"example.com/crapcheck/a","Test":"TestA","Elapsed":0}
+{"Time":"2026-11-30T07:48:40.894803359-05:00","Action":"output","Package":"example.com/crapcheck/a","Output":"PASS\n"}
+{"Time":"2026-11-30T07:48:40.894809751-05:00","Action":"output","Package":"example.com/crapcheck/c","Output":"-test.shuffle 1\n"}
+{"Time":"2026-11-30T07:48:40.894826773-05:00","Action":"run","Package":"example.com/crapcheck/c","Test":"TestC"}
+{"Time":"2026-11-30T07:48:40.894818237-05:00","Action":"output","Package":"example.com/crapcheck/b","Output":"-test.shuffle 1\n"}
+{"Time":"2026-11-30T07:48:40.894845037-05:00","Action":"run","Package":"example.com/crapcheck/b","Test":"TestB"}
+{"Time":"2026-11-30T07:48:40.894849265-05:00","Action":"output","Package":"example.com/crapcheck/b","Test":"TestB","Output":"=== RUN   TestB\n"}
+{"Time":"2026-11-30T07:48:40.894853322-05:00","Action":"run","Package":"example.com/crapcheck/b","Test":"TestB/sub"}
+{"Time":"2026-11-30T07:48:40.894855467-05:00","Action":"output","Package":"example.com/crapcheck/b","Test":"TestB/sub","Output":"=== RUN   TestB/sub\n"}
+{"Time":"2026-11-30T07:48:40.894859634-05:00","Action":"output","Package":"example.com/crapcheck/b","Test":"TestB/sub","Output":"--- PASS: TestB/sub (0.00s)\n"}
+{"Time":"2026-11-30T07:48:40.8948624-05:00","Action":"pass","Package":"example.com/crapcheck/b","Test":"TestB/sub","Elapsed":0}
+{"Time":"2026-11-30T07:48:40.894865736-05:00","Action":"output","Package":"example.com/crapcheck/b","Test":"TestB","Output":"--- PASS: TestB (0.00s)\n"}
+{"Time":"2026-11-30T07:48:40.894868271-05:00","Action":"pass","Package":"example.com/crapcheck/b","Test":"TestB","Elapsed":0}
+{"Time":"2026-11-30T07:48:40.894870485-05:00","Action":"output","Package":"example.com/crapcheck/b","Output":"PASS\n"}
+{"Time":"2026-11-30T07:48:40.89483603-05:00","Action":"output","Package":"example.com/crapcheck/c","Test":"TestC","Output":"=== RUN   TestC\n"}
+{"Time":"2026-11-30T07:48:40.894875845-05:00","Action":"output","Package":"example.com/crapcheck/c","Test":"TestC","Output":"--- PASS: TestC (0.00s)\n"}
+{"Time":"2026-11-30T07:48:40.894878149-05:00","Action":"pass","Package":"example.com/crapcheck/c","Test":"TestC","Elapsed":0}
+{"Time":"2026-11-30T07:48:40.894880123-05:00","Action":"output","Package":"example.com/crapcheck/c","Output":"PASS\n"}
+{"Time":"2026-11-30T07:48:40.895034212-05:00","Action":"output","Package":"example.com/crapcheck/b","Output":"coverage: 47.4% of statements in ./...\n"}
+{"Time":"2026-11-30T07:48:40.895037207-05:00","Action":"output","Package":"example.com/crapcheck/c","Output":"coverage: 5.3% of statements in ./...\n"}
+{"Time":"2026-11-30T07:48:40.895068726-05:00","Action":"output","Package":"example.com/crapcheck/a","Output":"coverage: 47.4% of statements in ./...\n"}
+{"Time":"2026-11-30T07:48:40.895219579-05:00","Action":"output","Package":"example.com/crapcheck/c","Output":"ok  \texample.com/crapcheck/c\t0.001s\tcoverage: 5.3% of statements in ./...\n"}
+{"Time":"2026-11-30T07:48:40.895228186-05:00","Action":"pass","Package":"example.com/crapcheck/c","Elapsed":0.001}
+{"Time":"2026-11-30T07:48:40.895261238-05:00","Action":"output","Package":"example.com/crapcheck/a","Output":"ok  \texample.com/crapcheck/a\t0.001s\tcoverage: 47.4% of statements in ./...\n"}
+{"Time":"2026-11-30T07:48:40.895271527-05:00","Action":"pass","Package":"example.com/crapcheck/a","Elapsed":0.001}
+{"Time":"2026-11-30T07:48:40.895291214-05:00","Action":"output","Package":"example.com/crapcheck/b","Output":"ok  \texample.com/crapcheck/b\t0.001s\tcoverage: 47.4% of statements in ./...\n"}
+{"Time":"2026-11-30T07:48:40.89529461-05:00","Action":"pass","Package":"example.com/crapcheck/b","Elapsed":0.001}

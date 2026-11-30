@@ -26,10 +26,14 @@ holding that job's result and the toolchain it ran (section 9.4); from the proof
 ## Findings before and after
 
 For each lint rule, the findings before and after `fix` on the first adopter and on the canary (from
-0.2 also on the template's sample program): before `fix`, on each module of the first adopter and
+0.3 also on the template's sample program): before `fix`, on each module of the first adopter and
 their sum, and on the canary; after `fix`, on both; then the total, the count the tools fix
 themselves, and the read sample of the first ten findings; from `TestEvidenceFindings`, from the run
 after `fix` and from the canary's run.
+
+For the row `crap`, on each module of the first adopter and their sum, and on the canary: its
+findings and the read sample of its first ten, the number read and the number that name a function
+where tests or a split are the right answer; from `TestEvidenceCrap`. `fix` repairs nothing for it.
 
 ## Suppressions
 
@@ -52,6 +56,10 @@ For each check, on the first adopter and on the canary: the time it prints on ea
 of five runs after one warming run (`TestEvidenceTimes`), and the wall, user and system time of its
 command, the median of five runs (`TestEvidenceEachCheck`); the second table's rows overlap and are
 not summed, because each command runs the checks it needs first.
+
+In the release that adds `crap`, the `crap` line's time is its measuring run's, which adds 71 to 95%
+to the test time of `test` as released (`docs/specs/2026-11-29-crap-check-design.md`, section 3),
+outside the 20% rule; the release explains it.
 
 ### Cost of each lint rule
 

@@ -72,17 +72,18 @@ func printTable(tb testing.TB, title string, rows [][]string) {
 }
 
 // checkSummaryLine matches one check's line of the summary: the check's name, its outcome, its printed
-// duration and, when it has one, its note.
-var checkSummaryLine = regexp.MustCompile(`^(tidy|compromised|build|lint|vulnerabilities|test) +(ok|FAIL|gap|not run|error|unverified) +([0-9]+\.[0-9]) s(?:   (.*))?$`)
+// duration and, when it has one, its note, with crap among the seven names, so that
+// TestEvidenceTimes reads the crap line and its time (the crap design's 6.4).
+var checkSummaryLine = regexp.MustCompile(`^(tidy|compromised|build|lint|vulnerabilities|test|crap) +(ok|FAIL|gap|not run|error|unverified) +([0-9]+\.[0-9]) s(?:   (.*))?$`)
 
 // summaryLineStart matches the start of a summary line: a check's name and a space. A line
 // that begins so, is no heading and does not match checkSummaryLine has a shape the reader
 // does not know.
-var summaryLineStart = regexp.MustCompile(`^(tidy|compromised|build|lint|vulnerabilities|test) `)
+var summaryLineStart = regexp.MustCompile(`^(tidy|compromised|build|lint|vulnerabilities|test|crap) `)
 
 // headingLine matches the report's headings: a check alone, or a check and the module of its
 // section.
-var headingLine = regexp.MustCompile(`^(?:tidy|compromised|build|lint|vulnerabilities|test)(?: · \S.*)?$`)
+var headingLine = regexp.MustCompile(`^(?:tidy|compromised|build|lint|vulnerabilities|test|crap)(?: · \S.*)?$`)
 
 // moduleHeading returns the module of the report's heading line for a module block: the
 // module's path alone, or its path, " · " and a toolchain when the module's differs from the
@@ -101,7 +102,7 @@ func moduleHeading(line string, known map[string]bool) (string, bool) {
 // title of a part; the one untitled line the report prints after its sections, which says that a
 // floor.json setting was not needed; the pointer line of a check held up by the archive; the
 // suppressions line, the Result line and the rerun line.
-var lintSectionEnder = regexp.MustCompile(`^(?:Skipped folders|Not verified.*|compromised\.allow_unverified in floor\.json was not needed on this run\.|(?:tidy|compromised|build|lint|vulnerabilities|test): held up by |Suppressions in this repo:|Result:|Rerun one check: )`)
+var lintSectionEnder = regexp.MustCompile(`^(?:Skipped folders|Not verified.*|compromised\.allow_unverified in floor\.json was not needed on this run\.|(?:tidy|compromised|build|lint|vulnerabilities|test|crap): held up by |Suppressions in this repo:|Result:|Rerun one check: )`)
 
 // endsLintSection reports whether line may end a lint section: a check's heading, a line
 // lintSectionEnder matches, a module's heading, or a summary line.
@@ -470,6 +471,159 @@ func TestEvidenceFindings(t *testing.T) {
 		}
 		printTable(t, "### "+name+": first ten findings of "+r.Rule, table)
 	}
+}
+
+// crapNote matches the count of findings at the start of a crap line's note: `<n> findings` or
+// `1 finding`.
+var crapNote = regexp.MustCompile(`^([0-9]+) findings?(?:;|$)`)
+
+// TestEvidenceCrap, behind the tag evidence: one run of check crap on the copy
+// FLOOR_EVIDENCE_REPO names; per module the crap line's note, the findings of the rows crap and
+// nolintlint under the check and their sum; then each module's first ten findings as file:line
+// and message, for the read sample (the crap design's 7.1; V24).
+func TestEvidenceCrap(t *testing.T) {
+	dir := evidenceRepo(t)
+	name := evidenceName(t)
+	loaded, err := repo.Load(dir)
+	if err != nil {
+		t.Fatalf("the copy could not be read: %v", err)
+	}
+	_, out := runFloorIn(t, t.TempDir(), dir, ledger.Embedded(), floortest.Env(t), "check", "crap")
+	summary := parseSummary(t, out, loaded.Modules)
+	rules := []string{"crap", "nolintlint"}
+	known := map[string]bool{}
+	counts := map[string]map[string]int{}
+	findings := map[string]map[string][]lintFinding{}
+	for _, m := range loaded.Modules {
+		known[m.Path] = true
+		counts[m.Path] = map[string]int{}
+		findings[m.Path] = map[string][]lintFinding{}
+	}
+
+	// The sections of crap: each group of a rule, from its line with the count to the next, and
+	// its findings; the check's Text, from its first line on, is not read.
+	section, rule := "", ""
+	inText := false
+	for line := range strings.SplitSeq(out, "\n") {
+		if section != "" {
+			if line == "" || strings.HasPrefix(line, " ") {
+				switch {
+				case line == "" || inText:
+				case strings.HasPrefix(line, "      "):
+					// A later line of a finding's message.
+				case strings.HasPrefix(line, "    "):
+					rest := line[4:]
+					if strings.HasPrefix(rest, "Why: ") || strings.HasPrefix(rest, "Fix: ") {
+						continue
+					}
+					m := lintFindLine.FindStringSubmatch(line)
+					if m == nil {
+						t.Fatalf("the crap section for module %s has a line of an unknown shape: %q", section, line)
+					}
+					if rule == "" {
+						t.Fatalf("a finding stands before any rule in the crap section for module %s: %q", section, line)
+					}
+					lineNo, err := strconv.Atoi(m[2])
+					if err != nil {
+						t.Fatalf("the finding line %q has a line number that cannot be read: %v", line, err)
+					}
+					findings[section][rule] = append(findings[section][rule], lintFinding{file: m[1], line: lineNo, message: m[4]})
+				case strings.HasPrefix(line, "  ") && len(line) > 2 && line[2] != ' ':
+					m := lintRuleLine.FindStringSubmatch(line)
+					if m == nil {
+						inText = true
+						continue
+					}
+					if !slices.Contains(rules, m[1]) {
+						t.Fatalf("the crap section for module %s names %q, a rule but crap and nolintlint: %q", section, m[1], line)
+					}
+					if _, ok := counts[section][m[1]]; ok {
+						t.Fatalf("the crap section for module %s names rule %s twice: %q", section, m[1], line)
+					}
+					n, err := strconv.Atoi(m[2])
+					if err != nil {
+						t.Fatalf("the count of rule %s cannot be read: %v", m[1], err)
+					}
+					counts[section][m[1]] = n
+					rule = m[1]
+				default:
+					t.Fatalf("the crap section for module %s has a line of an unknown shape: %q", section, line)
+				}
+				continue
+			}
+			section, rule, inText = "", "", false
+		}
+		switch {
+		case line == "crap":
+			if len(loaded.Modules) != 1 {
+				t.Fatalf("the report has a crap heading without a module in a repository of %d modules", len(loaded.Modules))
+			}
+			section = "."
+		case strings.HasPrefix(line, "crap · "):
+			section = strings.TrimPrefix(line, "crap · ")
+			if !known[section] {
+				t.Fatalf("the report has a crap section for %q, which is not a module of the repository", section)
+			}
+		}
+	}
+
+	byRule := [][]string{{"Rule"}}
+	lines := [][]string{{"Module", "Outcome", "Note"}}
+	first := [][]string{{"Module", "File:line", "Message"}}
+	totals := map[string]int{}
+	for _, m := range loaded.Modules {
+		byRule[0] = append(byRule[0], m.Path)
+		c, ok := summary[m.Path]["crap"]
+		if !ok {
+			t.Fatalf("the run's summary has no crap line for module %s", m.Path)
+		}
+		switch c.outcome {
+		case "ok", "FAIL", "gap":
+		default:
+			t.Fatalf("the crap check of module %s gave %q, so it has no findings to report: %q", m.Path, c.outcome, c.line)
+		}
+		note := checkSummaryLine.FindStringSubmatch(c.line)[4]
+		if n := crapNote.FindStringSubmatch(note); n != nil {
+			if totals[m.Path], err = strconv.Atoi(n[1]); err != nil {
+				t.Fatalf("the count of findings of the crap line of module %s cannot be read: %v", m.Path, err)
+			}
+		}
+		sum := 0
+		for _, r := range rules {
+			if got := len(findings[m.Path][r]); got != counts[m.Path][r] {
+				t.Fatalf("the crap section for module %s says %d findings of %s and prints %d", m.Path, counts[m.Path][r], r, got)
+			}
+			sum += counts[m.Path][r]
+		}
+		if sum != totals[m.Path] {
+			t.Fatalf("the groups of module %s sum to %d findings, and its crap line says %d: %q", m.Path, sum, totals[m.Path], c.line)
+		}
+		lines = append(lines, []string{m.Path, c.outcome, note})
+		found := findings[m.Path]["crap"]
+		if len(found) > 10 {
+			found = found[:10]
+		}
+		for _, f := range found {
+			first = append(first, []string{m.Path, fmt.Sprintf("%s:%d", f.file, f.line), f.message})
+		}
+	}
+	byRule[0] = append(byRule[0], "Sum")
+	for _, label := range append(slices.Clone(rules), "Total") {
+		row := []string{label}
+		sum := 0
+		for _, m := range loaded.Modules {
+			n := totals[m.Path]
+			if label != "Total" {
+				n = counts[m.Path][label]
+			}
+			row = append(row, strconv.Itoa(n))
+			sum += n
+		}
+		byRule = append(byRule, append(row, strconv.Itoa(sum)))
+	}
+	printTable(t, "### "+name+": findings of crap by module", byRule)
+	printTable(t, "### "+name+": the crap line of each module", lines)
+	printTable(t, "### "+name+": first ten findings of crap", first)
 }
 
 // TestEvidenceTimes prints the median printed duration of each check on the copy: one warming run,

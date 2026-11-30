@@ -80,3 +80,9 @@ sum of the medians of its modules, because gofloor checks a repository's modules
 | Rule | Tool | Defect class | Why | Fix | Time on rollproof (ms) | Time on github/gh-actions-lock (ms) | Date |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | test | go | a test fails, races or depends on the order of tests | a failing test, a data race or an order dependence is a defect that otherwise ships. | - | 45200 | 4000 | 2026-11-27 |
+
+## crap
+
+| Rule | Tool | Defect class | Why | Fix | Findings on rollproof | Findings on github/gh-actions-lock | Read sample on rollproof | Read sample on github/gh-actions-lock | Time on rollproof (ms) | Time on github/gh-actions-lock (ms) | Date |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| crap | gofloor | a function has many branches and tests run too few of its statements, or it has 30 branches or more | branchy code that tests do not run, or that is too large to test whole, breaks unseen at the next change. | add tests that run more of the function's statements, or split it; from 30 branches only a split clears it | 138 | 26 | 10/10 | 10/10 | 39800 | 2900 | 2026-11-30 |

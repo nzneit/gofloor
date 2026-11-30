@@ -485,3 +485,59 @@ func TestPlanHost(t *testing.T) {
 		}
 	}
 }
+
+// untaggedOf gives Untagged of the plan that DiscoverTags makes, under go1.27.3, for a module of files.
+func untaggedOf(t *testing.T, files map[string]string) []string {
+	t.Helper()
+	plan, err := DiscoverTags(loadModule(t, files), "go1.27.3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return plan.Untagged()
+}
+
+func TestUntaggedWithADiscoveredTag(t *testing.T) {
+	got := untaggedOf(t, map[string]string{
+		"a.go": "package p\n", "b_linux.go": "package p\n", "c.go": "//go:build integration\n\npackage p\n",
+		"d.go": "//go:build !race\n\npackage p\n", "e.go": "package p\n\nimport \"C\"\n", "f_windows.go": "package p\n",
+		"g.go": "//go:build ignore\n\npackage p\n", "h.go": "//go:build tools\n\npackage p\n",
+		"i.go": "//go:build cgo\n\npackage p\n", "a_test.go": "package p\n",
+		"j.go": "//go:build cluster &&\n\npackage p\n", // a build line Go cannot parse: a file Go cannot judge
+	})
+	if want := []string{"a.go", "b_linux.go", "d.go", "j.go"}; !slices.Equal(got, want) {
+		t.Errorf("Untagged() = %q, want %q", got, want)
+	}
+}
+
+func TestUntaggedWithNoDiscoveredTag(t *testing.T) {
+	got := untaggedOf(t, map[string]string{"a.go": "package p\n", "sub/b.go": "package sub\n", "a_test.go": "package p\n"})
+	if want := []string{"a.go", "sub/b.go"}; !slices.Equal(got, want) {
+		t.Errorf("Untagged() = %q, want %q", got, want)
+	}
+}
+
+// TestUntaggedWithANegatedDiscoveredTag: a file behind !integration is in the target's untagged
+// build beside the file behind integration, which is not.
+func TestUntaggedWithANegatedDiscoveredTag(t *testing.T) {
+	got := untaggedOf(t, map[string]string{
+		"stub.go": "//go:build !integration\n\npackage p\n", "real.go": "//go:build integration\n\npackage p\n",
+	})
+	if want := []string{"stub.go"}; !slices.Equal(got, want) {
+		t.Errorf("Untagged() = %q, want %q", got, want)
+	}
+}
+
+// TestUntaggedWithNotCgo: the target builds with cgo off, so a file behind !cgo is untagged.
+func TestUntaggedWithNotCgo(t *testing.T) {
+	got := untaggedOf(t, map[string]string{"a.go": "package p\n", "nocgo.go": "//go:build !cgo\n\npackage p\n"})
+	if want := []string{"a.go", "nocgo.go"}; !slices.Equal(got, want) {
+		t.Errorf("Untagged() = %q, want %q", got, want)
+	}
+}
+
+func TestUntaggedWhenEveryFileNeedsATag(t *testing.T) {
+	got := untaggedOf(t, map[string]string{"a.go": "//go:build integration\n\npackage p\n", "b.go": "//go:build integration\n\npackage p\n"})
+	if zero := (TagPlan{}).Untagged(); got != nil || zero != nil {
+		t.Errorf("Untagged() = %q, and %q for the zero TagPlan; want nil for both", got, zero)
+	}
+}

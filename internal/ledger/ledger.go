@@ -71,9 +71,9 @@ type Evidence struct {
 }
 
 // RepoEvidence is one repository's cells for one row: Name as U18 says, the
-// commit measured, the toolchain line written beside it; Findings for a lint
-// row and Read for a lint row; Time, in milliseconds, for a row of another
-// check; a cell that does not apply is nil.
+// commit measured, the toolchain line written beside it; Findings and Read are
+// set for a lint row, Time for a row of another check, and all three for the
+// row crap (the crap design's 7.1); a cell that does not apply is nil.
 type RepoEvidence struct {
 	Name      string       `json:"name"`
 	Commit    string       `json:"commit"`
@@ -91,8 +91,10 @@ type Measurement struct {
 	NotMeasured string `json:"not_measured,omitempty"`
 }
 
-// ReadSample is how many of a lint rule's first ten findings were read, and how
-// many of them the row's fix would repair; or the sentence (9.2).
+// ReadSample is how many of a row's first ten findings were read, and how many
+// of them the row's fix would repair or, for the row crap, name a function
+// where tests or a split are the right answer (the crap design's 7.1; V22); or
+// the sentence (9.2).
 type ReadSample struct {
 	Read        *int   `json:"read,omitempty"`
 	WouldFix    *int   `json:"would_fix,omitempty"`

@@ -43,7 +43,18 @@ the real database and the public archive, and the two behind `live` the public a
 module proxy. On 2026-11-27 the cap on a build line's tags, `init`, a row's evidence and the
 readable ledger document (section 9.2) were built, as the maintainer confirmed the decisions the
 text did not hold, and the text states them (end of section 2). Their tests have run on linux/amd64,
-darwin/arm64 and windows/amd64. The release is not built, and the repository is not public.
+darwin/arm64 and windows/amd64. The release is not built, and the repository is not public. On
+2026-11-29 0.1 was released at the tag `v0.1.0`, where this text as released stays readable. On
+2026-11-30 the check `crap` was built, as `docs/specs/2026-11-29-crap-check-design.md` designs it,
+amending this text at the places its section 9 lists (end of section 2); its tests have run on
+linux/amd64 only, and its release waits for rollproof's adoption and the maintainer's decision
+(that design, section 8). Later that day the maintainer made two decisions, which the end of section
+2 records. The maintainer gave that release the number 0.2, which moved the versions of the roadmap:
+version 0.3 is the template for new projects, and version 0.4 is the first real upgrade. The
+maintainer also confirmed one more variable of every Go command gofloor runs, `PWD`, set to the
+folder the command runs in. After that, the job `proofs` ran the whole suite, the tests of `crap`
+among it, on linux/amd64, darwin/arm64 and windows/amd64, under go1.26.11 and go1.27.4, and the job
+`floor` passed, with `crap` among gofloor's own checks.
 
 `gofloor` is a working name for the repository and the module. `floor` is the working name of the
 command. Until version 1 only the maintainer's own projects pin it, so a rename stays cheap.
@@ -338,6 +349,27 @@ its seventeen sentences name); and that the ledger and its document name the fir
 canary, `rollproof` and `github/gh-actions-lock`, by those names (section 9.1, point 4; section 14,
 point 4). The smaller rulings of the build are written in where they apply.
 
+On 2026-11-30 the check `crap` was built, as `docs/specs/2026-11-29-crap-check-design.md` designs it
+(called the crap design here), which the maintainer approved on 2026-11-29. It amends six points.
+Points 2 and 7: `crap` is one more check whose answer can change while the code does not, since a
+function whose path depends on map order, scheduling, the time or randomness can run a different
+number of statements on each run (the crap design, section 4.6 and trial 24); the maintainer
+accepted that (its section 2, ruling 5). Point 6, where it says the whole repository is always
+covered: the check still covers every module, but `floor.json` can exempt a folder from `crap`; that
+is looser than the file of exempted old findings, which freezes old findings, where an exempt folder
+also takes in every new function (its section 5.4). Point 8, where it says the rule set is not
+tunable: `crap.exempt` is a setting with a reason that moves what one rule judges, added because the
+first adopter needs it; the limit of 30 is not a dial. Point 9: a coverage threshold for a project
+stays out, and a function's own score, which rests on its coverage, now gates. Point 11: a passing
+run can also list the folders that `floor.json` exempts from `crap`.
+
+On 2026-11-30 the maintainer gave the release that holds the check `crap` the number 0.2. It amends
+point 15: version 0.2 is that release, version 0.3 is the template for new projects, and version 0.4
+is the first real upgrade.
+
+On 2026-11-30 the maintainer confirmed one more variable of every Go command gofloor runs, `PWD`,
+set to the folder the command runs in; section 8 is the place that states it.
+
 A limit stated plainly: "loosening needs a written reason" makes a bypass visible, not
 impossible. An agent can always write a reason. Judging the reason stays with review.
 
@@ -370,6 +402,10 @@ What the survey found:
 - **Clean or without true findings:** deadcode, actionlint, zizmor, typos, codespell.
 - **go-licenses** found only permissive licences. **gocyclo** and **gocognit** were run and are
   not candidates: a complexity score is a convention, which is out of scope (section 2, point 9).
+  gocyclo and gocognit stay out as tools. The ruling that a complexity score is a convention is
+  amended: from 30 branches the check `crap` refuses a function whatever its tests, by the
+  published CRAP formula and the maintainer's choice (the crap design, section 2, decision 1 and
+  ruling 2).
 - **Mutation testing** (gremlins) on the package that decides the verdict killed 72 mutants and
   left 5 alive. Three of the five were real gaps in the tests, and one was equivalent to the
   original code.
@@ -424,7 +460,8 @@ go tool floor init [--profile strict]
   section 5 whatever order they are named in. A named check that needs compiled code (`lint`,
   `vulnerabilities`, `test`) runs `build` before it. A named `test` also runs `compromised`
   before it, so that naming one check does not run a compromised dependency's code (section 5,
-  rule 12). An unknown check name or flag is exit code 2 and prints the valid names and
+  rule 12). A named `crap` runs `compromised`, `build` and `test` before it (the crap design,
+  section 5.5). An unknown check name or flag is exit code 2 and prints the valid names and
   `Result: ERROR (<the cause>)`, with the unknown word quoted and escaped as Go quotes a string,
   so that an argument cannot forge a `Result:` line.
 - `fix` applies what is safe to apply: a tidy module file and formatting. It applies no lint
@@ -454,7 +491,7 @@ gives its content.
 |---|---|
 | 0 | Pass. On a run outside CI this includes named gaps, which the output lists. On every run it includes a check that `floor.json` lets go `unverified` (section 6.4), which the output also lists. Output with no `Result:` line did not come from gofloor (see below). |
 | 1 | The code does not meet the floor. Output with no `Result:` line came from the Go command, or from a file that ran in its place, and not from gofloor (see below). |
-| 2 | The check itself could not run: a tool crashed, a toolchain or a tool could not be had (with no cache folder, `lint` and `vulnerabilities` could not run), a module's dependencies could not be fetched (section 8, mechanic 2), a module's `go.mod` cannot be read, the settings are invalid, a check name or flag is unknown, a tool printed something gofloor cannot read, the vulnerability database answered with an error or with data gofloor cannot read (section 6.2), the OSV archive in use cannot be opened or fails the reading, a record in it cannot be read or holds a value gofloor does not know in an entry that concerns the module while no dependency fails, a module's `go` line is below 1.17 or missing (section 6.4), a module's `go` line or toolchain is of a Go release this version was not proven with (section 14, point 11), a module's `toolchain` line is older than its `go` line or reads `default` (section 8, mechanic 2), or, in CI, a named gap. A failed refresh of the OSV archive is not one of these: the archive on disk stays in use, and with none it is a named gap (section 6.4). The author must not change code to fix this. A `go.mod` that cannot be read because its text is broken is the exception: what is wrong is in that file, and the output gives the place. When `floor.json` sets `compromised.allow_unverified` to `true`, two causes give `unverified` instead, on every run: gofloor has no archive and a refresh did not give it one, or a record that gofloor cannot read, or a value that it does not know, concerns the module (section 6.4). |
+| 2 | The check itself could not run: a tool crashed, a toolchain or a tool could not be had (with no cache folder, `lint` and `vulnerabilities` could not run), a module's dependencies could not be fetched (section 8, mechanic 2), a module's `go.mod` cannot be read, the settings are invalid, a check name or flag is unknown, a tool printed something gofloor cannot read, the vulnerability database answered with an error or with data gofloor cannot read (section 6.2), the OSV archive in use cannot be opened or fails the reading, a record in it cannot be read or holds a value gofloor does not know in an entry that concerns the module while no dependency fails, a module's `go` line is below 1.17 or missing (section 6.4), a module's `go` line or toolchain is of a Go release this version was not proven with (section 14, point 11), a module's `toolchain` line is older than its `go` line or reads `default` (section 8, mechanic 2), any `error` of `crap` (the crap design, section 5.6), an entry of `crap.exempt` that is not accepted, on `check` and on `fix` (the crap design, section 5.4), or, in CI, a named gap. A failed refresh of the OSV archive is not one of these: the archive on disk stays in use, and with none it is a named gap (section 6.4). The author must not change code to fix this. A `go.mod` that cannot be read because its text is broken is the exception: what is wrong is in that file, and the output gives the place. When `floor.json` sets `compromised.allow_unverified` to `true`, two causes give `unverified` instead, on every run: gofloor has no archive and a refresh did not give it one, or a record that gofloor cannot read, or a value that it does not know, concerns the module (section 6.4). |
 
 When outcomes differ within one run, the code is 1 if any check failed on the code; otherwise 2 if
 any check could not run, or if, in CI, any check is a named gap; otherwise 0. A named gap outside CI
@@ -466,7 +503,8 @@ remains, or, in CI, a gap. A `compromised` that fails while a record could not b
 under `FAIL` only; the record is printed under the check, and the run after the fix gives code 2
 while it remains, unless `floor.json` makes it `unverified` (section 6.4). A check that a failed
 build stopped is part of the build's failure, and a `test` that a compromised dependency stopped is
-part of that failure (section 5, rules 2 and 12): each is `not run`, and it never makes the code 2.
+part of that failure (section 5, rules 2 and 12). A `crap` that a failed `test` stopped is part of
+that failure too (section 5, rule 14). Each is `not run`, and it never makes the code 2.
 
 In CI a named gap gives exit code 2, because the remedy is in the runner and not in the code. The
 exception is the archive's gap when `floor.json` makes it `unverified` (section 6.4). A run is in
@@ -495,7 +533,7 @@ that brings files back in line after an upgrade.
 
 ## 5. What `check` runs
 
-Six checks, in this order.
+Seven checks, in this order.
 
 | Check | What it verifies | Runs |
 |---|---|---|
@@ -505,14 +543,16 @@ Six checks, in this order.
 | `lint` | Formatting and the fixed rule set | golangci-lint, with a configuration the tool assembles |
 | `vulnerabilities` | The rules of section 6 | govulncheck, then the profile is applied to its output |
 | `test` | The tests pass with the race detector, and without it and cgo where files differ (rule 13), in a shuffled order that is the same on every run of the same code | `go test -race -shuffle=<seed>`, then, where files differ, again without the race detector and cgo (rule 13) |
+| `crap` | No function is refused by the CRAP formula at 30 or higher (the crap design, section 4) | One measuring run of its own, `go test -json -shuffle=<seed> -coverpkg=./... -coverprofile=<file> ./...` with cgo off (rule 14; the crap design, section 6.1) |
 
 Rules across the checks:
 
-1. **A failed check does not stop the ones after it**, apart from rules 2 and 12, so the author
+1. **A failed check does not stop the ones after it**, apart from rules 2, 12 and 14, so the author
    sees every failure in one pass.
 2. **A broken build stops the checks that need compiled code:** `lint`, `vulnerabilities` and
    `test`. They are reported as "not run: the build failed", so that one compile error does not
-   become four reports. `compromised` reads only `go.mod`, so a broken build does not stop it.
+   become five reports. `crap` is then "not run: the build failed" too, through `test` (rule 14).
+   `compromised` reads only `go.mod`, so a broken build does not stop it.
 3. **Build tags are discovered, not configured.** The tool reads the `//go:build` lines and takes
    the tags that are not a system, an architecture or a Go release, and not another tag that the
    Go command sets itself (section 14, point 5). A tag set is a choice of those tags. The code is
@@ -595,7 +635,9 @@ Rules across the checks:
     such a build is on another host. When the Go command cannot build a package whose import path
     is neither the module's nor below it, such as the standard library's cgo support with a C
     compiler that does not work, the test run could not run, on every host, even when a test
-    failed as well.
+    failed as well. In the measuring run of `crap` (rule 14), a failed test, or a package that
+    failed with no failed test and no failed build, is named and is not a failure (the crap
+    design, sections 4.6 and 6.1).
 11. **The test order is shuffled with a seed worked out from the code.** The seed is the first 63
     bits of a SHA-256 hash over the module's `go.mod`, `go.sum` and `.go` files: each file's
     path, with forward slashes, and its content, in sorted path order. Nested modules and the
@@ -603,9 +645,14 @@ Rules across the checks:
     so running the check again cannot turn a failure into a pass. Any change to those files
     changes the order. The seed covers `go.mod` as checked, so a toolchain line written by the
     test harness (section 9.4) changes it. The `test` line prints the seed. When a file cannot be
-    read for the seed, `test` could not run.
+    read for the seed, `test` could not run. The verdict of `crap` is the exception to the
+    sentence on running the check again: a function whose path depends on map order, scheduling,
+    the time or randomness can run a different number of statements on each run, so `crap` can
+    refuse it on one run of the same code and pass it on another (the crap design, section 4.6
+    and trial 24).
 12. **A compromised dependency stops the tests.** When `compromised` fails for a module, that
-    module's `test` is reported as "not run: a compromised dependency". A test run executes the
+    module's `test` is reported as "not run: a compromised dependency", and so is its `crap`,
+    through `test` (rule 14). A test run executes the
     code of the module's dependencies, on the author's machine or on the CI runner. The other
     checks fetch, compile and read that code and do not run it, so they still run. That fetching
     and building never run the code is a design goal of the Go command (section 16). With cgo
@@ -664,6 +711,16 @@ Rules across the checks:
     another package (a shared constant behind `race`, a dependency's variant without cgo, the
     standard library's `net` with and without cgo), is tested once. A test file behind
     `cgo && !race` runs only on a host with a C compiler and no race detector.
+14. **`crap` runs after `test`.** When `test` failed, `crap` is `not run: the tests failed`; when
+    `test` was `not run`, `crap` is `not run` with `test`'s note; a `test` that could not run or
+    is a gap does not stop it. With the row `test` switched off, which only the test harness
+    does, `crap` runs. When it runs, it makes one measuring run of its own, unless no file of the
+    module compiles on the host with cgo off and none of the discovered tags:
+    `go test -json -shuffle=<seed> -coverpkg=./... -coverprofile=<file> ./...`, with `test`'s
+    seed, cgo off, no race detector and none of the discovered tags, and judges the coverage that
+    the run wrote. With no run, off linux/amd64 each judged function of 5 branches or more is
+    named in the gap of section 5.1, and on linux/amd64 no file is judged. `fix` repairs nothing
+    for it (the crap design, sections 5.5 and 6.1).
 
 ### 5.1 Named gaps
 
@@ -683,12 +740,14 @@ The list is fixed:
   so their tests did not run (section 5, rule 6). It cannot occur where a C compiler works and
   the platform has race support, and off macOS it occurs only where the race detector cannot run
   either.
+- A function of 5 branches or more that the measuring run of `crap` could not measure, on a host
+  that is not linux/amd64 (the crap design, sections 4.5 and 5.6).
 
 Outside CI a run with gaps still passes and lists each gap under "Not verified on this host". In CI
 a gap gives exit code 2 (section 4.4). When `floor.json` allows it, the archive's gap is instead
 `unverified` on every run, in CI and outside it, and is listed under "Not verified, allowed by
 floor.json", not under "Not verified on this host" (section 6.4). Anything else that stops a
-check, apart from the three causes of `not run` (section 7, rule 1) and the causes that section
+check, apart from the four causes of `not run` (section 7, rule 1) and the causes that section
 6.4 lets `floor.json` make `unverified`, counts as a check that could not run, on every run.
 
 ## 6. Vulnerability rules, profiles and settings
@@ -793,6 +852,10 @@ for everything. It is added when a real case appears.
   }
   ```
 
+- The object `crap` has `exempt`, a list of folders, each a path from the root module's folder,
+  whose functions `crap` does not judge, and the `reason` that a list with an entry needs. Each
+  entry is checked against the files found on every run of `check` and of `fix`, before the
+  checks (the crap design, section 5.4).
 - A key the tool does not know is exit code 2, so that a typing error is not read as "default".
   So is a `floor.json` that cannot be read, one that is a symbolic link to a missing file
   included; it is never read as no settings file.
@@ -1012,18 +1075,21 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
   before the `Suppressions` line. Under it is one entry for each module and check that is
   `unverified`, which gives the cause, the reason that `floor.json` gives and what is left
   unchecked. When the run checks more than one module, each entry begins with the module's path
-  from the root module's folder (section 7, rule 3). A check that fails is not changed by the
-  setting: it is listed under `FAIL` only (section 4.4), each record that could not be read is
-  still named under it, and it gets no entry under that heading. One line says that the setting
-  was not needed on that run, that the whole `compromised` object can be removed, since a
-  `reason` left without a looser value is exit code 2 (section 6.3), and that the change is for
-  this repository's owners, as the message of the way out says. That line is printed once for
-  the run, before the `Suppressions` line, and only when the setting is on and `compromised` is
-  `ok` in every module. While the setting is on, the scheduled scan (section 10) stays green
-  through a breakage of the archive; the line that says the setting was not needed comes, unless
-  another check fails, could not run or is a gap in CI, only in green runs, which send no notice;
-  and the setting has no end date. An end date was not added: once passed, it would turn a quiet
-  repository red, against section 2, point 4 (three months without attention must break
+  from the root module's folder (section 7, rule 3). The heading is printed also on every run of
+  `check` that reaches the checks with the row `crap` on and a folder in `crap.exempt`, whether or
+  not a check is `unverified`: it then gives one entry for each folder, with the functions at or
+  below it summed over the modules and no module path (the crap design, section 5.4). A check
+  that fails is not changed by the setting: it is listed under `FAIL` only (section 4.4), each
+  record that could not be read is still named under it, and it gets no entry under that heading.
+  One line says that the setting was not needed on that run, that the whole `compromised` object can
+  be removed, since a `reason` left without a looser value is exit code 2 (section 6.3), and that
+  the change is for this repository's owners, as the message of the way out says. That line is
+  printed once for the run, before the `Suppressions` line, and only when the setting is on and
+  `compromised` is `ok` in every module. While the setting is on, the scheduled scan (section 10)
+  stays green through a breakage of the archive; the line that says the setting was not needed
+  comes, unless another check fails, could not run or is a gap in CI, only in green runs, which send
+  no notice; and the setting has no end date. An end date was not added: once passed, it would turn
+  a quiet repository red, against section 2, point 4 (three months without attention must break
   nothing). The README describes the setting too (section 14, point 17).
 - **The requirements.** gofloor reads each module's requirements with `go mod edit -json`, under
   the module's toolchain: every `Require`, direct and indirect. By its help text it reads only
@@ -1085,9 +1151,10 @@ Under the rules of 6.2 it would pass. So malicious modules get a check of their 
   told. It gives no procedure for that.
 - **Fixture.** A small module that uses a harmless dependency kept in gofloor's test data. The fixed
   local archive of section 9.3 holds a made-up `MAL-` report for that dependency, so the fixture
-  fails `compromised` alone: its `test` is `not run` for that reason and its other checks pass. The
-  fixture also proves rule 12 of section 5: a marker that its test leaves is absent after the run,
-  and present when the row is switched off (proof 2 of section 9.3). Copies of the fixed archive
+  fails `compromised` alone: its `test` and, through it, its `crap` are `not run` for that reason,
+  and its other checks pass. The fixture also proves rule 12 of section 5: a marker that its test
+  leaves is absent after the run, and present when the row is switched off (proof 2 of section
+  9.3). Copies of the fixed archive
   prove the reading and which records count. Each copy holds, in place of the made-up report, the
   record that its sentence names, unless the sentence says that it holds the made-up report. One
   with a damaged record, and one with a record that counts and has an unknown range type for the
@@ -1138,6 +1205,7 @@ build             ok      3.2 s   tag sets: none; cluster; e2e
 lint              FAIL    5.1 s   265 findings, 60 fixable with: go tool floor fix
 vulnerabilities   FAIL    6.0 s   5 past grace, 2 inside it
 test              ok     30.4 s   host linux/amd64, seed 1846304985172261937; tests behind tags cluster, e2e compiled, not run
+crap              FAIL   39.4 s   3 findings; 655 functions judged, 354 exempt
 
 lint
   errcheck (62): an error result is dropped
@@ -1157,8 +1225,21 @@ vulnerabilities
     Fix: go get github.com/klauspost/compress@v1.20.2
   ...
 
+crap
+  crap (3): a function has many branches and tests run too few of its statements, or it has 30 branches or more
+    Why: branchy code that tests do not run, or that is too large to test whole, breaks unseen at the next change.
+    Fix: add tests that run more of the function's statements, or split it; from 30 branches only a split clears it
+    internal/images/images.go:39:6  Store has 9 branches; tests run 0 of its 27 statements and must run at least 10
+    internal/run/run.go:296:20  setUp has 25 branches; tests run 52 of its 65 statements and must run at least 53
+    internal/config/validate.go:109:6  validate has 36 branches; from 30 branches no test clears it: split it
+
+Not verified, allowed by floor.json
+  crap: 354 functions in proofs are exempt
+    Reason: Programs run by hand against a cluster.
+    Left unchecked: whether tests run the branches of those functions.
+
 Suppressions in this repo: 0
-Result: FAIL (lint, vulnerabilities)
+Result: FAIL (lint, vulnerabilities, crap)
 Rerun one check: go tool floor check lint
 ```
 
@@ -1173,7 +1254,12 @@ the first adopter against the real OSV archive on 2026-11-27 (section 9.2). The 
 second advisory was not kept, so that line is missing too. It is drawn as one block, as for a
 single module; with rollproof's two modules the summary would have two (rule 3). Its `test` line
 also leaves out the skipped tests and the packages tested without the race detector and cgo
-(section 5, rule 13), which were not checked on rollproof.
+(section 5, rule 13), which were not checked on rollproof. Its `crap` line, its section `crap` and
+its entry under "Not verified, allowed by floor.json" are the crap design's examples (its sections
+5.1, 5.2 and 5.4), with rollproof's folder `proofs` exempt: the three findings are real functions
+of rollproof at `f4fdd61` (its section 5.2), where the rule refuses 13 in the root module (its
+section 3), and the `crap` line's time is made up. The three findings stand in the order of the crap
+design's example; gofloor prints findings in the order of their file path, line and column.
 
 A second example, made up to show the other outcomes: a run outside CI on a Windows host with no
 C compiler, with one finding that has no published fix. It exits with code 0.
@@ -1187,6 +1273,7 @@ build             ok      1.8 s   tag sets: none
 lint              ok      2.6 s
 vulnerabilities   ok      3.4 s   1 with no published fix
 test              gap     9.2 s   host windows/amd64, seed 6094128875533106407; without the race detector: no working C compiler
+crap              ok      6.1 s   38 functions judged
 
 vulnerabilities
   GO-2026-0000  example.com/parser v1.4.0  no published fix
@@ -1212,6 +1299,7 @@ build             ok      3.2 s   tag sets: none
 lint              ok      4.8 s
 vulnerabilities   ok      5.9 s
 test              ok     30.1 s   host linux/amd64, seed 5237718940261535804
+crap              ok     27.9 s   38 functions judged
 
 compromised
   The record MAL-2026-0000.json in the public OSV archive is not valid JSON.
@@ -1269,12 +1357,16 @@ Rules:
    line counts them. The `lint` line counts the findings that `fix` repairs (formatting) and the
    generated files that are not linted. In CI a gap keeps the word `gap`. Only `compromised` can be
    `unverified`, and only as section 6.4 allows.
-   `not run` has three causes, and the line names the one that applies: the build failed, a
-   dependency is compromised (`test` only), or the module has no packages. When more than one
-   cause applies, the line names the first of these: the module has no packages; a dependency is
-   compromised; the build failed. A `test` that one of them stopped is `not run`, never a gap. It
+   `not run` has four causes, and the line names the one that applies: the build failed, a
+   dependency is compromised (`test`, and `crap` through it), the module has no packages, or the
+   tests failed (`crap` only). When more than one cause applies, the line names the first of
+   these: the module has no packages; a dependency is compromised; the build failed; the tests
+   failed. A `test` or a `crap` that one of them stopped is `not run`, never a gap. It
    never changes the exit code: either the failure that caused it decides the code, or there is
-   nothing in the module to check.
+   nothing in the module to check. The `crap` line counts its findings, the functions judged,
+   those exempt, in generated files, in files a line directive touches, outside the target's
+   build or not measured on this host, and the tests and packages that failed in its measuring
+   run (the crap design, section 5.1).
 2. **The result last.** The last lines are one of:
    - `Result: PASS`;
    - `Result: PASS with gaps (<checks>)`, outside CI only;
@@ -1304,8 +1396,9 @@ Rules:
    findings, one to a line; a finding with a position prints as `file:line:col  message`, so that
    editors and scripts can read them.
 5. **The reason and the fix come from the rule's ledger row** (section 9). A rule with no row has
-   no message and cannot ship. For the five checks that are not lint rules the row supplies the
-   reason, and the location and the fix come from the tool:
+   no message and cannot ship. For the six checks that are not lint rules the row supplies the
+   reason, and for `tidy` and `crap` the fix too; the location and the other fixes come from the
+   tool:
    - `tidy` prints its diff and `Fix: go tool floor fix`;
    - `compromised` prints, for each dependency, at the line of `go.mod` that requires it, or that
      replaces it when the covered version is a replacement's (the file alone when that line is not
@@ -1328,16 +1421,20 @@ Rules:
      require line, and the `Fix:` line, `go get <module>@<fixed>` or, for the standard library, the
      fix of section 6.2, rule 4; the advisories past grace as one group of the row
      `vulnerabilities`, the warnings and those with no published fix after it;
-   - `test` follows rule 9.
+   - `test` follows rule 9;
+   - `crap` takes its reason and its fix from its row, and its position and message from the
+     tool (the crap design, section 5.2).
 6. **One form of suppression:** `//nolint:<rule>[,<rule>...] // <reason>` at the end of the line
-   it is for. Each rule is a lint rule of this floor, in lower case, other than nolintlint; the
-   reason has a character one can see. Every other suppression outside a generated file is a
-   finding of nolintlint. So is a suppression that golangci-lint would also apply to the next
-   line, because code or a comment there starts in the column where the suppression's comment group
-   begins; an empty line after the suppressed line ends that. So is a suppression that matches
-   nothing in every tag set that compiles its file, and a comment that silences a rule outside
-   `//nolint`: a linter's own directive, a `//line` or `/*line` comment, and a generated-code line
-   outside a comment before the package clause.
+   it is for. Each rule is a lint rule of this floor, in lower case, other than nolintlint, or
+   `crap` while its row is on; the reason has a character one can see. Every other suppression
+   outside a generated file is a finding of nolintlint. So is a suppression that golangci-lint
+   would also apply to the next line, because code or a comment there starts in the column where the
+   suppression's comment group begins; an empty line after the suppressed line ends that. So is a
+   suppression that matches nothing in every tag set that compiles its file, and a comment that
+   silences a rule outside `//nolint`: a linter's own directive, a `//line` or `/*line` comment, and
+   a generated-code line outside a comment before the package clause. The check `crap` reports a
+   suppression of `crap` that can never suppress anything as a finding of nolintlint (the crap
+   design, section 5.3).
 7. **Every run that reaches the checks prints the number of suppressions for each name**, as
    `Suppressions in this repo: <total>`, then `  <name> <count>` for each name with one or more:
    each suppression outside a generated file counts once for each name, as golangci-lint reads
@@ -1345,7 +1442,9 @@ Rules:
    command may build, and that cannot be read, stops the run with exit code 2 before the checks.
 8. **What cannot be suppressed in the code:** `tidy`, `compromised`, `build` and `test`.
    `vulnerabilities` is relaxed only through the settings file. So is `compromised`, and only
-   for the two causes of section 6.4 that the setting covers.
+   for the two causes of section 6.4 that the setting covers. `crap` can be suppressed in the
+   code, and a folder can be exempted from it in the settings file (the crap design, sections 5.3
+   and 5.4).
 9. **A failed test shows Go's own output for the failing tests**, the shuffle seed, and the
    command that reproduces the failure, on a line that begins `Reproduce:`, in one block for each
    run of section 5, rule 13 that found a failure, the first run's block first. The second run's
@@ -1353,7 +1452,10 @@ Rules:
    test that fails in both runs prints under both. When a test binary dies, the output of each
    test that was still running is printed under the failed package. The `test` line counts the
    tests that skipped themselves and that no run passed or failed, as `1 test skipped` or
-   `<n> tests skipped`; the count changes no outcome.
+   `<n> tests skipped`; the count changes no outcome. `crap` names the tests and the packages
+   that failed in its measuring run, with the seed and their `Reproduce:` line, whose command is
+   the measuring run's without `-json`, with `-cover` in place of `-coverprofile=<file>`, for the
+   packages that failed (the crap design, section 5.2).
 10. **Not in 0.1:** colour, flags for more or less output, and GitHub annotations.
 11. **Every line of the output is escaped.** Every line passes through one escape as it is written,
     whichever check gave it, a check to come included, and so do the lines of `fix`, of a run that
@@ -1374,7 +1476,8 @@ Rules:
     U+00E9, U+6F22, U+1F389 and U+FFFD (section 16). A kinder rule was named and not chosen. The
     texts that gofloor builds from values of the repository or the machine are, as before, also
     escaped where they are built, and there a tab is escaped too: the `reason` of `floor.json`,
-    every module path, skipped folder and finding path that the report writes itself, a skipped
+    that of `crap` among them, each folder of `crap.exempt` that the listing prints, every module
+    path, skipped folder and finding path that the report writes itself, a skipped
     folder's reason, the text of a `go.mod` that cannot be read, the errors that stop a run, the
     `Reproduce:` line, a toolchain's refusal, the shuffle seed's error, the fetch's own error, the
     comment of a suppression finding and the name it gives, the paths of a call site and of a
@@ -1402,12 +1505,13 @@ Rules:
 
 | Part | Its one job |
 |---|---|
-| `settings` | Read `floor.json` and resolve the profile and overrides into one policy value |
+| `settings` | Read `floor.json` and resolve the profile and overrides into one policy value, and check each folder that `crap.exempt` names against the files found (the crap design, sections 5.4 and 6.4) |
 | `repo` | Find the modules, the build tags and the targets, and what this host can run |
 | `tools` | Build each pinned tool when it is first needed and run it; tell "ran and found things" from "could not run" |
 | `checks` | One unit for each check; each takes the repository and the policy, returns its outcome and findings, decides whether it is a gap, and, for `tidy` and `lint`, applies its repair for `fix`: a tidy module file, or formatting (section 4.2); `compromised` asks the part `osv`, which refreshes, reads and matches the OSV archive (section 6.4) |
 | `suppress` | Read the comments of a module's Go files: count the suppressions, judge them against the one form of section 7, rule 6, and find the other comments that silence a rule |
 | `osv` | The OSV archive for Go: its refresh, its reading and the matching of a module's dependencies |
+| `crap` | Judge a module's functions from its files and the profile of the measuring run of the check `crap`, and count those in exempt folders (the crap design, section 6.2) |
 | `ledger` | The embedded rule table: tool versions, and each rule's defect class, reason and fix |
 | `report` | Produce the text of section 7 and the exit code |
 | `scaffold` | `init`: write the starting files once, and say what was written, skipped or to add |
@@ -1491,7 +1595,7 @@ Mechanics:
    prints relative to the directory the command runs in (section 14, point 7). A layer (section 2,
    point 17) will supply more rows. Rows are the extension point for rules, and they are the
    reason the configuration is never a hand-edited file. How a layer adds a check is designed
-   with layers; 0.1 assumes nowhere that the six checks are the only ones.
+   with layers; 0.1 assumes nowhere that the seven checks are the only ones.
 4. **The clock is passed in, and so is the lookup of a module version's date**, so that grace
    periods are tested with fixed dates.
 5. **Checks run one after another** in 0.1.
@@ -1499,32 +1603,39 @@ Mechanics:
    configurations.
 
 Every Go command gofloor runs gets `GOTOOLCHAIN`, `GOWORK=off`, `GOFLAGS=-buildvcs=false`,
-`GOEXPERIMENT=,` and `GOFIPS140=off` in place of the environment's values; analysis also gets
+`GOEXPERIMENT=,`, `GOFIPS140=off` and `PWD`, set to the folder it runs in, in place of the
+environment's values, so that the Go command names the module's folder as gofloor does, a link's
+spelling included; analysis also gets
 `GOOS=linux`, `GOARCH=amd64`, `GOAMD64=v1` and `CGO_ENABLED=0`, and the test run, both its runs and
 its C compiler probe, the host's `GOOS` and `GOARCH`, `GOAMD64=v1`, `GOARM64=v8.0` and its own
-`CGO_ENABLED`. A tool's build gets the variables every Go command gets, with `GOTOOLCHAIN` set to
-the build toolchain, and the host's `GOOS` and `GOARCH`, `CGO_ENABLED=0`, `GOAMD64=v1`,
-`GOARM64=v8.0` and `GOBIN` in place of the environment's values. A tool's run gets what analysis
-gets, with `GOTOOLCHAIN` set to the module's toolchain, and also `GOROOT` set to that toolchain's
-folder, its `bin` folder first on `PATH`, `PWD` set to the module's folder, `GOPACKAGESDRIVER=off`
-and no `GOVERSION`; golangci-lint also gets `GOLANGCI_LINT_CACHE`, a folder beside the tool's file,
-and neither `GOLANGCI_DIFF_PROCESSOR_PATCH` nor `GOLANGCI_LINT_CACHEPROG`. Every other variable of
-the environment passes through unchanged; of the machine's settings, those that gofloor relies on
-are the ones for fetching: the proxy, the checksum database and the private-module settings. So a
-workspace file (`go.work`) is not used and each module is checked alone, the author's `GOFLAGS` is
-ignored whole, and code that builds only with an experiment set does not pass `build`. A machine's
-`GOAMD64` or `GOARM64` is ignored too, so a test file behind `amd64.v2` or higher, or `arm64.v8.1`
-or higher, never runs; on other architectures their own level variables, such as `GORISCV64`, pass
-through, and those hosts are expected to work, not verified (section 9.4).
+`CGO_ENABLED`, and the measuring run of `crap` the host's `GOOS` and `GOARCH`, `GOAMD64=v1`,
+`GOARM64=v8.0` and `CGO_ENABLED=0` (the crap design, section 6.1). A tool's build gets the
+variables every Go command gets, with `GOTOOLCHAIN` set to the build toolchain, and the host's
+`GOOS` and `GOARCH`, `CGO_ENABLED=0`, `GOAMD64=v1`, `GOARM64=v8.0` and `GOBIN` in place of the
+environment's values. A tool's run gets what analysis gets, with `GOTOOLCHAIN` set to the module's
+toolchain, and also `GOROOT` set to that toolchain's folder, its `bin` folder first on `PATH`, `PWD`
+set to the module's folder, `GOPACKAGESDRIVER=off` and no `GOVERSION`; golangci-lint also gets
+`GOLANGCI_LINT_CACHE`, a folder beside the tool's file, and neither `GOLANGCI_DIFF_PROCESSOR_PATCH`
+nor `GOLANGCI_LINT_CACHEPROG`. Every other variable of the environment passes through unchanged; of
+the machine's settings, those that gofloor relies on are the ones for fetching: the proxy, the
+checksum database and the private-module settings. So a workspace file (`go.work`) is not used and
+each module is checked alone, the author's `GOFLAGS` is ignored whole, and code that builds only
+with an experiment set does not pass `build`. A machine's `GOAMD64` or `GOARM64` is ignored too, so
+a test file behind `amd64.v2` or higher, or `arm64.v8.1` or higher, never runs; on other
+architectures their own level variables, such as `GORISCV64`, pass through, and those hosts are
+expected to work, not verified (section 9.4).
 
 Where gofloor writes: into the repository only through `fix`, through `init`, the starting files at
 the module's folder and the git root, each only when no file and no link is at its path, and
-through the fetch's temporary folder when the system's temporary folder lies inside the
-repository; into Go's own caches; into the user's cache folder (built tools, with the folders of
-their builds and golangci-lint's own cache, the OSV archive with the temporary file of a refresh
-and its state file, and the assembled lint configuration, named by its content); and into a
-temporary folder for each module's fetch, in the system's temporary folder, removed after it.
-None needs administrator rights.
+through the fetch's temporary folder, and the folder of a measuring run of `crap`, when the
+system's temporary folder lies inside the repository; into Go's own caches; into the user's cache
+folder (built tools, with the folders of their builds and golangci-lint's own cache, the OSV
+archive with the temporary file of a refresh and its state file, and the assembled lint
+configuration, named by its content); and into a temporary folder for each module's fetch, in the
+system's temporary folder, removed after it. For each measuring run of `crap` it writes a folder
+that `os.MkdirTemp` makes in the system's temporary folder, with mode 0700, which holds the run's
+profile and is removed when the check returns; a run that is killed can leave it (the crap
+design, section 6.3). None needs administrator rights.
 Every folder that gofloor makes in its cache folder has mode 0700. The Go command and govulncheck
 also write Go's telemetry counters under the user's configuration folder. A cache folder that is not
 an absolute path is not used, so that nothing is written inside the folder the run is in; with no
@@ -1546,7 +1657,8 @@ To get in, it needs a row with all of these:
    report almost every case of each other, each alone only on a narrow case (section 9.5).
 4. Numbers from real code: for a lint row its findings on each of rollproof and the canary, for a
    row of another check its run time on each, and for a lint row a read sample that says how many
-   findings would be fixed (from 0.2 also on the template's sample program).
+   findings would be fixed (from 0.3 also on the template's sample program). The row `crap`
+   holds all three: its findings, its run time and a read sample (the crap design, section 7.1).
 5. A failure message the literal author can act on.
 6. It is built through Go and runs on all three hosts, or the row says it runs in CI only and
    why that is worth it.
@@ -1575,15 +1687,17 @@ beside it; for each of the two repositories of section 9.1, point 4, a lint row'
 sum over its modules, and, for a row of another check, its run time as the sum over its modules of
 the median duration that the summary prints; for a lint row the read sample as two numbers, those
 read and those that a fix would repair; and, for a number not measured, a sentence that says why.
-The ledger also holds a table of the tools built through Go, each with its pinned version and the
-toolchain its module file names, and only those are compared with the tool's module file. A row's
-fixture is its proof-2 fixture (section 9.3); the row's other fixtures are proven by proof 1. The
-rows of the five checks that are not lint rules hold a reason; the location and the fix come from
-the tool (section 7, rule 5). The rows of `tidy`, `build` and `test` name the Go command, and the
-`compromised` row names gofloor itself. The readable ledger document is generated from this file as
+The row `crap` holds its findings, its run time and its read sample together, in those forms (the
+crap design, section 7.1). The ledger also holds a table of the tools built through Go, each with
+its pinned version and the toolchain its module file names, and only those are compared with the
+tool's module file. A row's fixture is its proof-2 fixture (section 9.3); the row's other fixtures
+are proven by proof 1. The rows of the six checks that are not lint rules hold a reason, and those
+of `tidy` and `crap` a fix too; the location and the other fixes come from the tool (section 7, rule
+5). The rows of `tidy`, `build` and `test` name the Go command, and the rows `compromised` and
+`crap` name gofloor itself. The readable ledger document is generated from this file as
 `docs/ledger.md`, by `go test ./internal/ledger -run TestTheDocumentMatchesTheLedger -update`, and a
-test fails when the two differ. Another test fails when a pinned tool's toolchain differs from
-the `go` line of its own module file (section 8, mechanic 2).
+test fails when the two differ. Another test fails when a pinned tool's toolchain differs from the
+`go` line of its own module file (section 8, mechanic 2).
 
 ### 9.3 Three proofs for every row
 
@@ -1595,8 +1709,12 @@ the `go` line of its own module file (section 8, mechanic 2).
    harness's ledger without that row. For `build` the fixture is a `go vet` defect; a compile
    error is proven by proof 1 alone.
 3. **The clean module still passes.** One shared module without defects stays green with every
-   row on, and its `test` line reads `ok` or `gap`. In 0.2 it becomes the template's sample
+   row on, and its `test` line reads `ok` or `gap`. In 0.3 it becomes the template's sample
    program.
+
+Proof 2 accepts `ok` or `gap` for the check of every other row, and proof 3 for the `test` line;
+but a fixture of the crap design's section 7 that is proven as a passing run must read `crap ok`,
+where a gap does not count as a pass (its section 7.2).
 
 The fixtures sit under `testdata`, so that neither the Go command nor gofloor's own check treats
 them as part of gofloor.
@@ -1625,7 +1743,9 @@ and once with one, which proves that a failed refresh keeps the archive on disk 
 6.4); the race detector with the C compiler disabled, on the Linux and Windows jobs; the gap for
 test files that need the race detector or cgo, with the C compiler disabled too, on those jobs and
 on the macOS job; and the host gap with a fixture that builds only for Linux, and with one that
-holds a Linux-only test file beside other code, on the macOS and Windows jobs. On macOS the race
+holds a Linux-only test file beside other code, on the macOS and Windows jobs; and the gap of
+`crap` with a fixture whose function of 5 branches lies in a file for Linux alone, on the macOS
+and Windows jobs too (the crap design, section 7.3). On macOS the race
 detector needs no C compiler, so its gap cannot be provoked there. The provoked race gap proves that
 gofloor decides before the tests run: with no C compiler, Go's own exit code reads like a failing
 test (section 16). The second run of section 5, rule 13 is proven by two fixtures that must fail the
@@ -1671,7 +1791,9 @@ under that release and not under the one gofloor's `go.mod` names. Its steps fai
 skipped, one name to a line in byte order, with `.github/skips/Linux.txt`,
 `.github/skips/macOS.txt` or `.github/skips/Windows.txt`, the file of the runner's own system: a
 skip that its file does not hold fails the job, and so does a line of the file that no test
-skipped.
+skipped. The crap design's section 7.4 has each proof that holds on some jobs only skip on the
+others and join that system's file; the build instead wrote each proof of the row `crap` to assert
+the outcome of the host it runs on, so none skips and these files gain no name for it.
 
 "Supported" means these jobs pass on that system. Anything else is written as "expected to work,
 not verified": at the start, processor architectures other than the one each runner offers, and
@@ -1743,7 +1865,7 @@ An agent prepares it, and the maintainer approves or rejects it:
 
 - The version changes.
 - The proofs green on all six jobs.
-- Findings before and after on rollproof and the canary (from 0.2 also on the template's sample
+- Findings before and after on rollproof and the canary (from 0.3 also on the template's sample
   program), and how many the tools fix themselves.
 - Suppressions for each rule in the adopters.
 - Upkeep: the maintainer's time spent on each tool since the previous release, against the
@@ -1782,6 +1904,10 @@ The workflow:
 - **Pull requests and pushes run `go tool floor check`.** The schedule and a manual run execute
   the scan, `go tool floor check vulnerabilities compromised`: the two checks whose answer can
   change without a commit. `build` runs before `vulnerabilities`, which needs compiled code.
+  `crap` is a third check whose answer can change while the code does not, since a function whose
+  path depends on map order, scheduling, the time or randomness can run a different number of
+  statements on each run (the crap design, section 4.6 and trial 24); the scan does not run it
+  (its section 5.5).
 - **The schedule line is the third dial.** `init` writes a weekly schedule (Mondays, UTC) and,
   with `--profile strict`, a daily one, at a minute that is not the start of an hour. The tool
   never reads the workflow. An adopter who wants another frequency edits that one line, and an
@@ -1815,9 +1941,15 @@ Before every commit, run `go tool floor check` and make it pass.
   Report the output.
 - If `go tool floor check` prints no `Result:` line, it did not start. Do not change
   code to fix it. Report the output.
+- `crap` names a function with too many branches for the share of it that tests
+  run. Add tests that run those branches and check their results, or split the
+  function. From 30 branches, split it.
 ```
 
-It is a plain file, so that any coding agent can use it.
+It is a plain file, so that any coding agent can use it. `init` never overwrites a file, so an
+adopter of 0.1 lacks its last item, on `crap`, and the finding's own `Fix:` line has to be enough,
+and is written to be. gofloor's own repository holds no `AGENTS.md`, so nothing of its own changes
+with the item (the crap design, section 9).
 
 An existing project comes in with four commands:
 
@@ -1862,12 +1994,15 @@ Two limits:
    - Patch: code that passed still passes.
    - Minor: may add findings, through a new or changed rule or a newer tool.
    - Major: changes what the adopter touches, such as the settings, a command or what a profile
-     means.
+     means. A new object of `floor.json` that is optional, as `crap` is, comes in a minor, since
+     nothing the adopter already touches changes (the crap design, section 8).
 3. **Every minor ships its numbers** (section 9.6).
 4. **New failures arrive only by choice.** Code that passes at a pinned version passes at that
    version for good, because every run uses the toolchain that the adopter's `go.mod` names
    (section 8, mechanic 2). The exception is section 6: advisories are live data and not part of
-   a release.
+   a release. `crap` is one more check whose answer can change while the code does not: a
+   function whose path depends on map order, scheduling, the time or randomness can run a
+   different number of statements on each run (the crap design, section 4.6 and trial 24).
 5. **No backports.** Only the newest release gets fixes. Old versions keep working, and an
    adopter may skip versions.
 6. **Go:** the two most recent releases that every pinned tool passes the proofs with. Support
@@ -1879,8 +2014,10 @@ Two limits:
    projects adopt.
 
 An upgrade that adds findings carries its own fixes in the same change. Whether that makes
-adopters put upgrades off is what 0.3 is for; if it does, the file of exempted old findings
-(section 2, point 6) is designed then.
+adopters put upgrades off is what 0.4 is for; if it does, the file of exempted old findings
+(section 2, point 6) is designed then. The folder exemption of `crap` is not that file, and is
+looser: it takes in every new function, where that file freezes old findings (the crap design,
+section 5.4).
 
 ## 12. Hosts and network
 
@@ -2006,12 +2143,12 @@ repository its scheduled scan is on manual trigger (a manual run executes the sc
 | 3 | Publish the repository and tag a release candidate | Yes: it becomes public |
 | 4 | rollproof adopts | The amendment in the hosting repository (13.2) |
 | 5 | Release 0.1 with its evidence pack | Approval of the pack |
-| 6 | 0.2, the template for new projects; 0.3, the first real upgrade | Approval of each release's pack (9.6) |
+| 6 | 0.2, the check `crap`; 0.3, the template for new projects; 0.4, the first real upgrade | Approval of each release's pack (9.6) |
 
 ### 13.4 Conditions for version 1
 
 - rollproof and one new project have each taken two upgrades without hand repair. The new
-  project is the first real Go project the maintainer starts after 0.2. An upgrade is a move to
+  project is the first real Go project the maintainer starts after 0.3. An upgrade is a move to
   a newer minor release. Hand repair is any change in the adopter beyond the version line and
   what `go tool floor fix` writes.
 - The run on a Windows machine without administrator rights.
@@ -2020,7 +2157,9 @@ repository its scheduled scan is on manual trigger (a manual run executes the sc
   `GOSUMDB=off` blocks every Go toolchain but the host's own (apart from one exception for the
   proxy's own use, section 12).
 - How suppression counts arrive from adopters the maintainer cannot read is decided.
-- The decision on the file of exempted old findings, from what 0.3 showed.
+- The decision on the file of exempted old findings, from what 0.4 showed. The folder exemption
+  of `crap` is not that file, and is looser: it takes in every new function, where that file
+  freezes old findings (the crap design, section 5.4).
 
 ## 14. Open points for the plan
 
@@ -2132,7 +2271,7 @@ repository its scheduled scan is on manual trigger (a manual run executes the sc
 
 14. **Peak memory.** It is read from `syscall.Wait4` on Linux and macOS, with the unit measured and
     not assumed, and is not reported on Windows.
-15. **The template's step that renames the module**, for 0.2.
+15. **The template's step that renames the module**, for 0.3.
 16. **The first evidence pack has no previous release** to compare with.
 17. **The README and the licence file**, written with the first code. The README says that
     `GOSUMDB=off` blocks every Go toolchain but the host's own, unless `GOPROXY` is one
@@ -2227,7 +2366,7 @@ repository its scheduled scan is on manual trigger (a manual run executes the sc
   report and never gate, because some surviving mutants are equivalent to the original code.
   Fuzzing will run on a schedule for a fixed time; a crash fails that run, and the saved input
   then fails the ordinary tests.
-- The template for new projects (0.2).
+- The template for new projects (0.3).
 - Layers.
 - A git hook.
 - Severity as a dial. The Go vulnerability database assigns none.
@@ -2248,6 +2387,8 @@ repository its scheduled scan is on manual trigger (a manual run executes the sc
 - Checks of files that are not Go.
 
 ## 16. Sources
+
+The trials, sources and alternatives of `crap` are sections 10, 13 and 14 of the crap design.
 
 Pages read on 2026-11-18, with the sentence each point rests on.
 
@@ -3099,6 +3240,8 @@ module whose `go.mod` names `toolchain go1.27.4` and whose `floor.json` is of pr
   check with the line.
 
 ## 17. Alternatives considered
+
+The trials, sources and alternatives of `crap` are sections 10, 13 and 14 of the crap design.
 
 ### cmd/floor
 

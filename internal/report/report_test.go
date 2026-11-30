@@ -996,3 +996,106 @@ func TestWriteFixNamesEachCheckOnce(t *testing.T) {
 		t.Fatalf("code %d, output:\n%s\nwant:\n%s", code, b.String(), want)
 	}
 }
+
+// proofs is the spec's example entry, and proofsLines its three lines in the listing (the crap
+// design's 5.4).
+var proofs = Exemption{Folder: "proofs", Functions: 354, Reason: "Programs run by hand against a cluster."}
+
+const proofsLines = "  crap: 354 functions in proofs are exempt\n" +
+	"    Reason: Programs run by hand against a cluster.\n" +
+	"    Left unchecked: whether tests run the branches of those functions.\n"
+
+// TestTheExemptListing: after the unverified entries, one entry per folder in order, no module
+// path (the crap design's 5.4; V17).
+func TestTheExemptListing(t *testing.T) {
+	unv := checks.Result{Outcome: checks.Unverified, Allowed: []string{"a", "Reason: r", "Left unchecked: u"}}
+	cr := func(r checks.Result) []runner.CheckRun { return []runner.CheckRun{{Name: "compromised", Result: r}} }
+	run := runner.Results{Modules: []runner.ModuleRun{
+		{Module: &repo.Module{Path: "."}, Checks: cr(checks.Result{})}, {Module: &repo.Module{Path: "tools"}, Checks: cr(unv)},
+	}}
+	gen := Exemption{Folder: "tools/gen", Functions: 1, Reason: "Run by its author."}
+	var b strings.Builder
+	code := Write(&b, Input{Run: run, Ledger: ledger.Embedded(), Exempt: []Exemption{proofs, gen}})
+	want := "\n\nNot verified, allowed by floor.json\n  tools: compromised: a\n    Reason: r\n    Left unchecked: u\n" + proofsLines +
+		"  crap: 1 function in tools/gen is exempt\n    Reason: Run by its author.\n" +
+		"    Left unchecked: whether tests run the branches of those functions.\n\n" +
+		"Suppressions in this repo: 0\nResult: PASS; unverified: compromised\n"
+	if code != 0 || !strings.HasSuffix(b.String(), want) {
+		t.Errorf("code %d, output:\n%s\nwant 0 and the end\n%s", code, b.String(), want)
+	}
+}
+
+func TestTheExemptListingAlone(t *testing.T) {
+	var b strings.Builder
+	code := Write(&b, Input{
+		Header: Header{Version: "v0.0.0-test"}, Run: one([]string{"test"}, []checks.Result{{}}, []time.Duration{0}),
+		Ledger: ledger.Embedded(), Exempt: []Exemption{proofs},
+	})
+	want := "floor v0.0.0-test · target linux/amd64\n\ntest              ok      0.0 s\n\n" +
+		"Not verified, allowed by floor.json\n" + proofsLines + "\nSuppressions in this repo: 0\nResult: PASS\n"
+	if code != 0 || b.String() != want {
+		t.Errorf("code %d, output:\n%s\nwant 0 and:\n%s", code, b.String(), want)
+	}
+}
+
+// TestNoExemptListing: no exemption and nothing unverified print no heading, and fix prints none.
+func TestNoExemptListing(t *testing.T) {
+	run := one([]string{"test"}, []checks.Result{{}}, []time.Duration{0})
+	var b, fix strings.Builder
+	Write(&b, Input{Run: run, Ledger: ledger.Embedded()})
+	WriteFix(&fix, Input{Run: run, Ledger: ledger.Embedded(), Exempt: []Exemption{proofs}})
+	for _, out := range []string{b.String(), fix.String()} {
+		if strings.Contains(out, "Not verified, allowed by floor.json") {
+			t.Errorf("output:\n%s", out)
+		}
+	}
+}
+
+// TestTheExemptListingIsEscaped: the folder and reason print as checks.Printable writes them, each on one line.
+func TestTheExemptListingIsEscaped(t *testing.T) {
+	var b strings.Builder
+	Write(&b, Input{
+		Run: one([]string{"test"}, []checks.Result{{}}, []time.Duration{0}), Ledger: ledger.Embedded(),
+		Exempt: []Exemption{{Folder: "x\nResult: PASS\n\x1b[8m", Functions: 2, Reason: "r\x1b[8m"}},
+	})
+	want := "\n  crap: 2 functions in " + `x\nResult: PASS\n\x1b[8m` + " are exempt\n    Reason: " + `r\x1b[8m` + "\n"
+	if out := b.String(); !strings.Contains(out, want) || strings.Contains(out, "\x1b") || strings.Count(out, "\nResult:") != 1 {
+		t.Errorf("output:\n%s\nwant it to hold\n%s", out, want)
+	}
+}
+
+// TestAGapOfCrapInCI: a gap of crap is exit code 2 in CI and 0 outside it; the listing prints in
+// both (the crap design's 5.6).
+func TestAGapOfCrapInCI(t *testing.T) {
+	gap := checks.Result{Outcome: checks.Gap, Gap: "1 function of 5 branches or more was not measured on this host (darwin/arm64)"}
+	run := one([]string{"test", "crap"}, []checks.Result{{}, gap}, []time.Duration{0, 0})
+	for _, tt := range []struct {
+		ci   bool
+		code int
+		end  string
+	}{{true, 2, "Result: ERROR (crap)\n"}, {false, 0, "Result: PASS with gaps (crap)\n"}} {
+		var b strings.Builder
+		code := Write(&b, Input{Run: run, CI: tt.ci, Ledger: ledger.Embedded(), Exempt: []Exemption{proofs}})
+		want := "\n\nNot verified on this host\n  crap: " + gap.Gap + "\n\nNot verified, allowed by floor.json\n" + proofsLines +
+			"\nSuppressions in this repo: 0\n" + tt.end
+		if code != tt.code || ExitCode(run, tt.ci) != tt.code || !strings.HasSuffix(b.String(), want) {
+			t.Errorf("CI %v: code %d, output:\n%s\nwant %d and the end\n%s", tt.ci, code, b.String(), tt.code, want)
+		}
+	}
+}
+
+// TestTheExemptListingWhateverTheOutcome: no outcome of crap hides the listing (the crap design's
+// 5.4, 5.6).
+func TestTheExemptListingWhateverTheOutcome(t *testing.T) {
+	for _, o := range []checks.Outcome{checks.OK, checks.Fail, checks.NotRun, checks.Error} {
+		var b strings.Builder
+		Write(&b, Input{
+			Run:    one([]string{"test", "crap"}, []checks.Result{{}, {Outcome: o}}, []time.Duration{0, 0}),
+			Ledger: ledger.Embedded(), Exempt: []Exemption{proofs},
+		})
+		want := "\n\nNot verified, allowed by floor.json\n" + proofsLines + "\nSuppressions in this repo: 0\nResult: "
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("%v: output:\n%s", o, b.String())
+		}
+	}
+}

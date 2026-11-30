@@ -1174,6 +1174,40 @@
           }
         ]
       }
+    },
+    {
+      "rule": "crap",
+      "check": "crap",
+      "tool": "gofloor",
+      "defect_class": "a function has many branches and tests run too few of its statements, or it has 30 branches or more",
+      "reason": "branchy code that tests do not run, or that is too large to test whole, breaks unseen at the next change.",
+      "fix": "add tests that run more of the function's statements, or split it; from 30 branches only a split clears it",
+      "fixture": "testdata/fixtures/crap",
+      "expect": [
+        "crap (1): ",
+        "branchy.go:5:6  Untested has 6 branches; tests run 0 of its 11 statements and must run at least 2"
+      ],
+      "evidence": {
+        "date": "2026-11-30",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "f4fdd61",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 138},
+            "read_sample": {"read": 10, "would_fix": 10},
+            "time": {"number": 39800}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "toolchain go1.27.3",
+            "findings": {"number": 26},
+            "read_sample": {"read": 10, "would_fix": 10},
+            "time": {"number": 2900}
+          }
+        ]
+      }
     }
   ]
 }

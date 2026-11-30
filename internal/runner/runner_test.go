@@ -18,9 +18,9 @@ import (
 	"github.com/nzneit/gofloor/internal/tools"
 )
 
-// floor gives stand-ins for the six checks of section 5, in order, with the relations that
-// section 5 gives them. The stand-in for build declares NeedsPackages, as those for lint and
-// vulnerabilities do; the real Build decides it itself. All but compromised need
+// floor gives stand-ins for the seven checks, in order, with the relations that section 5 and the
+// crap design's section 5.5 give them. The stand-in for build declares NeedsPackages, as those
+// for lint and vulnerabilities do; the real Build decides it itself. All but compromised need
 // dependencies (M2). Each returns outs[name] (OK when absent) and counts its runs.
 func floor(outs map[string]checks.Outcome) ([]checks.Check, map[string]*int) {
 	runs := map[string]*int{}
@@ -41,7 +41,8 @@ func floor(outs map[string]checks.Outcome) ([]checks.Check, map[string]*int) {
 		mk("build", true, true, "the build failed"),
 		mk("lint", true, true, "", "build"),
 		mk("vulnerabilities", true, true, "", "build"),
-		mk("test", true, true, "", "compromised", "build"),
+		mk("test", true, true, "the tests failed", "compromised", "build"),
+		mk("crap", true, true, "", "test"),
 	}, runs
 }
 
@@ -158,7 +159,7 @@ func TestTheFirstCauseIsNamed(t *testing.T) {
 	}
 }
 
-func TestOnlyAFailureStops(t *testing.T) {
+func TestAnErrorAGapOrUnverifiedDoesNotStop(t *testing.T) {
 	for _, o := range []checks.Outcome{checks.Error, checks.Gap, checks.Unverified} {
 		cs, runs := floor(map[string]checks.Outcome{"compromised": o, "build": o})
 		run(t, cs, module(t, ".", "1.27.3", "main.go"))
@@ -174,7 +175,7 @@ func TestAModuleWithoutPackages(t *testing.T) {
 	if *runs["tidy"] != 1 || *runs["compromised"] != 1 {
 		t.Error("tidy and compromised must run in a module without packages")
 	}
-	for _, name := range []string{"build", "lint", "vulnerabilities", "test"} {
+	for _, name := range []string{"build", "lint", "vulnerabilities", "test", "crap"} {
 		if got[name] != "not run|no packages" {
 			t.Errorf("%s: %q", name, got[name])
 		}
@@ -468,6 +469,10 @@ func TestAnAfterEntryNotInTheRunIsPassedOver(t *testing.T) {
 	if *runs["test"] != 1 {
 		t.Fatal("test did not run without compromised and build")
 	}
+	run(t, []checks.Check{cs[0], cs[6]}, module(t, ".", "1.27.3", "main.go")) // tidy and crap: the row test off
+	if *runs["crap"] != 1 {
+		t.Fatal("crap did not run without test")
+	}
 }
 
 func TestDurations(t *testing.T) {
@@ -626,5 +631,44 @@ func TestFixFetchesNothing(t *testing.T) {
 	})
 	if want := []string{"probe go1.27.3"}; !slices.Equal(log, want) || ran != 1 {
 		t.Errorf("Go commands %q, want %q; the fix ran %d times", log, want, ran)
+	}
+}
+
+// TestACheckIsNotRunWhenACheckItListsWasNotRun: for each note of a test not run, crap is not run
+// with it (the crap design's 5.5).
+func TestACheckIsNotRunWhenACheckItListsWasNotRun(t *testing.T) {
+	for note, outs := range map[string]map[string]checks.Outcome{
+		checks.NoPackages:          nil,
+		"a compromised dependency": {"compromised": checks.Fail},
+		"the build failed":         {"build": checks.Fail},
+	} {
+		t.Run(note, func(t *testing.T) {
+			cs, runs := floor(outs)
+			if note == checks.NoPackages {
+				cs[5].Run = func(context.Context, checks.Input) checks.Result {
+					return checks.Result{Outcome: checks.NotRun, Note: checks.NoPackages}
+				}
+			}
+			got := outcomes(run(t, cs, module(t, ".", "1.27.3", "main.go")), 0)
+			if got["test"] != "not run|"+note || got["crap"] != "not run|"+note || *runs["crap"] != 0 {
+				t.Errorf("test %q, crap %q, crap ran %d times", got["test"], got["crap"], *runs["crap"])
+			}
+		})
+	}
+}
+
+func TestTheTestsFailedStopsTheCheckThatListsTest(t *testing.T) {
+	cs, runs := floor(map[string]checks.Outcome{"test": checks.Fail})
+	if got := outcomes(run(t, cs, module(t, ".", "1.27.3", "main.go")), 0)["crap"]; got != "not run|the tests failed" || *runs["crap"] != 0 {
+		t.Errorf("crap: %q, %d runs", got, *runs["crap"])
+	}
+}
+
+func TestACheckRunsAfterAListedCheckThatCouldNotRun(t *testing.T) {
+	for _, o := range []checks.Outcome{checks.Error, checks.Gap} {
+		cs, runs := floor(map[string]checks.Outcome{"test": o})
+		if got := outcomes(run(t, cs, module(t, ".", "1.27.3", "main.go")), 0)["crap"]; got != "ok|" || *runs["crap"] != 1 {
+			t.Errorf("test %v: crap %q, %d runs", o, got, *runs["crap"])
+		}
 	}
 }

@@ -224,3 +224,85 @@ func TestVisible(t *testing.T) {
 		}
 	}
 }
+
+func TestParseTheCrapObject(t *testing.T) {
+	const reason = "Programs run by hand against a cluster."
+	standard, _ := ForProfile("standard")
+	strict, _ := ForProfile("strict")
+	with := func(p Policy, exempt ...string) Policy {
+		p.CrapExempt, p.Reasons = exempt, map[string]string{"crap": reason}
+		return p
+	}
+	tests := []struct {
+		in   string
+		want Policy
+	}{
+		{`{"crap": {"exempt": ["proofs"], "reason": "` + reason + `"}}`, with(standard, "proofs")},
+		{`{"profile": "strict", "crap": {"exempt": ["proofs"], "reason": "` + reason + `"}}`, with(strict, "proofs")},
+		{`{"crap": {"exempt": ["proofs", "tools/gen"], "reason": "` + reason + `"}}`, with(standard, "proofs", "tools/gen")},
+		{`{"crap": {"exempt": ["proofs", "proofsx"], "reason": "` + reason + `"}}`, with(standard, "proofs", "proofsx")},
+		{`{"crap": {"exempt": []}}`, standard},
+		{`{"crap": {}}`, standard},
+	}
+	for _, tt := range tests {
+		if got, err := Parse([]byte(tt.in)); err != nil || !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("Parse(%s) = %+v, %v; want %+v", tt.in, got, err, tt.want)
+		}
+	}
+}
+
+func TestParseRefusesACrapEntry(t *testing.T) {
+	form := func(q string) string {
+		return "floor.json: crap.exempt entry " + q + ` must be a folder's path from the root module's folder, written with slashes as path.Clean leaves it, not ".", with no ".." and no backslash`
+	}
+	tests := []struct{ in, want string }{
+		{`{"crap": {"exempt": "proofs", "reason": "r"}}`, "floor.json: crap.exempt must be a list of strings"},
+		{`{"crap": {"exempt": ["proofs", 1], "reason": "r"}}`, "floor.json: crap.exempt must be a list of strings"},
+		{`{"crap": {"exempt": ["/proofs", 1], "reason": "r"}}`, "floor.json: crap.exempt must be a list of strings"},
+		{`{"crap": {"exempt": ["proofs", null], "reason": "r"}}`, "floor.json: crap.exempt must be a list of strings"},
+		{`{"crap": {"exempt": ["proofs", "proofs/"], "reason": "r"}}`, form(`"proofs/"`)},
+		{`{"crap": {"exempt": [""]}}`, form(`""`)},
+		{`{"crap": {"exempt": ["proofs/"]}}`, form(`"proofs/"`)},
+		{`{"crap": {"exempt": ["./proofs"]}}`, form(`"./proofs"`)},
+		{`{"crap": {"exempt": ["."]}}`, form(`"."`)},
+		{`{"crap": {"exempt": [".."]}}`, form(`".."`)},
+		{`{"crap": {"exempt": ["a/../b"]}}`, form(`"a/../b"`)},
+		{`{"crap": {"exempt": ["../a"]}}`, form(`"../a"`)},
+		{`{"crap": {"exempt": ["/proofs"]}}`, form(`"/proofs"`)},
+		{`{"crap": {"exempt": ["a\\b"]}}`, form(`"a\\b"`)},
+		{`{"crap": {"exempt": ["proofs", "proofs"], "reason": "r"}}`, `floor.json: crap.exempt entry "proofs" is listed twice`},
+		{`{"crap": {"exempt": ["proofs", "proofs/cmd"], "reason": "r"}}`, `floor.json: crap.exempt entry "proofs/cmd" lies inside the entry "proofs"`},
+		{`{"crap": {"exempt": ["proofs/cmd", "proofs"], "reason": "r"}}`, `floor.json: crap.exempt entry "proofs/cmd" lies inside the entry "proofs"`},
+		{`{"crap": {"exempt": ["proofs"]}}`, "floor.json: crap.reason is required, because exempt names 1 folder, where the standard profile names none"},
+		{`{"profile": "strict", "crap": {"exempt": ["proofs", "tools/gen"], "reason": " "}}`, "floor.json: crap.reason is required, because exempt names 2 folders, where the strict profile names none"},
+		{`{"crap": {"exempt": [], "reason": "r"}}`, "floor.json: crap.reason is set, but no value in crap is looser than the standard profile"},
+		{`{"crap": {"folders": ["proofs"]}}`, `floor.json: unknown key "crap.folders"`},
+	}
+	for _, tt := range tests {
+		if _, err := Parse([]byte(tt.in)); err == nil || err.Error() != tt.want {
+			t.Errorf("Parse(%s) error = %v, want %q", tt.in, err, tt.want)
+		}
+	}
+}
+
+func TestCheckExempt(t *testing.T) {
+	files := []string{"proofs/main.go", "proofs/cmd/x/x.go", "proofsx/a.go", "tests/a_test.go", "sub/s.go"}
+	const tail = " names no folder that holds a Go file that is not a test file"
+	for entry, passes := range map[string]bool{
+		"proofs": true, "proofs/cmd": true, "sub": true,
+		"proof": false, "tests": false, "proofs/main.go": false, "docs": false, "Proofs": false,
+	} {
+		err := CheckExempt(Policy{CrapExempt: []string{entry}}, files)
+		want := `floor.json: crap.exempt entry "` + entry + `"` + tail
+		if passes && err != nil || !passes && (err == nil || err.Error() != want) {
+			t.Errorf("CheckExempt(%q) = %v", entry, err)
+		}
+	}
+	err := CheckExempt(Policy{CrapExempt: []string{"proofs", "docs", "tests"}}, files)
+	if want := `floor.json: crap.exempt entry "docs"` + tail; err == nil || err.Error() != want {
+		t.Errorf("three entries, the second and third without a file: %v; want %q", err, want)
+	}
+	if err := CheckExempt(Policy{}, nil); err != nil {
+		t.Errorf("no entry: %v", err)
+	}
+}

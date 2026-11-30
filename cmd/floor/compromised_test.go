@@ -115,6 +115,9 @@ func TestTheCompromisedFixtureFailsCompromisedAlone(t *testing.T) {
 		lastLine(out) != "Rerun one check: go tool floor check compromised" {
 		t.Fatalf("code %d, output:\n%s", code, out)
 	}
+	if o, note := outcome(t, out, "crap"); o != "not run" || note != "a compromised dependency" {
+		t.Errorf("crap: %s, %q; want not run, %q", o, note, "a compromised dependency")
+	}
 }
 
 // TestACompromisedDependencyStopsTheTests is rule 12 of section 5, by the marker the fixture's test
@@ -281,7 +284,7 @@ func TestADamagedArchiveIsAnErrorWithTheSetting(t *testing.T) {
 func TestAGoLineBelow117WithTheSetting(t *testing.T) {
 	dir := floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/old\n\ngo 1.16\n", "floor.json": setting})
 	code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "check")
-	if o, note := outcome(t, out, "compromised"); code != 2 || o != "error" || note != "Go release not supported" || lastLine(out) != "Result: ERROR (tidy, compromised, build, lint, vulnerabilities, test)" {
+	if o, note := outcome(t, out, "compromised"); code != 2 || o != "error" || note != "Go release not supported" || lastLine(out) != "Result: ERROR (tidy, compromised, build, lint, vulnerabilities, test, crap)" {
 		t.Fatalf("code %d, output:\n%s", code, out)
 	}
 }

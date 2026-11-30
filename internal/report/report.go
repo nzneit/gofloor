@@ -3,9 +3,10 @@
 // fix (W25) and init. Knows each check only by its name and its result, and
 // writes nothing until it has the whole run. Every line is escaped as it is
 // written, a tab kept (7, rule 11). Every module path, skipped folder, skipped
-// folder's reason, finding path, suppression name, and init path or cause it
-// writes itself goes through checks.Printable first, which escapes a tab too,
-// since a folder's name comes from the repository (P12).
+// folder's reason, finding path, suppression name, exempt folder and its
+// reason, and init path or cause it writes itself goes through checks.Printable
+// first, which escapes a tab too, since a folder's name comes from the
+// repository (P12).
 package report
 
 import (
@@ -34,7 +35,9 @@ type Header struct {
 // CI, the folder the command ran in (findings print relative to it), the
 // ledger for each rule's text, and Suppressions, the count of suppressions for
 // each name over the whole run (7, rule 7); nil is a count of none, and the
-// line "Suppressions in this repo: 0" is printed for it too.
+// line "Suppressions in this repo: 0" is printed for it too. Exempt: the
+// entries to list under "Not verified, allowed by floor.json" in this order,
+// whatever the results; nil lists none (the crap design's 5.4).
 type Input struct {
 	Header       Header
 	Run          runner.Results
@@ -43,6 +46,16 @@ type Input struct {
 	Dir          string
 	Ledger       *ledger.Ledger
 	Suppressions map[string]int
+	Exempt       []Exemption
+}
+
+// Exemption is one entry of crap.exempt as the listing prints it: the folder as
+// floor.json gives it, the units at or below it summed over every module, and
+// the reason of the object crap (the crap design's 5.4).
+type Exemption struct {
+	Folder    string
+	Functions int
+	Reason    string
 }
 
 // Write writes the whole output of one run (section 7) and returns its exit
@@ -54,7 +67,7 @@ func Write(w io.Writer, in Input) int {
 	v := judge(in.Run)
 	several := len(in.Run.Modules) > 1
 	parts := append([][]string{{headerLine(in.Header)}, summary(in, several)}, sections(in, several)...)
-	parts = append(parts, skipped(in.Skipped), gaps(in.Run, several), allowed(in.Run, several), unneeded(in.Run, v), end(in, v))
+	parts = append(parts, skipped(in.Skipped), gaps(in.Run, several), allowed(in.Run, several, in.Exempt), unneeded(in.Run, v), end(in, v))
 	writeParts(w, parts)
 	return exitCode(v, in.CI)
 }
@@ -403,8 +416,10 @@ func gaps(r runner.Results, several bool) []string {
 // allowed is the part that lists every check whose outcome is unverified by its
 // Allowed: the first line after the check's name, with its module's path first
 // when the run has several modules, and each later line with four spaces
-// before it.
-func allowed(r runner.Results, several bool) []string {
+// before it. It is headed "Not verified, allowed by floor.json", and after
+// those entries gives one entry for each exemption in order, its folder and
+// reason escaped; nil when there is neither (V17).
+func allowed(r runner.Results, several bool, exempt []Exemption) []string {
 	var lines []string
 	for _, mr := range r.Modules {
 		for _, cr := range mr.Checks {
@@ -420,6 +435,15 @@ func allowed(r runner.Results, several bool) []string {
 				lines = append(lines, indent("    ", line))
 			}
 		}
+	}
+	for _, e := range exempt {
+		folder := checks.Printable(e.Folder)
+		count := fmt.Sprintf("%d functions in %s are exempt", e.Functions, folder)
+		if e.Functions == 1 {
+			count = "1 function in " + folder + " is exempt"
+		}
+		lines = append(lines, "  crap: "+count, "    Reason: "+checks.Printable(e.Reason),
+			"    Left unchecked: whether tests run the branches of those functions.")
 	}
 	if len(lines) == 0 {
 		return nil

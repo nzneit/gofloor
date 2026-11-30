@@ -1,0 +1,15 @@
+{"ImportPath":"example.com/crapcheck/broken","Action":"build-output","Output":"# example.com/crapcheck/broken\n"}
+{"ImportPath":"example.com/crapcheck/broken","Action":"build-output","Output":"broken/broken.go:5:179: undefined: missing\n"}
+{"ImportPath":"example.com/crapcheck/broken","Action":"build-fail"}
+{"Time":"2026-11-30T07:48:41.581970533-05:00","Action":"start","Package":"example.com/crapcheck/a"}
+{"Time":"2026-11-30T07:48:41.582062366-05:00","Action":"output","Package":"example.com/crapcheck/a","Output":"FAIL\texample.com/crapcheck/a [build failed]\n","OutputType":"frame"}
+{"Time":"2026-11-30T07:48:41.582074919-05:00","Action":"fail","Package":"example.com/crapcheck/a","Elapsed":0,"FailedBuild":"example.com/crapcheck/broken"}
+{"Time":"2026-11-30T07:48:41.582118812-05:00","Action":"start","Package":"example.com/crapcheck/b"}
+{"Time":"2026-11-30T07:48:41.582128941-05:00","Action":"output","Package":"example.com/crapcheck/b","Output":"FAIL\texample.com/crapcheck/b [build failed]\n","OutputType":"frame"}
+{"Time":"2026-11-30T07:48:41.582133199-05:00","Action":"fail","Package":"example.com/crapcheck/b","Elapsed":0,"FailedBuild":"example.com/crapcheck/broken"}
+{"Time":"2026-11-30T07:48:41.582193121-05:00","Action":"start","Package":"example.com/crapcheck/broken"}
+{"Time":"2026-11-30T07:48:41.582201587-05:00","Action":"output","Package":"example.com/crapcheck/broken","Output":"FAIL\texample.com/crapcheck/broken [build failed]\n","OutputType":"frame"}
+{"Time":"2026-11-30T07:48:41.582206346-05:00","Action":"fail","Package":"example.com/crapcheck/broken","Elapsed":0,"FailedBuild":"example.com/crapcheck/broken"}
+{"Time":"2026-11-30T07:48:41.582270857-05:00","Action":"start","Package":"example.com/crapcheck/c"}
+{"Time":"2026-11-30T07:48:41.582279984-05:00","Action":"output","Package":"example.com/crapcheck/c","Output":"FAIL\texample.com/crapcheck/c [build failed]\n","OutputType":"frame"}
+{"Time":"2026-11-30T07:48:41.582283941-05:00","Action":"fail","Package":"example.com/crapcheck/c","Elapsed":0,"FailedBuild":"example.com/crapcheck/broken"}

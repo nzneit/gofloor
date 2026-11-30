@@ -62,7 +62,7 @@ func TestInitStrictWritesTheSettings(t *testing.T) {
 }
 
 func TestInitTakesNoArgument(t *testing.T) {
-	usage := "       go tool floor init [--profile strict]\nValid checks: tidy, compromised, build, lint, vulnerabilities, test\n"
+	usage := "       go tool floor init [--profile strict]\nValid checks: tidy, compromised, build, lint, vulnerabilities, test, crap\n"
 	tests := []struct{ args, want string }{
 		{"init x", usage + "Result: ERROR (init takes no argument: \"x\")\n"},
 		{"init strict", usage + "Result: ERROR (init takes no argument: \"strict\")\n"},
