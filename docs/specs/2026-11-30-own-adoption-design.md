@@ -13,10 +13,11 @@ corrections: it judged fourteen findings answered and three answered in part, an
 points more, three of them sentences that were wrong or said more than their source. Those are
 corrected too, in the reader's words where it gave them. A last check of that commit found one
 point of wording, which is corrected in the reader's words. Nothing is built: the checkout of
-`main` at `6a3b73c` is unchanged, and nothing is pushed. On 2026-12-01 the maintainer reviewed
-this text and ruled on the ten points that were decided in the writing (section 2): each stands as
-written, and the first amends a ruling of 2026-11-27. Nobody but the main session has read the
-sentences that record those rulings.
+`main` at `6a3b73c` is unchanged, and nothing is pushed. On 2026-12-01 the maintainer ruled on the
+ten points that were decided in the writing (section 2), which the main session put in a table
+with a recommendation for each: each stands as written, and the first amends a ruling of
+2026-11-27. One independent reader then checked the sentences that record those rulings against
+the maintainer's answer.
 
 This document names the first design, `docs/specs/2026-11-18-gofloor-design.md`, "the 0.1 design",
 and `docs/specs/2026-11-29-crap-check-design.md` "the crap design". Other documents name this one
@@ -119,9 +120,10 @@ adding to W6 "I'll do that soon", and W10 with "Confirm". So each point stands a
   it, a pull request merges with no `floor` run and nothing says so (section 5.2). It is not part
   of the build. The maintainer: "I'll do that soon."
 - **W7. The scan's first run on a hosted runner is a manual dispatch on the pull request's
-  branch,** which the maintainer allowed for the time when the pull request is up (section 7).
-  The push and the pull request themselves still need the maintainer's word. No hosted runner and
-  no trial has run the scan step on gofloor's tree.
+  branch,** for which the maintainer took the recommendation "Allow it when the pull request is
+  up" (section 7). The main session asks for the word again at that time, and the push and the
+  pull request themselves need the maintainer's word too. No hosted runner and no trial has run
+  the scan step on gofloor's tree.
 - **W8. The README and `docs/ledger.md` do not change.** Nothing an adopter does changes. The
   README's sentence on the 60-day rule says that GitHub "switches a scheduled workflow off", which
   is true whether or not the report is; and a report that nobody has verified is not for the page
@@ -420,8 +422,9 @@ One branch and one pull request. The plan orders the commits; the tree is green 
   that holds the `tool` line, on macOS, on Windows and under go1.26.11; no job runs
   `go tool floor` there.
 - **The scan** has its first run on a hosted runner when the workflow is started by hand on the
-  pull request's branch, which the maintainer allowed for that time (W7); a manual run executes
-  the step the schedule executes. The first scheduled run follows the merge.
+  pull request's branch, for which the maintainer took the recommendation "Allow it when the pull
+  request is up" (W7); a manual run executes the step the schedule executes. The first scheduled
+  run follows the merge.
 - **Every push and everything that runs on Actions needs the maintainer's word,** and the
   maintainer merges.
 - **No release** (W9). The roadmap keeps its numbers: 0.3 the template for new projects, 0.4 the
