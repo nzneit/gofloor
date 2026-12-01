@@ -54,7 +54,9 @@ version 0.3 is the template for new projects, and version 0.4 is the first real 
 maintainer also confirmed one more variable of every Go command gofloor runs, `PWD`, set to the
 folder the command runs in. After that, the job `proofs` ran the whole suite, the tests of `crap`
 among it, on linux/amd64, darwin/arm64 and windows/amd64, under go1.26.11 and go1.27.4, and the job
-`floor` passed, with `crap` among gofloor's own checks.
+`floor` passed, with `crap` among gofloor's own checks. On 2026-12-01 gofloor's adoption of itself
+was built, as `docs/specs/2026-11-30-own-adoption-design.md` designs it, amending this text at the
+places its section 8 lists (end of section 2).
 
 `gofloor` is a working name for the repository and the module. `floor` is the working name of the
 command. Until version 1 only the maintainer's own projects pin it, so a rename stays cheap.
@@ -369,6 +371,16 @@ is the first real upgrade.
 
 On 2026-11-30 the maintainer confirmed one more variable of every Go command gofloor runs, `PWD`,
 set to the folder the command runs in; section 8 is the place that states it.
+
+On 2026-12-01 gofloor's adoption of itself was built, as
+`docs/specs/2026-11-30-own-adoption-design.md` designs it (called the own adoption design here); the
+maintainer agreed that design in conversation on 2026-11-30 and ruled on its ten points decided in
+the writing on 2026-12-01. gofloor's `go.mod` names `floor` as a tool, its repository holds the two
+instruction files, and its `floor.yml` is the workflow that `init --profile strict` writes, byte for
+byte, with the job `live` in a `live.yml` of its own (sections 9.4 and 10). It amends the decision
+of 2026-11-27 that the runners are pinned: the job `floor` runs on `ubuntu-latest`, as the workflow
+`init` writes, and the proofs and the job `live` stay on the pinned systems. gofloor pins no version
+of itself, so by the meaning section 1 gives the word it is still no adopter.
 
 A limit stated plainly: "loosening needs a written reason" makes a bypass visible, not
 impossible. An agent can always write a reason. Judging the reason stays with review.
@@ -1777,23 +1789,26 @@ both name `go 1.26.0` (section 8, mechanic 2). gofloor must also pass its own `c
 `strict`: its `go.mod` names `toolchain go1.27.4`, and its repository carries the `floor.json` of
 profile `strict`.
 
-gofloor's own workflows are `floor.yml` and `proofs.yml`, and its Dependabot configuration is
-`.github/dependabot.yml`. Both workflows run on a pull request, on a push to the default branch and
-on a manual dispatch, with permission to read the repository only, and each has a concurrency group
-that cancels an earlier run of the same pull request. `floor.yml` holds the job `floor`, which runs
-gofloor's own `check` under `strict` on Linux only, and the job `live`, which runs the two tests
-against the live sources (section 9.3); their timeouts are 20 minutes and 10. `proofs.yml` holds one
-job, `proofs`, run once for each of the three systems and each of the two releases, which are the
-six above, with a timeout of 20 minutes. The job `proofs` sets `GOTOOLCHAIN` to the toolchain of its
-matrix in the job's environment (section 8, mechanic 2), so that the run of the older release is
-under that release and not under the one gofloor's `go.mod` names. Its steps fail on a file that
-`gofmt -l` prints, on `go vet`, and on a failing test, and its last step compares the tests that
-skipped, one name to a line in byte order, with `.github/skips/Linux.txt`,
-`.github/skips/macOS.txt` or `.github/skips/Windows.txt`, the file of the runner's own system: a
-skip that its file does not hold fails the job, and so does a line of the file that no test
-skipped. The crap design's section 7.4 has each proof that holds on some jobs only skip on the
-others and join that system's file; the build instead wrote each proof of the row `crap` to assert
-the outcome of the host it runs on, so none skips and these files gain no name for it.
+gofloor's own workflows are `floor.yml`, `live.yml` and `proofs.yml`, and its Dependabot
+configuration is `.github/dependabot.yml`. `floor.yml` is the workflow that `init --profile strict`
+writes (section 10), byte for byte, and a test holds the two equal: its job `floor` runs gofloor's
+own `check` under `strict` on Linux only, through the `tool` line of gofloor's own `go.mod`, and its
+schedule runs the scan each day (the own adoption design). `live.yml` and `proofs.yml` run on a pull
+request, on a push to the default branch and on a manual dispatch, with permission to read the
+repository only, and each has a concurrency group that cancels an earlier run of the same pull
+request. `live.yml` holds the job `live`, which runs the two tests against the live sources (section
+9.3), with a timeout of 10 minutes. `proofs.yml` holds one job, `proofs`, run once for each of the
+three systems and each of the two releases, which are the six above, with a timeout of 20 minutes.
+The job `proofs` sets `GOTOOLCHAIN` to the toolchain of its matrix in the job's environment (section
+8, mechanic 2), so that the run of the older release is under that release and not under the one
+gofloor's `go.mod` names. Its steps fail on a file that `gofmt -l` prints, on `go vet`, and on a
+failing test, and its last step compares the tests that skipped, one name to a line in byte order,
+with `.github/skips/Linux.txt`, `.github/skips/macOS.txt` or `.github/skips/Windows.txt`, the file
+of the runner's own system: a skip that its file does not hold fails the job, and so does a line of
+the file that no test skipped. The crap design's section 7.4 has each proof that holds on some jobs
+only skip on the others and join that system's file; the build instead wrote each proof of the row
+`crap` to assert the outcome of the host it runs on, so none skips and these files gain no name for
+it.
 
 "Supported" means these jobs pass on that system. Anything else is written as "expected to work,
 not verified": at the start, processor architectures other than the one each runner offers, and
@@ -1948,8 +1963,9 @@ Before every commit, run `go tool floor check` and make it pass.
 
 It is a plain file, so that any coding agent can use it. `init` never overwrites a file, so an
 adopter of 0.1 lacks its last item, on `crap`, and the finding's own `Fix:` line has to be enough,
-and is written to be. gofloor's own repository holds no `AGENTS.md`, so nothing of its own changes
-with the item (the crap design, section 9).
+and is written to be. gofloor's own repository holds the file as `init` writes it, and a test holds
+the two equal, so its copy changes in the commit that changes the text (the own adoption design,
+section 6).
 
 An existing project comes in with four commands:
 
@@ -1981,7 +1997,8 @@ Two limits:
 
 - GitHub switches off scheduled workflows in a public repository after 60 days without activity
   (section 16). The quietest repositories lose the scheduled scan. Nothing in the tool can fix
-  that; the README says so.
+  that; the README says so. A report in GitHub's community forum says the rule stops the whole
+  workflow, its pull-request job included; it is not verified (section 16).
 - GitHub may delay a scheduled run under load and may drop it (section 16). A dropped weekly run
   means a week without a scan. `init` writes a minute away from the start of the hour for that
   reason.
@@ -2431,6 +2448,12 @@ Pages read on 2026-11-18, with the sentence each point rests on.
   `https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows`:
   "In a public repository, scheduled workflows are automatically disabled when no repository
   activity has occurred in 60 days."
+- GitHub community discussion 66834, "Bug: automatically disabled GitHub Action should not
+  affect on:push or on:pull_request", `https://github.com/orgs/community/discussions/66834`,
+  read on 2026-11-30 through a web search and not on the page itself: the automatic disabling
+  "disables that action for all types of invocation, including (problematically) on:push and
+  on:pull_request". It is a user's report, and it is not verified; the search also gave a later
+  reply in the thread, on continuous integration that did not run from `on:pull_request`.
 - GitHub, "Events that trigger workflows", the `schedule` section,
   `https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows`:
   "The `schedule` event can be delayed during periods of high loads of GitHub Actions workflow
