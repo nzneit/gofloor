@@ -11,10 +11,11 @@ session checked each against its source, ran two more trials for two of them (tr
 and corrected the text for all seventeen on 2026-12-01. The same reader then checked the
 corrections: it judged fourteen findings answered and three answered in part, and found seven
 points more, three of them sentences that were wrong or said more than their source. Those are
-corrected too, in the reader's words where it gave them. Nothing is built: the checkout of `main`
-at `6a3b73c` is unchanged, and nothing is pushed. This text waits for the maintainer's review, and
-section 2 ends with ten points that were decided in the writing and wait for a ruling. The first
-of them would amend a ruling of 2026-11-27.
+corrected too, in the reader's words where it gave them. A last check of that commit found one
+point of wording, which is corrected in the reader's words. Nothing is built: the checkout of
+`main` at `6a3b73c` is unchanged, and nothing is pushed. This text waits for the maintainer's
+review, and section 2 ends with ten points that were decided in the writing and wait for a ruling.
+The first of them would amend a ruling of 2026-11-27.
 
 This document names the first design, `docs/specs/2026-11-18-gofloor-design.md`, "the 0.1 design",
 and `docs/specs/2026-11-29-crap-check-design.md` "the crap design". Other documents name this one
@@ -362,8 +363,8 @@ it (the 0.1 design, section 10).
   `vulnerabilities` are `error`, the suite's own builds of the tools fail, and `test` is `FAIL`
   with 165 tests failed; a failed check outranks one that could not run, so the run ends with exit
   code 1 (trial 12), which the README's table reads as "The code does not meet the floor". The
-  instruction file names exit code 2, not 1, as the run whose output an agent reports and does
-  not fix. The failures print the hint that names the two fetch commands, 164 times in that run,
+  instruction file names exit code 2, not 1, as a run whose output an agent reports and does not
+  fix. The failures print the hint that names the two fetch commands, 164 times in that run,
   and the `Result:` line names `lint` and `vulnerabilities` as checks that could not run. Today
   the warm-up step fails first and the check does not start.
 - **A manual dispatch runs the scan only.** Today it runs the whole check.
