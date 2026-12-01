@@ -8,10 +8,13 @@ on the daily scan, which the third answer settled. The main session, which held 
 ran the trials of section 9 and wrote this text. One independent reader then checked it against the
 code, the two earlier designs and the trials' records, and reported seventeen findings. The main
 session checked each against its source, ran two more trials for two of them (trials 11 and 12),
-and corrected the text for all seventeen on 2026-12-01. Nothing is built: the checkout of `main` at
-`6a3b73c` is unchanged, and nothing is pushed. This text waits for the maintainer's review, and
+and corrected the text for all seventeen on 2026-12-01. The same reader then checked the
+corrections: it judged fourteen findings answered and three answered in part, and found seven
+points more, three of them sentences that were wrong or said more than their source. Those are
+corrected too, in the reader's words where it gave them. Nothing is built: the checkout of `main`
+at `6a3b73c` is unchanged, and nothing is pushed. This text waits for the maintainer's review, and
 section 2 ends with ten points that were decided in the writing and wait for a ruling. The first
-of them amends a ruling of 2026-11-27.
+of them would amend a ruling of 2026-11-27.
 
 This document names the first design, `docs/specs/2026-11-18-gofloor-design.md`, "the 0.1 design",
 and `docs/specs/2026-11-29-crap-check-design.md` "the crap design". Other documents name this one
@@ -54,7 +57,8 @@ The work is done when these four hold:
 
 ### The maintainer's answers
 
-In order. What is in quotation marks is the maintainer's; the rest tells what was asked.
+In order. What is in quotation marks is the maintainer's own words or the label of an option as it
+was offered; the rest tells what was asked.
 
 1. **The purposes.** Asked what adopting gofloor on itself should add, with four purposes to pick
    from, the maintainer picked "Instruct the agents" and "Prove the adopter's path", and left
@@ -289,9 +293,9 @@ An agent at work in the repository reads `AGENTS.md`; Claude Code reads it throu
   about 140 s a run, a build of 50 commits spends about two hours in the check.
 - **The check reaches the network.** `vulnerabilities` asks the Go vulnerability database at each
   run, and `compromised` refreshes the OSV archive at most once a day after a successful refresh
-  (the 0.1 design, section 6.4). The crap build's gate ran the own floor with proxy addresses on
-  which nothing listens, so that it reached neither. From this change on, an agent that follows
-  the file reaches the database at each commit.
+  (the 0.1 design, section 6.4). The crap build's gate ran the own floor without `vulnerabilities`
+  and with proxy addresses on which nothing listens, so it reached neither source. From this
+  change on, an agent that follows the file reaches the database at each commit.
 - **`fix` first.** The file's first item is "Run `go tool floor fix` first." The crap plan told its
   builders not to run `fix`, because its `go mod tidy` put a blank line into gofloor's `go.mod`.
   The `go.mod` of section 4.1 has that layout already, and `fix` changes nothing (trial 11).
@@ -320,7 +324,7 @@ it (the 0.1 design, section 10).
   that code, on a day when the vulnerability database cannot be reached, or when the job has no
   copy of the OSV archive and cannot download one. A hosted job very likely starts with no copy:
   `setup-go` restores the module cache and the build cache, and gofloor's cache folder is neither.
-  That is an inference from the log of section 9, not something a run showed.
+  That is an inference from what `setup-go` caches, not something a run or the log showed.
 - **The 60-day rule.** GitHub switches off scheduled workflows in a public repository after 60 days
   without activity. The 0.1 design says that the quietest repositories lose the scheduled scan. A
   report in GitHub's community forum says more (section 12): that this "disables that action for
@@ -357,9 +361,11 @@ it (the 0.1 design, section 10).
 - **A failed fetch of the tools reads as failed tests.** With no way to fetch, `lint` and
   `vulnerabilities` are `error`, the suite's own builds of the tools fail, and `test` is `FAIL`
   with 165 tests failed; a failed check outranks one that could not run, so the run ends with exit
-  code 1 (trial 12), which the instruction file reads as "the code does not meet the floor". Each
-  failed test prints the hint that names the two fetch commands. Today the warm-up step fails
-  first and the check does not start.
+  code 1 (trial 12), which the README's table reads as "The code does not meet the floor". The
+  instruction file names exit code 2, not 1, as the run whose output an agent reports and does
+  not fix. The failures print the hint that names the two fetch commands, 164 times in that run,
+  and the `Result:` line names `lint` and `vulnerabilities` as checks that could not run. Today
+  the warm-up step fails first and the check does not start.
 - **A manual dispatch runs the scan only.** Today it runs the whole check.
 - **Every push that is not to `main` starts a run whose one job is skipped:** a push to any other
   branch, and a push of a tag. The `if` holds the job back, and GitHub shows it as skipped. On a
@@ -399,9 +405,10 @@ Two limits:
 One branch and one pull request. The plan orders the commits; the tree is green at each.
 
 - **The pull request's own runs are the proof on hosted runners:** the job `floor` under `init`'s
-  text, which is the first run of `go tool floor check` on a hosted runner, and the job `live`
-  from its new file. In the six `proofs` jobs every Go command reads a `go.mod` that holds the
-  `tool` line, on macOS, on Windows and under go1.26.11; no job runs `go tool floor` there.
+  text, which is the first run of `go tool floor check` on gofloor's tree on a hosted runner, and
+  the job `live` from its new file. In the six `proofs` jobs every Go command reads a `go.mod`
+  that holds the `tool` line, on macOS, on Windows and under go1.26.11; no job runs
+  `go tool floor` there.
 - **The scan** has its first run on a hosted runner when the workflow is started by hand on the
   pull request's branch, once the maintainer allows it (W7); a manual run executes the step the
   schedule executes. The first scheduled run follows the merge.
@@ -459,9 +466,9 @@ The crap design is not edited (W4). The README and `docs/ledger.md` do not chang
 ## 9. Trials
 
 By the main session, on linux/amd64: trials 1 to 10 on 2026-11-30, trials 11 and 12 on 2026-12-01.
-Each ran in a scratch folder on a clone of `main` at `6a3b73c`, with `GOPROXY=off` unless it says
-otherwise. "The target state" is such a clone with the `tool` line, the two instruction files,
-`init`'s `floor.yml` and the `live.yml` of section 4.4.
+Each ran in a scratch folder, on a clone of `main` at `6a3b73c` unless it names another folder, and
+with `GOPROXY=off` unless it says otherwise. "The target state" is such a clone with the `tool`
+line, the two instruction files, `init`'s `floor.yml` and the `live.yml` of section 4.4.
 
 1. **The README's pin line is refused in gofloor's own module.**
    `go get -tool github.com/nzneit/gofloor/cmd/floor@v0.2.0` exited 1: "package
@@ -492,8 +499,8 @@ otherwise. "The target state" is such a clone with the `tool` line, the two inst
 9. **The suite passes in the target state in the two forms that name go1.26.0,** each with
    `-count=1 -timeout 15m`. `env GOTOOLCHAIN=go1.26.0 go test ./...`, which runs the suite under
    go1.26.0, and `env FLOOR_TEST_TOOLCHAIN=go1.26.0 go test ./...`, which runs the suite under
-   go1.27.4 and its fixtures under go1.26.0, each exited 0 with all thirteen packages `ok`, in 66 s
-   and 82 s. The second shared the machine with trial 10.
+   go1.27.4 and its fixtures under go1.26.0, each exited 0 with all thirteen packages `ok`; the
+   longest, `cmd/floor`, took 66 s and 82 s. The second shared the machine with trial 10.
 10. **The tests that skip without a second toolchain, by name.** With trial 8's caches and
     `GOPROXY=off`, `go test -json -count=1 ./...` exited 0 and three tests skipped:
     `TestTheHostGapIsNamed`, which `.github/skips/Linux.txt` holds, and `TestTheToolchainLinkRuns`
@@ -517,8 +524,12 @@ Read on 2026-11-30:
   6 min 12 s, and the run 7 min 15 s.
 - **The repository's settings:** no ruleset, and `main` is not a protected branch.
 - **The source:** the tools are installed with `go install <package>@<version>` and no module
-  cache of gofloor's own (`internal/tools/pinned.go`), which is why trial 8 could pass; and a
-  failed check outranks one that could not run (`internal/report/report.go`, `exitCode`).
+  cache of gofloor's own (`internal/tools/pinned.go`), which is why trial 8 could pass.
+
+Read on 2026-12-01:
+
+- **The source:** a failed check outranks one that could not run (`internal/report/report.go`,
+  `exitCode`).
 
 Not tried:
 
@@ -547,7 +558,7 @@ Not tried:
 
 ## 11. Approaches turned down
 
-By the maintainer:
+By the maintainer (the reasons are the main session's):
 
 - **`init`'s text with named differences,** each held by a test (answer 2). Each difference is a
   line of the adopter's workflow that gofloor's own runs do not exercise. W1 asks whether the
