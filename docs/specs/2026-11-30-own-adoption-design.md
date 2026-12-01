@@ -13,9 +13,10 @@ corrections: it judged fourteen findings answered and three answered in part, an
 points more, three of them sentences that were wrong or said more than their source. Those are
 corrected too, in the reader's words where it gave them. A last check of that commit found one
 point of wording, which is corrected in the reader's words. Nothing is built: the checkout of
-`main` at `6a3b73c` is unchanged, and nothing is pushed. This text waits for the maintainer's
-review, and section 2 ends with ten points that were decided in the writing and wait for a ruling.
-The first of them would amend a ruling of 2026-11-27.
+`main` at `6a3b73c` is unchanged, and nothing is pushed. On 2026-12-01 the maintainer reviewed
+this text and ruled on the ten points that were decided in the writing (section 2): each stands as
+written, and the first amends a ruling of 2026-11-27. Nobody but the main session has read the
+sentences that record those rulings.
 
 This document names the first design, `docs/specs/2026-11-18-gofloor-design.md`, "the 0.1 design",
 and `docs/specs/2026-11-29-crap-check-design.md` "the crap design". Other documents name this one
@@ -82,15 +83,21 @@ was offered; the rest tells what was asked.
   inside gofloor's own module the Go command refuses the README's pin line (trial 1). So the
   `tool` line carries no version. This is the main session's conclusion, not an answer.
 
-### Decided in the writing, for the maintainer's ruling
+### Decided in the writing, and ruled on by the maintainer
+
+The main session put the ten points to the maintainer with a recommendation for each: for W1, to
+amend the ruling for the one job; for W6, to make the check required; for W7, to allow the
+dispatch when the pull request is up; for W10, to confirm or correct; for the others, the point as
+written. On 2026-12-01 the maintainer answered each of W1 to W9 with "Take your recommendation",
+adding to W6 "I'll do that soon", and W10 with "Confirm". So each point stands as written below.
 
 - **W1. The job `floor` leaves the pinned runner.** On 2026-11-27 the maintainer confirmed "that
   the runners are pinned to `ubuntu-24.04`, `macos-15` and `windows-2022`" (the 0.1 design, section
   2). `init`'s workflow names `ubuntu-latest`, and the option of answer 2 said so, but the ruling
   was not put beside it. Byte for byte, the job `floor` runs on `ubuntu-latest`; the six `proofs`
-  jobs and the job `live` stay on the pinned systems. This design takes answer 2 to amend the
-  ruling for that one job. If the ruling is to stand, the choice is "Init's text, named
-  differences" with the runner as the one difference.
+  jobs and the job `live` stay on the pinned systems. The maintainer ruled that the ruling of
+  2026-11-27 is amended for that one job. The other course, the runner as one named difference
+  from `init`'s text, is turned down.
 - **W2. The job `live` gets a file of its own,** `.github/workflows/live.yml`, with the job as it is
   and the triggers it has today (section 4.4). The other home, a second job in `proofs.yml`, would
   change a file that two tests read and that this design otherwise leaves alone. Shown in part 1.
@@ -110,10 +117,11 @@ was offered; the rest tells what was asked.
   setting.** Read on 2026-11-30: gofloor's repository has no ruleset, and `main` is not a protected
   branch. With the check required, a workflow that GitHub has switched off blocks a merge; without
   it, a pull request merges with no `floor` run and nothing says so (section 5.2). It is not part
-  of the build.
+  of the build. The maintainer: "I'll do that soon."
 - **W7. The scan's first run on a hosted runner is a manual dispatch on the pull request's
-  branch,** once the maintainer allows it (section 7). No hosted runner and no trial has run the
-  scan step on gofloor's tree.
+  branch,** which the maintainer allowed for the time when the pull request is up (section 7).
+  The push and the pull request themselves still need the maintainer's word. No hosted runner and
+  no trial has run the scan step on gofloor's tree.
 - **W8. The README and `docs/ledger.md` do not change.** Nothing an adopter does changes. The
   README's sentence on the 60-day rule says that GitHub "switches a scheduled workflow off", which
   is true whether or not the report is; and a report that nobody has verified is not for the page
@@ -126,7 +134,8 @@ was offered; the rest tells what was asked.
   checks that an adopter gains its two lines and that `go tool floor` runs there.
 - **W10. What the instruction file means for a build of gofloor** (section 5.1): a plan may add
   gates of its own and may not take the whole check away, and a plan that replaces a test says so
-  in its own text. These are the main session's reading of the file, not the maintainer's words.
+  in its own text. These were the main session's reading of the file, and the maintainer
+  confirmed them.
 
 ## 3. What is there today
 
@@ -411,8 +420,8 @@ One branch and one pull request. The plan orders the commits; the tree is green 
   that holds the `tool` line, on macOS, on Windows and under go1.26.11; no job runs
   `go tool floor` there.
 - **The scan** has its first run on a hosted runner when the workflow is started by hand on the
-  pull request's branch, once the maintainer allows it (W7); a manual run executes the step the
-  schedule executes. The first scheduled run follows the merge.
+  pull request's branch, which the maintainer allowed for that time (W7); a manual run executes
+  the step the schedule executes. The first scheduled run follows the merge.
 - **Every push and everything that runs on Actions needs the maintainer's word,** and the
   maintainer merges.
 - **No release** (W9). The roadmap keeps its numbers: 0.3 the template for new projects, 0.4 the
@@ -455,9 +464,9 @@ The 0.1 design, at the build (W4):
 - **Section 16** gains the source, as section 12 of this document gives it, with the date it was
   read: its other pages are under "Pages read on 2026-11-18".
 - **Section 2, the end.** A dated paragraph: that gofloor adopted itself as the own adoption design
-  says; and, if the maintainer rules so on W1, that this amends the ruling of 2026-11-27 that the
-  runners are pinned: the job `floor` runs on `ubuntu-latest`, as the workflow `init` writes, and
-  the proofs and the job `live` stay on the pinned systems.
+  says; and that this amends the ruling of 2026-11-27 that the runners are pinned (W1): the job
+  `floor` runs on `ubuntu-latest`, as the workflow `init` writes, and the proofs and the job
+  `live` stay on the pinned systems.
 - **The Status paragraph** gains one sentence, with the date of the merge: that gofloor adopted
   itself, and that the own adoption design says how.
 
@@ -562,8 +571,8 @@ Not tried:
 By the maintainer (the reasons are the main session's):
 
 - **`init`'s text with named differences,** each held by a test (answer 2). Each difference is a
-  line of the adopter's workflow that gofloor's own runs do not exercise. W1 asks whether the
-  runner is to be one such difference after all.
+  line of the adopter's workflow that gofloor's own runs do not exercise. The runner as one such
+  difference was turned down too (W1).
 - **The own file with the adopter's command** (answer 2). It proves the `tool` line and leaves the
   workflow's text proven by its pinned actions alone.
 - **`init`'s text without the two schedule lines** (answer 3). The main session recommended it
@@ -575,7 +584,7 @@ By the maintainer (the reasons are the main session's):
   is a seventh of the failed runs, it does not remove the 60-day risk, and the README says a strict
   workflow scans daily.
 
-In the writing, for the maintainer's ruling:
+In the writing, and so ruled by the maintainer:
 
 - **The job `live` as a second job of `proofs.yml`** (W2).
 - **A test that runs `init` on the tree** and expects six skipped files (W3).
