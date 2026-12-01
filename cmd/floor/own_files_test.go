@@ -13,6 +13,8 @@ import (
 // equal to the texts it writes (U9).
 func TestTheOwnFilesAreWhatInitWrites(t *testing.T) {
 	for name, want := range map[string]string{
+		"AGENTS.md":              scaffold.AgentsMD,
+		"CLAUDE.md":              scaffold.ClaudeMD,
 		".gitattributes":         scaffold.GitAttributes,
 		"floor.json":             scaffold.FloorJSON,
 		".github/dependabot.yml": string(scaffold.Dependabot("")),
