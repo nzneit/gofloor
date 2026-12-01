@@ -591,3 +591,6 @@ required check is the maintainer's own setting (W6).
 - **Three words in task 5:** the push and the pull request (step 1); the manual run of the scan,
   asked again when the pull request is up (step 3); the merge, which is yours (step 5).
 - **The execution method** is the controller's question to you before task 1 begins.
+
+On 2026-12-01 the maintainer answered: the plan is "Approved"; the method is "Subagent-driven"; and
+to the departure, "Sure, take the departure on date record when we get there."
