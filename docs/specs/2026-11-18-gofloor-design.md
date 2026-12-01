@@ -374,13 +374,14 @@ set to the folder the command runs in; section 8 is the place that states it.
 
 On 2026-12-01 gofloor's adoption of itself was built, as
 `docs/specs/2026-11-30-own-adoption-design.md` designs it (called the own adoption design here); the
-maintainer agreed that design in conversation on 2026-11-30 and ruled on its ten points decided in
-the writing on 2026-12-01. gofloor's `go.mod` names `floor` as a tool, its repository holds the two
-instruction files, and its `floor.yml` is the workflow that `init --profile strict` writes, byte for
-byte, with the job `live` in a `live.yml` of its own (sections 9.4 and 10). It amends the decision
-of 2026-11-27 that the runners are pinned: the job `floor` runs on `ubuntu-latest`, as the workflow
-`init` writes, and the proofs and the job `live` stay on the pinned systems. gofloor pins no version
-of itself, so by the meaning section 1 gives the word it is still no adopter.
+maintainer agreed that design in conversation on 2026-11-30 and on 2026-12-01 ruled on the ten
+points that its writing decided. gofloor's `go.mod` names `floor` as a tool, its repository holds
+`AGENTS.md` and the `CLAUDE.md` that imports it, and its `floor.yml` is the workflow that
+`init --profile strict` writes, byte for byte, with the job `live` in a `live.yml` of its own
+(sections 9.4 and 10). It amends the decision of 2026-11-27 that the runners are pinned: the job
+`floor` runs on `ubuntu-latest`, as the workflow `init` writes, and the proofs and the job `live`
+stay on the pinned systems. gofloor pins no version of itself, so it is still no adopter in the
+sense of section 1.
 
 A limit stated plainly: "loosening needs a written reason" makes a bypass visible, not
 impossible. An agent can always write a reason. Judging the reason stays with review.
