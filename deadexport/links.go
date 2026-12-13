@@ -16,8 +16,9 @@ var asmName = regexp.MustCompile(`([^\s(),$]*)·([\pL_][\pL\pN_]*)\(SB\)`)
 
 // linkRoots gives item 5 of 4.2: each function of the module that a //go:linkname directive
 // in a Go file of the module names, as its local name when it has a body or as
-// its target, and each that an assembly file of a package of the module names
-// as ·Name(SB) or path·Name(SB), with ∕ (U+2215) for each / of the path.
+// its target, a method included as path.T.M or path.(*T).M, and each that an assembly
+// file of a package of the module names as ·Name(SB) or path·Name(SB), with ∕ (U+2215)
+// for each / of the path.
 func (a *analysis) linkRoots() []*ssa.Function {
 	l := linker{a: a, scopes: map[string]*types.Scope{}}
 	var mine []*packages.Package
@@ -90,13 +91,19 @@ func (l *linker) assembly(p *packages.Package) {
 	}
 }
 
-// add adds the function that path.name names, split at the last dot, when a package of the
-// module declares it.
+// add adds the function or method that path.name names, when a package of the module
+// declares it: path is the longest path of such a package that a dot follows, so that a dot
+// in the path, as in example.com, does not split it, and name is F, T.M or (*T).M.
 func (l *linker) add(pathName string) {
-	dot := strings.LastIndex(pathName, ".")
-	// With no dot the path is empty, and no package has an empty path.
-	if scope := l.scopes[pathName[:max(dot, 0)]]; scope != nil {
-		l.keep(l.a.funcOf(scope, pathName[dot+1:]))
+	path := ""
+	for p := range l.scopes {
+		if len(p) > len(path) && strings.HasPrefix(pathName, p+".") {
+			path = p
+		}
+	}
+	// With no such path, path is empty, and no package has an empty path.
+	if scope := l.scopes[path]; scope != nil {
+		l.keep(l.a.memberOf(scope, pathName[len(path)+1:]))
 	}
 }
 
@@ -114,4 +121,51 @@ func (a *analysis) funcOf(scope *types.Scope, name string) *ssa.Function {
 		return a.prog.FuncValue(f)
 	}
 	return nil
+}
+
+// memberOf gives the SSA function of what name names in scope: the function F, the method
+// M of the named type T for T.M, or the method M of *T for (*T).M, promoted methods
+// included. It gives nil when name names none of these, or names an interface's method,
+// which has no function.
+func (a *analysis) memberOf(scope *types.Scope, name string) *ssa.Function {
+	typeName, method, ok := strings.Cut(name, ".")
+	if !ok {
+		return a.funcOf(scope, name)
+	}
+	named, pointer := receiver(scope, typeName)
+	if named == nil {
+		return nil
+	}
+	var recv types.Type = named
+	if pointer {
+		recv = types.NewPointer(named)
+	}
+	// A method set's selection names a *types.Func; nil stands for no method.
+	var f *types.Func
+	if sel := types.NewMethodSet(recv).Lookup(named.Obj().Pkg(), method); sel != nil {
+		f, _ = sel.Obj().(*types.Func)
+	}
+	if f == nil {
+		return nil
+	}
+	return a.prog.FuncValue(f)
+}
+
+// receiver gives the named type that typeName names in scope, as T or as (*T), and whether
+// it is the second form. It gives nil when scope declares no named type of that name; an
+// alias is none, since the linker names a method by its type's own name.
+func receiver(scope *types.Scope, typeName string) (*types.Named, bool) {
+	name, pointer := strings.CutPrefix(typeName, "(*")
+	if pointer {
+		var closed bool
+		if name, closed = strings.CutSuffix(name, ")"); !closed {
+			return nil, false
+		}
+	}
+	obj, _ := scope.Lookup(name).(*types.TypeName)
+	if obj == nil {
+		return nil, false
+	}
+	named, _ := obj.Type().(*types.Named)
+	return named, pointer
 }

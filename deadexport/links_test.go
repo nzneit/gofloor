@@ -112,3 +112,72 @@ func TestAnAssemblyNameThatIsNoFunctionRootsNothing(t *testing.T) {
 		t.Errorf("%d roots, want 2", d.Roots)
 	}
 }
+
+// methods holds a module of its own whose main pulls two methods of internal/b by
+// //go:linkname: Bump, on *T, as b.(*T).Bump, and Get, on T, as b.T.Get. Nothing else
+// calls either. The module's path holds a dot, as example.com does.
+var methods = map[string]string{
+	"go.mod": "module example.com/lm\n\ngo 1.26.0\n",
+	"main.go": `package main
+import (_ "unsafe"; "example.com/lm/internal/b")
+//go:linkname bump example.com/lm/internal/b.(*T).Bump
+func bump(*b.T) int
+//go:linkname get example.com/lm/internal/b.T.Get
+func get(b.T) int
+func main() { println(bump(&b.T{}) + get(b.T{})) }
+`,
+	"empty.s": "",
+	"internal/b/b.go": `package b
+type T struct{}
+func (*T) Bump() int { return 1 }
+func (T) Get() int { return 2 }
+`,
+}
+
+func TestALinknameTargetThatNamesAMethodRootsIt(t *testing.T) {
+	t.Parallel()
+	dir := writeModule(t, methods)
+	if got := found(judge(t, dir, "-root=example.com/lm"), dir); !slices.Equal(got, []string{}) {
+		t.Errorf("found %q, want nothing", got)
+	}
+}
+
+// nowhere holds //go:linkname targets that look like methods of internal/b but name none:
+// a type b lacks, a value form of a pointer method, a (*T without its ")", a variable,
+// an interface's method and a method T lacks. Nothing calls T's two methods.
+var nowhere = map[string]string{
+	"main.go": `package main
+import (_ "unsafe"; "example.com/m/internal/b")
+//go:linkname noType example.com/m/internal/b.(*U).Bump
+func noType()
+//go:linkname valueForm example.com/m/internal/b.T.Bump
+func valueForm()
+//go:linkname unclosed example.com/m/internal/b.(*T.Bump
+func unclosed()
+//go:linkname variable example.com/m/internal/b.V.Bump
+func variable()
+//go:linkname abstract example.com/m/internal/b.I.Bump
+func abstract()
+//go:linkname noMethod example.com/m/internal/b.(*T).Nope
+func noMethod()
+func main() { var i b.I; _, _ = i, b.V }
+`,
+	"empty.s": "",
+	"internal/b/b.go": `package b
+type T struct{}
+func (*T) Bump() int { return 1 }
+func (T) Get() int { return 2 }
+type I interface{ Bump() int }
+var V = &T{}
+`,
+}
+
+func TestALinknameTargetThatNamesNoMethodRootsNothing(t *testing.T) {
+	t.Parallel()
+	dir := writeModule(t, nowhere)
+	d := judge(t, dir)
+	want := []string{"internal/b/b.go:3:11 T.Bump", "internal/b/b.go:4:10 T.Get"}
+	if got := found(d, dir); !slices.Equal(got, want) {
+		t.Errorf("found %q, want %q", got, want)
+	}
+}
