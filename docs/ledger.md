@@ -73,6 +73,12 @@ sum of the medians of its modules, because gofloor checks a repository's modules
 | unconvert | golangci-lint | a value is converted to the type it already has | the conversion does nothing and hides what the types really are. | remove the conversion | 0 | 0 | 0/0 | 0/0 | 2026-11-27 |
 | usetesting | golangci-lint | a test calls os.Setenv, os.MkdirTemp, os.CreateTemp or os.Chdir instead of the testing method | the change outlives the test and leaks into the tests that run after it. | use t.Setenv, t.TempDir or t.Chdir, as the message says | 0 | 0 | 0/0 | 0/0 | 2026-11-27 |
 
+## deadexport
+
+| Rule | Tool | Defect class | Why | Fix | Findings on rollproof | Findings on github/gh-actions-lock | Read sample on rollproof | Read sample on github/gh-actions-lock | Time on rollproof (ms) | Time on github/gh-actions-lock (ms) | Date |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| deadexport | gofloor | an exported function or method that only this module can call is reached by none of its programs, tests or exported API | dead code misleads the reader and can hide a call that was forgotten. | delete it, or call it where it was meant to be called; if only a build this floor does not make calls it, such as a file for another system or architecture, one that imports "C", one behind //go:build ignore or tools, or one behind a second build tag, suppress with //nolint:deadexport // \<reason\> | not measured: the evidence of this row is not taken yet | not measured: the evidence of this row is not taken yet | not measured: the evidence of this row is not taken yet | not measured: the evidence of this row is not taken yet | not measured: the evidence of this row is not taken yet | not measured: the evidence of this row is not taken yet | 2026-12-13 |
+
 ## vulnerabilities
 
 | Rule | Tool | Defect class | Why | Fix | Time on rollproof (ms) | Time on github/gh-actions-lock (ms) | Date |

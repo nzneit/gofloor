@@ -18,8 +18,8 @@ import (
 // Build is the check that every package and every test compiles for the
 // target and passes go vet, once per tag set (5, rules 3 to 5); writes nothing
 // in the module. Decides NoPackages itself, to keep the count of files not
-// compiled. Its FAIL stops lint, vulnerabilities and test: StopNote "the build
-// failed".
+// compiled. Its FAIL stops lint, deadexport, vulnerabilities and test: StopNote
+// "the build failed".
 var Build = Check{Name: "build", NeedsDependencies: true, StopNote: "the build failed", Run: build}
 
 // The lines that read can take as findings (M7). A position line, as the

@@ -111,7 +111,7 @@ func TestTheCompromisedFixtureFailsCompromisedAlone(t *testing.T) {
 		}
 	}
 	if o, note := outcome(t, out, "test"); code != 1 || o != "not run" || note != "a compromised dependency" ||
-		!ranAndPassed(out, "tidy") || !ranAndPassed(out, "build") || beforeLast(out) != "Result: FAIL (compromised)" ||
+		!ranAndPassed(out, "tidy") || !ranAndPassed(out, "build") || !ranAndPassed(out, "deadexport") || beforeLast(out) != "Result: FAIL (compromised)" ||
 		lastLine(out) != "Rerun one check: go tool floor check compromised" {
 		t.Fatalf("code %d, output:\n%s", code, out)
 	}
@@ -284,7 +284,7 @@ func TestADamagedArchiveIsAnErrorWithTheSetting(t *testing.T) {
 func TestAGoLineBelow117WithTheSetting(t *testing.T) {
 	dir := floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/old\n\ngo 1.16\n", "floor.json": setting})
 	code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "check")
-	if o, note := outcome(t, out, "compromised"); code != 2 || o != "error" || note != "Go release not supported" || lastLine(out) != "Result: ERROR (tidy, compromised, build, lint, vulnerabilities, test, crap)" {
+	if o, note := outcome(t, out, "compromised"); code != 2 || o != "error" || note != "Go release not supported" || lastLine(out) != "Result: ERROR (tidy, compromised, build, lint, deadexport, vulnerabilities, test, crap)" {
 		t.Fatalf("code %d, output:\n%s", code, out)
 	}
 }

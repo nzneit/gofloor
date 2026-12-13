@@ -419,3 +419,27 @@ func TestTheNameCrapWithTheRowOnAndOff(t *testing.T) {
 		}
 	}
 }
+
+// TestTheNameDeadexportWithTheRowOnAndOff: deadexport is a rule while the ledger holds its row, and only then
+// (section 5.3). The "on" half uses the embedded ledger, so that it holds that the
+// shipped row turns the name on; the "off" half takes the row out with Without("deadexport") (V3).
+func TestTheNameDeadexportWithTheRowOnAndOff(t *testing.T) {
+	on := ledger.Embedded()
+	m := load(t, map[string]string{"f.go": "package p\n\nimport \"os\"\n\nfunc F() {\n" +
+		"\tos.Remove(\"x\") //nolint:deadexport // r\n\tos.Remove(\"y\") //nolint:errcheck,deadexport // r\n}\n"})
+	if res, err := Scan(m, on); err != nil || len(res.Findings) != 0 || res.Counts["deadexport"] != 2 {
+		t.Errorf("the row on: %+v, %v; want no finding and deadexport counted 2", res, err)
+	}
+	if f := findingOn(t, on, "//nolint:deadexport"); f == nil || f.Fault != NoReason {
+		t.Errorf("no reason, the row on: %+v; want NoReason", f)
+	}
+	res, err := Scan(m, ledger.Embedded().Without("deadexport"))
+	if err != nil || len(res.Findings) != 2 {
+		t.Fatalf("the row off: %+v, %v; want two findings", res, err)
+	}
+	for i, f := range res.Findings {
+		if f.Fault != NotARule || f.Name != "deadexport" || f.Line != 6+i || f.Col != 17 {
+			t.Errorf("the row off, finding %d: %+v; want NotARule of deadexport at %d:17", i, f, 6+i)
+		}
+	}
+}

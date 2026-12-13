@@ -22,7 +22,7 @@ func TestEmbeddedParses(t *testing.T) {
 		"gocritic", "ineffassign", "nilerr", "bodyclose", "makezero", "unused", "wastedassign",
 		"recvcheck", "copyloopvar", "durationcheck", "gocheckcompilerdirectives", "goimports",
 		"misspell", "nilnesserr", "nolintlint", "reassign", "unconvert", "usetesting",
-		"vulnerabilities", "test", "crap",
+		"deadexport", "vulnerabilities", "test", "crap",
 	}
 	if !slices.Equal(rules, want) {
 		t.Fatalf("rules = %v, want %v", rules, want)
@@ -63,7 +63,7 @@ func TestTheProgramIsRecorded(t *testing.T) {
 // fix.
 func TestEveryRowNamesAKnownTool(t *testing.T) {
 	l := Embedded()
-	fixed := map[string]string{"tidy": "go", "compromised": "gofloor", "build": "go", "test": "go", "crap": "gofloor"}
+	fixed := map[string]string{"tidy": "go", "compromised": "gofloor", "build": "go", "test": "go", "crap": "gofloor", "deadexport": "gofloor"}
 	byCheck := map[string]string{"lint": "golangci-lint", "vulnerabilities": "govulncheck"}
 	for _, r := range l.Rows {
 		if r.Check == "" || r.DefectClass == "" || r.Reason == "" || r.Fixture == "" || len(r.Expect) == 0 {
@@ -227,7 +227,7 @@ func TestEveryRowHasEvidence(t *testing.T) {
 				if re.Findings == nil || re.Read == nil || re.Time != nil || !measured(re.Findings) || !measuredRead(re.Read) {
 					t.Errorf("row %q: a lint row's cells are %+v", r.Rule, re)
 				}
-			case "crap":
+			case "crap", "deadexport":
 				if re.Findings == nil || re.Read == nil || re.Time == nil || !measured(re.Findings) || !measuredRead(re.Read) || !measured(re.Time) {
 					t.Errorf("row %q: the row crap's cells are %+v", r.Rule, re)
 				}

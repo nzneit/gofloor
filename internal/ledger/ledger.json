@@ -1127,6 +1127,40 @@
       }
     },
     {
+      "rule": "deadexport",
+      "check": "deadexport",
+      "tool": "gofloor",
+      "defect_class": "an exported function or method that only this module can call is reached by none of its programs, tests or exported API",
+      "reason": "dead code misleads the reader and can hide a call that was forgotten.",
+      "fix": "delete it, or call it where it was meant to be called; if only a build this floor does not make calls it, such as a file for another system or architecture, one that imports \"C\", one behind //go:build ignore or tools, or one behind a second build tag, suppress with //nolint:deadexport // <reason>",
+      "fixture": "testdata/fixtures/deadexport",
+      "expect": [
+        "deadexport (1): ",
+        "greet.go:11:6  Farewell is dead: no program, test or exported API of this module reaches it"
+      ],
+      "evidence": {
+        "date": "2026-12-13",
+        "repos": [
+          {
+            "name": "rollproof",
+            "commit": "1f30fae",
+            "toolchain": "toolchain go1.27.4",
+            "findings": {"not_measured": "not measured: the evidence of this row is not taken yet"},
+            "read_sample": {"not_measured": "not measured: the evidence of this row is not taken yet"},
+            "time": {"not_measured": "not measured: the evidence of this row is not taken yet"}
+          },
+          {
+            "name": "github/gh-actions-lock",
+            "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
+            "toolchain": "go 1.26.7",
+            "findings": {"not_measured": "not measured: the evidence of this row is not taken yet"},
+            "read_sample": {"not_measured": "not measured: the evidence of this row is not taken yet"},
+            "time": {"not_measured": "not measured: the evidence of this row is not taken yet"}
+          }
+        ]
+      }
+    },
+    {
       "rule": "vulnerabilities",
       "check": "vulnerabilities",
       "tool": "govulncheck",

@@ -143,10 +143,10 @@ func TestALineOfManyTagsIsAnError(t *testing.T) {
 	code, out := runFloor(t, floortest.Fixture(t, "many-tags"), ledger.Embedded(), floortest.Env(t), "check")
 	const cause = "many.go: the build line names 17 tags, more than the 16 gofloor discovers in one line"
 	if code != 2 || strings.Count(out, cause) != 1 ||
-		lastLine(out) != "Result: ERROR (tidy, compromised, build, lint, vulnerabilities, test, crap)" {
+		lastLine(out) != "Result: ERROR (tidy, compromised, build, lint, deadexport, vulnerabilities, test, crap)" {
 		t.Fatalf("code %d, output:\n%s", code, out)
 	}
-	for _, name := range []string{"tidy", "compromised", "build", "lint", "vulnerabilities", "test", "crap"} {
+	for _, name := range []string{"tidy", "compromised", "build", "lint", "deadexport", "vulnerabilities", "test", "crap"} {
 		if !strings.Contains(out, fmt.Sprintf("\n%-18serror   0.0 s   build tags could not be discovered\n", name)) {
 			t.Errorf("no error line for %s:\n%s", name, out)
 		}
@@ -177,11 +177,11 @@ func TestRefusals(t *testing.T) {
 	for _, tt := range tests {
 		dir := floortest.WriteModule(t, map[string]string{"go.mod": tt.goMod, "main.go": "package main\n\nfunc main() {}\n"})
 		code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "check")
-		if code != 2 || strings.Count(out, tt.cause) != 1 || lastLine(out) != "Result: ERROR (tidy, compromised, build, lint, vulnerabilities, test, crap)" ||
+		if code != 2 || strings.Count(out, tt.cause) != 1 || lastLine(out) != "Result: ERROR (tidy, compromised, build, lint, deadexport, vulnerabilities, test, crap)" ||
 			!strings.HasPrefix(out, "floor v0.0.0-test · profile standard · target linux/amd64\n") {
 			t.Errorf("%q: code %d, output:\n%s", tt.goMod, code, out)
 		}
-		for _, name := range []string{"tidy", "compromised", "build", "lint", "vulnerabilities", "test", "crap"} {
+		for _, name := range []string{"tidy", "compromised", "build", "lint", "deadexport", "vulnerabilities", "test", "crap"} {
 			if !strings.Contains(out, fmt.Sprintf("\n%-18serror   0.0 s   %s\n", name, tt.note)) {
 				t.Errorf("%q: no error line for %s", tt.goMod, name)
 			}
@@ -198,7 +198,7 @@ func TestAToolchainThatCannotBeHad(t *testing.T) {
 	code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t, "GOMODCACHE="+t.TempDir()), "check")
 	if code != 2 || !strings.Contains(out, "\ntidy              error   0.0 s   toolchain go1.26.99 could not be had\n") ||
 		!strings.Contains(out, "the toolchain go1.26.99 could not be had") || !strings.Contains(out, "toolchain not available") ||
-		lastLine(out) != "Result: ERROR (tidy, compromised, build, lint, vulnerabilities, test, crap)" {
+		lastLine(out) != "Result: ERROR (tidy, compromised, build, lint, deadexport, vulnerabilities, test, crap)" {
 		t.Fatalf("code %d, output:\n%s", code, out)
 	}
 }
@@ -232,7 +232,7 @@ func TestNestedModules(t *testing.T) {
 			t.Errorf("the block of module %s lacks build ok, or test ok or gap:\n%s", module, out)
 		}
 	}
-	if w := "\nbuild             not run  0.0 s   no packages\nlint              not run  0.0 s   no packages\nvulnerabilities   not run  0.0 s   no packages\ntest              not run  0.0 s   no packages\n"; !strings.Contains(blocks["empty"], w) {
+	if w := "\nbuild             not run  0.0 s   no packages\nlint              not run  0.0 s   no packages\ndeadexport        not run  0.0 s   no packages\nvulnerabilities   not run  0.0 s   no packages\ntest              not run  0.0 s   no packages\n"; !strings.Contains(blocks["empty"], w) {
 		t.Errorf("the block of module empty lacks %q:\n%s", w, out)
 	}
 }

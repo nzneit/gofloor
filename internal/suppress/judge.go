@@ -19,8 +19,8 @@ import (
 var namesForm = regexp.MustCompile(`^[a-z0-9-]+(,[a-z0-9-]+)*$`)
 
 // judge is what the row nolintlint holds the comments of a file against: the
-// rules of a ledger's lint rows and crap while the ledger holds its row, and
-// their silencers, compiled, in row order.
+// rules of a ledger's lint rows, and crap and deadexport, each while the ledger
+// holds its row, and the lint rows' silencers, compiled, in row order.
 type judge struct {
 	rules     map[string]bool
 	silencers []silencer
@@ -32,7 +32,8 @@ type silencer struct {
 	pattern *regexp.Regexp
 }
 
-// newJudge compiles the silencers of l's lint rows. It gives nil when l has no
+// newJudge compiles the silencers of l's lint rows; crap and deadexport are
+// rules while l holds a row whose check is theirs (5.3). It gives nil when l has no
 // row nolintlint and every silencer compiles, since with that row switched off
 // no comment is judged. The error names the row and the pattern that is not a
 // regular expression (J35).
@@ -57,6 +58,9 @@ func newJudge(l *ledger.Ledger) (*judge, error) {
 	}
 	if l.HasCheck("crap") {
 		j.rules["crap"] = true
+	}
+	if l.HasCheck("deadexport") {
+		j.rules["deadexport"] = true
 	}
 	if !on {
 		return nil, nil

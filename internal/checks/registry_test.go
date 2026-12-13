@@ -26,15 +26,18 @@ func TestEveryCheckHasItsRow(t *testing.T) {
 }
 
 func TestRegistry(t *testing.T) {
-	if got := names(checks.All()); !slices.Equal(got, []string{"tidy", "compromised", "build", "lint", "vulnerabilities", "test", "crap"}) {
+	if got := names(checks.All()); !slices.Equal(got, []string{"tidy", "compromised", "build", "lint", "deadexport", "vulnerabilities", "test", "crap"}) {
 		t.Fatalf("All = %v", got)
 	}
 	l := ledger.Embedded()
-	if got := names(checks.Enabled(l.Without("build"))); !slices.Equal(got, []string{"tidy", "compromised", "lint", "vulnerabilities", "test", "crap"}) {
+	if got := names(checks.Enabled(l.Without("build"))); !slices.Equal(got, []string{"tidy", "compromised", "lint", "deadexport", "vulnerabilities", "test", "crap"}) {
 		t.Fatalf("Enabled without build = %v", got)
 	}
-	if got := names(checks.Enabled(l.Without("crap"))); !slices.Equal(got, []string{"tidy", "compromised", "build", "lint", "vulnerabilities", "test"}) {
+	if got := names(checks.Enabled(l.Without("crap"))); !slices.Equal(got, []string{"tidy", "compromised", "build", "lint", "deadexport", "vulnerabilities", "test"}) {
 		t.Fatalf("Enabled without crap = %v", got)
+	}
+	if got := names(checks.Enabled(l.Without("deadexport"))); !slices.Equal(got, []string{"tidy", "compromised", "build", "lint", "vulnerabilities", "test", "crap"}) {
+		t.Fatalf("Enabled without deadexport = %v", got)
 	}
 	tests := []struct {
 		enabled []checks.Check
@@ -42,7 +45,7 @@ func TestRegistry(t *testing.T) {
 		want    []string
 		err     string
 	}{
-		{checks.Enabled(l), nil, []string{"tidy", "compromised", "build", "lint", "vulnerabilities", "test", "crap"}, ""},
+		{checks.Enabled(l), nil, []string{"tidy", "compromised", "build", "lint", "deadexport", "vulnerabilities", "test", "crap"}, ""},
 		{checks.Enabled(l), []string{"test"}, []string{"compromised", "build", "test"}, ""},
 		{checks.Enabled(l), []string{"test", "tidy"}, []string{"tidy", "compromised", "build", "test"}, ""},
 		{checks.Enabled(l), []string{"build", "build"}, []string{"build"}, ""},
@@ -55,6 +58,8 @@ func TestRegistry(t *testing.T) {
 		{checks.Enabled(l.Without("build")), []string{"build"}, nil, `check "build" is switched off in this ledger`},
 		{checks.Enabled(l), []string{"crap"}, []string{"compromised", "build", "test", "crap"}, ""},
 		{checks.Enabled(l.Without("crap")), []string{"crap"}, nil, `check "crap" is switched off in this ledger`},
+		{checks.Enabled(l), []string{"deadexport"}, []string{"build", "deadexport"}, ""},
+		{checks.Enabled(l.Without("deadexport")), []string{"deadexport"}, nil, `check "deadexport" is switched off in this ledger`},
 	}
 	enabled := checks.Enabled(l)
 	if got, _ := checks.Select(enabled, nil); len(got) > 0 && &got[0] == &enabled[0] {

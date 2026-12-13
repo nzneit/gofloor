@@ -104,7 +104,7 @@ func TestCheckOnTheCleanModule(t *testing.T) {
 	if code != 0 || !strings.HasPrefix(out, header) || !strings.HasPrefix(lastLine(out), "Result: PASS") {
 		t.Fatalf("code %d, output:\n%s", code, out)
 	}
-	for _, p := range []string{"\ntidy              ok", "\ncompromised       ok", "\nbuild             ok", "\nlint              ok", "\nvulnerabilities   ok", "\ncrap              ok"} {
+	for _, p := range []string{"\ntidy              ok", "\ncompromised       ok", "\nbuild             ok", "\nlint              ok", "\ndeadexport        ok", "\nvulnerabilities   ok", "\ncrap              ok"} {
 		if !strings.Contains(out, p) {
 			t.Errorf("output lacks %q", p)
 		}
@@ -146,7 +146,7 @@ func TestACheckWritesNothingInTheModule(t *testing.T) {
 }
 
 func TestCommandLinesGofloorDoesNotAccept(t *testing.T) {
-	valid := "Valid checks: tidy, compromised, build, lint, vulnerabilities, test, crap\n"
+	valid := "Valid checks: tidy, compromised, build, lint, deadexport, vulnerabilities, test, crap\n"
 	usage := "Usage: go tool floor check [check ...]\n       go tool floor fix\n       go tool floor init [--profile strict]\n"
 	tests := []struct {
 		args []string
@@ -588,7 +588,7 @@ func TestTheReproduceLineCannotForgeTheResultLine(t *testing.T) {
 				// line break, is a named gap and not a failure of a test (5, rule 6): nothing
 				// fails, the checks that could not run give exit code 2, and no line asks for
 				// a rerun. The name is escaped as it is on the target.
-				want := "Result: ERROR (build, lint, vulnerabilities)"
+				want := "Result: ERROR (build, lint, deadexport, vulnerabilities)"
 				if len(tt.args) == 2 {
 					want = "Result: ERROR (build)"
 				}
