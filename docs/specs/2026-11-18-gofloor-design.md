@@ -431,9 +431,6 @@ included, and the evidence pack records that it had no finding; the maintainer c
 same day (its section 8). D15: an internal package that another module of the repository imports is
 API as a whole (its section 4.2, item 4).
 
-D14 amends point 3: an upgrade that brought no finding is one of the two upgrades without hand
-repair that version 1 waits for, also before 0.4, which point 15 calls the first real upgrade.
-
 A limit stated plainly: "loosening needs a written reason" makes a bypass visible, not
 impossible. An agent can always write a reason. Judging the reason stays with review.
 
@@ -508,7 +505,7 @@ says. The Go command then downloads that toolchain to build the tool (section 8,
 The adopter's `go.mod` is not changed by this. With the two tools of 0.1 it does not arise for a
 module of a supported release: golangci-lint 2.15.0 and govulncheck 1.10.0 declare `go 1.26.0`
 (section 16). The analysis program of `deadexport`, which gofloor builds from its own embedded
-source, names `go 1.26.0` too, so it keeps this so (the deadexport design, section 6.1).
+source, names `go 1.26.0` too, which keeps it so (the deadexport design, section 6.1).
 
 An upgrade is the same command with a newer version, or a change to the `require` line, which a
 dependency bot is expected to propose (section 14, point 1). There is no second step.
@@ -700,10 +697,11 @@ Rules across the checks:
     finding when the Go command prints it at a file position, as a malformed build line, as an
     import cycle or as two packages in one folder; any other output of a failed build is a check
     that could not run, unless another tag set gave a finding; that output is then shown beside
-    the findings. An import cycle that a test file closes is one of those findings. So for `lint`,
-    `deadexport` and `vulnerabilities`: a run of one tag set that could not run, beside a
-    finding of another,
-    is shown beside the findings, and the check fails. A position line that reports an internal
+    the findings. An import cycle that a test file closes is one of those findings. So for `lint`
+    and `vulnerabilities`: a run of one tag set that could not run, beside a finding of another,
+    is shown beside the findings, and the check fails. For `deadexport` that holds beside a kept
+    finding that no suppression silences; with none, the check could not run (the deadexport
+    design, section 5.5). A position line that reports an internal
     compiler error, or that says only that there were too many errors, is not a finding. `tidy`
     fails only when the Go command exits with 1 and prints a diff of `go.mod` or of `go.sum`.
     `test` fails only for a failure that the Go command names: a test,
@@ -1465,7 +1463,8 @@ Rules:
    build or not measured on this host, and the tests and packages that failed in its measuring
    run (the crap design, section 5.1). The `deadexport` line counts its findings, the functions
    judged and the internal packages that another module imports, and says so when nothing that
-   this floor builds calls into the module (the deadexport design, section 5.1). Its time is the
+   this floor builds calls into the module, with the count of files not compiled for linux/amd64
+   when there are some (the deadexport design, section 5.1). Its time is the
    whole check's, as on every line: on a first run it holds the build of the analysis program, as
    the `lint` line holds golangci-lint's, and after that the runs, one for each tag set, with the
    hash of the program's source and the read of the suppressions.
