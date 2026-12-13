@@ -1145,17 +1145,17 @@
             "name": "rollproof",
             "commit": "1f30fae",
             "toolchain": "toolchain go1.27.4",
-            "findings": {"not_measured": "not measured: the evidence of this row is not taken yet"},
-            "read_sample": {"not_measured": "not measured: the evidence of this row is not taken yet"},
-            "time": {"not_measured": "not measured: the evidence of this row is not taken yet"}
+            "findings": {"number": 0},
+            "read_sample": {"read": 0, "would_fix": 0},
+            "time": {"number": 34900}
           },
           {
             "name": "github/gh-actions-lock",
             "commit": "90ae563599cf303ff91eb5b46277ff04f5d2b4fc",
             "toolchain": "go 1.26.7",
-            "findings": {"not_measured": "not measured: the evidence of this row is not taken yet"},
-            "read_sample": {"not_measured": "not measured: the evidence of this row is not taken yet"},
-            "time": {"not_measured": "not measured: the evidence of this row is not taken yet"}
+            "findings": {"number": 7},
+            "read_sample": {"read": 7, "would_fix": 7},
+            "time": {"number": 1700}
           }
         ]
       }

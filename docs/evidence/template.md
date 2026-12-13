@@ -18,6 +18,11 @@ cache.
 The maintainer's word: the release's number, and each change since the previous release to a rule
 set, to a pinned tool or to a profile value (section 11).
 
+For the release that adds `deadexport`: whether the first adopter's upgrade brought a finding of
+it. An upgrade that is the version line alone counts toward section 13.4 whatever the release's
+number, and the pack records that it had no finding (`docs/specs/2026-12-09-dead-exports-design.md`,
+D14).
+
 ## Proofs green on all six jobs
 
 One row for each of the six jobs, Linux, macOS and Windows, each with go1.26.11 and go1.27.4,
@@ -35,6 +40,11 @@ For the row `crap`, on each module of the first adopter and their sum, and on th
 findings and the read sample of its first ten, the number read and the number that name a function
 where tests or a split are the right answer; from `TestEvidenceCrap`. `fix` repairs nothing for it.
 
+For the row `deadexport`, on each module of the first adopter and their sum, and on the canary: its
+findings and the read sample of its first ten, the number read and the number whose function is
+better deleted, or called where it was meant to be, than suppressed; from `TestEvidenceDeadExport`.
+`fix` repairs nothing for it.
+
 ## Suppressions
 
 For each rule, the suppressions in the first adopter, in the canary and in gofloor's own repository;
@@ -43,7 +53,8 @@ line is no adopter's.
 
 ## Upkeep
 
-For each pinned tool, the maintainer's time spent on it since the previous release and the share the
+For each pinned tool and for the analysis program of `deadexport`, which gofloor builds from its
+own source, the maintainer's time spent on it since the previous release and the share the
 maintainer sets for it; the maintainer's word, and the first pack sets each share.
 
 ## Performance
@@ -61,6 +72,10 @@ In the release that adds `crap`, the `crap` line's time is its measuring run's, 
 to the test time of `test` as released (`docs/specs/2026-11-29-crap-check-design.md`, section 3),
 outside the 20% rule; the release explains it.
 
+In the release that adds `deadexport`, its line's time is stated as any check's, beside the
+ledger's other times on the first adopter; it has no previous release's number, so the 20% rule says
+nothing of it (`docs/specs/2026-12-09-dead-exports-design.md`, D13).
+
 ### Cost of each lint rule
 
 For each lint rule, its cost on the first adopter, measured by switching the rule off in turn
@@ -70,9 +85,10 @@ measured cost.
 ### First run on a clean machine
 
 A first run on a machine with Go and git only, timed from the first command to the first passing
-check against the five minutes of section 2, point 5. It records each tool's build time, the
-download size and the disk use (`TestEvidenceFirstBuild`) and the run's own time, and it is the
-maintainer's or a runner's. The commands, with the release's number in place of `v0.1.0`:
+check against the five minutes of section 2, point 5. It records each tool's build time and the
+analysis program's, which the first run builds too, the download size and the disk use
+(`TestEvidenceFirstBuild`) and the run's own time, and it is the maintainer's or a runner's. The
+commands, with the release's number in place of `v0.1.0`:
 
 ```sh
 go get -tool github.com/nzneit/gofloor/cmd/floor@v0.1.0
