@@ -10,7 +10,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 
 	"github.com/nzneit/gofloor/internal/ledger"
@@ -44,34 +43,13 @@ func (p Pinned) BuildEmbedded(ctx context.Context, g Go, e Embedded) (string, er
 	if !ok {
 		return "", errors.New(e.Name + " could not be built: no build toolchain for " + g.Toolchain + " and " + e.Toolchain)
 	}
-	// A tools' folder that is there must be gofloor's own, as for Build (8,
-	// "Where gofloor writes").
-	if fi, err := os.Lstat(p.Dir); err == nil && runtime.GOOS != "windows" &&
-		(!fi.IsDir() || fi.Mode().Perm()&0o022 != 0 || !ownedByCurrentUser(fi)) {
-		return "", notGofloorsOwn(e.Name, p.Dir)
-	}
-	suffix := ""
-	if runtime.GOOS == "windows" {
-		suffix = ".exe"
-	}
-	final := filepath.Join(folder, e.Name+suffix)
-	// A build folder that a killed build left is removed here too, as Build
-	// removes one (W4).
-	removeOldBuilds(folder)
-	if file, ok, err := existingToolFile(final, e.Name); err != nil {
-		return "", err
-	} else if ok {
-		return file, nil
-	}
 	notBuilt := e.Name + " could not be built with " + toolchain
-	if err := os.MkdirAll(folder, 0o700); err != nil {
-		return "", failure(notBuilt, Output{Code: -1, Err: err})
-	}
-	// The source is written and built in a folder beside the final name, and
-	// the file renamed into place, as Build does; there is no lock (W4).
-	build, err := os.MkdirTemp(folder, "build-*")
+	final, build, found, err := prepareBuild(p.Dir, folder, e.Name, e.Name, notBuilt)
 	if err != nil {
-		return "", failure(notBuilt, Output{Code: -1, Err: err})
+		return "", err
+	}
+	if found {
+		return final, nil
 	}
 	// A failure to remove it is ignored: a later build removes the folder when
 	// it is more than an hour old.
@@ -79,36 +57,10 @@ func (p Pinned) BuildEmbedded(ctx context.Context, g Go, e Embedded) (string, er
 	if err := writeSource(build, e.Source); err != nil {
 		return "", failure(notBuilt, Output{Code: -1, Err: err})
 	}
-	built := filepath.Join(build, e.Name+suffix)
+	built := filepath.Join(build, exe(e.Name))
 	// -o names the file, so GOBIN is not set; no -trimpath (W2).
 	out := Go{Dir: build, Toolchain: toolchain, Env: g.Env, Exec: g.Exec}.OnHost(ctx, false, "build", "-mod=readonly", "-o", built, ".")
-	if out.Code != 0 {
-		return "", failure(notBuilt, out)
-	}
-	if _, err := os.Stat(built); err != nil {
-		// Err is defined for code -1 alone (Output); what the Go command
-		// printed stays.
-		out.Code, out.Err = -1, err
-		return "", failure(notBuilt, out)
-	}
-	// The Go command writes the file with 0777 & ^umask, so it is made 0755,
-	// as Build makes a tool's file (8, "Where gofloor writes").
-	if runtime.GOOS != "windows" {
-		if err := os.Chmod(built, 0o755); err != nil {
-			return "", failure(e.Name+" could not be put in place", Output{Code: -1, Err: err})
-		}
-	}
-	if err := rename(built, final); err != nil {
-		// Another run's rename won, or on Windows the file there is in use
-		// (W4): the file at the final name is used when it is gofloor's own.
-		if file, ok, ownErr := existingToolFile(final, e.Name); ownErr != nil {
-			return "", ownErr
-		} else if ok {
-			return file, nil
-		}
-		return "", failure(e.Name+" could not be put in place", Output{Code: -1, Err: err})
-	}
-	return final, nil
+	return putInPlace(out, built, final, e.Name, notBuilt)
 }
 
 // EmbeddedFolder returns the folder that holds e built for g's module:

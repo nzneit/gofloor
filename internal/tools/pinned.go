@@ -130,37 +130,14 @@ func Build(ctx context.Context, g Go, dir string, t ledger.Tool) (string, error)
 	if err := refuseRelative(dir, t.Name); err != nil {
 		return "", err
 	}
-	// A tools' folder that is there must be gofloor's own: another account's
-	// folder, or one it may write, could hold a tool that gofloor did not build
-	// (8, "Where gofloor writes").
-	if fi, err := os.Lstat(dir); err == nil && runtime.GOOS != "windows" &&
-		(!fi.IsDir() || fi.Mode().Perm()&0o022 != 0 || !ownedByCurrentUser(fi)) {
-		return "", notGofloorsOwn(t.Name+" "+t.Version, dir)
-	}
-	suffix := ""
-	if runtime.GOOS == "windows" {
-		suffix = ".exe"
-	}
-	final := filepath.Join(folder, t.Name+suffix)
-	// A build folder that a killed build left is removed here too, since the
-	// tool's file being there means no other build would come for it (W4, 14,
-	// point 13).
-	removeOldBuilds(folder)
-	if file, ok, err := existingToolFile(final, t.Name+" "+t.Version); err != nil {
-		return "", err
-	} else if ok {
-		return file, nil
-	}
-	notBuilt := t.Name + " " + t.Version + " could not be built with " + toolchain
-	if err := os.MkdirAll(folder, 0o700); err != nil {
-		return "", failure(notBuilt, Output{Code: -1, Err: err})
-	}
-	// The tool is built in a folder beside its final name and then renamed
-	// into place, so a killed build never leaves a partial file at the final
-	// name; there is no lock (W4).
-	build, err := os.MkdirTemp(folder, "build-*")
+	what := t.Name + " " + t.Version
+	notBuilt := what + " could not be built with " + toolchain
+	final, build, found, err := prepareBuild(dir, folder, t.Name, what, notBuilt)
 	if err != nil {
-		return "", failure(notBuilt, Output{Code: -1, Err: err})
+		return "", err
+	}
+	if found {
+		return final, nil
 	}
 	// A failure to remove it is ignored: a later build removes the folder when
 	// it is more than an hour old.
@@ -174,10 +151,55 @@ func Build(ctx context.Context, g Go, dir string, t ledger.Tool) (string, error)
 	env = append(env, "GOBIN="+build)
 	// No -trimpath (W2).
 	out := Go{Dir: folder, Toolchain: toolchain, Env: env, Exec: g.Exec}.OnHost(ctx, false, "install", t.Package+"@"+t.Version)
+	return putInPlace(out, filepath.Join(build, exe(path.Base(t.Package))), final, what, notBuilt)
+}
+
+// prepareBuild readies the build of the program that what names, whose file
+// is name in folder, in the tools' folder dir. It gives final, that file's
+// path, and found when a file there is gofloor's own and is to be used; else
+// build, a new build-* folder in folder, which the caller removes when it is
+// done. The error is the refusal of a dir or a file that is not gofloor's own,
+// or notBuilt with the system's error.
+func prepareBuild(dir, folder, name, what, notBuilt string) (final, build string, found bool, err error) {
+	// A tools' folder that is there must be gofloor's own: another account's
+	// folder, or one it may write, could hold a tool that gofloor did not build
+	// (8, "Where gofloor writes").
+	if fi, err := os.Lstat(dir); err == nil && runtime.GOOS != "windows" &&
+		(!fi.IsDir() || fi.Mode().Perm()&0o022 != 0 || !ownedByCurrentUser(fi)) {
+		return "", "", false, notGofloorsOwn(what, dir)
+	}
+	final = filepath.Join(folder, exe(name))
+	// A build folder that a killed build left is removed here too, since the
+	// tool's file being there means no other build would come for it (W4, 14,
+	// point 13).
+	removeOldBuilds(folder)
+	if _, ok, err := existingToolFile(final, what); err != nil {
+		return "", "", false, err
+	} else if ok {
+		return final, "", true, nil
+	}
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		return "", "", false, failure(notBuilt, Output{Code: -1, Err: err})
+	}
+	// The tool is built in a folder beside its final name and then renamed
+	// into place, so a killed build never leaves a partial file at the final
+	// name; there is no lock (W4).
+	build, err = os.MkdirTemp(folder, "build-*")
+	if err != nil {
+		return "", "", false, failure(notBuilt, Output{Code: -1, Err: err})
+	}
+	return final, build, false, nil
+}
+
+// putInPlace gives final once the Go command, whose run gave out, was to write
+// the program that what names at built: built is made 0755 and renamed to
+// final, and when the rename fails, a file at final that is gofloor's own is
+// used (W4). The error is notBuilt with what the Go command printed, when it
+// failed or wrote no file, or the words "<what> could not be put in place".
+func putInPlace(out Output, built, final, what, notBuilt string) (string, error) {
 	if out.Code != 0 {
 		return "", failure(notBuilt, out)
 	}
-	built := filepath.Join(build, path.Base(t.Package)+suffix)
 	if _, err := os.Stat(built); err != nil {
 		// Err is defined for code -1 alone (Output); what the Go command
 		// printed stays.
@@ -190,20 +212,29 @@ func Build(ctx context.Context, g Go, dir string, t ledger.Tool) (string, error)
 	// writes").
 	if runtime.GOOS != "windows" {
 		if err := os.Chmod(built, 0o755); err != nil {
-			return "", failure(t.Name+" "+t.Version+" could not be put in place", Output{Code: -1, Err: err})
+			return "", failure(what+" could not be put in place", Output{Code: -1, Err: err})
 		}
 	}
 	if err := rename(built, final); err != nil {
 		// Another run's rename won, or on Windows the file there is in use
 		// (W4): the file at the final name is used when it is gofloor's own.
-		if file, ok, ownErr := existingToolFile(final, t.Name+" "+t.Version); ownErr != nil {
+		if file, ok, ownErr := existingToolFile(final, what); ownErr != nil {
 			return "", ownErr
 		} else if ok {
 			return file, nil
 		}
-		return "", failure(t.Name+" "+t.Version+" could not be put in place", Output{Code: -1, Err: err})
+		return "", failure(what+" could not be put in place", Output{Code: -1, Err: err})
 	}
 	return final, nil
+}
+
+// exe returns name as the name of a program's file on this host: with .exe on
+// Windows.
+func exe(name string) string {
+	if runtime.GOOS == "windows" {
+		return name + ".exe"
+	}
+	return name
 }
 
 // existingToolFile returns the file at path, ok, when it is there and may be
