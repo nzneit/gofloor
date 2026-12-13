@@ -20,12 +20,14 @@ import (
 // replace it.
 var rename = os.Rename
 
-// Pinned is the pinned tools of one run. Dir is the tools' folder in gofloor's
-// cache folder, an absolute path; with Err set, Dir is empty and Err says why
-// there is none. Run and Build refuse a Dir that is not absolute. On Unix, Dir
-// must be a folder that is not a link, owned by the current user and without a
-// write bit for group or others, and a tool's file must be a regular file of
-// that owner and mode; Build refuses any other (8, "Where gofloor writes").
+// Pinned is the pinned tools of one run, and the programs it builds from
+// gofloor's own source (Embedded). Dir is the tools' folder in gofloor's cache
+// folder, an absolute path; with Err set, Dir is empty and Err says why there
+// is none. Run, Build and BuildEmbedded refuse a Dir that is not absolute. On
+// Unix, Dir must be a folder that is not a link, owned by the current user and
+// without a write bit for group or others, and a tool's file must be a regular
+// file of that owner and mode; Build and BuildEmbedded refuse any other (8,
+// "Where gofloor writes").
 type Pinned struct {
 	Dir string
 	Err error
@@ -42,16 +44,44 @@ func (p Pinned) Run(ctx context.Context, g Go, t ledger.Tool, args ...string) (O
 	}
 	// Checked before Build, so that a zero Pinned gets this refusal whatever
 	// the toolchains (J34).
-	if err := refuseRelative(p.Dir, t); err != nil {
+	if err := refuseRelative(p.Dir, t.Name); err != nil {
 		return Output{}, err
 	}
 	file, err := Build(ctx, g, p.Dir, t)
 	if err != nil {
 		return Output{}, err
 	}
-	root, err := goRoot(ctx, g)
+	// golangci-lint alone has a cache to keep beside its file and two variables
+	// to remove; the ledger's table of tools has no field for either, so its
+	// name is checked here (W5).
+	var own, unset []string
+	if t.Name == "golangci-lint" {
+		own = []string{"GOLANGCI_LINT_CACHE=" + filepath.Join(p.Folder(g, t), "cache")}
+		unset = []string{"GOLANGCI_DIFF_PROCESSOR_PATCH", "GOLANGCI_LINT_CACHEPROG"}
+	}
+	out, err := g.runTool(ctx, file, own, unset, args)
 	if err != nil {
 		return Output{}, fmt.Errorf("%s could not be run: %w", t.Name, err)
+	}
+	return out, nil
+}
+
+// RunTool runs the tool built at file with args in g's folder, with what a
+// pinned tool's run gets (8): the target's variables, g's toolchain's go first
+// on PATH and its GOROOT, GOPACKAGESDRIVER=off and no GOVERSION. Output is
+// what it gave, whatever its exit code; the error says g's toolchain gave no
+// folder.
+func (g Go) RunTool(ctx context.Context, file string, args ...string) (Output, error) {
+	return g.runTool(ctx, file, nil, nil, args)
+}
+
+// runTool is RunTool with own added to the environment and the variables named
+// in unset removed, for golangci-lint's cache and its two removed variables in
+// Run.
+func (g Go) runTool(ctx context.Context, file string, own, unset []string, args []string) (Output, error) {
+	root, err := goRoot(ctx, g)
+	if err != nil {
+		return Output{}, err
 	}
 	// go/packages asks the Go version with GO111MODULE=off, which ignores
 	// GOTOOLCHAIN, so the module's own go comes first on PATH (W5).
@@ -70,16 +100,9 @@ func (p Pinned) Run(ctx context.Context, g Go, t ledger.Tool, args ...string) (O
 	// the file names the tool gives keep that folder's form, as
 	// golang.org/x/tools/go/packages, which the two tools use, does for the go
 	// list it runs.
-	own := []string{"GOOS=linux", "GOARCH=amd64", "GOAMD64=v1", "CGO_ENABLED=0", "PATH=" + search, "GOROOT=" + root, "GOPACKAGESDRIVER=off"}
-	unset := []string{"GOVERSION"}
-	// golangci-lint alone has a cache to keep beside its file and two variables
-	// to remove; the ledger's table of tools has no field for either, so its
-	// name is checked here (W5).
-	if t.Name == "golangci-lint" {
-		own = append(own, "GOLANGCI_LINT_CACHE="+filepath.Join(p.Folder(g, t), "cache"))
-		unset = append(unset, "GOLANGCI_DIFF_PROCESSOR_PATCH", "GOLANGCI_LINT_CACHEPROG")
-	}
-	env := slices.DeleteFunc(g.env(own...), func(e string) bool { return setsName(unset, name(e)) })
+	set := append([]string{"GOOS=linux", "GOARCH=amd64", "GOAMD64=v1", "CGO_ENABLED=0", "PATH=" + search, "GOROOT=" + root, "GOPACKAGESDRIVER=off"}, own...)
+	removed := append([]string{"GOVERSION"}, unset...)
+	env := slices.DeleteFunc(g.env(set...), func(e string) bool { return setsName(removed, name(e)) })
 	return g.exec()(ctx, g.Dir, env, append([]string{file}, args...)), nil
 }
 
@@ -104,7 +127,7 @@ func Build(ctx context.Context, g Go, dir string, t ledger.Tool) (string, error)
 	if !ok {
 		return "", errors.New(t.Name + " " + t.Version + " could not be built: no build toolchain for " + g.Toolchain + " and " + t.Toolchain)
 	}
-	if err := refuseRelative(dir, t); err != nil {
+	if err := refuseRelative(dir, t.Name); err != nil {
 		return "", err
 	}
 	// A tools' folder that is there must be gofloor's own: another account's
@@ -112,7 +135,7 @@ func Build(ctx context.Context, g Go, dir string, t ledger.Tool) (string, error)
 	// (8, "Where gofloor writes").
 	if fi, err := os.Lstat(dir); err == nil && runtime.GOOS != "windows" &&
 		(!fi.IsDir() || fi.Mode().Perm()&0o022 != 0 || !ownedByCurrentUser(fi)) {
-		return "", notGofloorsOwn(t, dir)
+		return "", notGofloorsOwn(t.Name+" "+t.Version, dir)
 	}
 	suffix := ""
 	if runtime.GOOS == "windows" {
@@ -123,7 +146,7 @@ func Build(ctx context.Context, g Go, dir string, t ledger.Tool) (string, error)
 	// tool's file being there means no other build would come for it (W4, 14,
 	// point 13).
 	removeOldBuilds(folder)
-	if file, ok, err := existingToolFile(final, t); err != nil {
+	if file, ok, err := existingToolFile(final, t.Name+" "+t.Version); err != nil {
 		return "", err
 	} else if ok {
 		return file, nil
@@ -173,7 +196,7 @@ func Build(ctx context.Context, g Go, dir string, t ledger.Tool) (string, error)
 	if err := rename(built, final); err != nil {
 		// Another run's rename won, or on Windows the file there is in use
 		// (W4): the file at the final name is used when it is gofloor's own.
-		if file, ok, ownErr := existingToolFile(final, t); ownErr != nil {
+		if file, ok, ownErr := existingToolFile(final, t.Name+" "+t.Version); ownErr != nil {
 			return "", ownErr
 		} else if ok {
 			return file, nil
@@ -184,14 +207,15 @@ func Build(ctx context.Context, g Go, dir string, t ledger.Tool) (string, error)
 }
 
 // existingToolFile returns the file at path, ok, when it is there and may be
-// used as t's file; ok is false when nothing is there, and err is the refusal of
-// an entry that is not gofloor's own. On Unix, t's file must be a regular file
-// owned by the current user and without a write bit for group or others; on
-// Windows it must be a regular file, and its owner and mode are not checked (8,
-// "Where gofloor writes"). On Windows the entry is looked at as it resolves, so
-// a link to a regular file is used, as before; on Unix the entry itself must be
-// a regular file.
-func existingToolFile(path string, t ledger.Tool) (file string, ok bool, err error) {
+// used as the file of the program that what names; ok is false when nothing is
+// there, and err is the refusal of an entry that is not gofloor's own, in
+// what's words. On Unix, the file must be a regular file owned by the current
+// user and without a write bit for group or others; on Windows it must be a
+// regular file, and its owner and mode are not checked (8, "Where gofloor
+// writes"). On Windows the entry is looked at as it resolves, so a link to a
+// regular file is used, as before; on Unix the entry itself must be a regular
+// file.
+func existingToolFile(path, what string) (file string, ok bool, err error) {
 	look := os.Lstat
 	if runtime.GOOS == "windows" {
 		look = os.Stat
@@ -205,26 +229,28 @@ func existingToolFile(path string, t ledger.Tool) (file string, ok bool, err err
 		// that gofloor made, and it is refused; on Windows a file that is not
 		// regular is passed over, as before.
 		if runtime.GOOS != "windows" {
-			return "", false, notGofloorsOwn(t, path)
+			return "", false, notGofloorsOwn(what, path)
 		}
 		return "", false, nil
 	}
 	if runtime.GOOS != "windows" && (fi.Mode().Perm()&0o022 != 0 || !ownedByCurrentUser(fi)) {
-		return "", false, notGofloorsOwn(t, path)
+		return "", false, notGofloorsOwn(what, path)
 	}
 	return path, true, nil
 }
 
 // notGofloorsOwn is the refusal of a tools' folder or a tool's file that gofloor
 // did not make: another user's, one that group or others may write, or an entry
-// that is not of the kind gofloor writes there.
-func notGofloorsOwn(t ledger.Tool, path string) error {
-	return errors.New(t.Name + " " + t.Version + " could not be had: " + path + " is not gofloor's own (its owner, its mode or its kind)")
+// that is not of the kind gofloor writes there. what names the program: "<name>
+// <version>" for a pinned tool, the program's Name for an embedded one.
+func notGofloorsOwn(what, path string) error {
+	return errors.New(what + " could not be had: " + path + " is not gofloor's own (its owner, its mode or its kind)")
 }
 
 // place returns the build toolchain of t for g's module and the folder in dir
-// that holds t built with it, the one place Build and Folder take it from. ok
-// is false, and the two are empty, when the toolchains do not compare.
+// that holds t built with it, the one place Build, Folder, BuildEmbedded and
+// EmbeddedFolder take it from. ok is false, and the two are empty, when the
+// toolchains do not compare.
 func place(dir string, g Go, t ledger.Tool) (toolchain, folder string, ok bool) {
 	// The build toolchain is the newer of the module's and the tool's own
 	// (8, mechanic 2).
@@ -238,13 +264,13 @@ func place(dir string, g Go, t ledger.Tool) (toolchain, folder string, ok bool) 
 }
 
 // refuseRelative returns the refusal of a tools' folder dir that is not
-// absolute, which would put the tool in the working folder (J34), and nil for
-// one that is.
-func refuseRelative(dir string, t ledger.Tool) error {
+// absolute, which would put the tool in the working folder (J34), in the words
+// what, which name the program, and nil for one that is.
+func refuseRelative(dir, what string) error {
 	if filepath.IsAbs(dir) {
 		return nil
 	}
-	return fmt.Errorf("%s could not be had: the tools' folder %q is not an absolute path", t.Name, dir)
+	return fmt.Errorf("%s could not be had: the tools' folder %q is not an absolute path", what, dir)
 }
 
 // goRoot returns the folder of g's toolchain, made absolute: the one line that
@@ -271,7 +297,7 @@ func goRoot(ctx context.Context, g Go) (string, error) {
 
 // lastPath returns the value of the last entry of env named PATH, compared
 // without case on Windows, or "" when env holds none. An empty value gives ""
-// too, and Run treats it as none, since an empty entry in a list of folders
+// too, and runTool treats it as none, since an empty entry in a list of folders
 // names the working folder.
 func lastPath(env []string) string {
 	value := ""

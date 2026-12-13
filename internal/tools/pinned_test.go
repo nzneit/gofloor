@@ -636,3 +636,46 @@ func TestRunWhenGoEnvGOROOTGivesNotOneLine(t *testing.T) {
 		}
 	}
 }
+
+func TestRunToolWhenTheToolchainGivesNoFolder(t *testing.T) {
+	var calls []call
+	g := Go{Dir: "/m", Toolchain: "go1.27.3", Exec: fake(&calls, func([]string) Output {
+		return Output{Code: 1, Stderr: "go: download go1.27.3 for linux/amd64: toolchain not available\n"}
+	})}
+	_, err := g.RunTool(context.Background(), "/t/deadexport")
+	want := "the toolchain go1.27.3 gave no folder of its own\n  go: download go1.27.3 for linux/amd64: toolchain not available"
+	if err == nil || err.Error() != want || len(calls) != 1 {
+		t.Fatalf("err %v, calls %v; want %q", err, calls, want)
+	}
+}
+
+// TestRunToolsEnvironment: a built tool runs with what a pinned tool's run gets, and golangci-lint's
+// own variables stay as the environment gives them (8).
+func TestRunToolsEnvironment(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "goroot")
+	var calls []call
+	g := Go{Dir: "/m", Toolchain: "go1.27.3", Env: []string{
+		"PATH=/bin", "GOVERSION=go1.20.0", "GOPACKAGESDRIVER=/x/driver", "GOROOT=/old", "GOOS=windows",
+		"CGO_ENABLED=1", "GOLANGCI_LINT_CACHE=/elsewhere", "GOLANGCI_LINT_CACHEPROG=prog",
+	}, Exec: goroot(&calls, root, Output{Code: 3, Stderr: "boom\n"})}
+	out, err := g.RunTool(context.Background(), "/t/deadexport", "-tags=e2e", "./...")
+	if err != nil || out.Code != 3 || out.Stderr != "boom\n" || len(calls) != 2 {
+		t.Fatalf("%+v, %v, calls %v", out, err, calls)
+	}
+	run := calls[1]
+	if run.dir != "/m" || !slices.Equal(run.argv, []string{"/t/deadexport", "-tags=e2e", "./..."}) {
+		t.Errorf("ran %v in %s", run.argv, run.dir)
+	}
+	if _, n := lookup(run.env, "GOVERSION"); n != 0 {
+		t.Errorf("GOVERSION is still set")
+	}
+	for k, v := range map[string]string{
+		"GOROOT": root, "PATH": filepath.Join(root, "bin") + string(os.PathListSeparator) + "/bin",
+		"GOOS": "linux", "GOARCH": "amd64", "GOAMD64": "v1", "CGO_ENABLED": "0", "GOTOOLCHAIN": "go1.27.3",
+		"GOPACKAGESDRIVER": "off", "PWD": "/m", "GOLANGCI_LINT_CACHE": "/elsewhere", "GOLANGCI_LINT_CACHEPROG": "prog",
+	} {
+		if got, n := lookup(run.env, k); got != v || n != 1 {
+			t.Errorf("%s = %q in %d entries, want %q in 1", k, got, n, v)
+		}
+	}
+}
