@@ -383,6 +383,57 @@ points that its writing decided. gofloor's `go.mod` names `floor` as a tool, its
 stay on the pinned systems. gofloor pins no version of itself, so it is still no adopter in the
 sense of section 1.
 
+On 2026-12-13 the check `deadexport` was built, as `docs/specs/2026-12-09-dead-exports-design.md`
+designs it (called the deadexport design here), which the maintainer approved on 2026-12-12. It
+refuses an exported function or method that only its module can call and that none of that module's
+programs, tests or exported API reaches (the deadexport design, section 1). Its
+analysis is a program of gofloor's own on golang.org/x/tools v0.53.0, whose source gofloor's module
+embeds as data under `testdata`; gofloor writes that source into its cache folder and builds it
+there with the Go command, so gofloor's own module stays on the standard library (section 4.1).
+Point 18 holds: the program is no release binary, the Go command fetches its modules, and it has no
+telemetry (the deadexport design, section 6.1).
+
+The maintainer accepted D1 to D10 of that design on 2026-12-11 as the judge recommended them,
+amended, and D11, D13, D14 and D15 the same day as the design recommended them; for D12 the
+maintainer chose the alternative. D1: the rule, its check and its suppression are one word,
+`deadexport`, suppressed with `//nolint:deadexport // <reason>` (the deadexport design, section
+5.3). D2: it is an eighth check of its own, right after `lint` and so before `crap`, so that the
+author meets "delete it" first (its section 5.4). D3: the tool is gofloor's own program on
+golang.org/x/tools v0.53.0, its source kept in gofloor's module as embedded data under `testdata`
+with its module files named `go.mod.txt` and `go.sum.txt`, on the judge's condition that the program
+pass the floor by a test (its section 6.1). D4: a caller is a program; a test, benchmark, fuzz test
+or example with an output line; the exported API of each package that is neither `main` nor
+internal, in the narrow form, which counts the exported methods of the module's types whose values
+that API hands out by a closed list of paths; an internal package that another module of the
+repository imports; and a function that a `//go:linkname` directive or an assembly file names (its
+section 4.2). On 2026-12-12 the maintainer amended D4: every exported type name of an API package,
+an alias included, and a type argument of a generic type of the module, count as handed out. D5: the
+analysis runs once for each tag set, and a finding is kept only when every set that compiles its
+file reports it; D5 does not decide the rollproof hand-back's item G1 (its section 4.3). D6:
+exported functions, and exported methods of any receiver type, are judged in a package under
+`internal/` or named `main`, not in `testdata`, not in a generated file, and never a test,
+benchmark, fuzz test or example function; on 2026-12-12 the maintainer ruled that "under
+`internal/`" is the internal test of the deadexport design's section 4.1. D7: a module that nothing
+can call into, in which no tag set has a root, is `FAIL`, with each judged function as a finding and
+a note that says so (its section 5.5); on 2026-12-12 the words of its aside were aligned with the
+deadexport design's section 4.6, the choice unchanged. D8: the Fix line says when to suppress
+instead of deleting: when only a build that this floor does not make calls the function (its section
+5.2). D9: the instruction file that `init` writes gains no item (its section 9). D10: the release
+that holds the check is a minor that does not wait for rollproof's adoption; its evidence pack and
+the maintainer's approval gate it, as for any minor (its section 8). D11: the program is held under
+the floor as a real nested module of gofloor's repository, `deadexport/`, which gofloor's own floor
+checks, and a test holds the copy that gofloor embeds equal to it (its section 6.1). D12: `crap`
+judges every function as before, with no hand-off from `deadexport`, since the maintainer does not
+want to build and keep a hand-off between checks (its section 4.6). D13: the check's run time is
+accepted and stated in the evidence pack as any check's (its section 8). D14: an upgrade with no
+finding counts toward section 13.4, whatever the release's number, a release numbered before 0.4
+included, and the evidence pack records that it had no finding; the maintainer confirmed this the
+same day (its section 8). D15: an internal package that another module of the repository imports is
+API as a whole (its section 4.2, item 4).
+
+D14 amends point 3: an upgrade that brought no finding is one of the two upgrades without hand
+repair that version 1 waits for, also before 0.4, which point 15 calls the first real upgrade.
+
 A limit stated plainly: "loosening needs a written reason" makes a bypass visible, not
 impossible. An agent can always write a reason. Judging the reason stays with review.
 
@@ -456,7 +507,8 @@ A tool that gofloor runs may need a newer Go than the adopter names, as its own 
 says. The Go command then downloads that toolchain to build the tool (section 8, mechanic 2).
 The adopter's `go.mod` is not changed by this. With the two tools of 0.1 it does not arise for a
 module of a supported release: golangci-lint 2.15.0 and govulncheck 1.10.0 declare `go 1.26.0`
-(section 16).
+(section 16). The analysis program of `deadexport`, which gofloor builds from its own embedded
+source, names `go 1.26.0` too, so it keeps this so (the deadexport design, section 6.1).
 
 An upgrade is the same command with a newer version, or a change to the `require` line, which a
 dependency bot is expected to propose (section 14, point 1). There is no second step.
@@ -474,7 +526,8 @@ go tool floor init [--profile strict]
   `vulnerabilities`, `test`) runs `build` before it. A named `test` also runs `compromised`
   before it, so that naming one check does not run a compromised dependency's code (section 5,
   rule 12). A named `crap` runs `compromised`, `build` and `test` before it (the crap design,
-  section 5.5). An unknown check name or flag is exit code 2 and prints the valid names and
+  section 5.5). A named `deadexport` runs `build` before it (the deadexport design, section 5.4).
+  An unknown check name or flag is exit code 2 and prints the valid names and
   `Result: ERROR (<the cause>)`, with the unknown word quoted and escaped as Go quotes a string,
   so that an argument cannot forge a `Result:` line.
 - `fix` applies what is safe to apply: a tidy module file and formatting. It applies no lint
@@ -504,7 +557,7 @@ gives its content.
 |---|---|
 | 0 | Pass. On a run outside CI this includes named gaps, which the output lists. On every run it includes a check that `floor.json` lets go `unverified` (section 6.4), which the output also lists. Output with no `Result:` line did not come from gofloor (see below). |
 | 1 | The code does not meet the floor. Output with no `Result:` line came from the Go command, or from a file that ran in its place, and not from gofloor (see below). |
-| 2 | The check itself could not run: a tool crashed, a toolchain or a tool could not be had (with no cache folder, `lint` and `vulnerabilities` could not run), a module's dependencies could not be fetched (section 8, mechanic 2), a module's `go.mod` cannot be read, the settings are invalid, a check name or flag is unknown, a tool printed something gofloor cannot read, the vulnerability database answered with an error or with data gofloor cannot read (section 6.2), the OSV archive in use cannot be opened or fails the reading, a record in it cannot be read or holds a value gofloor does not know in an entry that concerns the module while no dependency fails, a module's `go` line is below 1.17 or missing (section 6.4), a module's `go` line or toolchain is of a Go release this version was not proven with (section 14, point 11), a module's `toolchain` line is older than its `go` line or reads `default` (section 8, mechanic 2), any `error` of `crap` (the crap design, section 5.6), an entry of `crap.exempt` that is not accepted, on `check` and on `fix` (the crap design, section 5.4), or, in CI, a named gap. A failed refresh of the OSV archive is not one of these: the archive on disk stays in use, and with none it is a named gap (section 6.4). The author must not change code to fix this. A `go.mod` that cannot be read because its text is broken is the exception: what is wrong is in that file, and the output gives the place. When `floor.json` sets `compromised.allow_unverified` to `true`, two causes give `unverified` instead, on every run: gofloor has no archive and a refresh did not give it one, or a record that gofloor cannot read, or a value that it does not know, concerns the module (section 6.4). |
+| 2 | The check itself could not run: a tool crashed, a toolchain or a tool could not be had (with no cache folder, `lint`, `deadexport` and `vulnerabilities` could not run), a module's dependencies could not be fetched (section 8, mechanic 2), a module's `go.mod` cannot be read, the settings are invalid, a check name or flag is unknown, a tool printed something gofloor cannot read, the vulnerability database answered with an error or with data gofloor cannot read (section 6.2), the OSV archive in use cannot be opened or fails the reading, a record in it cannot be read or holds a value gofloor does not know in an entry that concerns the module while no dependency fails, a module's `go` line is below 1.17 or missing (section 6.4), a module's `go` line or toolchain is of a Go release this version was not proven with (section 14, point 11), a module's `toolchain` line is older than its `go` line or reads `default` (section 8, mechanic 2), any `error` of `crap` (the crap design, section 5.6), any `error` of `deadexport` (the deadexport design, section 5.5), an entry of `crap.exempt` that is not accepted, on `check` and on `fix` (the crap design, section 5.4), or, in CI, a named gap. A failed refresh of the OSV archive is not one of these: the archive on disk stays in use, and with none it is a named gap (section 6.4). The author must not change code to fix this. A `go.mod` that cannot be read because its text is broken is the exception: what is wrong is in that file, and the output gives the place. When `floor.json` sets `compromised.allow_unverified` to `true`, two causes give `unverified` instead, on every run: gofloor has no archive and a refresh did not give it one, or a record that gofloor cannot read, or a value that it does not know, concerns the module (section 6.4). |
 
 When outcomes differ within one run, the code is 1 if any check failed on the code; otherwise 2 if
 any check could not run, or if, in CI, any check is a named gap; otherwise 0. A named gap outside CI
@@ -546,7 +599,7 @@ that brings files back in line after an upgrade.
 
 ## 5. What `check` runs
 
-Seven checks, in this order.
+Eight checks, in this order.
 
 | Check | What it verifies | Runs |
 |---|---|---|
@@ -554,6 +607,7 @@ Seven checks, in this order.
 | `compromised` | No dependency is a known malicious module | `go mod edit -json`, then gofloor's own reading of the OSV archive for Go |
 | `build` | Every package and every test compiles | `go build` and `go vet` |
 | `lint` | Formatting and the fixed rule set | golangci-lint, with a configuration the tool assembles |
+| `deadexport` | Every exported function or method that only this module can call is reached by one of its programs, its tests or its exported API (rule 15; the deadexport design, section 4) | gofloor's analysis program, once for each tag set (the deadexport design, sections 6.1 and 6.3) |
 | `vulnerabilities` | The rules of section 6 | govulncheck, then the profile is applied to its output |
 | `test` | The tests pass with the race detector, and without it and cgo where files differ (rule 13), in a shuffled order that is the same on every run of the same code | `go test -race -shuffle=<seed>`, then, where files differ, again without the race detector and cgo (rule 13) |
 | `crap` | No function is refused by the CRAP formula at 30 or higher (the crap design, section 4) | One measuring run of its own, `go test -json -shuffle=<seed> -coverpkg=./... -coverprofile=<file> ./...` with cgo off (rule 14; the crap design, section 6.1) |
@@ -565,6 +619,8 @@ Rules across the checks:
 2. **A broken build stops the checks that need compiled code:** `lint`, `vulnerabilities` and
    `test`. They are reported as "not run: the build failed", so that one compile error does not
    become five reports. `crap` is then "not run: the build failed" too, through `test` (rule 14).
+   `deadexport`, which loads every package with its syntax and types, is "not run: the build
+   failed" too (the deadexport design, section 5.4).
    `compromised` reads only `go.mod`, so a broken build does not stop it.
 3. **Build tags are discovered, not configured.** The tool reads the `//go:build` lines and takes
    the tags that are not a system, an architecture or a Go release, and not another tag that the
@@ -577,7 +633,9 @@ Rules across the checks:
    exit code 2, and the line names the file and the count. So every file that the target allows
    is compiled at least once, and two tags are switched on
    together only when one constraint asks for both. `build`, `lint` and `vulnerabilities` run
-   once for each tag set, and a finding that several tag sets show is printed once. The `build`
+   once for each tag set, and a finding that several tag sets show is printed once. `deadexport`
+   runs once for each tag set too, and keeps a finding only when every tag set that compiles its
+   file reports it (rule 15; the deadexport design, section 4.3). The `build`
    line gives the number of files that no tag set compiles for the target; a count of zero is not
    printed. The tags `ignore` and `tools`, which by custom mean "never build this file", are not
    discovered; a file behind either is judged false and counted on the `build` line (section 14,
@@ -588,9 +646,10 @@ Rules across the checks:
    holds the tag. So a test file behind `//go:build !integration` adds no tag to the line. A test
    file behind the tags `live` or `evidence` is compiled by `build` and `lint` and runs only where
    its tag is set.
-5. **Analysis targets linux/amd64, with cgo off.** `build`, `lint` and `vulnerabilities` run
-   with the system and the architecture set and with `CGO_ENABLED=0`, whatever the host and
-   whatever the environment says. A host cannot analyse cgo code for another system without a C
+5. **Analysis targets linux/amd64, with cgo off.** `build`, `lint`, `deadexport` and
+   `vulnerabilities` run with the system and the architecture set and with `CGO_ENABLED=0`,
+   whatever the host and whatever the environment says (for `deadexport`, the deadexport design,
+   section 4.4). A host cannot analyse cgo code for another system without a C
    compiler for that system, so cgo is off on every host, CI included, and every host analyses
    the same files. A file that imports `"C"` is therefore not analysed; it is counted on the
    `build` line (rule 3). Analysis of cgo code is to be taken up again after 0.1 (section 15).
@@ -634,12 +693,16 @@ Rules across the checks:
    The `lint` line counts the findings that `fix` repairs (formatting) and the generated files
    that are not linted.
 10. **A tool that crashes or prints something unreadable is never a pass.** It counts as a check
-    that could not run (section 4.4), with the tool's own output shown. A failure of `build` is a
+    that could not run (section 4.4), with the tool's own output shown. The analysis program of
+    `deadexport` is judged as a tool: a run of it that exits with a code other than 0, or prints
+    what gofloor cannot read, could not run (the deadexport design, sections 5.5 and 6.2).
+    A failure of `build` is a
     finding when the Go command prints it at a file position, as a malformed build line, as an
     import cycle or as two packages in one folder; any other output of a failed build is a check
     that could not run, unless another tag set gave a finding; that output is then shown beside
-    the findings. An import cycle that a test file closes is one of those findings. So for `lint`
-    and `vulnerabilities`: a run of one tag set that could not run, beside a finding of another,
+    the findings. An import cycle that a test file closes is one of those findings. So for `lint`,
+    `deadexport` and `vulnerabilities`: a run of one tag set that could not run, beside a
+    finding of another,
     is shown beside the findings, and the check fails. A position line that reports an internal
     compiler error, or that says only that there were too many errors, is not a finding. `tidy`
     fails only when the Go command exits with 1 and prints a diff of `go.mod` or of `go.sum`.
@@ -734,6 +797,21 @@ Rules across the checks:
     the run wrote. With no run, off linux/amd64 each judged function of 5 branches or more is
     named in the gap of section 5.1, and on linux/amd64 no file is judged. `fix` repairs nothing
     for it (the crap design, sections 5.5 and 6.1).
+15. **`deadexport` counts what reaches a function.** It judges each exported function, and each
+    exported method whatever its receiver, in a package of the module that is internal, by the
+    test of the deadexport design's section 4.1, or named `main`; not in `testdata`, not in a
+    generated file, and never a function that `go test` runs by its name. A judged function is a
+    finding when nothing of these reaches it: a program's `init` and `main`; a test binary, with
+    its tests, benchmarks, fuzz tests and examples with an output line; the exported API of each
+    package that is neither `main` nor internal, with the exported methods of each type of the
+    module whose values that API hands to another module, by the closed list of paths of the
+    deadexport design's section 4.2, item 3, every exported type name of such a package counting as
+    handed out; each internal package that a Go file of another module of the repository imports,
+    as a whole; and each function that a `//go:linkname` directive or an assembly file of the
+    module names (the deadexport design, section 4.2). The analysis runs once for each tag set of
+    rule 3, and a finding is kept only when every set that compiles its file reports it; so a
+    function whose only caller is behind another tag than its own is kept, and the Fix line says
+    when to suppress it (the deadexport design, section 4.3).
 
 ### 5.1 Named gaps
 
@@ -1216,6 +1294,7 @@ tidy              ok      0.1 s
 compromised       ok      0.2 s
 build             ok      3.2 s   tag sets: none; cluster; e2e
 lint              FAIL    5.1 s   265 findings, 60 fixable with: go tool floor fix
+deadexport        ok     26.6 s   273 functions judged
 vulnerabilities   FAIL    6.0 s   5 past grace, 2 inside it
 test              ok     30.4 s   host linux/amd64, seed 1846304985172261937; tests behind tags cluster, e2e compiled, not run
 crap              FAIL   39.4 s   3 findings; 655 functions judged, 354 exempt
@@ -1272,7 +1351,10 @@ its entry under "Not verified, allowed by floor.json" are the crap design's exam
 5.1, 5.2 and 5.4), with rollproof's folder `proofs` exempt: the three findings are real functions
 of rollproof at `f4fdd61` (its section 5.2), where the rule refuses 13 in the root module (its
 section 3), and the `crap` line's time is made up. The three findings stand in the order of the crap
-design's example; gofloor prints findings in the order of their file path, line and column.
+design's example; gofloor prints findings in the order of their file path, line and column. Its
+`deadexport` line is that of rollproof's root module at `1f30fae`, measured on 2026-12-13 for the
+row's evidence: the outcome and the note of one run, and the time as the median of five runs, on a
+machine under heavy load (the deadexport design, section 7.1).
 
 A second example, made up to show the other outcomes: a run outside CI on a Windows host with no
 C compiler, with one finding that has no published fix. It exits with code 0.
@@ -1284,6 +1366,7 @@ tidy              ok      0.1 s
 compromised       ok      0.3 s
 build             ok      1.8 s   tag sets: none
 lint              ok      2.6 s
+deadexport        ok      0.8 s   2 functions judged
 vulnerabilities   ok      3.4 s   1 with no published fix
 test              gap     9.2 s   host windows/amd64, seed 6094128875533106407; without the race detector: no working C compiler
 crap              ok      6.1 s   38 functions judged
@@ -1310,6 +1393,7 @@ tidy              ok      0.1 s
 compromised       error   0.4 s   a record in the public OSV archive cannot be read
 build             ok      3.2 s   tag sets: none
 lint              ok      4.8 s
+deadexport        ok      0.8 s   2 functions judged
 vulnerabilities   ok      5.9 s
 test              ok     30.1 s   host linux/amd64, seed 5237718940261535804
 crap              ok     27.9 s   38 functions judged
@@ -1379,7 +1463,12 @@ Rules:
    nothing in the module to check. The `crap` line counts its findings, the functions judged,
    those exempt, in generated files, in files a line directive touches, outside the target's
    build or not measured on this host, and the tests and packages that failed in its measuring
-   run (the crap design, section 5.1).
+   run (the crap design, section 5.1). The `deadexport` line counts its findings, the functions
+   judged and the internal packages that another module imports, and says so when nothing that
+   this floor builds calls into the module (the deadexport design, section 5.1). Its time is the
+   whole check's, as on every line: on a first run it holds the build of the analysis program, as
+   the `lint` line holds golangci-lint's, and after that the runs, one for each tag set, with the
+   hash of the program's source and the read of the suppressions.
 2. **The result last.** The last lines are one of:
    - `Result: PASS`;
    - `Result: PASS with gaps (<checks>)`, outside CI only;
@@ -1409,9 +1498,9 @@ Rules:
    findings, one to a line; a finding with a position prints as `file:line:col  message`, so that
    editors and scripts can read them.
 5. **The reason and the fix come from the rule's ledger row** (section 9). A rule with no row has
-   no message and cannot ship. For the six checks that are not lint rules the row supplies the
-   reason, and for `tidy` and `crap` the fix too; the location and the other fixes come from the
-   tool:
+   no message and cannot ship. For the seven checks that are not lint rules the row supplies the
+   reason, and for `tidy`, `crap` and `deadexport` the fix too; the location and the other fixes
+   come from the tool:
    - `tidy` prints its diff and `Fix: go tool floor fix`;
    - `compromised` prints, for each dependency, at the line of `go.mod` that requires it, or that
      replaces it when the covered version is a replacement's (the file alone when that line is not
@@ -1436,10 +1525,13 @@ Rules:
      `vulnerabilities`, the warnings and those with no published fix after it;
    - `test` follows rule 9;
    - `crap` takes its reason and its fix from its row, and its position and message from the
-     tool (the crap design, section 5.2).
+     tool (the crap design, section 5.2);
+   - `deadexport` takes its reason and its fix from its row, and its position and message from the
+     tool (the deadexport design, section 5.2).
 6. **One form of suppression:** `//nolint:<rule>[,<rule>...] // <reason>` at the end of the line
    it is for. Each rule is a lint rule of this floor, in lower case, other than nolintlint, or
-   `crap` while its row is on; the reason has a character one can see. Every other suppression
+   `crap` or `deadexport` while its row is on; the reason has a character one can see.
+   Every other suppression
    outside a generated file is a finding of nolintlint. So is a suppression that golangci-lint
    would also apply to the next line, because code or a comment there starts in the column where the
    suppression's comment group begins; an empty line after the suppressed line ends that. So is a
@@ -1447,7 +1539,9 @@ Rules:
    silences a rule outside `//nolint`: a linter's own directive, a `//line` or `/*line` comment, and
    a generated-code line outside a comment before the package clause. The check `crap` reports a
    suppression of `crap` that can never suppress anything as a finding of nolintlint (the crap
-   design, section 5.3).
+   design, section 5.3). The check `deadexport` reports a suppression of `deadexport` that silences
+   nothing as a finding of nolintlint, printed under the check `deadexport` (the deadexport design,
+   section 5.3).
 7. **Every run that reaches the checks prints the number of suppressions for each name**, as
    `Suppressions in this repo: <total>`, then `  <name> <count>` for each name with one or more:
    each suppression outside a generated file counts once for each name, as golangci-lint reads
@@ -1457,7 +1551,7 @@ Rules:
    `vulnerabilities` is relaxed only through the settings file. So is `compromised`, and only
    for the two causes of section 6.4 that the setting covers. `crap` can be suppressed in the
    code, and a folder can be exempted from it in the settings file (the crap design, sections 5.3
-   and 5.4).
+   and 5.4). `deadexport` can be suppressed in the code (the deadexport design, section 5.3).
 9. **A failed test shows Go's own output for the failing tests**, the shuffle seed, and the
    command that reproduces the failure, on a line that begins `Reproduce:`, in one block for each
    run of section 5, rule 13 that found a failure, the first run's block first. The second run's
@@ -1520,7 +1614,7 @@ Rules:
 |---|---|
 | `settings` | Read `floor.json` and resolve the profile and overrides into one policy value, and check each folder that `crap.exempt` names against the files found (the crap design, sections 5.4 and 6.4) |
 | `repo` | Find the modules, the build tags and the targets, and what this host can run |
-| `tools` | Build each pinned tool when it is first needed and run it; tell "ran and found things" from "could not run" |
+| `tools` | Build each pinned tool when it is first needed and run it, and build the analysis program of `deadexport` from its embedded source the same way (the deadexport design, section 6.1); tell "ran and found things" from "could not run" |
 | `checks` | One unit for each check; each takes the repository and the policy, returns its outcome and findings, decides whether it is a gap, and, for `tidy` and `lint`, applies its repair for `fix`: a tidy module file, or formatting (section 4.2); `compromised` asks the part `osv`, which refreshes, reads and matches the OSV archive (section 6.4) |
 | `suppress` | Read the comments of a module's Go files: count the suppressions, judge them against the one form of section 7, rule 6, and find the other comments that silence a rule |
 | `osv` | The OSV archive for Go: its refresh, its reading and the matching of a module's dependencies |
@@ -1538,7 +1632,11 @@ Mechanics:
    that folder. Setting the target system while building produces a binary for that system,
    which the host cannot run. A host-built golangci-lint analysed a package for Windows
    correctly. In 0.1 the tools are two, golangci-lint and govulncheck; `compromised` needs none
-   (section 6.4).
+   (section 6.4). `deadexport` needs a program of gofloor's own, which is not pinned: gofloor
+   writes its source, embedded in gofloor's module, into a folder of its own in the cache folder,
+   whose path names a hash of that source, the build toolchain and the host's system and
+   architecture, builds it there with `go build -mod=readonly`, puts it in place by the same rename,
+   and runs it as a tool (the deadexport design, section 6.1).
 2. **The adopter's code is checked under the Go toolchain its own `go.mod` names.** For each module
    gofloor takes the newer of the `toolchain` line and the `go` line (a `go` line without a patch
    number means that release's first version), as the Go command itself chooses (read in its source,
@@ -1576,7 +1674,9 @@ Mechanics:
    module gofloor does not refuse, the `GOTOOLCHAIN` it sets equals both the toolchain that the Go
    command chooses from the module's `go.mod` lines and the target that golangci-lint takes from
    them. Both tools of 0.1 name `go 1.26.0`, so for a module of a supported release their build
-   toolchain is the module's own. A toolchain the machine lacks is downloaded by the Go command
+   toolchain is the module's own. The analysis program of `deadexport` names `go 1.26.0` too, is
+   built under one toolchain in the same way, and the ledger records its `go` line (the deadexport
+   design, section 6.1). A toolchain the machine lacks is downloaded by the Go command
    (network use 1 of section 12). When a module's toolchain cannot be had, none of that module's
    checks can run (section 4.4). The Go command itself exits with 1 for that, as it does for code
    that does not build (section 16), so gofloor runs `go version` under the toolchain of each module
@@ -1608,7 +1708,7 @@ Mechanics:
    prints relative to the directory the command runs in (section 14, point 7). A layer (section 2,
    point 17) will supply more rows. Rows are the extension point for rules, and they are the
    reason the configuration is never a hand-edited file. How a layer adds a check is designed
-   with layers; 0.1 assumes nowhere that the seven checks are the only ones.
+   with layers; 0.1 assumes nowhere that the eight checks are the only ones.
 4. **The clock is passed in, and so is the lookup of a module version's date**, so that grace
    periods are tested with fixed dates.
 5. **Checks run one after another** in 0.1.
@@ -1642,17 +1742,20 @@ Where gofloor writes: into the repository only through `fix`, through `init`, th
 the module's folder and the git root, each only when no file and no link is at its path, and
 through the fetch's temporary folder, and the folder of a measuring run of `crap`, when the
 system's temporary folder lies inside the repository; into Go's own caches; into the user's cache
-folder (built tools, with the folders of their builds and golangci-lint's own cache, the OSV
-archive with the temporary file of a refresh and its state file, and the assembled lint
+folder (built tools, with the folders of their builds and golangci-lint's own cache; the analysis
+program of `deadexport`, with the folder into which its embedded source is written for its build;
+the OSV archive with the temporary file of a refresh and its state file; and the assembled lint
 configuration, named by its content); and into a temporary folder for each module's fetch, in the
 system's temporary folder, removed after it. For each measuring run of `crap` it writes a folder
 that `os.MkdirTemp` makes in the system's temporary folder, with mode 0700, which holds the run's
 profile and is removed when the check returns; a run that is killed can leave it (the crap
-design, section 6.3). None needs administrator rights.
+design, section 6.3). The analysis program of `deadexport` writes nothing (the deadexport design,
+section 6.1). None needs administrator rights.
 Every folder that gofloor makes in its cache folder has mode 0700. The Go command and govulncheck
 also write Go's telemetry counters under the user's configuration folder. A cache folder that is not
 an absolute path is not used, so that nothing is written inside the folder the run is in; with no
-cache folder, `lint` and `vulnerabilities` could not run, and `compromised` then has the archive's
+cache folder, `lint`, `deadexport` and `vulnerabilities` could not run, and `compromised` then
+has the archive's
 gap (section 6.4), whose text gives that cause where a refresh's cause would be.
 
 The size is estimated at about 1,500 lines with tests besides. The estimate predates gofloor's
@@ -1670,8 +1773,9 @@ To get in, it needs a row with all of these:
    report almost every case of each other, each alone only on a narrow case (section 9.5).
 4. Numbers from real code: for a lint row its findings on each of rollproof and the canary, for a
    row of another check its run time on each, and for a lint row a read sample that says how many
-   findings would be fixed (from 0.3 also on the template's sample program). The row `crap`
-   holds all three: its findings, its run time and a read sample (the crap design, section 7.1).
+   findings would be fixed (from 0.3 also on the template's sample program). The rows `crap` and
+   `deadexport` hold all three: their findings, their run time and a read sample (the crap design,
+   section 7.1; the deadexport design, section 7.1).
 5. A failure message the literal author can act on.
 6. It is built through Go and runs on all three hosts, or the row says it runs in CI only and
    why that is worth it.
@@ -1700,17 +1804,21 @@ beside it; for each of the two repositories of section 9.1, point 4, a lint row'
 sum over its modules, and, for a row of another check, its run time as the sum over its modules of
 the median duration that the summary prints; for a lint row the read sample as two numbers, those
 read and those that a fix would repair; and, for a number not measured, a sentence that says why.
-The row `crap` holds its findings, its run time and its read sample together, in those forms (the
-crap design, section 7.1). The ledger also holds a table of the tools built through Go, each with
-its pinned version and the toolchain its module file names, and only those are compared with the
-tool's module file. A row's fixture is its proof-2 fixture (section 9.3); the row's other fixtures
-are proven by proof 1. The rows of the six checks that are not lint rules hold a reason, and those
-of `tidy` and `crap` a fix too; the location and the other fixes come from the tool (section 7, rule
-5). The rows of `tidy`, `build` and `test` name the Go command, and the rows `compromised` and
-`crap` name gofloor itself. The readable ledger document is generated from this file as
-`docs/ledger.md`, by `go test ./internal/ledger -run TestTheDocumentMatchesTheLedger -update`, and a
-test fails when the two differ. Another test fails when a pinned tool's toolchain differs from the
-`go` line of its own module file (section 8, mechanic 2).
+The rows `crap` and `deadexport` hold their findings, their run time and their read sample together,
+in those forms (the crap design, section 7.1; the deadexport design, section 7.1). The ledger also
+holds a table of the tools built through Go, each with its pinned version and the toolchain its
+module file names, and only those are compared with the tool's module file. Beside it the ledger
+names the analysis program of `deadexport`, with the version of golang.org/x/tools it builds with
+and the `go` line of its module file, and a test holds the two equal to that file, `go.mod.txt` (the
+deadexport design, section 6.1). A row's fixture is its proof-2 fixture (section 9.3); the row's
+other fixtures are proven by proof 1. The rows of the seven checks that are not lint rules hold a
+reason, and those of `tidy`, `crap` and `deadexport` a fix too; the location and the other fixes
+come from the tool (section 7, rule 5). The rows of `tidy`, `build` and `test` name the Go command,
+and the rows `compromised`, `crap` and `deadexport` name gofloor itself. The readable ledger
+document is generated from this file as `docs/ledger.md`, by
+`go test ./internal/ledger -run TestTheDocumentMatchesTheLedger -update`, and a test fails when the
+two differ. Another test fails when a pinned tool's toolchain differs from the `go` line of its own
+module file (section 8, mechanic 2).
 
 ### 9.3 Three proofs for every row
 
@@ -1784,9 +1892,14 @@ the `toolchain` line of a copy of each fixture, unless it equals the fixture's `
 `go mod tidy` removes. It is the newest toolchain of the job's Go release when the gofloor version
 is prepared, and the evidence pack names it. Each fixture's `go` line names the older supported
 release, so that both jobs judge it supported (section 14, point 11); a fixture that proves a
-refusal of section 14, point 11 or of section 8, mechanic 2 keeps its own lines. On a public
-repository these runners are free. Each job builds the two tools under its own toolchain, because
-both name `go 1.26.0` (section 8, mechanic 2). gofloor must also pass its own `check` under
+refusal of section 14, point 11 or of section 8, mechanic 2 keeps its own lines. One more fixture is
+the exception: `testdata/fixtures/deadexport-generic-methods`, with methods that have type
+parameters, names `go 1.27.0`, which such a method needs, and every job holds it, those of the 1.26
+release included, under the 1.27 toolchain of the matrix, go1.27.4 today, which its test names (the
+deadexport design, section 7.3). On a public repository these runners are free. Each job builds the
+two tools under its own toolchain, because both name `go 1.26.0` (section 8, mechanic 2), and also
+builds the analysis program of `deadexport`, which names it too (the deadexport design, section
+6.1). gofloor must also pass its own `check` under
 `strict`: its `go.mod` names `toolchain go1.27.4`, and its repository carries the `floor.json` of
 profile `strict`.
 
@@ -1885,7 +1998,8 @@ An agent prepares it, and the maintainer approves or rejects it:
   program), and how many the tools fix themselves.
 - Suppressions for each rule in the adopters.
 - Upkeep: the maintainer's time spent on each tool since the previous release, against the
-  tool's share, which the maintainer sets in the first pack.
+  tool's share, which the maintainer sets in the first pack. The analysis program of `deadexport`
+  is counted beside each pinned tool (the deadexport design, section 6.1).
 - Performance:
   - for each check, wall time and CPU time, the median of five runs with warm caches, on the
     same repositories;
@@ -2051,7 +2165,10 @@ way, which is a condition for version 1.
 
 1. Modules and Go toolchains, fetched by the Go command with the machine's own settings (proxy,
    checksum database, private-module settings), on a first run, on an upgrade, and when a
-   module names a toolchain that the tools are not built for yet. The dates of fixed versions
+   module names a toolchain that the tools are not built for yet. The first run also builds the
+   analysis program of `deadexport`, so it fetches golang.org/x/tools, golang.org/x/mod and
+   golang.org/x/sync, which the program builds with (the deadexport design, sections 6.1 and 8).
+   The dates of fixed versions
    (section 6.2) are read the same way. With the default settings, a lookup that the proxy
    cannot answer goes to the module's own origin. The Go command checks every toolchain
    download against the checksum database. `GONOSUMDB` did not exempt a toolchain, so
@@ -2343,7 +2460,9 @@ repository its scheduled scan is on manual trigger (a manual run executes the sc
     the host's system, such as `x_darwin_test.go`, so a compile error in one reads as a gap on that
     host and no run reports it as a failure. Found on 2026-11-20; not decided.
 22. **What a tool's build takes from the environment.** The two tools are built with the settings
-    below, which section 8 gives. Section 8 said that a tool is built for the host (mechanic 1) and
+    below, which section 8 gives. The analysis program of `deadexport` is built with the same
+    settings (the deadexport design, section 6.1).
+    Section 8 said that a tool is built for the host (mechanic 1) and
     that one tool version and one module toolchain gave the same build on every machine and on every
     day (mechanic 2), but its paragraph on the environment gave a tool's build no `GOOS`, `GOARCH`,
     `CGO_ENABLED` or CPU level of its own and passed every other variable through unchanged, so the
@@ -2403,6 +2522,8 @@ repository its scheduled scan is on manual trigger (a manual run executes the sc
 - GitHub annotations, colour, and a second output format.
 - Release, signing, software bills of materials, container images.
 - Checks of files that are not Go.
+- Unused exported types, constants and variables: `deadexport` judges functions and methods only
+  (the deadexport design, section 11).
 
 ## 16. Sources
 

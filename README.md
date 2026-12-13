@@ -7,7 +7,7 @@ promise of support to anyone. It is licensed under the Apache License 2.0; see `
 
 ## What it checks
 
-`go tool floor check` runs seven checks, in this order:
+`go tool floor check` runs eight checks, in this order:
 
 | Check | What it verifies |
 | --- | --- |
@@ -15,13 +15,16 @@ promise of support to anyone. It is licensed under the Apache License 2.0; see `
 | `compromised` | No dependency is a known malicious module. |
 | `build` | Every package and every test compiles, and `go vet` finds nothing. |
 | `lint` | Formatting and the fixed rule set. |
+| `deadexport` | Every exported function or method that only this module can call is reached by one of its programs, its tests or its exported API. |
 | `vulnerabilities` | No dependency and no package of the standard library has a known vulnerability that counts for the profile, has a published fix and is past the profile's grace period. |
 | `test` | The tests pass with the race detector and, where files differ, without it and cgo, in a shuffled order that is the same for the same code. |
 | `crap` | No function scores 30 or higher by the published CRAP formula, from its branches and the share of its statements that a test run that gofloor starts for it ran; from 30 branches no test clears a function, only a split. |
 
 The rules behind the checks, with their numbers on real repositories, are in
 [`docs/ledger.md`](docs/ledger.md). A finding of `crap` is silenced by `//nolint:crap // <reason>`
-at the end of the line the finding names.
+at the end of the line the finding names. A finding of `deadexport` is silenced by
+`//nolint:deadexport // <reason>` at the end of the line it names, for a function that only a build
+this floor does not make calls.
 
 ## How to start
 
@@ -82,7 +85,8 @@ raised: edit it.
 
 ## The network
 
-The first run needs the network to build golangci-lint and govulncheck. The tools use Go's own
+The first run needs the network to build golangci-lint, govulncheck and the analysis program of
+`deadexport`, which gofloor builds from its own source on golang.org/x/tools. The tools use Go's own
 resolver, so on a machine whose name lookup needs what that resolver does not implement, the Go
 vulnerability database may not be reached; that is a named gap.
 
