@@ -2,8 +2,8 @@
 
 Date: 2026-12-09.
 
-Status: a draft, for the maintainer's review. On 2026-12-09 the maintainer approved a design for the
-first-ranked candidate of the spike in `.superpowers/fallow-spike/`, the rule on dead code, and
+Status: approved by the maintainer on 2026-12-12. On 2026-12-09 the maintainer approved a design for
+the first-ranked candidate of the spike in `.superpowers/fallow-spike/`, the rule on dead code, and
 asked that the first drafting go ahead without questions to them. A drafter wrote this text from the
 brief `.superpowers/dead-exports-design/brief.md`; it asked the maintainer nothing. Where a choice
 is the maintainer's, the text recommended one and listed it under "Decisions for the maintainer"
@@ -25,8 +25,8 @@ reviewer checked the fold-in on 2026-12-12 and found one important and three min
 (`fable-spec-review-check.md`, beside the brief, whose items G1 to G4 are its own, not the
 hand-back's G1 named below), which were folded in. The reviewer checked that second fold-in on
 2026-12-12 and found it clean; its two minor findings, on this paragraph, were applied
-(`fable-spec-review-check-2.md`, beside the brief); the spec as a whole waits for the maintainer's
-approval. No code is written. The other two items of the spike's answer, whole-module
+(`fable-spec-review-check-2.md`, beside the brief); the maintainer approved the spec as a whole on
+2026-12-12. No code is written. The other two items of the spike's answer, whole-module
 duplication and the wording of the `crap` fix line, are deferred by the brief and are not in this
 design.
 
