@@ -18,13 +18,13 @@ import (
 // longest of r's that the path is or begins with before "/". Reads each
 // BuildFiles file's import block; one it cannot read or parse is skipped (V11).
 func InternalImports(r *Repo) map[string][]string {
-	root := modulePath(r.Modules[0])
+	root := ModulePath(r.Modules[0])
 	found := map[*Module]map[string]bool{}
 	for _, m := range r.Modules {
 		for _, p := range m.BuildFiles() {
 			for _, path := range importsOf(filepath.Join(m.Dir, filepath.FromSlash(p))) {
 				owner := ownerOf(r, path)
-				if owner == nil || owner.GoMod.Module == modulePath(m) || !isInternal(path, owner.GoMod.Module, root) {
+				if owner == nil || owner.GoMod.Module == ModulePath(m) || !isInternal(path, owner.GoMod.Module, root) {
 					continue
 				}
 				if found[owner] == nil {
@@ -44,8 +44,8 @@ func InternalImports(r *Repo) map[string][]string {
 	return imported
 }
 
-// modulePath returns m's module path, empty when its go.mod could not be read.
-func modulePath(m *Module) string {
+// ModulePath returns m's module path, empty when its go.mod could not be read.
+func ModulePath(m *Module) string {
 	if m.GoModErr != nil {
 		return ""
 	}
@@ -58,7 +58,7 @@ func modulePath(m *Module) string {
 func ownerOf(r *Repo, path string) *Module {
 	var owner *Module
 	for _, m := range r.Modules {
-		q := modulePath(m)
+		q := ModulePath(m)
 		if q == "" || path != q && !strings.HasPrefix(path, q+"/") {
 			continue
 		}

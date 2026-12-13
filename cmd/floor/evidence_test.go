@@ -72,8 +72,8 @@ func printTable(tb testing.TB, title string, rows [][]string) {
 	}
 }
 
-// One check's summary line: its name, one of the eight with deadexport
-// after lint, its outcome, its printed duration and its note when it has one.
+// checkSummaryLine matches one check's summary line: its name, one of the eight with
+// deadexport after lint, its outcome, its printed duration and its note when it has one.
 var checkSummaryLine = regexp.MustCompile(`^(tidy|compromised|build|lint|deadexport|vulnerabilities|test|crap) +(ok|FAIL|gap|not run|error|unverified) +([0-9]+\.[0-9]) s(?:   (.*))?$`)
 
 // summaryLineStart matches the start of a summary line: a check's name and a space. A line
@@ -493,10 +493,10 @@ func TestEvidenceDeadExport(t *testing.T) {
 	evidenceOfCheck(t, "deadexport")
 }
 
-// evidenceOfCheck is TestEvidenceCrap's body, for any check: one run of check on the copy that
-// FLOOR_EVIDENCE_REPO names, and its three tables; per module the findings of the rows check and
-// nolintlint under the check and their sum; each module's line of check; each module's first ten
-// findings as file:line and message.
+// evidenceOfCheck runs check once on the copy that FLOOR_EVIDENCE_REPO names, fails t unless
+// each module's groups of the rows check and nolintlint sum to the count its line of check
+// gives, and prints three tables: per module the findings of those two rows and their sum;
+// each module's line of check; each module's first ten findings as file:line and message.
 func evidenceOfCheck(t *testing.T, check string) {
 	t.Helper()
 	dir := evidenceRepo(t)
@@ -720,10 +720,10 @@ func medianSeconds(runs []summaryCheck) float64 {
 	return values[len(values)/2]
 }
 
-// TestEvidenceFirstBuild prints each pinned tool's first build on a clean build cache: the wall
-// time, the download size, the bytes of its folder and, for golangci-lint, the bytes of the cache
-// its one lint run makes (9.6). As today, and the analysis program's first build on an empty build
-// cache is a row of its table: wall time, download size and the bytes of its folder.
+// TestEvidenceFirstBuild prints a table that holds each pinned tool's first build on a clean
+// build cache and the analysis program's first build on an empty build cache: the wall time, the
+// download size, the bytes of its folder and, for golangci-lint, the bytes of the cache its one
+// lint run makes (9.6).
 func TestEvidenceFirstBuild(t *testing.T) {
 	dir := evidenceRepo(t)
 	name := evidenceName(t)

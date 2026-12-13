@@ -195,7 +195,9 @@ func prepareBuild(dir, folder, name, what, notBuilt string) (final, build string
 // the program that what names at built: built is made 0755 and renamed to
 // final, and when the rename fails, a file at final that is gofloor's own is
 // used (W4). The error is notBuilt with what the Go command printed, when it
-// failed or wrote no file, or the words "<what> could not be put in place".
+// failed or wrote no file; existingToolFile's refusal, when the rename failed
+// and the file at final is not gofloor's own; or the words "<what> could not
+// be put in place".
 func putInPlace(out Output, built, final, what, notBuilt string) (string, error) {
 	if out.Code != 0 {
 		return "", failure(notBuilt, out)

@@ -309,9 +309,7 @@ func runCheck(ctx context.Context, inv invocation, header report.Header, r *repo
 	// module's deadexport is an error, never ok (V26).
 	s := shared(inv, policy, r.Modules[0])
 	s.Imported = repo.InternalImports(r)
-	if r.Modules[0].GoModErr == nil {
-		s.RootModule = r.Modules[0].GoMod.Module
-	}
+	s.RootModule = repo.ModulePath(r.Modules[0])
 	results := runner.Run(ctx, runner.Input{
 		Repo:      r,
 		Checks:    selected,

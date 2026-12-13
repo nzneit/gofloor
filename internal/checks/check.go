@@ -95,10 +95,10 @@ type Result struct {
 // run's clock and the lookup of a module version's date (8, mechanic 4),
 // which the command fills and the suite fixes. Imported: for each module, by
 // its Path, the import paths of its own internal packages that another module
-// of the repository imports, which deadexport roots as API (4.2, item 4), none
-// for a module with no entry; and RootModule: the root module's path, empty
-// when its go.mod cannot be read, which deadexport passes as -root (6.2). The
-// command fills both.
+// of the repository imports, which deadexport roots as API (the deadexport
+// design, 4.2, item 4), none for a module with no entry; and RootModule: the
+// root module's path, empty when its go.mod cannot be read, which deadexport
+// passes as -root (the deadexport design, 6.2). The command fills both.
 type Shared struct {
 	Env        []string
 	Exec       tools.ExecFunc

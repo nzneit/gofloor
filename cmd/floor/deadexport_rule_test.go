@@ -14,11 +14,7 @@ import (
 // deadexportGroup is the group of the row deadexport as report prints it: its heading with the
 // number of findings, the row's reason and fix, then one line for each finding, each written as
 // filePos writes a file, two spaces, and the message.
-func deadexportGroup(findings ...string) string {
-	row, _ := ledger.Embedded().Row("deadexport")
-	return fmt.Sprintf("\n  deadexport (%d): %s\n    Why: %s\n    Fix: %s\n    %s\n",
-		len(findings), row.DefectClass, row.Reason, row.Fix, strings.Join(findings, "\n    "))
-}
+func deadexportGroup(findings ...string) string { return rowGroup("deadexport", findings...) }
 
 // suppressAt appends " //nolint:deadexport // kept for a build this floor does not make" to each
 // given line of file, a slash path in dir, in the copy the test owns.

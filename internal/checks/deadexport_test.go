@@ -349,11 +349,11 @@ func TestARunThatCouldNotRunAlone(t *testing.T) {
 	sameResult(t, "alone", res, checks.Result{Outcome: checks.Error, Note: "the analysis program could not run", Text: dxLoadText(t, in)})
 }
 
-// dxDoc is a document of the program as a test changes it.
+// dxDoc is a document of the program as a test changes it: a field set to nil is left out.
 type dxDoc struct {
-	Judged   []map[string]any `json:"judged"`
+	Judged   []map[string]any `json:"judged,omitempty"`
 	Roots    any              `json:"roots,omitempty"`
-	Findings []map[string]any `json:"findings"`
+	Findings []map[string]any `json:"findings,omitempty"`
 	Extra    any              `json:"extra,omitempty"`
 }
 
@@ -388,10 +388,13 @@ func TestADocumentGofloorCannotRead(t *testing.T) {
 		{"then words", tools.Output{Stdout: none + "0 findings\n"}, unreadable},
 		{"nothing", tools.Output{}, unreadable},
 		{"extra", tools.Output{Stdout: noneWith(t, in, func(d *dxDoc) { d.Extra = 1 })}, unreadable},
+		{"no judged", tools.Output{Stdout: noneWith(t, in, func(d *dxDoc) { d.Judged = nil })}, unreadable},
 		{"no roots", tools.Output{Stdout: noneWith(t, in, func(d *dxDoc) { d.Roots = nil })}, unreadable},
+		{"no findings", tools.Output{Stdout: noneWith(t, in, func(d *dxDoc) { d.Findings = nil })}, unreadable},
 		{"negative roots", tools.Output{Stdout: noneWith(t, in, func(d *dxDoc) { d.Roots = -1 })}, unreadable},
 		{"relative file", tools.Output{Stdout: noneWith(t, in, func(d *dxDoc) { d.Findings[0]["file"] = "internal/greet/greet.go" })}, unreadable},
 		{"line 0", tools.Output{Stdout: noneWith(t, in, func(d *dxDoc) { d.Judged[0]["line"] = 0 })}, unreadable},
+		{"col 0", tools.Output{Stdout: noneWith(t, in, func(d *dxDoc) { d.Findings[0]["col"] = 0 })}, unreadable},
 		{"no name", tools.Output{Stdout: noneWith(t, in, func(d *dxDoc) { d.Findings[0]["name"] = "" })}, unreadable},
 		{"judged outside", tools.Output{Stdout: noneWith(t, in, func(d *dxDoc) { d.Judged[0]["file"] = elsewhere })}, "deadexport reported a file outside the module:"},
 		{"exit 1", tools.Output{Code: 1, Stdout: none}, "deadexport exited with 1:"},
