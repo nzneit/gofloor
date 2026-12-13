@@ -19,13 +19,13 @@ func TestGreeting(t *testing.T) { _ = Greeting("floor") }
 	"internal/greet/greet.go": `// Package greet builds the lines the program prints.
 package greet
 
-// Greeting gives the line that greets name.
+// Greeting returns the line the program prints.
 func Greeting(name string) string {
 	return "hello, " + name
 }
 
-// Farewell gives the line that takes leave of name,
-// which nothing prints.
+// Farewell returns the line the program was meant to print on exit. Nothing
+// calls it: the call in main was forgotten.
 func Farewell(name string) string {
 	return "goodbye, " + name
 }
@@ -96,6 +96,20 @@ func TestNoRootMakesEveryCandidateAFinding(t *testing.T) {
 		t.Errorf("roots %d, want 0", d.Roots)
 	}
 	// B calls A, but with no root RTA does not run.
+	want := []string{"internal/a/a.go:3:6 A", "internal/b/b.go:3:6 B"}
+	if got := found(d, dir); !slices.Equal(got, want) {
+		t.Errorf("found %q, want %q", got, want)
+	}
+}
+
+func TestAnAPIPathThatNamesNoPackageIsNoError(t *testing.T) {
+	t.Parallel()
+	dir := writeModule(t, bare)
+	// judge fails the test unless run exits 0.
+	d := judge(t, dir, "-api=example.com/m/internal/none")
+	if d.Roots != 0 {
+		t.Errorf("roots %d, want 0: such a path roots nothing", d.Roots)
+	}
 	want := []string{"internal/a/a.go:3:6 A", "internal/b/b.go:3:6 B"}
 	if got := found(d, dir); !slices.Equal(got, want) {
 		t.Errorf("found %q, want %q", got, want)
