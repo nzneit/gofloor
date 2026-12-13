@@ -2,9 +2,9 @@ package main
 
 import "golang.org/x/tools/go/ssa"
 
-// roots gives the roots of 4.2 for this tag set, each once: in this task each main
-// package's init and main, test mains included (items 1, 2); task 4 adds
-// apiRoots and task 5 linkRoots, each by one call here.
+// roots gives the roots of 4.2 for this tag set, each once: each main package's init
+// and main, test mains included (items 1, 2), then apiRoots (items 3, 4); task 5
+// adds linkRoots by one call here.
 func (a *analysis) roots() []*ssa.Function {
 	var roots []*ssa.Function
 	seen := map[*ssa.Function]bool{}
@@ -22,6 +22,9 @@ func (a *analysis) roots() []*ssa.Function {
 			add(sp.Func("init"))
 			add(sp.Func("main"))
 		}
+	}
+	for _, f := range a.apiRoots() {
+		add(f)
 	}
 	return roots
 }
