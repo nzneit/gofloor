@@ -44,8 +44,8 @@ func repoOf(t *testing.T, files map[string]string) *repo.Repo {
 	return r
 }
 
-// TestInternalImports: an internal package of a module, by the test of section 4.1, that another
-// module of the repository imports, under the module that owns its path.
+// TestInternalImports: an internal package of a module, by the test of the deadexport design's
+// section 4.1, that another module of the repository imports, under the module that owns its path.
 func TestInternalImports(t *testing.T) {
 	for _, c := range []struct {
 		name  string
@@ -81,7 +81,7 @@ func TestInternalImports(t *testing.T) {
 }
 
 // TestAnImportInATaggedTestFileCounts: every Go file that gofloor searches counts, a test file
-// behind a tag too (section 4.2, item 4; Review Focus 5).
+// behind a tag too (the deadexport design's section 4.2, item 4; Review Focus 5).
 func TestAnImportInATaggedTestFileCounts(t *testing.T) {
 	r := repoOf(t, map[string]string{"n/e2e_test.go": "//go:build e2e\n\n" + importing(pathA)})
 	if got, want := repo.InternalImports(r), map[string][]string{".": {pathA}}; !reflect.DeepEqual(got, want) {
@@ -90,7 +90,8 @@ func TestAnImportInATaggedTestFileCounts(t *testing.T) {
 }
 
 // TestAFileThatDoesNotParseIsSkipped: a file whose import block does not parse, or that cannot be
-// read, imports nothing (section 6.3; V11); a body that does not parse is not read.
+// read, imports nothing (the deadexport design's section 6.3; V11); a body that does not parse is
+// not read.
 func TestAFileThatDoesNotParseIsSkipped(t *testing.T) {
 	r := repoOf(t, map[string]string{
 		"n/block.go": "package main\n\nimport (\n\t_ \"" + pathA + "\"\n\t_ \"unterminated\n)\n",

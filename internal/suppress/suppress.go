@@ -1,9 +1,9 @@
 // Package suppress holds the comments of a module's Go files that silence a
-// lint rule, or the rule crap while the ledger holds its row: the suppressions
-// golangci-lint's filter honours, counted by name, and the places of those that
-// name one rule; their judgement against the one form (7, rule 6); and the
-// other comments that silence a rule. Reads files only, whatever their
-// constraints; positions are the files' own.
+// lint rule, or the rule crap or deadexport while the ledger holds its row: the
+// suppressions golangci-lint's filter honours, counted by name, and the places
+// of those that name one rule; their judgement against the one form (7, rule
+// 6); and the other comments that silence a rule. Reads files only, whatever
+// their constraints; positions are the files' own.
 package suppress
 
 import (
@@ -71,9 +71,10 @@ const (
 // silences a rule outside //nolint (W10, W15). The error names a file that
 // could not be read or is not a regular file, or a silencer that is not a
 // regular expression; nothing else stops it, and a file that does not parse is
-// still read for its comments. While l holds a row of the check crap, a
-// suppression may name crap as it names a lint rule; without that row crap is
-// not a rule (the crap design's 5.3).
+// still read for its comments. While l holds a row of the check crap or
+// deadexport, a suppression may name that check as it names a lint rule;
+// without its row the name is not a rule (the crap design's 5.3; the
+// deadexport design's 5.3).
 func Scan(m *repo.Module, l *ledger.Ledger) (Result, error) {
 	j, err := newJudge(l)
 	if err != nil {

@@ -16,7 +16,8 @@ import (
 // module being the root, and that a Go file of another module of r imports; no
 // entry for none. A path is the module's own when its module path is the
 // longest of r's that the path is or begins with before "/". Reads each
-// BuildFiles file's import block; one it cannot read or parse is skipped (V11).
+// BuildFiles file's import block; one it cannot read or parse is skipped,
+// which can only leave an importer out and so only add findings (V11).
 func InternalImports(r *Repo) map[string][]string {
 	root := ModulePath(r.Modules[0])
 	found := map[*Module]map[string]bool{}

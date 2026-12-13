@@ -35,7 +35,8 @@ func goBuild(calls *[]call) ExecFunc {
 }
 
 // TestAnEmbeddedProgramIsBuiltAndRuns builds hello with the real Go command, runs it, and finds it
-// built at the next call (6.1). The program needs no module, so GOPROXY=off serves.
+// built at the next call (the deadexport design, 6.1). The program needs no module, so
+// GOPROXY=off serves.
 func TestAnEmbeddedProgramIsBuiltAndRuns(t *testing.T) {
 	ctx := context.Background()
 	p := Pinned{Dir: floortest.ToolsDir(t)}
@@ -263,7 +264,7 @@ func TestBuildEmbeddedReportsAFailedBuild(t *testing.T) {
 
 // TestTwoBuildsAtOnceGiveOneFile is Review Focus 1: two runs that build the program at once, as two
 // jobs that share a cache folder do, both get the same whole file at the final name, and no partial
-// file or build folder is left (6.1, the rename into place).
+// file or build folder is left (the deadexport design, 6.1, the rename into place).
 func TestTwoBuildsAtOnceGiveOneFile(t *testing.T) {
 	p := Pinned{Dir: floortest.ToolsDir(t)}
 	var ready sync.WaitGroup

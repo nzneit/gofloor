@@ -87,7 +87,8 @@ type Evidence struct {
 // RepoEvidence is one repository's cells for one row: Name as U18 says, the
 // commit measured, the toolchain line written beside it; Findings and Read are
 // set for a lint row, Time for a row of another check, and all three for the
-// row crap (the crap design's 7.1); a cell that does not apply is nil.
+// rows crap and deadexport (the crap design's 7.1; the deadexport design's
+// 7.1); a cell that does not apply is nil.
 type RepoEvidence struct {
 	Name      string       `json:"name"`
 	Commit    string       `json:"commit"`

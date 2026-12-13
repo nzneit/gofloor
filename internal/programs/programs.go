@@ -2,7 +2,9 @@
 // own module rather than pins, as data: one today, the analysis program of the
 // check deadexport, a copy of the nested module deadexport/ that a test holds
 // equal to it (D11). The Go command builds nothing under testdata, so
-// gofloor's module stays on the standard library (6.1).
+// gofloor's module stays on the standard library (6.1). Every bare section
+// number in this package is one of the deadexport design,
+// docs/specs/2026-12-09-dead-exports-design.md.
 package programs
 
 import (

@@ -104,8 +104,8 @@ func cacheFolder(userCache string, err error) (string, error) {
 	return filepath.Join(userCache, "gofloor"), nil
 }
 
-// toolsFolder is the folder of the pinned tools, inside gofloor's cache folder
-// (8, "Where gofloor writes").
+// toolsFolder is the folder of the pinned tools and of the analysis program of
+// deadexport, inside gofloor's cache folder (8, "Where gofloor writes").
 func toolsFolder(cache string) string {
 	return filepath.Join(cache, "tools")
 }

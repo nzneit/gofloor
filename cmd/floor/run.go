@@ -30,9 +30,10 @@ import (
 // says why the user's cache folder could not be found), the OSV archive's
 // address, and the run's one clock, for the archive's refresh and the grace
 // periods of vulnerabilities, never nil, since vulnerabilities calls it with
-// no check; and toolsDir: the folder of the pinned tools, a field of its own
-// beside cacheDir so that a test's cache folder and the tools that the whole
-// test process shares are apart; empty when cacheDirErr is set; and
+// no check; and toolsDir: the folder of the pinned tools and of the analysis
+// program of deadexport, a field of its own beside cacheDir so that a test's
+// cache folder and the tools that the whole test process shares are apart;
+// empty when cacheDirErr is set; and
 // vulnDB and dates: the vulnerability database's address and the lookup of a
 // module version's date, neither empty nor nil, since vulnerabilities
 // uses both with no check; main gives checks.GoVulnDB and checks.GoListDate,
@@ -275,8 +276,8 @@ func runFix(ctx context.Context, inv invocation, header report.Header, r *repo.R
 // the exempt units counted before the suppressions (V14), a file that cannot
 // be read stopping the run with exit code 2, and the listing passed to report.
 // The Shared its checks get holds repo.InternalImports(r), read after the
-// count of suppressions, and the root module's path, the GoMod.Module of
-// r.Modules[0] when its go.mod reads (V10, V26).
+// count of suppressions, and the root module's path, empty when its go.mod
+// cannot be read (V10, V26).
 func runCheck(ctx context.Context, inv invocation, header report.Header, r *repo.Repo, policy settings.Policy, selected []checks.Check) int {
 	// The exempt units are counted before the suppressions, from the files
 	// alone and whatever checks are named, so that the listing is on every

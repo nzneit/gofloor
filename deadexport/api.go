@@ -11,9 +11,8 @@ import (
 // apiRoots gives items 3 and 4 of 4.2: for each package of the module, test variants left
 // out, that is neither main nor internal by isInternal unless -api names it,
 // its init, exported functions and its exported types' exported methods; then
-// the exported methods, by method set of the type and its pointer, of each
-// named type of the module that handOut finds the API hands out. A method
-// with no method value, one with type parameters, is rooted by its Origin.
+// the exported methods, as methods gives them, of each named type of the
+// module that handOut finds the API hands out.
 func (a *analysis) apiRoots() []*ssa.Function {
 	var roots []*ssa.Function
 	h := &handOut{module: a.module, out: map[types.Type]bool{}, in: map[types.Type]bool{}}
@@ -37,8 +36,10 @@ func (a *analysis) apiRoots() []*ssa.Function {
 				// stores there is given the values the module calls it with.
 				h.walk(o.Type(), false)
 			}
-			// Every exported type name, an alias included, counts as handed out with
-			// what it holds: a caller can declare a value of it for the API to fill (D4).
+			// Every exported name hands out its type: a function its signature, a
+			// variable or a constant the type of its value, and a type name, an
+			// alias included, the type with what it holds, since a caller can
+			// declare a value of it for the API to fill (D4).
 			h.walk(obj.Type(), true)
 		}
 	}
@@ -102,6 +103,8 @@ func (h *handOut) namedType(n *types.Named, out bool) {
 	for arg := range n.TypeArgs().Types() {
 		h.walk(arg, true)
 	}
+	// A type with no package, as error or comparable, is no module's own, so it
+	// is walked as another module's type: its type arguments alone.
 	pkg := n.Obj().Pkg()
 	if pkg == nil || pkg.Path() != h.module && !strings.HasPrefix(pkg.Path(), h.module+"/") {
 		return

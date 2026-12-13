@@ -488,7 +488,7 @@ func TestEvidenceCrap(t *testing.T) {
 // TestEvidenceDeadExport, behind the tag evidence: one run of check deadexport on the copy that
 // FLOOR_EVIDENCE_REPO names; per module the deadexport line's note, the findings of the rows
 // deadexport and nolintlint under the check and their sum; then each module's first ten findings
-// as file:line and message, for the read sample (7.1; V24).
+// as file:line and message, for the read sample (the deadexport design's 7.1; V24).
 func TestEvidenceDeadExport(t *testing.T) {
 	evidenceOfCheck(t, "deadexport")
 }

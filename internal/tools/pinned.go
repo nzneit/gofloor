@@ -98,8 +98,8 @@ func (g Go) runTool(ctx context.Context, file string, own, unset []string, args 
 	// The tool takes its working folder from os.Getwd, as the Go command does,
 	// so the PWD that g.env gives every Go command, g's folder, serves it too:
 	// the file names the tool gives keep that folder's form, as
-	// golang.org/x/tools/go/packages, which the two tools use, does for the go
-	// list it runs.
+	// golang.org/x/tools/go/packages, which the pinned tools and the analysis
+	// program of deadexport use, does for the go list it runs.
 	set := append([]string{"GOOS=linux", "GOARCH=amd64", "GOAMD64=v1", "CGO_ENABLED=0", "PATH=" + search, "GOROOT=" + root, "GOPACKAGESDRIVER=off"}, own...)
 	removed := append([]string{"GOVERSION"}, unset...)
 	env := slices.DeleteFunc(g.env(set...), func(e string) bool { return setsName(removed, name(e)) })

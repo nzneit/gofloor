@@ -19,7 +19,7 @@ import (
 // tool: Name, the built file's name; Toolchain, its go line as "go1.26.0";
 // Source, its module's files at their slash paths, with go.mod and go.sum at
 // the root named go.mod.txt and go.sum.txt, so that gofloor's module can embed
-// them (6.1).
+// them (the deadexport design, 6.1).
 type Embedded struct {
 	Name, Toolchain string
 	Source          fs.FS

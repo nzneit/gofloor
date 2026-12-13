@@ -125,8 +125,9 @@ func (a *analysis) funcOf(scope *types.Scope, name string) *ssa.Function {
 
 // memberOf gives the SSA function of what name names in scope: the function F, the method
 // M of the named type T for T.M, or the method M of *T for (*T).M, promoted methods
-// included. It gives nil when name names none of these, or names an interface's method,
-// which has no function.
+// included. It gives nil when name names none of these, names an interface's method,
+// which has no function, or names a method promoted from an embedded instance of a
+// generic type, whose FuncValue is nil (methods roots such a method by its Origin).
 func (a *analysis) memberOf(scope *types.Scope, name string) *ssa.Function {
 	typeName, method, ok := strings.Cut(name, ".")
 	if !ok {

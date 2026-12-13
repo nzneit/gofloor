@@ -33,10 +33,11 @@ type silencer struct {
 }
 
 // newJudge compiles the silencers of l's lint rows; crap and deadexport are
-// rules while l holds a row whose check is theirs (5.3). It gives nil when l has no
-// row nolintlint and every silencer compiles, since with that row switched off
-// no comment is judged. The error names the row and the pattern that is not a
-// regular expression (J35).
+// rules while l holds a row whose check is theirs (the crap design's 5.3; the
+// deadexport design's 5.3). It gives nil when l has no row nolintlint and every
+// silencer compiles, since with that row switched off no comment is judged.
+// The error names the row and the pattern that is not a regular expression
+// (J35).
 func newJudge(l *ledger.Ledger) (*judge, error) {
 	j := &judge{rules: map[string]bool{}}
 	on := false
