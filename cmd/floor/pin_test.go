@@ -148,6 +148,13 @@ func TestTheModuleCanBePinned(t *testing.T) {
 			t.Errorf("the zip holds %s, a go.mod outside its root", name)
 		}
 	}
+	// The copy of the analysis program goes with gofloor's module, so that an adopter's gofloor
+	// builds it (trial 21).
+	for _, want := range []string{"go.mod.txt", "main.go"} {
+		if !slices.Contains(names, prefix+"internal/programs/testdata/deadexport/"+want) {
+			t.Errorf("the zip holds no internal/programs/testdata/deadexport/%s:\n%s", want, strings.Join(names, "\n"))
+		}
+	}
 	if err := os.WriteFile(filepath.Join(at, "v0.0.0.mod"), rootGoMod(t, root), 0o644); err != nil {
 		t.Fatal(err)
 	}

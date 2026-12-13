@@ -125,3 +125,14 @@ func TestTheDocumentColumnsFollowTheCells(t *testing.T) {
 		}
 	}
 }
+
+// TestTheDocumentListsThePrograms: after the tools, a section "## Programs" holds one line for the
+// program gofloor builds from its own source, and the checks' sections follow it (V19).
+func TestTheDocumentListsThePrograms(t *testing.T) {
+	const want = "with go1.26.0\n\n## Programs\n\n" +
+		"- deadexport, gofloor's own program, built from its embedded source on golang.org/x/tools v0.53.0 with go1.26.0\n\n" +
+		"## tidy\n"
+	if doc := string(Embedded().Document()); !strings.Contains(doc, want) {
+		t.Errorf("the document lacks\n%s\nin:\n%s", want, doc)
+	}
+}

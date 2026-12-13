@@ -14,6 +14,10 @@ sum of the medians of its modules, because gofloor checks a repository's modules
 - golangci-lint v2.15.0, built from github.com/golangci/golangci-lint/v2/cmd/golangci-lint with go1.26.0
 - govulncheck v1.10.0, built from golang.org/x/vuln/cmd/govulncheck with go1.26.0
 
+## Programs
+
+- deadexport, gofloor's own program, built from its embedded source on golang.org/x/tools v0.53.0 with go1.26.0
+
 ## tidy
 
 | Rule | Tool | Defect class | Why | Fix | Time on rollproof (ms) | Time on github/gh-actions-lock (ms) | Date |

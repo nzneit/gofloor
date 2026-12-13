@@ -16,6 +16,14 @@
       "toolchain": "go1.26.0"
     }
   ],
+  "programs": [
+    {
+      "name": "deadexport",
+      "module": "golang.org/x/tools",
+      "version": "v0.53.0",
+      "toolchain": "go1.26.0"
+    }
+  ],
   "rows": [
     {
       "rule": "tidy",
