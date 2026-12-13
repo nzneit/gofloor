@@ -235,14 +235,7 @@ func (r *lintRuns) keepUnused(tags repo.TagPlan) {
 	// ran and reported it; a file absent from Compiles takes every set (W13,
 	// J10).
 	for key, by := range r.reported {
-		sets, ok := tags.Compiles[key.file]
-		if !ok {
-			sets = make([]int, len(tags.Sets))
-			for i := range sets {
-				sets[i] = i
-			}
-		}
-		if !slices.ContainsFunc(sets, func(i int) bool { return !r.read[i] || !by[i] }) {
+		if tags.InEverySet(key.file, func(i int) bool { return r.read[i] && by[i] }) {
 			r.add("nolintlint", r.first[key])
 		}
 	}
