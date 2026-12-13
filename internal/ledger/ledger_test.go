@@ -58,9 +58,9 @@ func TestTheProgramIsRecorded(t *testing.T) {
 }
 
 // TestEveryRowNamesAKnownTool: a row's tool is the Go command, gofloor itself or a pinned tool
-// (9.2; W1); the rows of tidy, build and test name the Go command, compromised and crap gofloor; a
-// lint row names golangci-lint and the vulnerabilities row govulncheck; and each lint row holds its
-// fix.
+// (9.2; W1); the rows of tidy, build and test name the Go command, compromised, crap and deadexport
+// gofloor; a lint row names golangci-lint and the vulnerabilities row govulncheck; and each lint
+// row holds its fix.
 func TestEveryRowNamesAKnownTool(t *testing.T) {
 	l := Embedded()
 	fixed := map[string]string{"tidy": "go", "compromised": "gofloor", "build": "go", "test": "go", "crap": "gofloor", "deadexport": "gofloor"}
@@ -229,7 +229,7 @@ func TestEveryRowHasEvidence(t *testing.T) {
 				}
 			case "crap", "deadexport":
 				if re.Findings == nil || re.Read == nil || re.Time == nil || !measured(re.Findings) || !measuredRead(re.Read) || !measured(re.Time) {
-					t.Errorf("row %q: the row crap's cells are %+v", r.Rule, re)
+					t.Errorf("row %q: the row %s's cells are %+v", r.Rule, r.Check, re)
 				}
 			default:
 				if re.Time == nil || re.Findings != nil || re.Read != nil || !measured(re.Time) {

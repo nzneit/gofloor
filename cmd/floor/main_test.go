@@ -22,14 +22,13 @@ func TestMain(m *testing.M) {
 func builtTools(t *testing.T) string {
 	t.Helper()
 	return floortest.Tools(t, func(dir string, env []string) error {
+		g := tools.Go{Dir: dir, Toolchain: floortest.Toolchain(t), Env: env}
 		for _, tool := range ledger.Embedded().Tools {
-			g := tools.Go{Dir: dir, Toolchain: floortest.Toolchain(t), Env: env}
 			if _, err := tools.Build(context.Background(), g, dir, tool); err != nil {
 				return err
 			}
 		}
-		_, err := tools.Pinned{Dir: dir}.BuildEmbedded(context.Background(),
-			tools.Go{Dir: dir, Toolchain: floortest.Toolchain(t), Env: env}, programs.DeadExport())
+		_, err := tools.Pinned{Dir: dir}.BuildEmbedded(context.Background(), g, programs.DeadExport())
 		return err
 	})
 }

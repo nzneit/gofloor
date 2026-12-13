@@ -356,7 +356,9 @@ func initCommandLine(args []string) (strict bool, cause string) {
 
 // shared is what every check of inv's run shares, check's and fix's alike, so
 // that the two commands cannot give their checks different values; policy is
-// the root module's settings and root the root module.
+// the root module's settings and root the root module. Imported and RootModule
+// are not filled here: they belong to check alone, which fills them in
+// runCheck, since fix runs no check that reads them.
 func shared(inv invocation, policy settings.Policy, root *repo.Module) checks.Shared {
 	return checks.Shared{
 		Env: inv.env, Exec: inv.exec, Host: repo.Host(), Dir: inv.dir, Policy: policy,
