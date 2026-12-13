@@ -21,14 +21,17 @@ evidence and the documents follow (tasks 8 to 11).
 `golang.org/x/mod` v0.43.0 and `golang.org/x/sync` v0.25.0 through it.
 
 **Spec:** `docs/specs/2026-12-09-dead-exports-design.md`, whose decisions D1 to D15 carry the
-maintainer's word (2026-12-11); its approval as a whole waits for the commit that Global
-Constraints, "Commits", describes. It amends `docs/specs/2026-11-18-gofloor-design.md`, "the 0.1
+maintainer's word (2026-12-11; on 2026-12-12 D4 was amended, and "under `internal/`" in D6 was ruled
+to mean the internal test of section 4.1), and which the maintainer approved as a whole on
+2026-12-12 (`56339b6`). It amends `docs/specs/2026-11-18-gofloor-design.md`, "the 0.1
 design"; "the crap design" is `docs/specs/2026-11-29-crap-check-design.md`. A bare section number is
 the spec's. The plan cites the spec by section, decision or trial, not by line, and does not repeat
-its reasoning. The plan's own decisions are V1 to V25 under "Choices the plan makes"; its trials are
-T1 to T8 under "Trials of this plan". An executor reads the spec places a task names before starting
+its reasoning. The plan's own decisions are V1 to V29 under "Choices the plan makes"; its trials are
+T1 to T13 under "Trials of this plan". An executor reads the spec places a task names before starting
 the task. Written on 2026-12-11 from 15:48 to 16:30 EST (read from `date`), on `main` at `8995ba6`;
-at 19:00 EST, P1 and a coherence read were folded in.
+at 19:00 EST, P1 and a coherence read were folded in. On 2026-12-12 from 22:00 to 22:18 EST, on the
+branch `deadexport` at `56339b6`, the spec's corrections of that day (`7ce95cf`) and its approval
+were carried in.
 
 ## Global Constraints
 
@@ -36,16 +39,16 @@ Every task's requirements include these. They are the crap plan's
 (`docs/plans/2026-11-30-crap-check/`) brought to `8995ba6`, where pull request 11 made gofloor's own
 floor run by `go tool floor`, with its own `floor.json` (profile `strict`) and workflows.
 
-- **Before task 1 (P1).** The gate below fails at `8995ba6`, for a cause outside this plan:
+- **Before task 1 (P1), done.** The gate below failed at `8995ba6`, for a cause outside this plan:
   `vulnerabilities FAIL 6 past grace`, six advisories against the standard library of go1.27.4
   (GO-2026-7037, -7038, -7039, -7049, -7051, -7052), fixed in go1.27.5; the profile `strict` gives no
   grace (Run, T4). Every other line read `ok`. On 2026-12-11 the maintainer chose a commit of its
   own: pull request 13 raises the `toolchain` line of gofloor's `go.mod` to go1.27.5 and changes
   nothing else. On it, `go tool floor check` read `Result: PASS` with `vulnerabilities ok`, on this
-  machine and in CI, and the six proofs jobs passed (Run, 2026-12-11). The first task, whichever of
-  1, 2 and 3 it is, starts on a branch that holds that change, as pull request 13's commit or as
-  `main` once the pull request is merged; on one that does not, no gate passes, and a task stops there (it fails
-  closed).
+  machine and in CI, and the six proofs jobs passed (Run, 2026-12-11). The maintainer merged it: it
+  is `769bfcb` on `main`, and the branch `deadexport`, on which every task runs, holds it (Run,
+  `git log`, 2026-12-12). A task that finds gofloor's `toolchain` line below go1.27.5 stops there
+  (it fails closed).
 - **Modules.** gofloor's module `github.com/nzneit/gofloor` stays on the standard library: its
   `go.mod` keeps `go 1.26.0`, its `toolchain` line (go1.27.5, from P1) and `tool
   github.com/nzneit/gofloor/cmd/floor`, and never gets a `require` line. The nested module
@@ -89,13 +92,16 @@ floor run by `go tool floor`, with its own `floor.json` (profile `strict`) and w
   never edit `floor.json`. From task 8 a `deadexport` finding on gofloor's own code is the task's to
   remove by a call or a deletion (section 8); a `crap` finding, by tests or a split (`AGENTS.md`).
 - **No network in tests.** A unit test starts no command, or gives it a fake. A test that builds
-  the program does it through `floortest.ToolProxy`, the machine's module cache, which the proofs'
-  fetch of govulncheck v1.10.0 fills with exactly the program's three modules (Run, T1); every other
+  the program, or whose check builds it (V28), does it through `floortest.ToolProxy`, the machine's
+  module cache, which the proofs' fetch of govulncheck v1.10.0 fills with exactly the program's
+  three modules (Run, T1); every other
   Go command of a test runs with `floortest.Env` (`GOPROXY=off`) or `floortest.ModuleProxy`. The
   evidence tests reach the network only with `FLOOR_EVIDENCE_LIVE`, which no task sets.
 - **Three systems.** Tests run on Linux, macOS and Windows: `filepath`, `t.TempDir`, no shell. The
   analysis is the target's on every host (section 4.4), so a fixture asserts one outcome for every
-  job, and no task plans a skip; the program's tests load with the target's variables (V21).
+  job, and no task plans a skip; the program's tests load with the target's variables (V21). The
+  one fixture whose `go` line names 1.27, with methods that have type parameters, is held on every
+  proofs job under go1.27.4 (section 7.3; V28).
 - **Shells.** A command a person runs behaves the same in bash and fish: `env NAME=value command`,
   no unquoted glob, no `$(...)`.
 - **Comments.** Each exported name, and each function an Interfaces block lists, gets the comment
@@ -111,13 +117,11 @@ floor run by `go tool floor`, with its own `floor.json` (profile `strict`) and w
   no AI attribution of any kind, whatever a harness reminder says. Name each file to add; never add
   anything under `.superpowers/`. Push nothing. The spec and this plan's folder are committed on the
   branch before task 1 (the maintainer's word, 2026-12-11), so `git status --short` lists nothing
-  when a task starts but, in a checkout that holds it, `?? .superpowers/`. When the maintainer
-  confirms the spec's approval, a commit of its own changes the spec's Status paragraph: "Status: a
-  draft, for the maintainer's review." becomes "Status: approved by the maintainer on <that day>.";
-  "the spec as a whole waits for the maintainer's approval" becomes "the maintainer approved the
-  spec as a whole on <that day>"; and, when the commit comes after a task's, "No code is written."
-  becomes "Its build follows `docs/plans/2026-12-11-deadexport/`." No task makes that commit, and
-  task 11 waits for it.
+  when a task starts but, in a checkout that holds it, `?? .superpowers/`. The spec's approval is
+  recorded, done: commit `56339b6` changed its Status paragraph to "Status: approved by the
+  maintainer on 2026-12-12." and "the maintainer approved the spec as a whole on 2026-12-12", and
+  kept "No code is written.", since it came before task 1 (Read, `git show 56339b6`). No task edits
+  the spec.
 
 ## Review Focus
 
@@ -139,6 +143,11 @@ each is to reach an adopter; each has its test in the task named.
 5. **An internal package that only a test file behind a tag imports from another module.**
    Expected: it is API, since every file gofloor searches counts (section 4.2, item 4). Task 2,
    `TestAnImportInATaggedTestFileCounts`.
+6. **The root module's path is not known**, as when the root's `go.mod` cannot be read and a
+   nested module is checked. Expected: each run of the nested module gets `-root=` with no value,
+   the program refuses it with exit 2, and the nested module's `deadexport` reads `error` with the
+   note `the analysis program could not run`, never `ok` (section 6.2; V26). Task 8,
+   `TestDeadexportWithNoRootModulePath`.
 
 ---
 
@@ -149,21 +158,21 @@ each is to reach an adopter; each has its test in the task named.
 | `internal/tools/embedded.go`, `embedded_test.go`, `testdata/hello/` | `Embedded`, `Pinned.BuildEmbedded`, `Pinned.EmbeddedFolder`; a program on the standard library for the tests | 1 |
 | `internal/tools/pinned.go`, `pinned_test.go` | `Go.RunTool`, from which `Pinned.Run` takes its environment; `Pinned`'s comment | 1 |
 | `internal/repo/tags.go`, `tags_test.go` | `TagPlan.InEverySet` | 2 |
-| `internal/repo/imports.go`, `imports_test.go` | `InternalImports`, the scan of import blocks | 2 |
+| `internal/repo/imports.go`, `imports_test.go`, `isinternal_test.go` | `InternalImports`, the scan of import blocks; `isInternal`, the test of section 4.1 (V27) | 2 |
 | `internal/checks/lint.go` | `keepUnused` asks `InEverySet` | 2 |
-| `deadexport/go.mod`, `go.sum`, `main.go`, `load.go`, `candidates.go`, `roots.go`, and `main_test.go`, `module_test.go`, `candidates_test.go`, `roots_test.go` | the program: command line, document, load, what is judged, the roots of programs and tests | 3 |
+| `deadexport/go.mod`, `go.sum`, `main.go`, `load.go`, `candidates.go`, `roots.go`, and `main_test.go`, `module_test.go`, `candidates_test.go`, `roots_test.go` | the program: command line with `-root`, document, load, what is judged by the test of section 4.1, the roots of programs and tests | 3 |
 | `deadexport/api.go`, `api_test.go` | the roots of the exported API and of the packages `-api` names | 4 |
 | `deadexport/links.go`, `links_test.go`, `classes_test.go` | the roots the Go code does not show; section 4.5's classes | 5 |
 | `internal/programs/programs.go`, `programs_test.go`, `testdata/deadexport/` | the copy, `DeadExport`, and the tests that hold it (D11) | 6 |
 | `internal/ledger/ledger.go`, `ledger.json`, `document.go`, `ledger_test.go`, `document_test.go`; `docs/ledger.md` | `Program`, `Ledger.Programs` and the section `## Programs`; the row (8); its evidence (10) | 6, 8, 10 |
 | `cmd/floor/pin_test.go` | the module zip holds the copy and not the nested module; eight names | 6, 8 |
 | `internal/checks/deadexport.go`, `deadexport_test.go`, `testdata/deadexport/` | the check, and recorded outputs of the program | 7 |
-| `internal/checks/check.go` | `Shared.Imported` | 7 |
+| `internal/checks/check.go` | `Shared.Imported` and `Shared.RootModule` | 7 |
 | `internal/checks/registry.go`, `registry_test.go`, `build.go` | `All` gives eight checks, `deadexport` after `lint`; `Build`'s comment names `deadexport` among the checks its FAIL stops | 8 |
 | `internal/suppress/judge.go`, `judge_test.go` | the name `deadexport` while the ledger holds its row | 8 |
-| `cmd/floor/run.go`, `main.go`, `main_test.go` and the tests that list the checks | the imports reach the check; the comments on what gofloor writes; `builtTools` builds the program | 8 |
-| `testdata/fixtures/deadexport/`, `deadexport-nested/`, `cmd/floor/deadexport_imports_test.go` | the row's fixture; a nested module's import of the root's internal package | 8 |
-| `testdata/fixtures/deadexport-*/` (seven), `cmd/floor/deadexport_rule_test.go` | the fixtures of section 7.3 that need gofloor's side | 9 |
+| `cmd/floor/run.go`, `main.go`, `main_test.go` and the tests that list the checks | the imports and the root module's path reach the check; the comments on what gofloor writes; `builtTools` builds the program | 8 |
+| `testdata/fixtures/deadexport/`, `deadexport-nested/`, `deadexport-internal-nested/`, `cmd/floor/deadexport_imports_test.go` | the row's fixture; a nested module's import of the root's internal package; a nested module in the root's `internal/` folder; a root module's path that is not known | 8 |
+| `testdata/fixtures/deadexport-*/` (eight), `cmd/floor/deadexport_rule_test.go` | the fixtures of section 7.3 that need gofloor's side, one of them under go1.27.4 (V28) | 9 |
 | `cmd/floor/evidence_test.go`, `docs/evidence/template.md` | the row's evidence, and the template's place for it | 10 |
 | `README.md`, `docs/specs/2026-11-18-gofloor-design.md` | the places of section 9 | 11 |
 
@@ -201,7 +210,7 @@ out, err := in.Tools.Run(ctx, in.Go, deadcode, "-test", "-json", "-tags="+set, "
   loads, builds SSA and runs RTA in gofloor's own process
 
 ```go
-findings, err := deadexport.Judge(in.Module, set, api) // in the check; no tool to build
+findings, err := deadexport.Judge(in.Module, set, root, api) // in the check; no tool to build
 ```
 
 **C1. gofloor's own program, a nested module pinned as a tool** (the first draft's pick)
@@ -209,7 +218,7 @@ findings, err := deadexport.Judge(in.Module, set, api) // in the check; no tool 
 - the nested module `deadexport/`, pinned in the table of tools; the interface of section 6.2
 
 ```go
-out, err := in.Tools.Run(ctx, in.Go, program, append([]string{"-tags=" + set}, apiFlags...)...)
+out, err := in.Tools.Run(ctx, in.Go, program, append([]string{"-tags=" + set, "-root=" + root}, apiFlags...)...)
 ```
 
 **C2. The same program embedded in gofloor and built from the cache folder** (chosen, D3)
@@ -527,6 +536,9 @@ should move.
 | What the check knows | a list of import paths | every module | nothing |
 | New interface | one field | one field and a reader in the check | a flag of the program |
 
+The root module's path, which the program needs as `-root` (section 6.2), takes the same way as the
+list.
+
 Pick: A.
 
 Losers: B, because it reads the same files once per module. C, because it reads them once per tag
@@ -586,7 +598,7 @@ Body-only, with no operation's contract changed: `internal/suppress` (the name `
 
 Design delta: better, because the floor gains the dead exported code that `unused` cannot see, and
 the existing contracts change little: `Pinned.Run` keeps its contract and takes its environment from
-`RunTool`, `keepUnused` keeps its behaviour behind `InEverySet`, `Shared` gains one field, `Ledger`
+`RunTool`, `keepUnused` keeps its behaviour behind `InEverySet`, `Shared` gains two fields, `Ledger`
 one list and its document one section, and `All` one check; against that, gofloor gains a second
 module to keep, a copy held equal to it by a test, and a build path of its own.
 
@@ -635,10 +647,11 @@ printed, indented by two spaces: `deadexport could not be had: gofloor has no ca
 `deadexport could not be built: no build toolchain for <module's> and <program's>`;
 `deadexport could not be built with <toolchain>`; `deadexport could not be put in place`.
 
-**The program** (section 6.2): `deadexport -tags=<the set, comma-separated> [-api=<import path>]... ./...`
+**The program** (section 6.2): `deadexport -tags=<the set, comma-separated> -root=<the root module's path> [-api=<import path>]... ./...`
 in the module's folder; on standard output section 6.2's document; exit 0 when it printed it, 1 when
 the packages did not load or the document could not be written (V15), 2 for arguments it does not
-accept (V15).
+accept, a missing or empty `-root` among them, for which standard error reads
+`deadexport: no root module path (-root)` (V15, V26).
 
 **The ledger document** (V19): a section `## Programs` after `## Tools`, one line for each program:
 `- deadexport, gofloor's own program, built from its embedded source on golang.org/x/tools v0.53.0 with go1.26.0`.
@@ -651,7 +664,7 @@ finding or an unused suppression is exit code 1.
 ## Choices the plan makes
 
 Each decides what the spec leaves open, or reads it where it is ambiguous. **Adopter** marks a choice
-an adopter meets; **Reads** marks a reading of the spec's words. Tasks cite them as V1 to V25.
+an adopter meets; **Reads** marks a reading of the spec's words. Tasks cite them as V1 to V29.
 
 - **V1. The nested module.** Folder `deadexport/`, path `github.com/nzneit/gofloor/deadexport`,
   `go 1.26.0` and the same `toolchain` line as gofloor's `go.mod`. Why: gofloor's floor checks a
@@ -695,7 +708,7 @@ an adopter meets; **Reads** marks a reading of the spec's words. Tasks cite them
 - **V10. The field and its fill.** `checks.Shared.Imported map[string][]string`, by module `Path`,
   each list sorted. `runCheck` fills it on every run of `check`, after the count of suppressions;
   `shared` does not change, so `fix` gets none. The check passes its module's list as `-api` flags,
-  in that order.
+  in that order, after `-root` (V26).
 - **V11. The files the scan reads.** Reads: "every Go file that gofloor searches" is each module's
   `BuildFiles`, since a file whose name begins with `_` or `.` is in no build (Read,
   `internal/repo/load.go:31-43`). A file that cannot be
@@ -707,7 +720,8 @@ an adopter meets; **Reads** marks a reading of the spec's words. Tasks cite them
   could not run leaves it unknown, and the note is then not printed.
 - **V14. A function's name.** Adopter: text. `Name`, or `Type.Method` for a method, without `*` and
   without type parameters, as deadcode prints them (5.2; Run, T6: `List.Push`).
-- **V15. The program's other exits.** 2 for arguments it does not accept, with the cause on
+- **V15. The program's other exits.** 2 for arguments it does not accept, a missing or empty
+  `-root` among them (V26), with the cause on
   standard error and nothing on standard output; and 1, beside section 6.2's failed load, when the
   document could not be written to standard output, with the cause on standard error. gofloor reads
   any exit but 0 as a run that could not run.
@@ -717,14 +731,19 @@ an adopter meets; **Reads** marks a reading of the spec's words. Tasks cite them
   cannot read.
 - **V17. Where section 7.3's fixtures stand.** What one tag set's analysis decides is a test of the
   program's module (tasks 3 to 5): trial 1's library, with and without tests and program; the
-  judge's T1 to T3's hand-out paths and T6; both `//go:linkname` forms and amd64 assembly; reflection, interfaces,
-  `var _ I = T{}`; examples, benchmarks, fuzz tests; an unexported type's method; a generated file
-  and a `testdata` package. What needs gofloor's side is a fixture under `testdata/fixtures/`
-  (tasks 8, 9): the row's module, trial 2's nested module, the judge's T7's Windows program, internal packages
-  alone, trial 3's tag sets, the judge's T8 with and without a suppression and T9 beside `crap`, the three builds
-  the floor does not make with and without suppressions, the suppressions that silence nothing, and
-  `build-compile`. A fixture test runs `check deadexport`, adding `lint` where a suppression's form
-  is read and `crap` for the judge's T9. Each holds on every job (section 7.3).
+  judge's T1 to T3's hand-out paths and T6; the review's hand-out paths of 2026-12-12 (a `*Report`
+  and an `Event` the caller supplies, the module's own `Handle[T]`); an internal generic type that a
+  generic function returns with the caller's type arguments, and a generic alias; a module whose own
+  path holds `internal`, whose answer `-root` decides; both `//go:linkname` forms and amd64
+  assembly; reflection, interfaces, `var _ I = T{}`; examples, benchmarks, fuzz tests; an unexported
+  type's method; a generated file and a `testdata` package. What needs gofloor's side is a fixture
+  under `testdata/fixtures/` (tasks 8, 9): the row's module, trial 2's nested module, a nested
+  module in the root's `internal/` folder, the judge's T7's Windows program, internal packages
+  alone, trial 3's tag sets, the judge's T8 with and without a suppression and T9 beside `crap`, the
+  three builds the floor does not make with and without suppressions, the suppressions that silence
+  nothing, `build-compile`, and methods with type parameters, which need go1.27.4 (V28). A fixture
+  test runs `check deadexport`, adding `lint` where a suppression's form is read and `crap` for the
+  judge's T9. Each holds on every job (section 7.3).
 - **V18. The order of the tasks, and no stages.** Every task leaves gofloor passing its gate. The
   program (3 to 5) passes gofloor's floor from its first commit; the copy (6) follows it, so it is
   written once; the check (7) has no row until task 8, where `TestEveryCheckHasItsRow` makes the row
@@ -741,11 +760,15 @@ an adopter meets; **Reads** marks a reading of the spec's words. Tasks cite them
   `run` in process with the target's variables in the load's environment, so they hold on every
   host. A test module imports no standard package that its class does not need: a module whose test
   imports `testing` took 0.9 s to judge, one with no import 0.1 s (Run, T8, without the race
-  detector, which gofloor's own `test` adds).
+  detector, which gofloor's own `test` adds). No test module holds a method with type parameters:
+  these tests are built by the job's Go, and go1.26's `go/parser` refuses such a method (section
+  7.3; V28).
 - **V22. The program in the suite.** `builtTools` in `cmd/floor` builds it beside the pinned tools,
   once for the test process, so that each fixture's `check` finds it built; a fixture's own
   environment (`GOPROXY=off`, or `ModuleProxy`'s module cache) never builds it (Read,
-  `cmd/floor/main_test.go:20-30`, and `internal/floortest/modproxy.go:21-57`).
+  `cmd/floor/main_test.go:20-30`, and `internal/floortest/modproxy.go:21-57`). The one exception is
+  V28's fixture, where the toolchain under test is not go1.27.4: its check builds the program under
+  go1.27.4 in `builtTools`' folder, with `ToolProxy`'s environment.
 - **V23. A guard of the proofs' fetch.** `TestTheProofsFetchTheProgramsModules` holds the versions
   of x/tools, x/mod and x/sync that `go.mod.txt` requires equal to those that govulncheck v1.10.0's
   `go.mod` requires, read from the machine's module cache, and its message names the fetch step of
@@ -761,6 +784,72 @@ an adopter meets; **Reads** marks a reading of the spec's words. Tasks cite them
   golangci-lint's build. After that, it is the sum of the runs, one per tag set (section 5.1), plus
   the hash of the source and the read of the suppressions. The evidence's medians come after a
   warming run and so hold no build.
+- **V26. The root module's path.** Adopter: the program's command line. The second field of
+  sections 6.3 and 6.4 is `checks.Shared.RootModule string`, a name the spec does not give, after
+  `GoMod.Module`, which holds a module path where `repo.Module.Path` holds a folder. It holds the
+  `GoMod.Module` of the root module, `r.Modules[0]`, and is empty when that module's `go.mod` cannot
+  be read; `runCheck` fills it beside `Imported` (V10), and `fix` gets none. The check passes
+  `-root=<RootModule>` after `-tags=<set>` in every run, section 6.2's order. The program refuses a
+  missing or empty `-root` as an argument it does not accept, exit 2 (V15): without the root's path
+  the test of section 4.1 cannot be applied, and with the module's own path alone a package of a
+  nested module in the root's `internal/` folder would read as API, which only removes findings
+  (Run, T12, T13). So a module checked beside a root whose `go.mod` cannot be read gets `error`, never
+  `ok` (Review Focus 6).
+- **V27. The internal test, in two places.** Reads: section 4.1's test is one rule, applied by
+  gofloor's scan of import blocks (task 2) and by the program (task 3), whose module cannot import
+  gofloor's. Each place has a function `isInternal(path, module, root string) bool`: whether an
+  element `internal` of the import path counts, that is, the path before it is root or module, or
+  begins with one of them followed by `/`; an empty root or module matches nothing. A test in each
+  place holds the function to this table, row for row (Run, T13: a program with that function gave
+  each answer):
+
+  | Import path | Module | Root | Internal | Why |
+  | --- | --- | --- | --- | --- |
+  | `example.com/r/internal/a` | `example.com/r` | `example.com/r` | yes | below the module |
+  | `example.com/r/a/internal` | `example.com/r` | `example.com/r` | yes | the last element |
+  | `example.com/r/internalx/a` | `example.com/r` | `example.com/r` | no | no element `internal` |
+  | `example.com/r/n/internal/c` | `example.com/r/n` | `example.com/r` | yes | below a nested module |
+  | `example.com/r/internal/x/shared` | `example.com/r/internal/x` | `example.com/r` | yes | a nested module in the root's `internal/` folder |
+  | `example.com/r/internal/x/shared` | `example.com/r/internal/x` | (empty) | no | the root not known |
+  | `corp.example/internal/billing/client` | `corp.example/internal/billing` | `corp.example/internal/billing` | no | above a root module |
+  | `corp.example/internal/billing/client` | `corp.example/internal/billing` | `corp.example` | yes | the root decides |
+  | `corp.example/internal/tool/x` | `corp.example/internal/tool` | `example.com/r` | no | a nested module whose path does not begin with the root's |
+  | `corp.example/internal/billing/internal/db` | `corp.example/internal/billing` | `corp.example/internal/billing` | yes | the second element counts |
+  | `example.com/rx/internal/a` | `example.com/r` | `example.com/r` | no | `example.com/rx` is not under `example.com/r` |
+- **V28. The fixture with methods that have type parameters.** Adopter: none; the proofs' jobs.
+  `testdata/fixtures/deadexport-generic-methods/` names `go 1.27.0`, section 7.3's exception to the
+  0.1 design's section 9.4. Its test (task 9) names the release in a constant,
+  `genericMethodsToolchain = "go1.27.4"`, the 1.27 toolchain of the proofs' matrix, which the step
+  "Put both toolchains in the module cache" caches on every job (Read, `.github/workflows/proofs.yml`),
+  as `crapReleases` names releases (Read, `internal/checks/crap_test.go:26-28`); when the matrix
+  moves, the constant moves with it. The test calls `builtTools(t)` first, so that the suite's one
+  build stays the toolchain under test's, then `t.Setenv("FLOOR_TEST_TOOLCHAIN",
+  genericMethodsToolchain)`, as `TestTheToolchainLinkRuns` does on every proofs job (Read,
+  `internal/floortest/floortest_test.go:99-127`): `floortest.Fixture` then writes `toolchain
+  go1.27.4` into the copy, and `floortest.ToolProxy` puts go1.27.4 first on the `PATH` where it is
+  not the running Go (Read, `internal/floortest/floortest.go:88-132`, `modproxy.go:55-74`,
+  `tools.go:33-43`). `t.Setenv` forbids `t.Parallel()`, so this one test runs alone. It runs
+  `check deadexport`, not a whole `check` (section 7.3), with `floortest.Env(t,
+  floortest.ToolProxy(t)...)`, so that where the toolchain under test is not go1.27.4 the check can
+  build the program under go1.27.4 from the machine's module cache (V22). It skips on no proofs job: the
+  link it needs is the one `TestTheToolchainLinkRuns` makes on every proofs job, whose step "Put
+  both toolchains in the module cache" caches go1.27.4, and `.github/skips` names neither (Read). Where the module cache holds no
+  go1.27.4, as in gofloor's own `floor` job, it skips as `ToolProxy` does there
+  (`internal/floortest/modproxy.go:121-129`); that job's `test` already reads `3 tests skipped`,
+  against 1 on this machine (Run, the `floor` run on `main` of 2026-12-12), and does not fail on a
+  skip. gofloor built by go1.26.7 reads such a module's tags and suppressions with no
+  error, and its `build` passes under go1.27.4 (Run, T9). The program's own tests hold no such
+  method (V21); this fixture is what proves task 4's rule for one.
+- **V29. A method with no method value.** Reads: section 4.2, item 3 roots a method with type
+  parameters of its own "through its generic function". In `apiRoots`, an exported selection of a
+  method set whose `a.prog.MethodValue` is nil, which x/tools v0.53.0 gives such a method (Read,
+  `go/ssa/methods.go:18-35`), is rooted by `a.prog.FuncValue` of the `Origin()` of the selection's
+  `*types.Func`, as the review's `dx4` roots it (Run, the review of 2026-12-12; Run, T9); a nil
+  result is skipped. `dx4` took only a method declared on the type itself; the plan takes a promoted
+  one too, since a root too many only removes findings. A method promoted from an embedded instance
+  of a generic type, such as `Gen[int]`, is an instance: its own `FuncValue` is nil, and a nil root
+  makes `rta.Analyze` panic, while its `Origin()` gives the generic function (Run, reader D). Task
+  9's fixture holds one.
 
 ## Trials of this plan
 
@@ -788,6 +877,39 @@ judge's folder under the scratch folder's `work/`, with the drafter's `go.mod` a
   package under `internal/greet`: `Unused` at `greet_test.go:13:6` reported; `Want`, which the test
   calls, not. **T8.** The prototype took 911 ms on T7's module and 105 ms on T6's.
 
+T9 to T13 were run by the editor of the update of 2026-12-12, from 22:00 to 22:05 EST, at load
+average 1 to 6, in the scratch folder's `ripple/` (a reboot clears it), with its own module and
+build caches, `GOPROXY` the machine's download cache as a file proxy and `GOSUMDB=off`, under
+go1.27.4 unless another release is named. The tools: the review's copies of the prototype (`dx2`,
+the judge's as it was; `dx4`, which roots a generic type's methods through its origin and a method
+with no method value through `prog.FuncValue`; `dx5`, `dx4` with `-ownargs`, a type argument of the
+module's own generic type handed out), all with `-roots=public -fix -anyrecv -link`; and `dx6`, a
+copy of `dx5` with a flag `-root` that applies section 4.1's test in place of "any element
+`internal`".
+
+- **T9.** Task 9's `deadexport-generic-methods`, as its step 3 gives it: `gofmt -l`, `go build`,
+  `go vet` and `go mod tidy -diff` silent or exit 0. `dx4` and `dx5` print exactly
+  `internal/k/k.go:17:14: Shown.Never` and `internal/k/k.go:20:6: Dead`; `dx2` adds `Box.Map` at
+  11:15 and `OnlyByGet` at 5:6. gofloor at `56339b6` built by go1.26.7, on a copy with `toolchain
+  go1.27.4`: `check build` gives `build ok`, `tag sets: none`, `Suppressions in this repo: 0`,
+  `Result: PASS`, exit 0. Reader D ran the fixture extended by `Gen`, `Pick` and `Outer` (V29):
+  `dx4` and `dx5` print the same two, and `dx2` adds `Gen.Pick` at 26:15 too; rooted by the
+  selection's own `*types.Func`, as V29 first said, the program panicked in `rta.Analyze`. On the extended fixture, gofloor at `56339b6` built by go1.26.7
+  gives `build ok` and `Result: PASS` (Run, reader D).
+- **T10.** Task 4's `fill`: `dx5` prints `internal/k/k.go:8:6: Dead` alone; `dx2` and `dx4` add
+  `ByOwnGeneric.Get`. Task 4's `instances`: `dx4` and `dx5` print nothing; `dx2` prints `Set.Has`
+  and `Cache.Get`. `instances` builds under go1.26.7 too. Reader D ran `fill` with `k.Base` (D4's promoted
+  field): `dx5 -ownargs` prints `Dead` alone, `dx2` and `dx4` add `ByOwnGeneric.Get` as before,
+  and `dx4 -literal` adds `ByPromoted.Get`.
+- **T11.** Task 3's `billing`: `dx6 -root=corp.example/internal/billing` prints nothing;
+  `dx6 -root=corp.example` prints `client/client.go:5:18: Client.Refund`, as `dx2` does.
+- **T12.** Task 8's `deadexport-internal-nested`, as its step 3 gives it: both modules build, vet,
+  pass `go mod tidy -diff` and their tests, under go1.26.7 and go1.27.4, and gofmt is silent. In
+  `internal/x`, `dx6 -root=example.com/internalnested` with `shared` given as `-extra` (the
+  prototype's `-api`) prints `x.go:8:6: Dead` alone; without it, `shared/shared.go:5:6: Used` too;
+  with `-root` the nested module's own path, nothing. In the root, nothing.
+- **T13.** A program holding V27's `isInternal` gave each answer of V27's table.
+
 ## SPEC points for the maintainer
 
 1. **Section 6.4: "The proofs' workflow does not change under D11 (b)."** It holds today only
@@ -796,8 +918,9 @@ judge's folder under the scratch folder's `work/`, with the drafter's `go.mod` a
    govulncheck's pin, breaks the program's build on all six jobs until the fetch step brings its
    modules. The plan keeps the workflow (the spec's letter) and adds the guard of V23, which fails
    with this cause.
-2. **P1, outside the spec:** gofloor's own gate fails at `8995ba6` on `vulnerabilities` (Run, T4).
-   The maintainer chose a commit of its own, pull request 13, before task 1 (Global Constraints).
+2. **P1, outside the spec, settled:** gofloor's own gate failed at `8995ba6` on `vulnerabilities`
+   (Run, T4). The maintainer chose a commit of its own, pull request 13, and merged it as `769bfcb`,
+   which the branch holds (Global Constraints).
 
 ## Not tried
 
@@ -806,14 +929,23 @@ document (tasks 3 to 5); gofloor's write, name, rename and folder rules for it (
 Windows in every part (expected to work, not verified until the six jobs run); the timings as
 medians of five (task 10); D7's `FAIL` (task 9); the scan of import blocks on a real repository
 (task 2 tries fixtures only); the fixtures `compromised` and `vulnerabilities` with the row on
-(task 8's suite run, through proof 2 of every other row).
+(task 8's suite run, through proof 2 of every other row); the program's own use of section 4.1's
+test from `-root` (tasks 3 and 8; T11 and T12 ran a prototype that has it); the fixture with
+methods that have type parameters on the jobs of the 1.26 release (task 9 runs it here under the
+gate's form 3, go1.26.0; the jobs, only when they run).
 
 Carried from the spec's section 15 with no task to settle them, so they stay unverified (fail
 closed): a build of the program through a proxy on a clean machine; how the time divides between
-loading, SSA and RTA, and the cut by export data (D13); hand-out paths beyond task 4's `kinds`, which
-do not prove item 3's list closed (D4); the floor itself on a generator's callee deleted; a
-plugin's exported functions, `//go:linkname` to a variable, an assembly reference from another
-module's package, and a method called only through a type parameter's constraint; that the findings
+loading, SSA and RTA, and the cut by export data (D13); hand-out paths beyond the four that the
+judge's T1 and the review of 2026-12-12 found, which task 4's `paths`, `fill` and `kinds` hold and
+which do not prove item 3's list closed (D4); the floor itself on a generator's callee deleted; a
+plugin's exported functions, `//go:linkname` to a variable, and an assembly reference from another
+module's package; a method with type parameters promoted from an embedded type, which
+task 9's fixture holds for one embedded instance only; a function whose value the API hands out in a module with no test and no `reflect`
+(section 4.6), and whether real code uses the paths that the review added to item 3; whether an
+adopter's module path holds an element `internal`; a nested module whose own path holds `internal`
+and does not begin with the root's, and a module in a folder gofloor does not search (V27's table
+holds the first as a case of the function only); that the findings
 never change between runs; that a CI runner has a C compiler; the time to a passing check on a clean
 machine and the proofs' duration on each host (D13); whether any of the canary's 7 findings is also
 a `crap` finding (D12); rollproof's `main` against `1f30fae`; that the program's loads need no
@@ -823,7 +955,9 @@ runner (section 8, D10).
 
 The plan's own:
 
-- **The suite's time** with the program's builds and nine more fixtures (two in task 8, seven in task 9), against the proofs' limit
+- **The suite's time** with the program's builds and eleven more fixtures (three in task 8, eight
+  in task 9), and, on each job whose toolchain is not go1.27.4, one more build of the program, under
+  go1.27.4 (V28), against the proofs' limit
   of fifteen minutes for a package's tests and twenty for a job; `cmd/floor` took 159.4 s at
   `8995ba6` under load (T5). Task 9 times `go test ./cmd/floor` and reports it.
 - **The program's tests under the race detector**, which gofloor's own `test` runs, and under
@@ -843,16 +977,16 @@ Read this file first, then the file of the task at hand. One stage (V18).
 | Task | Title | File | Spec | Depends on |
 | --- | --- | --- | --- | --- |
 | 1 | `tools`: the embedded program's build and a built tool's run | `tasks-01-seams.md` | 6.1; 6.4; 14 | none |
-| 2 | `repo`: the test of every compiling set, and the internal imports | `tasks-01-seams.md` | 4.2; 4.3; 6.3; 6.4 | none |
+| 2 | `repo`: the test of every compiling set, and the internal imports | `tasks-01-seams.md` | 4.1; 4.2; 4.3; 6.3; 6.4 | none |
 | 3 | The program: load, what is judged, roots of programs and tests, the document | `tasks-02-program.md` | 3; 4.1; 4.2; 5.5; 6.1; 6.2 | none |
-| 4 | The program: the exported API and the packages other modules import | `tasks-02-program.md` | 4.2; D4; D15 | 3 |
+| 4 | The program: the exported API and the packages other modules import | `tasks-02-program.md` | 3; 4.1; 4.2; D4; D15 | 3 |
 | 5 | The program: the roots the Go code does not show, and section 4.5's classes | `tasks-02-program.md` | 4.2; 4.5 | 4 |
 | 6 | The copy, its hold, and the ledger's record of the program | `tasks-03-copy.md` | 6.1; 6.4; 14; D3; D11 | 1, 5 |
 | 7 | The check `deadexport` | `tasks-04-check-and-row.md` | 5.1 to 5.6; 6.2; 6.3; 6.4 | 1, 2, 6 |
-| 8 | The row, its fixture, eight checks, and the imports in the command | `tasks-04-check-and-row.md` | 5.1; 5.3; 5.4; 6.4; 7.1; 7.2; 7.4; 8 | 7 |
-| 9 | The fixtures of section 7.3 | `tasks-05-fixtures.md` | 4.3; 4.4; 4.5; 5.1; 5.3; 5.5; 7.3 | 8 |
+| 8 | The row, its fixture, eight checks, and the imports in the command | `tasks-04-check-and-row.md` | 4.1; 5.1; 5.3; 5.4; 6.2; 6.3; 6.4; 7.1; 7.2; 7.3; 7.4; 8 | 7 |
+| 9 | The fixtures of section 7.3 | `tasks-05-fixtures.md` | 4.2; 4.3; 4.4; 4.5; 4.6; 5.1; 5.3; 5.5; 7.3 | 8 |
 | 10 | The evidence of the row | `tasks-06-evidence-and-documents.md` | 7.1; 8; 9; D13; D14 | 9 |
-| 11 | The README and the 0.1 design's places | `tasks-06-evidence-and-documents.md` | 9 | 10, and the commit that records the spec's approval (Global Constraints, "Commits") |
+| 11 | The README and the 0.1 design's places | `tasks-06-evidence-and-documents.md` | 9; D4; D6 | 10; the spec's approval is recorded, done (`56339b6`; Global Constraints, "Commits") |
 
 Order: 1, 2 and 3 in any order; then 4, 5 and 6 in that order; then 7 to 11 in order. Eleven tasks
 in six files:

@@ -1,9 +1,10 @@
 # Tasks 1 and 2: one seam each in `tools` and `repo`
 
 Read `README.md` first. Spec: sections 6.1 (the build path), 6.3 (the scan of import blocks; step 4,
-the test of every set), 6.4 (`tools`, `checks`, `repo`), 4.2, item 4 and 4.3; section 14, "The tool"
+the test of every set), 6.4 (`tools`, `checks`, `repo`), 4.1 (the internal test), 4.2, item 4 and
+4.3; section 14, "The tool"
 and "How the check learns what other modules import"; the 0.1 design's section 8, mechanics 1 and 2
-and "Where gofloor writes". Choices V4, V5, V10, V11. W2, W13, J10 and J34 are decisions of the tools plan,
+and "Where gofloor writes". Choices V4, V5, V10, V11, V27. W2, W13, J10 and J34 are decisions of the tools plan,
 `docs/plans/2026-11-22-plan-3-tools/README.md`, as the code's comments cite them. Neither task adds a row or a check: nothing an
 adopter sees changes.
 
@@ -197,7 +198,7 @@ but the tests that build the pinned tools: as expected. Under go1.26.0 only `hel
 
 - [ ] **Step 5: Run the gate**
 
-Global Constraints, "The gate", forms 1 to 4, which pass only on a branch that holds P1's change; the copy's
+Global Constraints, "The gate", forms 1 to 4 (P1 is merged, so they pass on the branch); the copy's
 command has no copy to write before task 6. Form 2 still prints `Suppressions in this repo: 2`; its
 `crap` line judges `BuildEmbedded`'s 22 branches, as many as `Build`'s, of which step 1's tests ran
 88.9% in the trial (run on 2026-12-11): `crap` refuses 22 branches only below 74.5%.
@@ -212,15 +213,16 @@ surface`, this task's table and its Handlers line.
 ### Task 2: `repo`: the test of every compiling set, and the internal imports
 
 Spec: section 6.3, the run's step 4 and the paragraph on the internal packages that other modules
-import; section 6.4, `checks` and `repo` or `cmd/floor`; section 4.2, item 4; section 4.3. Review
-Focus 5.
+import; section 6.4, `checks` and `repo` or `cmd/floor`; section 4.1, the internal test; section
+4.2, item 4; section 4.3. Review Focus 5.
 
 **Files:**
 - Modify: `internal/repo/tags.go` (`TagPlan.InEverySet`)
-- Create: `internal/repo/imports.go` (`InternalImports`)
+- Create: `internal/repo/imports.go` (`InternalImports`, `isInternal`)
 - Modify: `internal/checks/lint.go` (`keepUnused` asks `InEverySet`; its behaviour does not change)
 - Test: `internal/repo/tags_test.go`
 - Test: `internal/repo/imports_test.go`
+- Test: `internal/repo/isinternal_test.go` (package `repo`, for the unexported `isInternal`)
 
 **Interfaces:**
 - Consumes: `TagPlan.Sets`, `TagPlan.Compiles`; `Repo.Modules`, `Module.Path`, `Module.Dir`,
@@ -232,10 +234,16 @@ Focus 5.
   compiles its file" that lint's suppressions and deadexport's findings share.
 - Produces: `func InternalImports(r *Repo) map[string][]string`
   For each module of r, by its Path, the sorted import paths of its own
-  packages with an element internal that a Go file of another module of r
-  imports; no entry for none. A path is the module's own when its module path
-  is the longest of r's that the path is or begins with before "/". Reads each
-  BuildFiles file's import block; one it cannot read or parse is skipped (V11).
+  packages that are internal by isInternal, r's first module being the root,
+  and that a Go file of another module of r imports; no entry for none. A path
+  is the module's own when its module path is the longest of r's that the
+  path is or begins with before "/". Reads each BuildFiles file's import
+  block; one it cannot read or parse is skipped (V11).
+- Produces: `func isInternal(path, module, root string) bool`
+  Reports whether path is internal by the test of the deadexport design's
+  section 4.1: an element internal of it counts when the path before that
+  element is root or module, or begins with one of them followed by "/"; an
+  empty root or module matches nothing. The program holds the same test (V27).
 - Produces: `func (r *lintRuns) keepUnused(tags repo.TagPlan)`
   As today: it adds each suppression that the runs of every set compiling its
   file reported as matching nothing.
@@ -245,7 +253,7 @@ Focus 5.
 | Item | Disposition | Reason | Test |
 | --- | --- | --- | --- |
 | a file that cannot be read, or whose import block does not parse | mask | skipping can only leave out an importer, so it adds findings and never passes a module (section 6.3) | `TestAFileThatDoesNotParseIsSkipped` |
-| a module whose `go.mod` could not be read | define-out | it owns no package, since it has no path; its files still count as importers | `TestAModuleWithNoPathOwnsNothing` |
+| a module whose `go.mod` could not be read | define-out | it owns no package, since it has no path; its files still count as importers; when it is the root, the root's path is empty and matches nothing, which can only leave a path out (V26, V27) | `TestAModuleWithNoPathOwnsNothing` |
 
 Handlers callers must write: 0.
 
@@ -256,9 +264,13 @@ no test file changed. `InternalImports`' tests load, with `repo.Load`, repositor
 `floortest.WriteModule`: a nested module whose `main.go` imports the root's `internal/a` gives
 `{".": ["example.com/r/internal/a"]}`; the root's import of its own internal package, and an
 import with no element `internal` (`example.com/r/internalx`), give nothing; an import of a path
-under a nested module's path belongs to that module; an import in a `_test.go` file behind
+under a nested module's path belongs to that module; the root's import of a package of a nested
+module in its `internal/` folder gives that module the path (section 4.1); an import of a package
+whose element `internal` stands in the root module's own path gives nothing, since it is API (section
+4.1); an import in a `_test.go` file behind
 `//go:build e2e` counts (`TestAnImportInATaggedTestFileCounts`, Review Focus 5); two importers of one path give it once; and each row of
-the table above has its test.
+the table above has its test. `TestIsInternal` holds V27's table, row for row. The rows that
+section 4.1 and an unknown root add are derived from V27's table (Run, T13), not run as a scan.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -282,6 +294,10 @@ TagPlan{}.InEverySet("a.go", func(int) bool { t.Error("holds was asked with no s
 {"n/main.go": importing(pathB, pathA), "n/x.go": importing(pathA)}: {".": {pathA, pathB}}, // once each, sorted
 {"main.go": importing(pathA), "n/main.go": importing("example.com/r/internalx")}: nil, // its own; no element internal
 {"main.go": importing(pathC)}: {"n": {pathC}}, // the longest module path, though example.com/r begins it too
+{"internal/x/go.mod": "module example.com/r/internal/x\n\ngo 1.26.0\n", "internal/x/shared/shared.go": "package shared\n",
+	"main.go": importing("example.com/r/internal/x/shared")}: {"internal/x": {"example.com/r/internal/x/shared"}}, // the root's path decides (4.1)
+{"go.mod": "module corp.example/internal/billing\n\ngo 1.26.0\n", "client/client.go": "package client\n",
+	"n/main.go": importing("corp.example/internal/billing/client")}: nil, // internal stands above the root module: API (4.1)
 // TestAnImportInATaggedTestFileCounts (Review Focus 5):
 {"n/e2e_test.go": "//go:build e2e\n\n" + importing(pathA)}: {".": {pathA}}
 // TestAFileThatDoesNotParseIsSkipped: after the load, n/gone.go is removed and a folder made at its path.
@@ -289,13 +305,17 @@ TagPlan{}.InEverySet("a.go", func(int) bool { t.Error("holds was asked with no s
 	"n/gone.go": importing("example.com/r/internal/z")}: {".": {pathB}}
 // TestAModuleWithNoPathOwnsNothing: n's go.mod has a second go line; r.Modules[1].GoModErr != nil holds too.
 {"n/go.mod": "module example.com/r/n\n\ngo 1.26.0\n\ngo 1.27.0\n", "main.go": importing(pathC), "n/main.go": importing(pathA)}: {".": {pathA}}
+{"go.mod": "module example.com/r\n\ngo 1.26.0\n\ngo 1.27.0\n", "internal/x/go.mod": "module example.com/r/internal/x\n\ngo 1.26.0\n",
+	"internal/x/shared/shared.go": "package shared\n", "n/main.go": importing("example.com/r/internal/x/shared")}: nil, // the root's path is not known (V26)
+// TestIsInternal (isinternal_test.go, package repo): for each row of V27's table, isInternal(path, module, root) == internal.
 ```
 
 - [ ] **Step 2: Run the tests to see them fail**
 
-Run: `go test ./internal/repo -run 'InEverySet|InternalImports|TaggedTestFile|DoesNotParse|NoPath'`
+Run: `go test ./internal/repo -run 'InEverySet|InternalImports|TaggedTestFile|DoesNotParse|NoPath|IsInternal'`
 Expected: FAIL, the test binary does not build: `p.InEverySet undefined (type TagPlan has no field
-or method InEverySet)` (run on 2026-12-11, on a copy), then `undefined: repo.InternalImports` (not run).
+or method InEverySet)` (run on 2026-12-11, on a copy), then `undefined: repo.InternalImports` and
+`undefined: isInternal` (not run).
 
 - [ ] **Step 3: Implement, in `internal/repo/tags.go`, `internal/checks/lint.go` and `internal/repo/imports.go`**
 
@@ -305,16 +325,18 @@ each index of `Sets` for a file absent from it, and is false at the first false.
 comment; its loop's body is the README's
 `if tags.InEverySet(key.file, func(i int) bool { return r.read[i] && by[i] }) { r.add(...) }`.
 
-`func InternalImports(r *Repo) map[string][]string`, with its interface comment, and
+`func InternalImports(r *Repo) map[string][]string` and
+`func isInternal(path, module, root string) bool`, each with its interface comment, and
 `func importsOf(host string) []string`, commented: the import paths of the file at host,
 `strconv.Unquote`d; nil when `os.Stat` gives no regular file (a named pipe would block the read, as
 `readGoFiles` knows), when `os.ReadFile` fails, or when `parser.ParseFile` with `ImportsOnly` errs,
 though it gives the imports before the error (run on 2026-12-11: two, and `string literal not
 terminated`, for `n/block.go`'s text; no error for `n/body.go`'s). In `InternalImports`, a path's
 owner is the module, of those with `GoModErr` nil and a `GoMod.Module`, whose module path q is the
-longest with `path == q` or `strings.HasPrefix(path, q+"/")`. For each module m and each p of
-`m.BuildFiles()`, each path of `importsOf(filepath.Join(m.Dir, filepath.FromSlash(p)))` with an
-element `internal` goes to its owner, unless it has none or q is m's own module path. Each owner's
+longest with `path == q` or `strings.HasPrefix(path, q+"/")`; root is `r.Modules[0]`'s
+`GoMod.Module` when its `GoModErr` is nil, else "". For each module m and each p of
+`m.BuildFiles()`, each path of `importsOf(filepath.Join(m.Dir, filepath.FromSlash(p)))` that has an
+owner q, with `isInternal(path, q, root)`, goes to that owner, unless q is m's own module path. Each owner's
 paths, once each and sorted, go under its `Path`, in a map made at its first entry: nil for none.
 
 - [ ] **Step 4: Run the tests to see them pass**
@@ -325,12 +347,12 @@ Expected: `ok  	github.com/nzneit/gofloor/internal/repo` and
 
 - [ ] **Step 5: Run the gate**
 
-Global Constraints, "The gate", forms 1 to 4, which pass only on a branch that holds P1's change; the copy's
+Global Constraints, "The gate", forms 1 to 4 (P1 is merged, so they pass on the branch); the copy's
 command has no copy to write before task 6. Form 2 still prints `Suppressions in this repo: 2`.
 
 - [ ] **Step 6: Commit**
 
-`git add internal/repo/tags.go internal/repo/tags_test.go internal/repo/imports.go internal/repo/imports_test.go internal/checks/lint.go`,
+`git add internal/repo/tags.go internal/repo/tags_test.go internal/repo/imports.go internal/repo/imports_test.go internal/repo/isinternal_test.go internal/checks/lint.go`,
 then Global Constraints' commit, its message file `Give repo the test of every tag set that compiles
 a file, which lint now asks, and the scan of the internal packages other modules import`, a blank
 line, `## Error surface`, this task's table and its Handlers line.

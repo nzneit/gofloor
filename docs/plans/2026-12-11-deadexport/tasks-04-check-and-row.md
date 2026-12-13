@@ -1,24 +1,26 @@
 # Tasks 7 and 8: the check, then the row and the command's wiring
 
 Read `README.md` first. Spec: sections 5.1 to 5.6, 6.2, 6.3 and 6.4 (the check, `checks`, `ledger`,
-`suppress`, `runner`, `cmd/floor`); sections 7.1, 7.2 and 7.4; section 8 (gofloor passes its own
+`suppress`, `runner`, `cmd/floor`); section 4.1 (the internal test); sections 7.1, 7.2, 7.4 and
+7.3's bullets on nested modules; section 8 (gofloor passes its own
 `check`); section 14, "Where the rule runs" and "How the check learns what other modules import";
 the crap design's sections 5.3 and 5.5 (an unused suppression under a check; a check not run after
-one it lists). Choices V5 to V7, V9, V10, V12, V13, V16, V18, V20, V22, V24.
+one it lists). Choices V5 to V7, V9, V10, V12, V13, V16, V18, V20, V22, V24, V26, V27.
 
 Task 7 builds the check with no row; task 8 turns the row on, and from its commit gofloor's own
 `go tool floor check` runs `deadexport` on both of gofloor's modules.
 
 ### Task 7: The check `deadexport`
 
-Spec: section 6.3, whole (the run's six steps; the scan's list in `Shared`); section 5.5, the table
-and its two paragraphs; sections 5.1 (the note), 5.2 (the message), 5.3 (an unused suppression),
-5.4 (what stops it); section 6.2 (the document it reads).
+Spec: section 6.3, whole (the run's six steps; the scan's list and the root module's path in
+`Shared`); section 5.5, the table and its two paragraphs; sections 5.1 (the note), 5.2 (the
+message), 5.3 (an unused suppression), 5.4 (what stops it); section 6.2 (the command line, `-root`
+in it, and the document it reads).
 
 **Files:**
 - Create: `internal/checks/deadexport.go` (`DeadExport`, `deadExport` and its parts, the reading of
   a run)
-- Modify: `internal/checks/check.go` (`Shared.Imported`, and `Shared`'s comment)
+- Modify: `internal/checks/check.go` (`Shared.Imported`, `Shared.RootModule`, and `Shared`'s comment)
 - Create: `internal/checks/testdata/deadexport/` (outputs that the program of tasks 3 to 5 printed,
   recorded once on this machine with `GOPROXY=off`: the documents of a module of two tag sets, and a
   failed load's standard error; the module's folder written in each as `{{dir}}`, which the test
@@ -35,17 +37,19 @@ and its two paragraphs; sections 5.1 (the note), 5.2 (the message), 5.3 (an unus
   call is reached by none of the module's programs, tests and exported API (4).
   A failed or not run build stops it; it repairs nothing; it writes only its
   analysis program, built in the tools' folder (6.1, 6.3).
-- Produces: `type Shared struct { Env []string; Exec tools.ExecFunc; Host repo.Platform; Dir string; Policy settings.Policy; OSV *osv.Loader; FloorJSON bool; Ledger *ledger.Ledger; Tools tools.Pinned; CacheDir string; VulnDB string; Now func() time.Time; Dates DateLookup; Imported map[string][]string }`
+- Produces: `type Shared struct { Env []string; Exec tools.ExecFunc; Host repo.Platform; Dir string; Policy settings.Policy; OSV *osv.Loader; FloorJSON bool; Ledger *ledger.Ledger; Tools tools.Pinned; CacheDir string; VulnDB string; Now func() time.Time; Dates DateLookup; Imported map[string][]string; RootModule string }`
   As today, with Imported: for each module, by its Path, the import paths of
   its own internal packages that another module of the repository imports,
-  which deadexport roots as API (4.2, item 4); the command fills it (V10), and
-  a module with no entry has none.
+  which deadexport roots as API (4.2, item 4), none for a module with no
+  entry; and RootModule: the root module's path, empty when its go.mod cannot
+  be read, which deadexport passes as -root (6.2). The command fills both.
 - Produces: `func deadExport(ctx context.Context, in Input) Result`
   Builds the analysis program, reads the places of deadexport's suppressions,
-  runs the program once for each tag set with in's imported packages as -api,
-  keeps each finding that every set compiling its file reported, holds the
-  suppressions against them, and gives the result of 5.5, the groups
-  deadexport and nolintlint, and the note of 5.1 (V5 to V7, V12, V13).
+  runs the program once for each tag set with in's RootModule as -root and
+  its imported packages as -api, keeps each finding that every set compiling
+  its file reported, holds the suppressions against them, and gives the
+  result of 5.5, the groups deadexport and nolintlint, and the note of 5.1
+  (V5 to V7, V12, V13, V26).
 - Produces: `type deadExportPlace struct { File string; Line, Col int; Name string }`
   A position in a run's document, JSON file, line, col, and name, which a
   finding has and a judged position has not.
@@ -78,7 +82,8 @@ Handlers callers must write: 0 (the runner and `report` handle every outcome as 
 **Delivers.** Task 7 delivers the check, tested without its row: each test places a fake program at
 `EmbeddedFolder(g, programs.DeadExport())`, as lint's tests place golangci-lint, and a fake `Exec`
 answers `go env GOROOT` and each run with a recorded document, and records each run's arguments. The
-tests hold: one run for each tag set, with `-tags=<set>`, then a module's `Imported` list as `-api`
+tests hold: one run for each tag set, with `-tags=<set>`, then `-root=<RootModule>` as `Shared` gives
+it, then a module's `Imported` list as `-api`
 flags, then `./...`; a finding kept only when every set that compiles its file reported it, through
 `InEverySet` (trial 3's form, with the recorded documents); the judged functions counted once over
 the sets; the message of "Fixed texts" at the function's position; a suppression at a kept finding's
@@ -103,9 +108,9 @@ In `internal/checks/deadexport_test.go`, beside the package's `placeFile`, `same
 `input` and `dangling`:
 
 ```go
-// dxInput is input, with the embedded ledger, on a copy of testdata/deadexport/module whose go.mod
-// is goMod's for example.com/twosets, files written into it, and " //nolint:deadexport // r"
-// appended to each line "<slash path>:<line>" of at.
+// dxInput is input, with the embedded ledger and RootModule example.com/twosets, on a copy of
+// testdata/deadexport/module whose go.mod is goMod's for example.com/twosets, files written into it,
+// and " //nolint:deadexport // r" appended to each line "<slash path>:<line>" of at.
 func dxInput(t *testing.T, files map[string]string, at ...string) checks.Input
 // dxRun places an empty file deadexport (.exe on Windows) at EmbeddedFolder(in.Go,
 // programs.DeadExport()) of a floortest.ToolsDir, as lintCase places golangci-lint, runs DeadExport
@@ -129,9 +134,12 @@ is `dxInput`'s and `res(r)` is `dxRun(t, in, r)`'s result:
 - `TestDeadExportRunsOncePerSet` (6.3; trial 3; V12): with `in.Imported =
   map[string][]string{".": {"example.com/twosets/internal/a", "example.com/twosets/internal/b"},
   "tools": {"example.com/twosets/tools/internal/c"}}`, the runs are `-tags=`, then `-tags=e2e`, each
-  followed by `-api=example.com/twosets/internal/a`, `-api=example.com/twosets/internal/b`, `./...`;
+  followed by `-root=example.com/twosets`, `-api=example.com/twosets/internal/a`,
+  `-api=example.com/twosets/internal/b`, `./...`;
   `res(dxReply(t, in))` is `checks.Result{Outcome: checks.Fail, Note: "3 findings; 5 functions judged, 2 internal packages another module imports", Groups: []checks.Group{allThree(in)}}`:
-  `e2e` does not report `Tagged`, and the four functions both sets judge count once.
+  `e2e` does not report `Tagged`, and the four functions both sets judge count once. With
+  `in.RootModule = "example.com/elsewhere"`, each run's second argument is
+  `-root=example.com/elsewhere`: the check passes `Shared`'s value and reads no `go.mod` for it (V26).
 - `TestTheNoteOfDeadexport` (5.1; V7, V13), `C` being `"; no program, test or API that this floor
   builds calls into this module"` and `F` `"3 findings; 5 functions judged"`: with
   `in.Tags.Uncompiled` 0, 1 and 2, `res(dxReply(t, in, 0, 0))`'s note is `F + C`,
@@ -205,16 +213,18 @@ Run: `go vet ./internal/checks`. Expected (not run): `undefined: checks.DeadExpo
 Once, `<s>` a folder outside the repository: in `deadexport/`, `env GOPROXY=off
 GOFLAGS=-mod=readonly go build -o <s>/deadexport .`; copy step 1's module to `<s>/twosets` and run
 there, after `env GOOS=linux GOARCH=amd64 GOAMD64=v1 CGO_ENABLED=0 GOPROXY=off GOWORK=off
-GOFLAGS=-buildvcs=false`, `<s>/deadexport -tags= ./...` and `<s>/deadexport -tags=e2e ./...`,
+GOFLAGS=-buildvcs=false`, `<s>/deadexport -tags= -root=example.com/twosets ./...` and
+`<s>/deadexport -tags=e2e -root=example.com/twosets ./...`,
 standard output to `none.json` and `e2e.json`, exit 0; then the `e2e` run again, with
 `internal/greet/broken.go` (`package greet`, an empty line, `func Broken() int { return missing() }`)
 in the copy, standard error to `load.txt`, exit 1. Write `{{dir}}` for `<s>/twosets` in the three;
 remove `<s>`. Expected (not run with the program): step 1's findings, `roots` positive, and the
 prototype's `{{dir}}/internal/greet/broken.go:3:28: undefined: missing`.
 
-- [ ] **Step 4: `Shared.Imported` in `check.go`, and the check in `internal/checks/deadexport.go`**
+- [ ] **Step 4: `Shared.Imported` and `Shared.RootModule` in `check.go`, and the check in
+`internal/checks/deadexport.go`**
 
-`Shared` gains `Imported map[string][]string`, last; `deadexport.go` holds the six names; each with
+`Shared` gains `Imported map[string][]string` and `RootModule string`, last; `deadexport.go` holds the six names; each with
 its comment from the Interfaces block. `deadExport`'s steps, in this order (6.3):
 
 1. `in.Tools.BuildEmbedded(ctx, in.Go, programs.DeadExport())`; an error ends the check: `Error`,
@@ -222,7 +232,7 @@ its comment from the Interfaces block. `deadExport`'s steps, in this order (6.3)
 2. `suppress.Places(in.Module, "deadexport")`; an error ends it: `Error`, note
    `the suppressions could not be read`, `Text` `[]string{Printable(err.Error())}`.
 3. For each set, whatever the others gave, `in.Go.RunTool(ctx, file, "-tags="+strings.Join(set,
-   ","), <"-api="+p for each p of in.Imported[in.Module.Path]>..., "./...")`, named
+   ","), "-root="+in.RootModule, <"-api="+p for each p of in.Imported[in.Module.Path]>..., "./...")`, named
    `deadExportCommand(set)`. A `RunTool` error gives the text `<command> could not start or was
    stopped: <its first line>` and its other lines; else `readDeadExportRun(command, out,
    in.Module.Dir)`. A text, through `GoCommandText`, waits for step 6, and an `outside` true is
@@ -261,7 +271,7 @@ Expected (not run): `ok  	github.com/nzneit/gofloor/internal/checks` from both.
 - [ ] **Step 6: Run the gate**
 
 The gate's form 1, then the copy's command if `deadexport/` changed, then forms 2 to 4 (Global
-Constraints; P1), with no `deadexport` line yet. Form 2's `crap` judges `deadexport.go`; one it
+Constraints), with no `deadexport` line yet. Form 2's `crap` judges `deadexport.go`; one it
 refuses gets tests or a split.
 
 - [ ] **Step 7: Commit**
@@ -274,8 +284,9 @@ then the error-surface table above (README, "Commits"). Add, in `internal/checks
 
 Spec: section 7.1 (the row), 7.2 (its three proofs), 7.4 (the existing fixtures); section 5.3 (the
 name in `suppress`; the count of suppressions); section 5.4 (`check deadexport` runs `build` first; a
-failed `compromised` does not stop it); section 6.3, the scan's list; section 6.4; section 8,
-"gofloor". The test of the scan is section 7.3's bullet on trial 2.
+failed `compromised` does not stop it); section 6.3, the scan's list and the root module's path;
+section 4.1, the internal test; section 6.4; section 8, "gofloor". The tests of the scan are section
+7.3's bullets on trial 2 and on a nested module in the root's `internal/` folder; Review Focus 6.
 
 **Files:**
 - Modify: `internal/ledger/ledger.json` (the row of "Fixed texts", after the rows of `lint`; its
@@ -289,8 +300,8 @@ failed `compromised` does not stop it); section 6.3, the scan's list; section 6.
   FAIL stops)
 - Modify: `internal/suppress/judge.go` (`newJudge`)
 - Modify: `internal/suppress/judge_test.go` (`TestTheNameDeadexportWithTheRowOnAndOff`)
-- Modify: `cmd/floor/run.go` (`runCheck` fills `Shared.Imported`; `run`'s comment on what gofloor
-  writes names the program)
+- Modify: `cmd/floor/run.go` (`runCheck` fills `Shared.Imported` and `Shared.RootModule`; `run`'s
+  comment on what gofloor writes names the program)
 - Modify: `cmd/floor/main.go` (the package comment on what gofloor writes names the program)
 - Modify: `cmd/floor/main_test.go` (`builtTools` builds the program, V22)
 - Modify: `cmd/floor/run_test.go` (the clean module's `deadexport` line; `Valid checks:`; the
@@ -304,10 +315,15 @@ failed `compromised` does not stop it); section 6.3, the scan's list; section 6.
 - Create: `testdata/fixtures/deadexport-nested/` (trial 2: a root module with a program, an
   internal package its program calls, and an internal package only the nested module `tools/`
   calls)
+- Create: `testdata/fixtures/deadexport-internal-nested/` (section 7.3, the exact test of section
+  4.1: the nested module `internal/x`, whose package `x` holds a function its test calls and one
+  nothing calls, and whose package `shared` holds a function only the root module's program calls)
 - Create: `cmd/floor/deadexport_imports_test.go`
 
 **Interfaces:**
-- Consumes: `checks.DeadExport`, `checks.Shared.Imported` (task 7); `repo.InternalImports` (task 2);
+- Consumes: `checks.DeadExport`, `checks.Shared.Imported`, `checks.Shared.RootModule` (task 7);
+  `repo.InternalImports` (task 2); `floortest.WriteModule`, `floortest.GoLines`, `filePos`
+  (`crap_rule_test.go`);
   `programs.DeadExport` (task 6); `tools.Pinned.BuildEmbedded` (task 1); `runFloor`, `lineOf`,
   `lineReads`, `blockOf`, `lastLine`, `ranAndPassed` (cmd/floor's tests).
 - Produces: `func All() []Check`
@@ -319,10 +335,19 @@ failed `compromised` does not stop it); section 6.3, the scan's list; section 6.
   deadexport, as crap is (5.3).
 - Produces: `func runCheck(ctx context.Context, inv invocation, header report.Header, r *repo.Repo, policy settings.Policy, selected []checks.Check) int`
   As today, and the Shared its checks get holds repo.InternalImports(r), read
-  after the count of suppressions (V10).
+  after the count of suppressions, and the root module's path, the GoMod.Module
+  of r.Modules[0] when its go.mod reads (V10, V26).
 - Produces: `func builtTools(t *testing.T) string`
   The folder of the pinned tools and of the analysis program, built once for
   the test process under the toolchain under test (V22).
+
+**Error surface** (the planner's audit of `runCheck`'s fill of `RootModule`):
+
+| Item | Disposition | Reason | Test |
+| --- | --- | --- | --- |
+| the root module's `go.mod` cannot be read, so its path is not known | expose | `RootModule` stays empty; the program refuses `-root=` with exit 2, so each module's `deadexport` is `error`, never `ok` (V26) | `TestDeadexportWithNoRootModulePath` |
+
+Handlers callers must write: 0 (the check reads the exit as a run that could not run, task 7).
 
 **Delivers.** Task 8 delivers the row on, and gofloor's own `check` passes with it (section 8). The tests that
 prove it: `TestEveryCheckHasItsRow` and `TestRegistry` with eight names, `deadexport` fifth, after
@@ -334,7 +359,12 @@ to read `ok` on every row's fixture (section 7.4); `TestCheckOnTheCleanModule` w
 `Without("deadexport")`; the tests that list the checks; `compromised`'s fixture with
 `deadexport` read `ok`; and `TestAnInternalPackageThatANestedModuleImportsIsAPI`, on
 `deadexport-nested`: the root's `deadexport` line `ok` with the note
-`1 function judged, 1 internal package another module imports`, the nested module's `ok`. A fixture
+`1 function judged, 1 internal package another module imports`, the nested module's `ok`;
+`TestANestedModuleInTheRootsInternalFolderIsJudged`, on `deadexport-internal-nested`: the nested
+module's line `FAIL` with exactly the function that nothing calls and a note that counts one
+internal package another module imports, the root's `ok`, which holds only when the command passes
+the root's path as `-root` (section 4.1; T12); and `TestDeadexportWithNoRootModulePath` (Review
+Focus 6). A fixture
 of another row on which `deadexport` gives a finding or an error is a false finding that section 7.4
 says none has: stop and report it.
 
@@ -368,14 +398,37 @@ and Windows jobs, so the gate on Linux does not show it. `TestEveryCheckHasItsRo
 unless `code` is 0, `lastLine(out)` is `Result: PASS`,
 `lineReads(lineOf(blockOf(out, "."), "deadexport"), "deadexport", "ok", "1 function judged, 1 internal package another module imports")`
 and `lineReads(lineOf(blockOf(out, "tools"), "deadexport"), "deadexport", "ok", "0 functions judged")`.
+In the same file, each calling `t.Parallel()` first:
+
+- `TestANestedModuleInTheRootsInternalFolderIsJudged` (4.1; 4.2, item 4; 6.3; 7.3; V26, V27):
+  `code, out := runFloor(t, floortest.Fixture(t, "deadexport-internal-nested"), ledger.Embedded(),
+  floortest.Env(t), "check", "deadexport")`; it fails unless `code` is 1,
+  `lineReads(lineOf(blockOf(out, "internal/x"), "deadexport"), "deadexport", "FAIL", "1 finding; 2 functions judged, 1 internal package another module imports")`,
+  `lineReads(lineOf(blockOf(out, "."), "deadexport"), "deadexport", "ok", "0 functions judged")`,
+  `out` holds `filePos("internal/x/x.go", 8, 6)+"  Dead is dead: no program, test or exported API of this module reaches it"`,
+  and `out` holds neither `"Live is dead"` nor `"Used is dead"`. The findings are T12's, with the
+  prototype; the notes are derived, not run. With the nested module's own path as `-root`, its
+  packages would read as API and its line `ok` (Run, T12).
+- `TestDeadexportWithNoRootModulePath` (Review Focus 6; V26): `dir := floortest.WriteModule(t,
+  map[string]string{"go.mod": "module example.com/r\n\ngo 1.26.0\n\ngo 1.27.0\n", "main.go":
+  "package main\n\nfunc main() {}\n", "n/go.mod": "module example.com/r/n\n\n" +
+  floortest.GoLines(t, "1.26.0"), "n/main.go": "package main\n\nfunc main() {}\n"})`, the root's
+  `go.mod` refused for its second `go` line; `code, out := runFloor(t, dir, ledger.Embedded(),
+  floortest.Env(t), "check", "deadexport")`; it fails unless `code` is 2,
+  `lineReads(lineOf(blockOf(out, "n · "+floortest.Toolchain(t)), "deadexport"), "deadexport", "error", "the analysis program could not run")`
+  and `out` holds `"deadexport: no root module path (-root)"` (derived, not run). The header names
+  no toolchain when the root's `go.mod` cannot be read, so `n`'s block is headed with its own
+  toolchain, the toolchain under test that `GoLines` gives it (Run, reader D: `n · go1.27.4`).
 
 - [ ] **Step 2: Run the tests to see them fail**
 
 Run: `go test ./internal/checks ./internal/ledger ./internal/suppress`, then `go test ./cmd/floor
--run 'TestCheckOnTheCleanModule|TestAnInternalPackage'`. Expected (not run): `All = [tidy
-compromised build lint vulnerabilities test crap]`, `rules = [`, `the row on:`; `output lacks`, `code 2`.
+-run 'TestCheckOnTheCleanModule|TestAnInternalPackage|TestANestedModule|TestDeadexportWithNoRoot'`.
+Expected (not run): `All = [tidy
+compromised build lint vulnerabilities test crap]`, `rules = [`, `the row on:`; `output lacks`, `code 2`, and `stat .: no such file or directory` from `floortest.Fixture` for
+`deadexport-nested` and `deadexport-internal-nested`, which step 3 writes.
 
-- [ ] **Step 3: Write the two fixtures**
+- [ ] **Step 3: Write the three fixtures**
 
 `testdata/fixtures/deadexport/`, the spike's `dead-export` as it is (7.2), gofmt-formatted: `go.mod`,
 `module example.com/deadexport`, an empty line, `go 1.26.0`; `main.go` imports `fmt`, an empty line,
@@ -396,6 +449,22 @@ empty body, `Run` and `Help`; `tools/go.mod`, `module example.com/deadexportnest
 ../`; `tools/main.go`'s `main` calls `shared.Help()`. Both build, vet and pass `go mod tidy -diff`
 under go1.27.3 and `GOPROXY=off`, and gofmt is silent (run on 2026-12-11).
 
+`testdata/fixtures/deadexport-internal-nested/` (section 7.3; T12), gofmt-formatted, each file as
+given, the parts apart by one empty line:
+
+| File | Text |
+| --- | --- |
+| `go.mod` | `module example.com/internalnested`; `go 1.26.0`; `require example.com/internalnested/internal/x v0.0.0`; `replace example.com/internalnested/internal/x => ./internal/x` |
+| `cmd/app/main.go` | `package main`; `import "example.com/internalnested/internal/x/shared"`; `func main() { shared.Used() }` |
+| `internal/x/go.mod` | `module example.com/internalnested/internal/x`; `go 1.26.0` |
+| `internal/x/x.go` | `// Package x holds a function its test calls and one that nothing calls.` over `package x`; `// Live is called by the test.` over `func Live() {}`, its name at 5:6; `// Dead is called by nothing.` over `func Dead() {}`, its name at 8:6 |
+| `internal/x/x_test.go` | `package x`; `import "testing"`; `func TestLive(t *testing.T) { Live() }` |
+| `internal/x/shared/shared.go` | `// Package shared holds the function that only the root module's program calls.` over `package shared`; `// Used is called only by the root module's program.` over `func Used() {}`, its name at 5:6 |
+
+Both modules build, vet, pass `go mod tidy -diff` and their tests under go1.26.7 and go1.27.4, also
+with `GOPROXY=off`, and gofmt is silent (Run, T12). The root needs no `go.sum`: its one requirement
+is replaced by a folder.
+
 - [ ] **Step 4: The row, eight checks, the name in `suppress`, and the imports in the command**
 
 `ledger.json`, after `usetesting`, the last row of `lint`, in the file's form: "Fixed texts"' row,
@@ -408,7 +477,8 @@ its `"C"` written `\"C\"`, `expect` V20's two strings; `evidence`: `date` this t
 Each with its interface comment: `All` returns `[]Check{Tidy, Compromised, Build, Lint, DeadExport,
 Vulnerabilities, Test, Crap}`; `newJudge` sets `j.rules["deadexport"]` when
 `l.HasCheck("deadexport")`, beside `crap`; `runCheck` gives `runner.Run` `s := shared(inv, policy,
-r.Modules[0])` with `s.Imported = repo.InternalImports(r)`, after the count of suppressions;
+r.Modules[0])` with `s.Imported = repo.InternalImports(r)`, after the count of suppressions, and
+`s.RootModule = r.Modules[0].GoMod.Module` when `r.Modules[0].GoModErr` is nil (V26);
 `builtTools` then returns the error of `tools.Pinned{Dir: dir}.BuildEmbedded(context.Background(),
 tools.Go{Dir: dir, Toolchain: floortest.Toolchain(t), Env: env}, programs.DeadExport())`. In `run`'s
 comment and `main.go`'s package comment, "the pinned tools, built there when a check first needs
@@ -424,14 +494,15 @@ them (on any other row's fixture a `deadexport` not `ok` is a false finding: sto
 
 - [ ] **Step 6: Run the gate**
 
-The gate (Global Constraints; P1): form 2's `deadexport` lines of `.` and `deadexport` read `ok`,
+The gate (Global Constraints): form 2's `deadexport` lines of `.` and `deadexport` read `ok`,
 and the count stays 2. A finding on gofloor's own code goes by a call or a deletion (section 8); one
 in `deadexport/` is followed by the copy's command. The report gives both lines.
 
 - [ ] **Step 7: Commit**
 
 Message: `Add the ledger row deadexport with its fixtures, so that gofloor runs eight checks`, then
-`Error surface: none added.` Add `testdata/fixtures/deadexport`, `testdata/fixtures/deadexport-nested`,
+a blank line, `## Error surface`, this task's table and its Handlers line. Add `testdata/fixtures/deadexport`, `testdata/fixtures/deadexport-nested`,
+`testdata/fixtures/deadexport-internal-nested`,
 `docs/ledger.md`, `internal/ledger/ledger.json`, `internal/ledger/ledger_test.go`,
 `internal/checks/registry.go`, `internal/checks/registry_test.go`, `internal/checks/build.go`,
 `internal/suppress/judge.go`,

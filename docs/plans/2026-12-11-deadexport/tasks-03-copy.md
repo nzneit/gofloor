@@ -3,7 +3,7 @@
 Read `README.md` first. Spec: section 6.1, the bullets "Its source is data of gofloor's module",
 "Versioned with gofloor" and "Held under the floor, by a test (D11)"; section 6.4, the last bullet;
 section 9, "Sections 9.1 and 9.2"; D3 and D11; section 14, "How the program is held under the floor
-(D11)"; trials 15, 20, 21 and 22, and the judge's T10. Choices V1, V2, V3, V19, V23, and SPEC point
+(D11)"; trials 15, 20, 21 and 22, and the judge's T10. Choices V1, V2, V3, V19, V23, V26, and SPEC point
 1. The program of tasks 3 to 5 is whole when this task starts; from its commit, a task that changes a
 file under `deadexport/` runs the copy's command after the gate's form 1 and before its form 2
 (Global Constraints, "Writes").
@@ -108,7 +108,8 @@ func requirements(t *testing.T, path string) map[string]string
 - `TestTheCopyBuildsVetsAndPassesItsTests`, with `env := floortest.Env(t, floortest.ToolProxy(t)...)`,
   `tc := floortest.Toolchain(t)` and `d := floortest.ToolsDir(t)`: `file, err :=
   tools.Pinned{Dir: d}.BuildEmbedded(t.Context(), tools.Go{Dir: d, Toolchain: tc, Env: env}, DeadExport())`;
-  then `tools.Go{Dir: mod, Toolchain: tc, Env: env}.RunTool(t.Context(), file, "-tags=", "./...")`
+  then `tools.Go{Dir: mod, Toolchain: tc, Env: env}.RunTool(t.Context(), file, "-tags=",
+  "-root=example.com/deadexport", "./...")` (V26)
   on trial 13's module, which `floortest.WriteModule` writes: `go.mod` is
   `"module example.com/deadexport\n\n" + floortest.GoLines(t, "1.26.0")`; `main.go` prints
   `greet.Greeting("floor")`; `internal/greet/greet.go` declares `Greeting`, its name at 5:6, and
@@ -186,7 +187,7 @@ Run: `go test ./internal/programs ./internal/ledger`, `env FLOOR_TEST_TOOLCHAIN=
 
 - [ ] **Step 6: Run the gate**
 
-The gate's form 1, then the copy's command, then forms 2 to 4 (Global Constraints; P1). Form 1's
+The gate's form 1, then the copy's command, then forms 2 to 4 (Global Constraints). Form 1's
 `git status --short` lists the copy among the task's files; form 4 reads its Go files, which
 gofumpt formatted in `deadexport/`.
 

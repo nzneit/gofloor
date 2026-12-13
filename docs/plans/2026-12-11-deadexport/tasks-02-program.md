@@ -2,7 +2,8 @@
 
 Read `README.md` first. Spec: sections 3 (deadcode and RTA), 4.1, 4.2, 4.5, 5.5 (a module that
 nothing can call into), 6.1 (the first bullet) and 6.2, whole; trials 1, 2, 8, 10 and 13 and the
-judge's T1 to T7; section 15's items on the program. Choices V1, V2, V8, V14, V15, V17, V21. The
+judge's T1 to T7; the runs of the review of 2026-12-12 (section 10); section 15's items on the
+program. Choices V1, V2, V8, V14, V15, V17, V21, V26 to V29. The
 prototype, the independent judge's `dx2/main.go` in the session's scratch folder, guides the size
 and the parts; it is not the program to build (section 15).
 
@@ -11,14 +12,17 @@ gofloor's own floor checks from task 3's commit: `tidy`, `compromised`, `build`,
 `vulnerabilities`, `test` (with the race detector) and `crap` on its code, and from task 8
 `deadexport`. Its tests are those of V17's first half. Each writes its modules from strings
 (`writeModule`), so that no file named `go.mod` stands below the module's root (V2), and runs `run`
-in process with the target's variables (`judge`, V21). No copy exists before task 6, so these tasks
+in process with the target's variables (`judge`, V21). No test module holds a method with type
+parameters, since these tests are built by the job's Go (V21); task 9's fixture proves task 4's rule
+for one (V28). No copy exists before task 6, so these tasks
 change no file outside `deadexport/`.
 
 ### Task 3: The program: load, what is judged, roots of programs and tests, the document
 
-Spec: sections 3, 4.1 and 6.2, whole; section 4.2, items 1 and 2, and item 4's "not judged"; section
-5.5, the paragraphs on a module that nothing can call into; trials 10 and 13; the judge's T5, T6.
-Review Focus 2 and 3.
+Spec: sections 3, 4.1 and 6.2, whole (the internal test, and `-root`); section 4.2, items 1 and 2,
+and item 4's "not judged"; section 5.5, the paragraphs on a module that nothing can call into;
+trials 10 and 13; the judge's T5, T6; the review's F1 and the fold-in's runs (section 10). Review
+Focus 2 and 3.
 
 **Files:**
 - Create: `deadexport/go.mod` (V1: `module github.com/nzneit/gofloor/deadexport`, `go 1.26.0`, the
@@ -27,8 +31,8 @@ Review Focus 2 and 3.
 - Create: `deadexport/main.go` (the package comment, `main`, `run`, `document`, `position`,
   `finding`)
 - Create: `deadexport/load.go` (`analysis`, `load`, `analysis.document`)
-- Create: `deadexport/candidates.go` (`candidate`, `analysis.candidates`, the names of test
-  functions)
+- Create: `deadexport/candidates.go` (`candidate`, `analysis.candidates`, `isInternal`, the names
+  of test functions)
 - Create: `deadexport/roots.go` (`analysis.roots`)
 - Test: `deadexport/module_test.go` (`writeModule`, `judge`, `targetEnv`, `found`)
 - Test: `deadexport/main_test.go`
@@ -45,11 +49,11 @@ Review Focus 2 and 3.
   writes nothing, has no telemetry, and starts only go/packages' go list.
 - Produces: `func run(dir string, env []string, args []string, stdout, stderr io.Writer) int`
   The whole program; main calls it with "", nil, the command line and the
-  standard streams. It reads -tags, each -api and the patterns (6.2), loads
-  them in dir ("" the working folder) with env (nil this process's), writes the
-  document to stdout and returns 0; 1 when the packages did not load or the
-  document could not be written, 2 for arguments it does not accept (V15),
-  each with the cause on stderr.
+  standard streams. It reads -tags, -root, each -api and the patterns (6.2),
+  loads them in dir ("" the working folder) with env (nil this process's),
+  writes the document to stdout and returns 0; 1 when the packages did not
+  load or the document could not be written, 2 for arguments it does not
+  accept, an empty -root among them (V15, V26); each with the cause on stderr.
 - Produces: `type document struct { Judged []position; Roots int; Findings []finding }`
   The document of 6.2, JSON names judged, roots and findings: each candidate's
   position, the number of distinct roots, and each candidate no root reaches;
@@ -60,11 +64,12 @@ Review Focus 2 and 3.
 - Produces: `type finding struct { position; Name string }`
   A candidate no root reaches: its position, and Name as 5.2 prints it, the
   function's name or Type.Method, without * or type parameters (V14).
-- Produces: `type analysis struct { prog *ssa.Program; initial []*packages.Package; module string; api map[string]bool }`
+- Produces: `type analysis struct { prog *ssa.Program; initial []*packages.Package; module, root string; api map[string]bool }`
   One load of one module for one tag set: its SSA program, built with generic
   functions instantiated; the packages the patterns named, test variants
-  included; the module's path; and the import paths that -api names.
-- Produces: `func load(dir string, env []string, tags string, api, patterns []string) (*analysis, error)`
+  included; the module's path and the root module's, from -root; and the
+  import paths that -api names.
+- Produces: `func load(dir string, env []string, tags, root string, api, patterns []string) (*analysis, error)`
   Loads patterns with their tests, syntax and types under tags, as deadcode
   -test does, and builds the SSA program. The error's lines are the load's,
   or each package error's, for stderr; one package error fails the load (6.2).
@@ -73,9 +78,14 @@ Review Focus 2 and 3.
   reaches it.
 - Produces: `func (a *analysis) candidates() []candidate`
   The functions 4.1 judges, each once by position: exported, of any receiver
-  (D6), declared in a package of the module under internal/ or named main and
-  not named by -api, outside testdata and generated files, and not a function
-  that go test runs by its name.
+  (D6), declared in a package of the module that isInternal finds internal or
+  that is named main, and not named by -api; outside testdata and generated
+  files; and not a function that go test runs by its name.
+- Produces: `func isInternal(path, module, root string) bool`
+  Reports whether path is internal by section 4.1's test: an element internal
+  of it counts when the path before that element is root or module, or begins
+  with one of them followed by "/"; an empty root or module matches nothing.
+  gofloor's scan of import blocks holds the same test (V27).
 - Produces: `func (a *analysis) roots() []*ssa.Function`
   The roots of 4.2 for this tag set, each once: in this task each main
   package's init and main, test mains included (items 1, 2); task 4 adds
@@ -88,8 +98,9 @@ Review Focus 2 and 3.
   Writes files, by slash path, into a new t.TempDir() and returns the folder;
   adds a go.mod of "module example.com/m" and "go 1.26.0" unless files hold one.
 - Produces: `func judge(t *testing.T, dir string, flags ...string) document`
-  Runs run in dir with targetEnv(), flags and "./...", and gives the document
-  it printed; fails t unless it exits 0 and prints exactly one document.
+  Runs run in dir with targetEnv(), -root=example.com/m unless flags give a
+  -root, flags and "./...", and gives the document it printed; fails t unless
+  it exits 0 and prints exactly one document.
 - Produces: `func targetEnv() []string`
   This process's environment with GOOS=linux, GOARCH=amd64, GOAMD64=v1,
   CGO_ENABLED=0, GOFLAGS=-buildvcs=false, GOWORK=off and GOPROXY=off, as gofloor
@@ -103,7 +114,7 @@ Review Focus 2 and 3.
 | Item | Disposition | Reason | Test |
 | --- | --- | --- | --- |
 | the packages do not load, or one has an error | expose | gofloor shows the lines and reads exit 1 as a run that could not run (6.2) | `TestAModuleThatDoesNotCompileExitsOne` |
-| an argument it does not accept | expose | exit 2, which gofloor reads the same way (V15) | `TestAnUnknownFlagExitsTwo` |
+| an argument it does not accept, a missing or empty `-root` among them | expose | exit 2, which gofloor reads the same way (V15, V26) | `TestAnUnknownFlagExitsTwo` |
 | the document cannot be written to standard output | expose | exit 1 with the cause on stderr, which gofloor reads as a run that could not run (V15) | `TestAFailedWriteExitsOne` |
 | no root in the set | define-out | not an error: every candidate is a finding and `roots` is 0 (5.5) | `TestNoRootMakesEveryCandidateAFinding` |
 
@@ -114,7 +125,7 @@ passes gofloor's floor from this commit. Its tests: trial 13's module gives exac
 `internal/greet/greet.go:11:6 Farewell`, `judged` at 5:6 and 11:6, and a positive `roots`; trial 10's
 benchmark, fuzz test and example with an `// Output:` line call, an example with none does not, so the
 function it calls is a finding and the example is no candidate; `TestMain` and an example with
-`// Unordered output:` call (section 15 lists both as not run); `Test_x` is a test's name and
+`// Unordered output:` call (section 4.2, item 2: Run, the review of 2026-12-12); `Test_x` is a test's name and
 `Testing` is a candidate (section 4.1); an exported function of a `main` package is judged, and so
 is a name `go test` runs outside a test file (`TestAnExportedFunctionOfAMainPackageIsJudged`); an exported method of an unexported type that nothing calls,
 and the judge's T6 function called only by such a method, are both findings (D6); a function in a generated
@@ -122,7 +133,11 @@ file and one in a `testdata` package that a test imports are no candidates; a pa
 names has no candidate; a dead method of a generic type used through two instances is one finding,
 `List.Push` (`TestADeadMethodOfAGenericTypeIsOneFinding`, Review Focus 2); an external test package's helper that no test calls is a finding and
 the one a test calls is not (`TestHelpersOfAnExternalTestPackage`, Review Focus 3); a function after a `//line` comment is found at the
-file's own line; the document's JSON names, order and empty lists; and each row of the table above.
+file's own line; the document's JSON names, order and empty lists; section 4.1's internal test,
+V27's table (`TestTheInternalTest`), and the root's say on an element `internal` in the module's own
+path: the module `corp.example/internal/billing` judges nothing with `-root` its own path, and
+reports `Client.Refund` with `-root=corp.example` (`TestTheRootDecidesAnElementInternalInTheModulesPath`;
+T11); and each row of the table above.
 
 - [ ] **Step 1: Write `go.mod`, the test helpers and the failing tests**
 
@@ -151,8 +166,10 @@ given as main: `<statements>` imports what they name and is `func main() { <stat
 positions below follow from the rule. On these modules the prototype, with the file's own positions
 (V8), printed each finding below and no other, but `ExampleByBare` in `runs`, which 4.1 does not
 judge, and nothing in `bare`, which has no root; a module of its own with a program held its `//line`
-case (run on 2026-12-11). The names `go test` runs, the case with no root and the document are
-expected, not run.
+case (run on 2026-12-11). On `billing`, a copy of the prototype that applies section 4.1's test from
+`-root` printed both of its test's answers (T11). The names `go test` runs, the case with no root and the document are
+expected, not run; that `TestMain` and an example with `// Unordered output:` are roots was run by
+the review of 2026-12-12 with the prototype.
 
 | Module | Files |
 | --- | --- |
@@ -165,6 +182,7 @@ expected, not run.
 | `ext` (T7) | main: `_ = greet.Hello()`; `internal/greet/greet.go`: `func Hello() string`; `internal/greet/greet_test.go`, `package greet_test`, importing `testing` and `internal/greet`: `func Want() string`, `func Unused() string`, `func TestHello(t *testing.T) { _ = greet.Hello() + Want() }` |
 | `broken` | `internal/x/x.go`: `func F() int { return missing() }` |
 | `mainpkg` | `cmd/app/main.go`, `package main`: `func main() { Used() }`, `func Used() {}`, `func Unused() {}`, `func TestLike() {}` |
+| `billing` (the review's F1; T11) | `go.mod`: `module corp.example/internal/billing`, `go 1.26.0`; `client/client.go`: `type Client struct{}`, `func New() *Client`, `func (c *Client) Charge(cents int) int`, `func (c *Client) Refund(cents int) int`; `cmd/billingd/main.go`, `package main`, importing `corp.example/internal/billing/client`: `func main() { _ = client.New().Charge(1) }` |
 
 The tests. "Found" is `found(d, dir)` by `slices.Equal`; `<g>` is
 `filepath.Join(dir, "internal", "greet", "greet.go")`:
@@ -184,8 +202,10 @@ The tests. "Found" is `found(d, dir)` by `slices.Equal`; `<g>` is
 | `TestAFunctionAfterALineCommentIsFoundAtItsOwnLine` (`main_test.go`) | `bare` | `d.Judged[0]` is `{filepath.Join(dir, "internal", "a", "a.go"), 3, 6}`, not `other.go`'s line 100 |
 | `TestTheDocumentsNamesOrderAndEmptyLists` (`main_test.go`) | `bare`; `skip` | on `bare`'s standard output, decoded into maps, the keys are exactly `findings`, `judged`, `roots`; of a judged entry `col`, `file`, `line`; of a finding those and `name`; `a.go` is judged before `b.go`; `skip`'s output holds `"judged":[]` and `"findings":[]` |
 | `TestAModuleThatDoesNotCompileExitsOne` (`main_test.go`) | `broken`, by `run` | exit 1; standard output empty; standard error holds `x.go:2:23: undefined: missing` (the prototype's line after the file's path: run on 2026-12-11) |
-| `TestAnUnknownFlagExitsTwo` (`main_test.go`) | `run` in `t.TempDir()`, with `-nope ./...`, then with `-tags=` alone | exit 2 each; standard output empty, standard error not |
+| `TestAnUnknownFlagExitsTwo` (`main_test.go`) | `run` in `t.TempDir()`, with `-nope -root=example.com/m ./...`, then with `-tags= -root=example.com/m` alone, then with `-tags= ./...` | exit 2 each; standard output empty, standard error not; the third's standard error holds `deadexport: no root module path (-root)` |
 | `TestAFailedWriteExitsOne` (`main_test.go`) | `bare`, by `run`, its standard output an `*os.File` closed before the call | exit 1; standard error holds `file already closed` |
+| `TestTheInternalTest` (`candidates_test.go`) | none: `isInternal` on each row of V27's table | each row's answer |
+| `TestTheRootDecidesAnElementInternalInTheModulesPath` (`candidates_test.go`) | `billing`, `-root=corp.example/internal/billing`; then `-root=corp.example` | first no finding and `len(d.Judged) == 0`: the element stands above the root module, so `client` is API (section 4.1); then found `client/client.go:5:18 Client.Refund` and `len(d.Judged) == 3` |
 
 - [ ] **Step 2: Run the tests to see them fail**
 
@@ -204,21 +224,23 @@ is `os.Exit(run("", nil, os.Args[1:], os.Stdout, os.Stderr))`;
 `type position struct { File string; Line, Col int }` and `type finding struct { position; Name string }`,
 each with its interface comment; JSON tags `judged`, `roots`, `findings`, `file`, `line`, `col`,
 `name`, the embedded `position` untagged, so that its fields are promoted. `run`, in this
-order: a `flag.FlagSet` named `deadexport`, `flag.ContinueOnError`, output `stderr`, with `-tags` (a
-string) and `-api` (`FlagSet.Func`, appending each value); a parse error, or no pattern after the
+order: a `flag.FlagSet` named `deadexport`, `flag.ContinueOnError`, output `stderr`, with `-tags` and
+`-root` (strings) and `-api` (`FlagSet.Func`, appending each value); a parse error, an empty `-root`
+(`deadexport: no root module path (-root)`), or no pattern after the
 flags (`deadexport: no package pattern`), returns 2; `load`'s error, its text and a line break, 1; the
 error of `json.NewEncoder(stdout).Encode(a.document())`, `deadexport: <error>`, 1 (the error table's write row);
 else 0. Writes to `stderr` are `_, _ = io.WriteString(...)`, as `internal/report` writes: `errcheck`
 refuses an unchecked `fmt.Fprintln` to an `io.Writer`.
 
-`load.go`: `type analysis struct { prog *ssa.Program; initial []*packages.Package; module string; api map[string]bool }`,
-`func load(dir string, env []string, tags string, api, patterns []string) (*analysis, error)` and
+`load.go`: `type analysis struct { prog *ssa.Program; initial []*packages.Package; module, root string; api map[string]bool }`,
+`func load(dir string, env []string, tags, root string, api, patterns []string) (*analysis, error)` and
 `func (a *analysis) document() document`, each with its interface comment, and
 `func (a *analysis) at(p token.Pos) position`, "at gives the file's own place of p, whatever a //line
 comment says (V8).", from `a.prog.Fset.PositionFor(p, false)`. `load`: `packages.Load` with
 `Config{Mode: packages.LoadAllSyntax | packages.NeedModule, Tests: true, Dir: dir, Env: env, BuildFlags: []string{"-tags=" + tags}}`;
 its error as it is; then the `Error()` of each error of each package (`packages.Visit`), one to a
-line, in one `errors.New`; `module`, the `Module.Path` of the first package that has one; then
+line, in one `errors.New`; `module`, the `Module.Path` of the first package that has one; `root`,
+as given; then
 `ssautil.AllPackages(initial, ssa.InstantiateGenerics)` and `prog.Build()`, as deadcode builds.
 `document`:
 
@@ -233,8 +255,9 @@ line, in one `errors.New`; `module`, the `Module.Path` of the first package that
 
 - [ ] **Step 4: Write `candidates.go` and `roots.go`**
 
-`type candidate struct { fn *ssa.Function; finding }` and `func (a *analysis) candidates() []candidate`,
-each with its interface comment, and two functions:
+`type candidate struct { fn *ssa.Function; finding }`, `func (a *analysis) candidates() []candidate`
+and `func isInternal(path, module, root string) bool`, each with its interface comment, and two
+functions:
 - `func runByGoTest(name string) bool`: "runByGoTest reports whether go test runs a function of a test
   file named name by that name: TestMain, or Test, Benchmark, Fuzz or Example alone or followed by a
   rune that is not a lower-case letter (4.1)."
@@ -243,8 +266,8 @@ each with its interface comment, and two functions:
   pointer dropped, `types.Unalias`, the `*types.Named`'s `Obj().Name()`.
 
 `candidates` visits `a.initial` and their imports (`packages.Visit`) and keeps, tested in this order:
-a package whose `Module.Path` is `a.module`, whose path has an element `internal` or whose name is
-`main`, and that `a.api` does not hold; a file that `ast.IsGenerated` does not mark, whose path from
+a package whose `Module.Path` is `a.module`, for which `isInternal(p.PkgPath, a.module, a.root)` holds
+or whose name is `main`, and that `a.api` does not hold; a file that `ast.IsGenerated` does not mark, whose path from
 `p.Module.Dir`, by `filepath.Rel` and then `filepath.ToSlash`, has no element `testdata`. This keeps
 judging a repository below a folder named `testdata`, and it holds on Windows, where both paths use
 backslashes. Keep a file that `Rel` places outside that folder, such as the test main that go test
@@ -263,11 +286,11 @@ Run, in `deadexport/`: `go mod tidy`, then `go test -race ./...` and
 `env GOTOOLCHAIN=go1.26.0 go test ./...`.
 Expected: `go.mod` unchanged; `go.sum` the prototype's eight lines, `go-cmp v0.6.0`, x/mod, x/sync
 and x/tools (run on 2026-12-11); `ok  	github.com/nzneit/gofloor/deadexport` from both runs; with
-`-v`, fifteen tests `PASS`.
+`-v`, seventeen tests `PASS`.
 
 - [ ] **Step 6: Run the gate**
 
-Global Constraints, "The gate", forms 1 to 4, which pass only on a branch that holds P1's change. The copy's
+Global Constraints, "The gate", forms 1 to 4 (P1 is merged, so they pass on the branch). The copy's
 command waits for task 6. Particular to this task: form 1 also tidies `deadexport/`, and
 `git status --short` shows `?? deadexport/` as the task's only line (in tasks 4 and 5, its files
 under `deadexport/`); form 2 gains the block headed `deadexport` alone
@@ -287,9 +310,12 @@ a blank line, `## Error surface`, the table above, and
 
 ### Task 4: The program: the exported API and the packages other modules import
 
-Spec: section 4.2, item 3, whole (the closed list of hand-out paths, the narrow form) and item 4;
-D4, D15; trials 1, 2 and 5; the judge's T1 to T4; section 15's items on D4 and a generic type's
-methods.
+Spec: section 4.2, item 3, whole (the closed list of hand-out paths, the narrow form, as amended on
+2026-12-12: every exported type name of an API package, an alias included, counts as handed out with
+what it holds, a type argument of a generic type of this module counts as one of another module's
+does, and a method with type parameters is rooted through its generic function) and item 4; section
+3, RTA's skip of such a method; D4, D15; trials 1, 2 and 5; the judge's T1 to T4; the review's F2,
+F3 and F5 (section 10); section 15's items on D4 and a generic type's methods.
 
 **Files:**
 - Create: `deadexport/api.go` (`analysis.apiRoots`, `handOut`, `handOut.walk`)
@@ -300,10 +326,11 @@ methods.
 - Consumes: `analysis`, `analysis.roots`, `writeModule`, `judge`, `found` (task 3).
 - Produces: `func (a *analysis) apiRoots() []*ssa.Function`
   Items 3 and 4 of 4.2: for each package of the module, test variants left
-  out, that is neither main nor under internal/ unless -api names it, its init,
-  exported functions and its exported types' exported methods; then the
-  exported methods, by method set of the type and its pointer, of each named
-  type of the module that handOut finds the API hands out.
+  out, that is neither main nor internal by isInternal unless -api names it,
+  its init, exported functions and its exported types' exported methods; then
+  the exported methods, by method set of the type and its pointer, of each
+  named type of the module that handOut finds the API hands out. A method
+  with no method value, one with type parameters, is rooted by its Origin.
 - Produces: `type handOut struct { module string; out, in map[types.Type]bool; named []*types.Named }`
   The named types of the module whose values the API hands to a caller in
   another module, in the order first found, with the types already walked
@@ -311,8 +338,9 @@ methods.
 - Produces: `func (h *handOut) walk(t types.Type, out bool)`
   Adds each named type of the module whose values reach the caller through t:
   out is true where the caller receives a value of t, false where it supplies
-  one. It follows item 3's closed list; a type of which it cannot tell whether
-  it is handed out counts as handed out.
+  one. It follows item 3's closed list, a type argument of any generic type
+  among its paths; a type of which it cannot tell whether it is handed out
+  counts as handed out.
 
 **Delivers.** Task 4 delivers the API roots in the narrow form (D4). Its tests: trial 1's library, whose internal
 package the API reaches by a plain call, a method of an exported type, a generic function, a value
@@ -323,12 +351,19 @@ module of T1 to T3, a public package that hands out internal types by an exporte
 a method of a type that the API only accepts as a parameter is a finding (the narrow form); the
 methods of an exported generic type are roots; trial 2's root module with the nested module's
 import given as `-api` gives no finding, and without it the function that only the nested module
-calls; and a module with one public package and no exported function has a positive `roots`.
+calls; a module with one public package and no exported function has a positive `roots`; the
+review's module, a `*Report` and an `Event` that the caller supplies and the module's own
+`Handle[T]` that a generic function reads, each holding an internal type, gives exactly `Dead` (D4 as
+amended; T10); and an internal generic type that a generic function returns with the caller's type
+arguments, and a generic alias of one, give no finding (T10). The rule for a method with type
+parameters (V29) has no test here, since no test module can hold one (V21): task 9's fixture proves
+it (V28).
 
 - [ ] **Step 1: Write the failing tests in `deadexport/api_test.go`**
 
 Modules by task 3's rule; on them the prototype, with this task's walk (step 3), printed each finding
-the tests want and no other (run on 2026-12-11).
+the tests want and no other (run on 2026-12-11; `fill` and `instances` with the review's `dx5`, T10, `fill` with `k.Base` by
+reader D).
 
 | Module | Files |
 | --- | --- |
@@ -338,6 +373,8 @@ the tests want and no other (run on 2026-12-11).
 | `kinds` (each path of item 3's list) | `lib/lib.go`, importing `internal/k`: `type Alias = k.ByAlias`, `type Box[T any] struct{}`, `type S struct { F k.ByField; g k.Unexported }`, `const Const k.ByConst = 1`, `var Var k.ByVar`, `func (Box[T]) Get() { k.ForBox() }`, `func Ptr() *k.ByPtr`, `func Slice() []k.BySlice`, `func Array() (a [1]k.ByArray)`, `func Map() map[k.ByKey]k.ByElem`, `func Chan() chan k.ByChan`, `func Callback(f func(k.ByCallback)) {}`, `func Result() interface{ M() k.ByResult }`, `func Supply(i interface{ M(k.BySupplied) }) {}`, `func Gen[T k.ByConstraint \| int](v T) T`, `func Accept(k.Accepted) {}`, `func Instance() k.ByInstance[int]`, `type Handler func(k.ByHandler)`, `func Register(h Handler) {}`; `internal/k/k.go`: for each `X` of `ByAlias`, `ByField`, `Unexported`, `ByConst`, `ByVar`, `ByPtr`, `BySlice`, `ByArray`, `ByKey`, `ByElem`, `ByChan`, `ByCallback`, `ByResult`, `BySupplied`, `ByConstraint`, `Accepted`, `ByInstance` and `ByHandler`, in that order from line 2, the one line `type X struct{}; func (X) Get() {}`, but `type ByConst int; func (ByConst) Get() {}` and `type ByInstance[T any] struct{}; func (ByInstance[T]) Get() {}`; then `func ForBox() {}` |
 | `nested` (trial 2) | main: `used.F()`; `internal/used/used.go`: `func F() {}`; `internal/shared/shared.go`, importing `internal/deep`: `func Helper() { deep.Used() }`, which only the nested module calls, its import given as `-api`; `internal/deep/deep.go`: `func Used() {}` |
 | `noexport` | `lib/lib.go`: `package lib` alone; `internal/a/a.go`: `func Dead() {}` |
+| `fill` (the review's F3; T10) | `lib/lib.go`, importing `internal/k`: `type Report struct{ Level k.ByOutParam; k.Base }`, `func Fill(r *Report) {}`, `type Event struct{ Item k.ByChanParam }`, `func Watch(ch chan<- Event) {}`, `type Handle[T any] struct{ v T }`, `func Value[T any](h Handle[T]) T { return h.v }`, `func Level() Handle[k.ByOwnGeneric] { return Handle[k.ByOwnGeneric]{} }`; `internal/k/k.go`: for each `X` of `ByOutParam`, `ByChanParam` and `ByOwnGeneric`, in that order from line 2, `type X struct{}` and, on the next line, `func (X) Get() {}`; then `func Dead() {}`; then, from line 9, `type Base struct{ Deep ByPromoted }`, `type ByPromoted struct{}` and `func (ByPromoted) Get() {}` |
+| `instances` (the review's F5; T10) | `lib/lib.go`, importing `internal/k`: `type Set[T comparable] = k.Set[T]`, `func NewCache[K comparable, V any]() *k.Cache[K, V] { return &k.Cache[K, V]{} }`; `internal/k/k.go`: `type Set[T comparable] map[T]struct{}`, `func (s Set[T]) Has(v T) bool { _, ok := s[v]; return ok }`, `type Cache[K comparable, V any] struct{ m map[K]V }`, `func (c *Cache[K, V]) Get(k K) (V, bool) { v, ok := c.m[k]; return v, ok }` |
 
 | Test | Module, flags | Wants |
 | --- | --- | --- |
@@ -346,13 +383,16 @@ the tests want and no other (run on 2026-12-11).
 | `TestEachPathOfTheClosedList` | `kinds` | found `internal/k/k.go:4:45 Unexported.Get`, `internal/k/k.go:17:41 Accepted.Get`: `ForBox` lives, so an exported generic type's methods are roots |
 | `TestAnInternalPackageAnotherModuleImports` | `nested`; then with `-api=example.com/m/internal/shared` | found `internal/deep/deep.go:2:6 Used`, `internal/shared/shared.go:3:6 Helper`; then none, and `deep.go`'s `Used` and `used.go`'s `F` judged |
 | `TestAPublicPackageWithNoExportedFunctionIsARoot` | `noexport` | `d.Roots > 0`; found `internal/a/a.go:2:6 Dead` |
+| `TestTheHandOutPathsOfTheReview` | `fill` | found `internal/k/k.go:8:6 Dead`: each `Get` lives, through an exported type name that holds its type, through a field that `Report` promotes from `k.Base` and through a type argument of the module's own `Handle` (D4 as amended) |
+| `TestInstancesOfAnInternalGenericType` | `instances` | no finding, and `len(d.Judged) == 2`: `Set.Has` and `Cache.Get` live through the generic type's origin |
 
 - [ ] **Step 2: Run the tests to see them fail**
 
-Run, in `deadexport/`: `go test -run 'TestTheLibraryOfTrialOne|TestTheHandOutPathsOfTheJudge|TestEachPathOfTheClosedList|TestAnInternalPackageAnotherModuleImports|TestAPublicPackageWithNoExportedFunctionIsARoot' ./...`.
-Expected, not run: FAIL in all five, since the only roots are programs and tests: `lib` gives trial
-1's nine, every function of `internal/greet` but `ForTested`; `nested` with `-api` gives `Used`; and
-`noexport`'s `d.Roots` is 0.
+Run, in `deadexport/`: `go test -run 'TestTheLibraryOfTrialOne|TestTheHandOutPathsOf|TestEachPathOfTheClosedList|TestAnInternalPackageAnotherModuleImports|TestAPublicPackageWithNoExportedFunctionIsARoot|TestInstancesOfAnInternalGenericType' ./...`.
+Expected, not run: FAIL in all seven, since the only roots are programs and tests: `lib` gives trial
+1's nine, every function of `internal/greet` but `ForTested`; `nested` with `-api` gives `Used`;
+`noexport`'s `d.Roots` is 0; `fill`, with no root, gives its five functions, and `instances` its
+two.
 
 - [ ] **Step 3: Write `api.go`**
 
@@ -362,21 +402,25 @@ Expected, not run: FAIL in all five, since the only roots are programs and tests
 `func (h *handOut) namedType(n *types.Named, out bool)`, "namedType is walk's case of a named
 type: the first three rows of the table below.", which keeps each under 15 branches (it cannot
 be called `named`, the name of the field that holds the types found). `apiRoots`: each package of
-`a.initial` with `p.ID == p.PkgPath` (no test variant), of the module, not `main`, not under
-`internal/` unless `a.api` holds it, gives its `init` (`a.prog.Package(p.Types).Func("init")`), then
+`a.initial` with `p.ID == p.PkgPath` (no test variant), of the module, not `main`, not internal by
+`isInternal(p.PkgPath, a.module, a.root)` unless `a.api` holds it, gives its `init` (`a.prog.Package(p.Types).Func("init")`), then
 each exported object of `p.Types.Scope()`: a `*types.Func` is a root by `a.prog.FuncValue`, and its
-type is walked out; a `*types.TypeName`, `*types.Var` or `*types.Const`, its type walked out. Then
+type is walked out; a `*types.TypeName`, `*types.Var` or `*types.Const`, its type walked out, so that
+every exported type name, an alias included, counts as handed out with what it holds (D4). Then
 each of `h.named` that is no interface: a generic type, instances included (`TypeParams().Len() > 0`),
 roots each exported method of `n.Origin()` by `FuncValue`, since SSA gives no method value of a
 generic method set; any other, each exported selection of `a.prog.MethodSets.MethodSet` of `n` and of
-`types.NewPointer(n)`, by `a.prog.MethodValue`, nil skipped. A named type is of the module when its
+`types.NewPointer(n)`, by `a.prog.MethodValue`, or, where that is nil, as it is for a method with
+type parameters of its own, by `a.prog.FuncValue` of the `Origin()` of the selection's
+`*types.Func`, a nil result skipped (V29): a method promoted from an embedded instance of a generic
+type is an instance, whose own `FuncValue` is nil, and a nil root stops `rta.Analyze`. A named type is of the module when its
 package's path is `h.module` or begins with it and `/`. `walk` takes `types.Unalias(t)`, returns when
 that type is in `h.out` (out) or `h.in` (in), adds it there, then:
 
 | The type | What `walk` walks |
 | --- | --- |
-| named, of the module, out | appends it to `h.named`; each exported method's signature and the underlying type, out |
-| named, of the module, in | the underlying type, in: a function or interface the caller supplies is given values |
+| named, of the module, out | appends it to `h.named`; each type argument, out; each exported method's signature and the underlying type, out |
+| named, of the module, in | each type argument, out: a generic type of this module counts as another module's does (D4); the underlying type, in: a function or interface the caller supplies is given values |
 | named, of another module | each type argument, out, whatever `out` is |
 | pointer, slice, array, channel; map | the element, as `out`; a map's key and element, as `out` |
 | signature | each parameter, the other way; each result, as `out` |
@@ -387,6 +431,9 @@ that type is in `h.out` (out) or `h.in` (in), adds it there, then:
 
 On `kinds` the prototype reported `ByConstraint.Get`, `ByInstance.Get` and `ByHandler.Get` (run on
 2026-12-11): it had no type-parameter row, took an instance's methods, and walked `in` interfaces only.
+On `fill` it reported `ByOwnGeneric.Get`, and on `instances` `Set.Has` and `Cache.Get` (T10): it
+walked no type argument of the module's own generic types, and rooted an instance's method objects,
+which have no function.
 
 - [ ] **Step 4: Add the call in `roots.go`**
 
@@ -395,7 +442,7 @@ On `kinds` the prototype reported `ByConstraint.Get`, `ByInstance.Get` and `ByHa
 - [ ] **Step 5: Run the tests to see them pass**
 
 Run, in `deadexport/`: `go test -race ./...` and `env GOTOOLCHAIN=go1.26.0 go test ./...`.
-Expected: `ok  	github.com/nzneit/gofloor/deadexport` from both; with `-v`, twenty tests `PASS`.
+Expected: `ok  	github.com/nzneit/gofloor/deadexport` from both; with `-v`, twenty-four tests `PASS`.
 
 - [ ] **Step 6: Run the gate**
 
@@ -442,7 +489,8 @@ pull-only form, and one called only from an amd64 assembly file, both as `·Name
 host); a method needed only for an interface, the type converted to it in live code, gives none,
 and converted only in a dead function gives the method; a method needed only by `var _ I = T{}` is a
 finding; a method called through `reflect.Value.MethodByName`, a function through
-`reflect.Value.Call`, and a method of a type used only through an interface give none.
+`reflect.Value.Call`, and a method of a type used only through an interface give none. The table's
+row of a method with type parameters is task 9's fixture (V28).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -490,7 +538,7 @@ it finds a function by path and name in the scope of a package of the module wit
 - [ ] **Step 5: Run the tests to see them pass**
 
 Run, in `deadexport/`: `go test -race ./...` and `env GOTOOLCHAIN=go1.26.0 go test ./...`.
-Expected: `ok  	github.com/nzneit/gofloor/deadexport` from both; with `-v`, twenty-two tests `PASS`.
+Expected: `ok  	github.com/nzneit/gofloor/deadexport` from both; with `-v`, twenty-six tests `PASS`.
 
 - [ ] **Step 6: Run the gate**
 

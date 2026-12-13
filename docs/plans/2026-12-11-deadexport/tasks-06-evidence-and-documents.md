@@ -171,11 +171,12 @@ git -c user.name=nzneit -c user.email=9066661+nzneit@users.noreply.github.com co
 
 ### Task 11: The README and the 0.1 design's places
 
-Spec: section 9, whole, and its last paragraph's list; the crap plan's V31 for the form of the 0.1
+Spec: section 9, whole, and its last paragraph's list; D4 and D6, as the maintainer amended and
+ruled them on 2026-12-12; the crap plan's V31 for the form of the 0.1
 design's edits (a dated paragraph at the end of its section 2 amends a point; the point's own words
-stay). Task 11 starts only after the commit that records the spec's approval (README, Global
-Constraints, "Commits"). While the spec's Status paragraph still says that the spec as a whole waits
-for the maintainer's approval, stop and report.
+stay). The spec's approval is recorded, done: commit `56339b6` gives "Status: approved by the
+maintainer on 2026-12-12." (README, Global Constraints, "Commits"), so task 11 waits for task 10
+alone.
 
 **Files:**
 - Modify: `README.md` ("eight checks"; `deadexport` in the table after `lint`, with one sentence on
@@ -194,8 +195,12 @@ release its number (section 8), and otherwise the task's report says they wait f
 4.1, 4.2, 4.4; section 5 (eight checks, the table's row after `lint`, rules 2, 3, 5 and 10, and a
 new rule that states sections 4.2 and 4.3); section 7 (an example line, rules 1, 5, 6 and 8);
 section 8 (the part `tools`, mechanics 1, 2 and 3, "Where gofloor writes"); sections 9.1, 9.2, 9.4
-and 9.6; section 12; section 15. Each edit says what section 9 says and cites the deadexport design
-by section. No test reads these files; the gate's `go tool floor check` and a read of each place
+(each job also builds the program; the fixture with methods that have type parameters names
+`go 1.27.0` and every job holds it under go1.27.4) and 9.6; section 12; section 14, point 22 (the
+program is built with the same settings as the two tools); section 15. Each edit says what section 9 says and cites the deadexport design
+by section. The README names none of section 4.6's limits, those of 2026-12-12 among them: section
+9's list of the README's changes holds none, and the 0.1 design's paragraph cites the deadexport
+design, where they stand. No test reads these files; the gate's `go tool floor check` and a read of each place
 against section 9's list prove the task, and the task's report lists each place with its line.
 
 - [ ] **Step 1: The README**
@@ -214,15 +219,22 @@ In `docs/specs/2026-11-18-gofloor-design.md`, each place of section 9's list as 
 "the deadexport design" by section as the crap design's edits cite theirs. Section 2, before "A
 limit stated plainly": "On <the day> the check `deadexport` was built, as
 `docs/specs/2026-12-09-dead-exports-design.md` designs it (called the deadexport design here), which
-the maintainer approved on <the day the spec's Status paragraph gives>.", then a sentence for each of D1 to D15, the maintainer's
-word as its row gives it. Section 5's row verifies what the README's says and runs "gofloor's
+the maintainer approved on 2026-12-12.", then a sentence for each of D1 to D15, the maintainer's
+word as its row gives it: D4's with its amendment of 2026-12-12 (every exported type name of an API
+package, and a type argument of a generic type of the module, count as handed out), and D6's with
+"under `internal/`" read as the internal test of the deadexport design's section 4.1, as the
+maintainer ruled on 2026-12-12. Section 5's row verifies what the README's says and runs "gofloor's
 analysis program, once for each tag set"; its new rule 15, "**`deadexport` counts what reaches a
 function.**", states sections 4.2 and 4.3. Section 7's examples gain a line after `lint`: rollproof's
 root `deadexport` line as task 10's report gives it (its outcome and note from
 `TestEvidenceDeadExport`, its time the median from `TestEvidenceTimes`; with no report at hand,
 rerun task 10's step 7 command for rollproof), then twice `deadexport        ok      0.8 s   2 functions judged`. The counts
 read "Eight checks" (5), "the eight checks" (8, mechanic 3), "the seven checks that are not lint
-rules" (7, rule 5; 9.2). Point 15 and section 13.3 change only once the release is numbered. Rule 1's
+rules" (7, rule 5; 9.2). Section 9.4 and section 14, point 22, as section 9 words them: each job
+also builds the program; "Each fixture's `go` line names the older supported release" gains its
+exception, `testdata/fixtures/deadexport-generic-methods`, which names `go 1.27.0` and which every
+job holds under the 1.27 toolchain of the matrix (the deadexport design, section 7.3; task 9); and
+the program is built with the same settings as the two tools. Point 15 and section 13.3 change only once the release is numbered. Rule 1's
 sentence on the `deadexport` line states its time as V25 has it, not as section 5.1's last sentence
 does.
 

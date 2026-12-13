@@ -1,16 +1,22 @@
 # Task 9: the fixtures of section 7.3 on gofloor's side
 
-Read `README.md` first. Spec: section 7.3, whole; sections 4.3 (tag sets), 4.4 (the target), 4.5
-(the builds the floor does not make), 5.1 (the note), 5.3 (suppressions), 5.5 (outcomes, and a module
-that nothing can call into); D2, D5, D7, D8, D12; trials 3 and 9; the judge's T7, T8 and T9.
-Choices V7, V13, V17. Review Focus 4.
+Read `README.md` first. Spec: section 7.3, whole, with its paragraph on the fixture with methods
+that have type parameters; sections 3 and 4.2, item 3 (such a method rooted through its generic
+function), 4.3 (tag sets), 4.4 (the target), 4.5
+(the builds the floor does not make, and the row of such a method), 4.6 (its limit), 5.1 (the note),
+5.3 (suppressions), 5.5 (outcomes, and a module
+that nothing can call into); D2, D5, D7, D8, D12; trials 3 and 9; the judge's T7, T8 and T9; the
+review's F2 and the fold-in's runs (section 10). Choices V7, V13, V17, V22, V28, V29. Review Focus 4.
 
 The fixtures of section 7.3 that one tag set's analysis decides are tests of the program's module
 (tasks 3 to 5; V17); this task holds the rest. Each fixture is a module under `testdata/fixtures/`
-with a `go.mod` of `go 1.26.0` and no dependency. Each test copies its fixture with
+with a `go.mod` of `go 1.26.0` and no dependency, but `deadexport-generic-methods`, whose `go.mod`
+names `go 1.27.0` (V28). Each test copies its fixture with
 `floortest.Fixture`, runs it with `runFloor`, the embedded ledger and `floortest.Env`, by
 `check deadexport` unless the bullet below names another command, and asserts one outcome for every
-job, since the analysis is the target's on every host (section 4.4). Every count is exact, so that a
+job, since the analysis is the target's on every host (section 4.4); the test of
+`deadexport-generic-methods` runs it under go1.27.4 on every proofs job, with `ToolProxy`'s environment,
+and skips where the module cache holds no go1.27.4 (V28). Every count is exact, so that a
 check that finds too much fails (section 7.3).
 
 ### Task 9: The fixtures of section 7.3
@@ -19,7 +25,7 @@ Spec: the bullets of section 7.3 on: a module whose only program is for Windows;
 one tag whose only caller is behind another; a dead function of 5 branches beside `crap`; the tag
 sets of trial 3; a caller in a file for another system, in a file that imports `"C"`, and in a
 generator behind `//go:build ignore`; a module of internal packages alone; the suppressions that
-silence nothing, and one with no reason; a module whose build fails.
+silence nothing, and one with no reason; a module whose build fails; methods with type parameters.
 
 **Files:**
 - Create: `testdata/fixtures/deadexport-windows-only/` (the judge's T7: `internal/svc` with `Start`
@@ -36,13 +42,18 @@ silence nothing, and one with no reason; a module whose build fails.
   at a line with no function, one at a function only some tag sets report, one with no reason at a
   dead function, and a dead function whose signature spans three lines, with a suppression at the end
   of its name's line and one at the end of its opening brace's line)
+- Create: `testdata/fixtures/deadexport-generic-methods/` (section 7.3; V28: `go 1.27.0`; a public
+  type's method with type parameters, the only caller of an internal function; an internal type
+  handed out with such a method; such a method of a type that the program converts to an interface;
+  a method with type parameters that a handed-out type promotes from an embedded `Gen[int]`; a
+  function that nothing calls)
 - Test: `cmd/floor/deadexport_rule_test.go`
 
 **Interfaces:**
 - Consumes: `runFloor`, `lastLine`, `ranAndPassed` (`run_test.go`, `proofs_test.go`); `lineOf`
   (`proofs_test.go`); `lineReads`, `filePos`, `crapGroup` (`crap_rule_test.go`); `sectionOf`
-  (`crap_scope_test.go`); `floortest.Fixture`, `floortest.Env`; the row `deadexport` and its fixed
-  texts (task 8).
+  (`crap_scope_test.go`); `builtTools` (`main_test.go`); `floortest.Fixture`, `floortest.Env`,
+  `floortest.ToolProxy`; the row `deadexport` and its fixed texts (task 8).
 - Produces: `func deadexportGroup(findings ...string) string`
   The group of the row deadexport as report prints it: its heading with the
   number of findings, the row's reason and fix, then one line for each finding,
@@ -50,9 +61,14 @@ silence nothing, and one with no reason; a module whose build fails.
 - Produces: `func suppressAt(t *testing.T, dir, file string, lines ...int)`
   Appends " //nolint:deadexport // kept for a build this floor does not make"
   to each given line of file, a slash path in dir, in the copy the test owns.
+- Produces: `const genericMethodsToolchain = "go1.27.4"`
+  The 1.27 toolchain of the proofs' matrix, which every proofs job holds in
+  its module cache: the release that deadexport-generic-methods, whose
+  methods have type parameters, runs under on every proofs job (7.3; V28).
+  It moves with the matrix, as crapReleases does.
 
 **Delivers.** Task 9 delivers section 7.3's fixtures that need gofloor's side, each a test in
-`deadexport_rule_test.go` that calls `t.Parallel()` first. `deadexport-windows-only` exits 1 with
+`deadexport_rule_test.go` that calls `t.Parallel()` first, but the one under go1.27.4 (V28). `deadexport-windows-only` exits 1 with
 `Start` and `Stop` and the note `2 findings; 2 functions judged; no program, test or API that this
 floor builds calls into this module (1 file not compiled for linux/amd64)`;
 `deadexport-internal-only` fails with each of its functions and the same clause without a count of
@@ -67,12 +83,16 @@ at the opening brace's line, while its function, found at its name's line, is si
 suppression there (`TestADeadexportSuppressionOnASignatureOfSeveralLines`), and the suppression
 with no reason silences its function while `lint` reports that it gives no reason; and the
 existing `build-compile`, by `check deadexport`, reads `deadexport` `not run` with the note
-`the build failed`. The task's report gives the wall time of `go test -count=1 ./cmd/floor` before and after
+`the build failed`; and `deadexport-generic-methods`, under go1.27.4, exits 1 with exactly `Dead`
+and the method with type parameters of the type converted to an interface, while the function that
+only a public method with type parameters calls, such a method of an internal type the API hands
+out, and such a method that a handed-out type promotes from an embedded `Gen[int]`, are not findings
+(section 7.3; V28, V29). The task's report gives the wall time of `go test -count=1 ./cmd/floor` before and after
 it, against the proofs' limit of fifteen minutes for a package's tests (Not tried).
 
 **Before starting.** Every count, position and note below was read from the fixtures as step 3
 gives them, each `go.mod` given `toolchain go1.27.4` as `floortest.Fixture` gives it (run on
-2026-12-11; on a branch that holds P1's change, `Fixture` gives `toolchain go1.27.5`, and no count,
+2026-12-11; under gofloor's `toolchain` line since P1, `Fixture` gives `toolchain go1.27.5`, and no count,
 position or note below depends on it): the judge's build of the prototype (`dx2 -roots=public -fix -anyrecv -link
 -tags=<set> ./...`, `CGO_ENABLED=0`, once per set) printed each position below, and section 4.3's
 form over its sets keeps exactly the findings below; today's floor (`8995ba6`) read `build ok` with
@@ -81,7 +101,10 @@ form over its sets keeps exactly the findings below; today's floor (`8995ba6`) r
 `deadexport-windows-only` and `deadexport-other-builds`; its `check lint` on `deadexport-suppress`
 found only the six comments, at 5:17, 8:36, 11:31, 14:34, 17:14 and 19:9, as naming no rule (task 8
 makes `deadexport` one); its `check crap` on `deadexport-crap` gave `1 finding; 3 functions judged`
-and Grade's message below. Not run: the check `deadexport` itself.
+and Grade's message below. `deadexport-generic-methods`'s positions, its two findings and its
+`build ok` under gofloor built by go1.26.7 are T9's, the extension by `Gen`, `Pick` and `Outer`
+included (Run, 2026-12-12, with the review's `dx4` and `dx5` under go1.27.4, and by reader D); its count of judged functions is derived. Not run: the check `deadexport`
+itself.
 
 - [ ] **Step 1: Time the suite, then write the failing tests**
 
@@ -103,6 +126,12 @@ const (
 	unusedDeadexport = "    %s  directive `//nolint:deadexport // %s` is unused for linter \"deadexport\"\n"
 	deadNoReason     = "  suppression `//nolint:deadexport` gives no reason; the one form is //nolint:<rule> // <reason>, at the end of the line it is for\n"
 )
+
+// genericMethodsToolchain is the 1.27 toolchain of the proofs' matrix, which every proofs job holds
+// in its module cache: the release that deadexport-generic-methods, whose methods have type
+// parameters, runs under on every proofs job (7.3; V28). It moves with the matrix, as crapReleases
+// does.
+const genericMethodsToolchain = "go1.27.4"
 ```
 
 `suppressAt` calls `t.Helper()` first, splits the file at `"\n"`, appends the text to each numbered
@@ -128,6 +157,15 @@ group of" is `strings.Contains(out, "\n\ndeadexport"+deadexportGroup(...))`; `s`
 | `TestDeadexportSuppressionsThatSilenceNothing` | `deadexport-suppress`; `check lint deadexport` | 1, `FAIL`, `"4 findings; 4 functions judged"` | `sectionOf(t, out, "deadexport")` holds `"\n  nolintlint (4): "` and `"\n"+U(s, 5, 17, "no function stands at this line")+U(s, 8, 36, "the program calls it")+U(s, 11, 31, "only one tag set reports it")+U(s, 19, 9, "at the opening brace, not at the name")`, and no `"\n  deadexport ("`; `lineReads(lineOf(out, "lint"), "lint", "FAIL", "1 finding")`; `sectionOf(t, out, "lint")` holds `"\n    "+filePos(s, 14, 34)+deadNoReason`; `"\nSuppressions in this repo: 6\n  deadexport 6\n"`; `"\nResult: FAIL (lint, deadexport)\n"`; neither `"NoReason"+isDead` nor `"Spread"+isDead` |
 | `TestADeadexportSuppressionOnASignatureOfSeveralLines` (Review Focus 4) | `deadexport-suppress`; `check deadexport`, then again after ` //nolint:deadexport // kept for a build this floor does not make` is cut from `s` (`os.ReadFile`, `strings.Replace` once, `os.WriteFile`) | 1, `FAIL`, `"4 findings; 4 functions judged"`; then 1, `FAIL`, `"5 findings; 4 functions judged"` | both runs: `U(s, 19, 9, "at the opening brace, not at the name")`; the first: no `"Spread"+isDead`; the second: the group of `F(s, 17, "Spread")` |
 | `TestDeadexportIsNotRunWhenTheBuildFails` | `build-compile`; `check deadexport` | 1, `not run`, `"the build failed"` | none |
+| `TestDeadexportMethodsWithTypeParameters` (V28) | `deadexport-generic-methods`; `check deadexport`, as V28 runs it | 1, `FAIL`, `"2 findings; 5 functions judged"` (derived) | the group of `filePos("internal/k/k.go", 17, 14)+"  Shown.Never"+isDead`, `F("internal/k/k.go", 20, "Dead")`; `ranAndPassed(out, "build")`; `" · go1.27.4 · "` in the header; neither `"OnlyByGet"+isDead`, nor `"Box.Map"+isDead`, nor `"Gen.Pick"+isDead` (V29) |
+
+`TestDeadexportMethodsWithTypeParameters` does not call `t.Parallel()`: it calls `builtTools(t)`,
+then `t.Setenv("FLOOR_TEST_TOOLCHAIN", genericMethodsToolchain)`, before `floortest.Fixture`, and
+runs with `floortest.Env(t, floortest.ToolProxy(t)...)` in place of `floortest.Env(t)` (V28). Its
+comment says why, in one sentence each: `builtTools` first, so that the suite's one build of the
+tools is the toolchain under test's; `t.Setenv`, so that the copy names go1.27.4 and go1.27.4 is
+first on the `PATH`; `ToolProxy`, so that the check can build the program under go1.27.4 where the
+suite built it under another release.
 
 - [ ] **Step 2: Run them to see them fail**
 
@@ -137,9 +175,10 @@ Expected: FAIL. Every test but `TestDeadexportIsNotRunWhenTheBuildFails` stops i
 `os.CopyFS` from a missing folder, under go1.27.4); that one passes, since task 8 already stops
 `deadexport` after a failed `build`.
 
-- [ ] **Step 3: Create the seven fixtures**
+- [ ] **Step 3: Create the eight fixtures**
 
-Each `go.mod` holds `module <module>`, an empty line and `go 1.26.0`. Each Go file holds, in order:
+Each `go.mod` holds `module <module>`, an empty line and `go 1.26.0`, but `go 1.27.0` in
+`deadexport-generic-methods` (V28). Each Go file holds, in order:
 its build line and an empty line, when the table gives one; a one-line package comment, in the first
 file listed for a package other than `main`; the package clause; an empty line and the import of
 the module's package it calls, when it calls one; then each function after an empty line, under a
@@ -154,6 +193,7 @@ one-line doc comment unless it is in package `main` or a test. The tests' positi
 | `deadexport-crap`, `example.com/deadexportcrap` (the judge's T9, without its test) | `internal/k/k.go`: `func Live(n int) int { return n + 1 }`, then `func Grade(n int) string` of four `if n > <90, 80, 70, 60> { return "<a, b, c, d>" }` and `return "f"`; `cmd/app/main.go`: `func main() { println(k.Live(1)) }` |
 | `deadexport-other-builds`, `example.com/otherbuilds` | `internal/work/work.go`: `Live`, `ForWindows`, `ForCgo`, `ForGenerator`, each `func <name>() int { return <1, 2, 3, 4> }`; at the root `main.go`: `func main() { println(work.Live()) }`; `main_windows.go`: `func init() { println(work.ForWindows()) }`; `cgo.go`, `import "C"` and an empty line before its other import: `func init() { println(work.ForCgo()) }`; `gen.go`, `//go:build ignore`: `func main() { println(work.ForGenerator()) }` |
 | `deadexport-suppress`, `example.com/deadexportsuppress` | `internal/s/s.go` below; `cmd/app/main.go`: `func main() { println(s.Called()) }`; `cmd/app/e2e.go`, `//go:build e2e`: `func init() { _ = s.ByE2E() }` |
+| `deadexport-generic-methods`, `example.com/genericmethods` (the review's F2; T9) | `lib/lib.go` and `internal/k/k.go` below; `cmd/app/main.go`: `func main() { println(any(k.Shown{}) != nil) }`, a conversion to an interface in live code |
 
 `deadexport-suppress/internal/s/s.go`, whose columns the tests name:
 
@@ -181,6 +221,62 @@ func Spread( //nolint:deadexport // kept for a build this floor does not make
 }
 ```
 
+`deadexport-generic-methods/lib/lib.go` and `deadexport-generic-methods/internal/k/k.go`, which
+only go1.27 parses (V28), whose positions the test names. They are formatted by the gofmt of
+go1.27.5, gofloor's toolchain; go1.26's refuses them, and no gate form and no job runs gofmt on
+`testdata/fixtures` (Read, `.github/workflows/proofs.yml`, `gofmt -l cmd internal`):
+
+```go
+// Package lib is the API of the fixture with methods that have type parameters.
+package lib
+
+import "example.com/genericmethods/internal/k"
+
+// Client is a public type with a method that has type parameters.
+type Client struct{}
+
+// Get is the only caller of k.OnlyByGet; only another module calls Get.
+func (c *Client) Get[T any](v T) T { k.OnlyByGet(); return v }
+
+// New hands out a *k.Box, whose method Map has type parameters.
+func New() *k.Box { return &k.Box{} }
+
+// Wrap hands out a *k.Outer, which embeds a k.Gen[int].
+func Wrap() *k.Outer { return &k.Outer{} }
+```
+
+```go
+// Package k holds the internal code of the fixture with methods that have type parameters.
+package k
+
+// OnlyByGet is called only by lib's Client.Get, a method with type parameters.
+func OnlyByGet() {}
+
+// Box is handed out by lib.New.
+type Box struct{}
+
+// Map is a method with type parameters that only another module calls.
+func (b *Box) Map[T any](v T) T { return v }
+
+// Shown is converted to an interface by the program.
+type Shown struct{}
+
+// Never is a method with type parameters that nothing calls.
+func (Shown) Never[T any](v T) T { return v }
+
+// Dead is called by nothing.
+func Dead() {}
+
+// Gen is a generic type with a method that has type parameters.
+type Gen[T any] struct{}
+
+// Pick is a method with type parameters that Outer promotes; only another module calls it.
+func (Gen[T]) Pick[U any](u U) U { return u }
+
+// Outer is handed out by lib.Wrap and embeds a Gen[int].
+type Outer struct{ Gen[int] }
+```
+
 No fixture imports a standard package but the test of `deadexport-tag-sets`, so that each set's
 run stays short (V21). No fixture needs a C compiler: `build` and `deadexport` analyse with cgo off,
 and `test` runs on `deadexport-crap` alone.
@@ -206,7 +302,7 @@ Message file: `Prove the check deadexport on the fixtures of section 7.3 that ne
 blank line, then `Error surface: none added.`
 
 ```
-git add cmd/floor/deadexport_rule_test.go testdata/fixtures/deadexport-windows-only testdata/fixtures/deadexport-internal-only testdata/fixtures/deadexport-tag-sets testdata/fixtures/deadexport-two-tags testdata/fixtures/deadexport-crap testdata/fixtures/deadexport-other-builds testdata/fixtures/deadexport-suppress
+git add cmd/floor/deadexport_rule_test.go testdata/fixtures/deadexport-windows-only testdata/fixtures/deadexport-internal-only testdata/fixtures/deadexport-tag-sets testdata/fixtures/deadexport-two-tags testdata/fixtures/deadexport-crap testdata/fixtures/deadexport-other-builds testdata/fixtures/deadexport-suppress testdata/fixtures/deadexport-generic-methods
 git -c user.name=nzneit -c user.email=9066661+nzneit@users.noreply.github.com commit -F <message file>
 ```
 
