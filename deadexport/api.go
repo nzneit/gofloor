@@ -29,8 +29,13 @@ func (a *analysis) apiRoots() []*ssa.Function {
 			if !obj.Exported() {
 				continue
 			}
-			if f, ok := obj.(*types.Func); ok {
-				roots = append(roots, a.prog.FuncValue(f))
+			switch o := obj.(type) {
+			case *types.Func:
+				roots = append(roots, a.prog.FuncValue(o))
+			case *types.Var:
+				// The caller can also set an exported variable: a function it
+				// stores there is given the values the module calls it with.
+				h.walk(o.Type(), false)
 			}
 			// Every exported type name, an alias included, counts as handed out with
 			// what it holds: a caller can declare a value of it for the API to fill (D4).
@@ -130,7 +135,8 @@ func (h *handOut) namedType(n *types.Named, out bool) {
 //	| pointer, slice, array, channel    | the element, as out                                             |
 //	| map                               | the key and the element, as out                                 |
 //	| signature                         | each parameter, the other way; each result, as out              |
-//	| struct                            | each exported or embedded field, as out                         |
+//	| struct                            | each exported or embedded field, as out; walked out, each       |
+//	|                                   | exported field in as well, since the caller can set it          |
 //	| interface                         | each method's signature, as out; each embedded type, out        |
 //	| type parameter; union             | its constraint, out; each term's type, out                      |
 //	| any other                         | nothing                                                         |
@@ -180,6 +186,11 @@ func (h *handOut) members(t types.Type, out bool) {
 		for f := range t.Fields() {
 			if f.Exported() || f.Embedded() {
 				h.walk(f.Type(), out)
+			}
+			// The caller can set an exported field of a value it receives: a
+			// function it stores there is given the values the module calls it with.
+			if out && f.Exported() {
+				h.walk(f.Type(), false)
 			}
 		}
 	case *types.Interface:

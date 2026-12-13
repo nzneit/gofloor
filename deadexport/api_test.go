@@ -279,3 +279,53 @@ func TestInstancesOfAnInternalGenericType(t *testing.T) {
 		t.Errorf("judged %v, want 2", d.Judged)
 	}
 }
+
+// hook holds an exported variable of a function type: the caller may set it, and the
+// module calls it with a k.X.
+var hook = map[string]string{
+	"lib/lib.go": `package lib
+import "example.com/m/internal/k"
+var Hook func(k.X)
+func Fire() { if Hook != nil { Hook(k.X{}) } }
+`,
+	"internal/k/k.go": `package k
+type X struct{}
+func (X) Get() {}
+func Dead() {}
+`,
+}
+
+// options holds an exported field of a function type in a struct the API hands out by
+// pointer: the caller may set it, and the module calls it with a k.Ev.
+var options = map[string]string{
+	"lib/lib.go": `package lib
+import "example.com/m/internal/k"
+type Options struct{ OnEvent func(k.Ev) }
+var opts Options
+func Default() *Options { return &opts }
+func Fire() { if opts.OnEvent != nil { opts.OnEvent(k.Ev{}) } }
+`,
+	"internal/k/k.go": `package k
+type Ev struct{}
+func (Ev) Get() {}
+func Dead() {}
+`,
+}
+
+func TestAFunctionTheCallerStoresInAnExportedVariable(t *testing.T) {
+	t.Parallel()
+	dir := writeModule(t, hook)
+	// X.Get lives: the caller's function is given each k.X the module passes to Hook.
+	if got, want := found(judge(t, dir), dir), []string{"internal/k/k.go:4:6 Dead"}; !slices.Equal(got, want) {
+		t.Errorf("found %q, want %q", got, want)
+	}
+}
+
+func TestAFunctionTheCallerStoresInAnExportedField(t *testing.T) {
+	t.Parallel()
+	dir := writeModule(t, options)
+	// Ev.Get lives: the caller can set OnEvent of the Options that Default hands out.
+	if got, want := found(judge(t, dir), dir), []string{"internal/k/k.go:4:6 Dead"}; !slices.Equal(got, want) {
+		t.Errorf("found %q, want %q", got, want)
+	}
+}
