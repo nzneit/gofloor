@@ -26,11 +26,15 @@ reviewer checked the fold-in on 2026-12-12 and found one important and three min
 hand-back's G1 named below), which were folded in. The reviewer checked that second fold-in on
 2026-12-12 and found it clean; its two minor findings, on this paragraph, were applied
 (`fable-spec-review-check-2.md`, beside the brief); the maintainer approved the spec as a whole on
-2026-12-12. No code is written. The other two items of the spike's answer, whole-module
-duplication and the wording of the `crap` fix line, are deferred by the brief and are not in this
-design. On 2026-12-13 a review of pull request 15 found that the program rooted generic bodies,
-which RTA cannot take. A spike (`.superpowers/deadexport-plan/generic-roots-spike.md`) compared
-three fixes, and on 2026-12-14 the maintainer approved D16 and the amendment that carries it.
+2026-12-12. The program was then built on the branch `deadexport` (pull request 15). The other two
+items of the spike's answer, whole-module duplication and the wording of the `crap` fix line, are
+deferred by the brief and are not in this design. On 2026-12-13 a review of pull request 15 found
+that the program rooted generic bodies, which RTA cannot take. A spike
+(`.superpowers/deadexport-plan/generic-roots-spike.md`) compared three fixes, and on 2026-12-14 the
+maintainer approved D16 and the amendment that carries it. On 2026-12-14 a review of its
+implementation (`.superpowers/deadexport-plan/review-d16.md`) found false findings and a panic, and
+the maintainer ruled to close its findings C1 to C3 by one rule: an interface's unexported method is
+rooted by package and name.
 
 This document amends `docs/specs/2026-11-18-gofloor-design.md`, called "the 0.1 design" below, at
 the places section 9 lists. "The crap design" is `docs/specs/2026-11-29-crap-check-design.md`, whose
@@ -70,10 +74,10 @@ every such item is in section 15, which fails closed: nothing listed there count
 | D1 | The name of the rule, of its check and of its suppression (section 5.3); the three are one word on purpose, since the output is where an author learns which name to write | `deadexport`, suppressed with `//nolint:deadexport // <reason>`. It names what sets the rule apart from `unused`, an exported name; it says "dead", which holds where the only call of a function is from dead code, and "uncalled" does not (Run, judge, T6); and it is free: golangci-lint v2.15.0 names it nowhere, and no `//nolint` in this machine's module cache names it (Run, judge, T12). Its cost: `deadexport: ok` can be read as "no dead exported name", while types, constants and variables are not judged; and "export" is a less plain word than "called" | `uncalled`, the earlier recommendation: the published analyzer `github.com/stevenh/go-uncalled` has the name, with the reverse sense (a call that should be there is missing), and golangci-lint's pull request 3348, "feat: add uncalled linter", is open and labelled `blocked` (Run, judge, T11; Run, reader, 2026-12-11: still open, with the same labels, last updated 2025-05-20); a merge would leave gofloor unable to admit that rule set under its name, and a rename of gofloor's rule is hand repair of every suppression in every adopter. `deadcode`: the name of golangci-lint's removed linter (Read, golangci-lint v2.15.0 `pkg/commands/internal/migrate/migrate_linter_names.go:832`, its list of deprecated linters); `//nolint:deadcode` lives on in real code (7 files in this machine's module cache, trial 12), and gofloor would read such comments as this rule's | accepted, 2026-12-11, the judge's recommendation as amended |
 | D2 | Where the rule runs (section 5.4) | An eighth check of its own, `deadexport`, right after `lint`. It must come before `crap` in the output: for a dead function of 5 branches or more, which both report, the two give opposite fixes, and `crap`'s fix, a test, clears both findings and keeps the function (Run, judge, T9; D12), so that, read from the top, the author meets "delete it" first | A rule inside `lint`: the lint configuration is golangci-lint's, a program that cannot be built would make `lint` an `error` although golangci-lint ran, and `check lint` would grow by one whole-program run per tag set. An eighth check after `crap`: no summary line moves, but the static checks are no longer together and `crap`'s fix is read first | accepted, 2026-12-11, the judge's recommendation as amended |
 | D3 | The tool (section 6.1) | C2: gofloor's own analysis program on golang.org/x/tools v0.53.0, its source kept in gofloor's module as embedded data under `testdata`, with its module files named `go.mod.txt` and `go.sum.txt`, written into gofloor's cache folder and built there by the Go command. One version number, one pull request per change, and gofloor's own job `floor` builds what an adopter builds. With the judge's condition: the program must pass the floor, by a test (D11), since gofloor's own floor does not search `testdata`. Its costs: a new build path (its parts tried, trials 20 to 22) and the way of D11. One more reason for it: the hashes of x/tools, x/mod and x/sync are in the `go.sum` that gofloor ships, and gofloor's own hash is in the adopter's `go.sum`, so a changed hash stops the build (Run, judge, T10); under A and C1 the build does not read the `go.sum` that the program's module ships: `go install <module>@<version>` of a module whose `go.sum` held a wrong hash of x/mod built with `GOSUMDB=off`, where a build of the same files with `-mod=readonly` stopped (Run, reader), so the checksum database is its one check (that part Go's documented behaviour, not run) | C1, the same program as a nested module of gofloor's repository, pinned in the ledger's table of tools and built as golangci-lint is: mechanic 1 unchanged and the program under gofloor's own floor, but gofloor's own job `floor` cannot fetch a pinned version before its tag exists, so each change of the program needs a tagged commit of its own before a pull request pins it, or that job must build from the working tree and so run what no adopter runs (Read; section 12). A, pin `golang.org/x/tools/cmd/deadcode` v0.53.0: its roots are fixed, so A exists only with D4's "programs and tests only"; the false findings of a library and of a nested module stay (trials 1, 2), the one filter that removes them drops 6 of the canary's 7 true findings (trial 6), and 36 of gofloor's 72 fixture folders end "no main packages" (trial 11); it writes Go telemetry and starts a crash-reporting child, as govulncheck, already pinned, does (telemetry: trial 19; the child: Read, `golang.org/x/telemetry` `start.go:144-176`, none seen in trial 19; govulncheck: Read, `golang.org/x/vuln@v1.10.0/cmd/govulncheck/main.go:18`). B, x/tools in gofloor's own `go.mod`: against the 0.1 design's section 4.1, and an adopter's `go get` then chooses the x/tools that gofloor runs (trial 14). D, an analysis of gofloor's own on the standard library: the most code and the most risk, in the one part where a miss is a silent wrong fix (a method that an implicit conversion keeps alive, reported as dead, and its deletion compiles) | accepted, 2026-12-11, the judge's recommendation as amended |
-| D4 | What counts as a caller (section 4.2) | Programs; tests, benchmarks, fuzz tests and examples with an output line; the exported API of each package that is neither `main` nor under `internal/`, in the narrow form: the exported methods of the module's types whose values the API hands out, by the closed list of paths of section 4.2, item 3, which holds an exported constant of a module type and a type argument of a generic type, of this module or another, wherever that type stands (`iter.Seq[T]`, `*atomic.Pointer[T]`, the module's own `Handle[T]`), and in which every exported type name of an API package, an alias included, counts as handed out with what it holds, and by the rule that where the walk cannot tell whether a type is handed out, it counts as handed out; each internal package that another module of the repository imports, as a whole (D15); each function that a `//go:linkname` directive or an assembly file names. Without the constant and the type argument of another module's generic type the prototype gave 3 false findings that another module's code calls (Run, judge, T1, T2); with them the four modules still give 0 / 0 / 7 / 0 (Run, judge, T4). Without the exported type names and the type argument of the module's own generic type, the text gave 3 false findings and the prototype, which already walked the type names, 1 (Run, the review of 2026-12-12); with them the counts stay 0 / 0 / 7 / 0 on the sets run, the canary's one and the others' set with no tags (Run, the review of 2026-12-12). Its cost: it reports a method of a type that the API only accepts, which another module can still reach by a zero value that type inference or reflection makes, as `zero(lib.Take).Method()` does (Run, reader); no code that does this was seen. The amendment of 2026-12-12 narrows that cost: a method of an internal type that is an exported field of an exported API struct is not reported, although the API only accepts the struct | The wide form, the exported methods of every module type that the API names, parameters included: it reports no such method, and so, on the canary, it reports 5 of the 7, dropping two methods that nothing calls and that another module could reach only through a zero value of a type that packages public by their path only take as a parameter (trial 5; Run, judge, T4, with its own implementation). A's roots, programs and tests alone: 7 false findings of 9 in a library (trial 1), and one through a nested module (trial 2) | accepted, 2026-12-11, the judge's recommendation as amended; amended 2026-12-12 by the maintainer after the Fable review (F3) |
+| D4 | What counts as a caller (section 4.2) | Programs; tests, benchmarks, fuzz tests and examples with an output line; the exported API of each package that is neither `main` nor under `internal/`, in the narrow form: the exported methods of the module's types whose values the API hands out, by the closed list of paths of section 4.2, item 3, which holds an exported constant of a module type and a type argument of a generic type, of this module or another, wherever that type stands (`iter.Seq[T]`, `*atomic.Pointer[T]`, the module's own `Handle[T]`), and in which every exported type name of an API package, an alias included, counts as handed out with what it holds, and by the rule that where the walk cannot tell whether a type is handed out, it counts as handed out; each internal package that another module of the repository imports, as a whole (D15); each function that a `//go:linkname` directive or an assembly file names, other than generic code (D16). Without the constant and the type argument of another module's generic type the prototype gave 3 false findings that another module's code calls (Run, judge, T1, T2); with them the four modules still give 0 / 0 / 7 / 0 (Run, judge, T4). Without the exported type names and the type argument of the module's own generic type, the text gave 3 false findings and the prototype, which already walked the type names, 1 (Run, the review of 2026-12-12); with them the counts stay 0 / 0 / 7 / 0 on the sets run, the canary's one and the others' set with no tags (Run, the review of 2026-12-12). Its cost: it reports a method of a type that the API only accepts, which another module can still reach by a zero value that type inference or reflection makes, as `zero(lib.Take).Method()` does (Run, reader); no code that does this was seen. The amendment of 2026-12-12 narrows that cost: a method of an internal type that is an exported field of an exported API struct is not reported, although the API only accepts the struct | The wide form, the exported methods of every module type that the API names, parameters included: it reports no such method, and so, on the canary, it reports 5 of the 7, dropping two methods that nothing calls and that another module could reach only through a zero value of a type that packages public by their path only take as a parameter (trial 5; Run, judge, T4, with its own implementation). A's roots, programs and tests alone: 7 false findings of 9 in a library (trial 1), and one through a nested module (trial 2) | accepted, 2026-12-11, the judge's recommendation as amended; amended 2026-12-12 by the maintainer after the Fable review (F3) |
 | D5 | Tag sets (section 4.3) | One analysis per tag set; a finding is kept only when every set that compiles its file reports it, which is G1's form. "Nothing calls X" is true only if it is true in every build that holds X. D5 does not depend on the ruling on G1, and does not decide it. A limit of the tag plan, not of the form: a function in a file behind one tag whose only caller is behind another tag is kept as a finding, although a build with both tags calls it, since gofloor builds two tags together only when one constraint asks for both (Run, judge, T8); D8's Fix line covers it | The union, as `lint` keeps its findings today: 3 false findings in trial 3, and 2 kept in T8. Every set, the spike's judge's first words: never keeps a finding in a tagged file (trial 3), and keeps nothing in T8 | accepted, 2026-12-11, the judge's recommendation as amended |
 | D6 | What is judged (section 4.1) | Exported functions, and exported methods of any receiver type, in a package under `internal/` or named `main`, where "under `internal/`" is the exact test of section 4.1 (the maintainer's ruling of 2026-12-12 on the Fable review, F1); not in `testdata`, not in a generated file, and never a test, benchmark, fuzz test or example function | A's rule, which leaves out the exported methods of an unexported type. `unused` does not report such a method that nothing calls either, so under A's rule it is in no rule's reach (Run, judge, T5); and a function whose only caller is such a method is reported with no cause the author can see, while with any receiver type both are reported (Run, judge, T6). It adds no false class: a method of a type that live code converts to an interface is reachable whatever its receiver (Read, `rta.go:437`). The four modules give the same counts either way (trial 4) | accepted, 2026-12-11, the judge's recommendation as amended |
-| D7 | A module that nothing can call into, one in which no tag set has a root of section 4.2. It has two causes: the module has no program, no test, no package outside `internal/`, no other module of the repository that imports it, and no function that a `//go:linkname` directive or an assembly file names; or its only program is in a file the floor does not build, as a program for another system (Run, judge, T7) (section 5.5) | `FAIL`, with each judged function as a finding, and the note `no program, test or API that this floor builds calls into this module`, with the count of files not compiled for the target that the `build` line already prints (Run, judge, T7). In the second cause each finding is D8's case | `not run`, with a fifth cause of the 0.1 design's section 7, rule 1: it never changes the exit code and stands for "nothing in the module to check", while here there is code and all of it is dead (only a module that gofloor does not see, whose path is below this one's or the root's, can call it: section 4.6), so the module would pass in silence. `error`, exit code 2, would tell the author not to change code, where code must change | accepted, 2026-12-11, the judge's recommendation as amended; the aside's words aligned with section 4.6 on 2026-12-12, the choice unchanged |
+| D7 | A module that nothing can call into, one in which no tag set has a root of section 4.2. It has two causes: the module has no program, no test, no package outside `internal/`, no other module of the repository that imports it, and no function that a `//go:linkname` directive or an assembly file names, other than generic code (section 4.2, item 5); or its only program is in a file the floor does not build, as a program for another system (Run, judge, T7) (section 5.5) | `FAIL`, with each judged function as a finding, and the note `no program, test or API that this floor builds calls into this module`, with the count of files not compiled for the target that the `build` line already prints (Run, judge, T7). In the second cause each finding is D8's case | `not run`, with a fifth cause of the 0.1 design's section 7, rule 1: it never changes the exit code and stands for "nothing in the module to check", while here there is code and all of it is dead (only a module that gofloor does not see, whose path is below this one's or the root's, can call it: section 4.6), so the module would pass in silence. `error`, exit code 2, would tell the author not to change code, where code must change | accepted, 2026-12-11, the judge's recommendation as amended; the aside's words aligned with section 4.6 on 2026-12-12, the choice unchanged |
 | D8 | The Fix line (section 5.2) | It says by the class when to suppress instead of deleting: when only a build that this floor does not make calls the function, with the kinds of file as examples: a file for another system or architecture, one that imports "C", one behind `//go:build ignore` or `tools`, and one behind a second build tag (Run, judge, T8) | The `unused` row's fix as it is: deleting a function that only a file for another system calls passes the floor on Linux (trial 9). Naming, in each finding, a file outside the floor's build that mentions the function: not designed and not needed for the row (section 11) | accepted, 2026-12-11, the judge's recommendation as amended |
 | D9 | The instruction file that `init` writes (section 9) | No new item. Its weak spot: the file's item for `crap` says to add tests, and for a dead function of 5 branches or more one test clears both findings and the function stays (Run, judge, T9). The repair in the tool was declined (D12), and an item would reach no adopter of today, so D2's order is the only help | One item, as for `crap`. `init` never overwrites a file, so only new adopters would get it, and gofloor's own `AGENTS.md` changes with it | accepted, 2026-12-11, the judge's recommendation as amended |
 | D10 | The release (section 8) | A minor that does not wait for rollproof's adoption; its evidence pack and the maintainer's approval of it gate it, as for any minor. The wait of `crap` was for rollproof's numbers on a rule with 138 findings there; here rollproof has none (Run, trial 4; Run, judge, T4), and the evidence tests measure it with no adoption. The precedent itself did not hold: for 0.2 the maintainer first ruled that the release waits, and then the tag `v0.2.0` was published, on `6a3b73c`, before the adoption, which merged the next day by the tag (as the judge's review records). D10 cannot be chosen apart from three things: whether an upgrade with no finding counts toward the 0.1 design's section 13.4 (D14); whether the second half of G1 ships in the same minor, in which case rollproof removes 15 suppressions by hand and its upgrade is no longer the version line alone (G1 is not decided here); and that no adopter has built the program on a hosted runner, which one run of rollproof's workflow on a pre-release would show without gating the tag | Wait for rollproof's adoption, as the release of `crap` was first ruled to | accepted, 2026-12-11, the judge's recommendation as amended |
@@ -82,7 +86,7 @@ every such item is in section 15, which fails closed: nothing listed there count
 | D13 | The run time (section 8) | Accept it, and state it in the evidence pack as any check's: on rollproof about 21 s at low load (Run, judge, T4, one run) and 25 s under load (trial 7), 16 to 19% of the sum of the ledger's other times there (129.3 s). The 0.1 design's section 9.6 compares each number with the previous release's and gives a slowdown above 20% to the maintainer; a new check has no previous number, so that line does not decide this one. What the release changes against the previous one is the time to a passing check on a clean machine and the duration of the proofs on each host, which the pack measures and this design has not. The one precedent, the crap design, stated its time against `test` as released (71 to 95%) and explained it as outside the rule; against `build` (7.0 s) this check's time would be so too. A module with more tag sets costs more. A cut is a later trial (section 15) | Cut it before the release by a way not yet tried: load the dependencies from export data, or skip a tag set that cannot change a verdict; each costs a trial, and the first trades precision for time | accepted, 2026-12-11, the recommendation |
 | D14 | Whether an upgrade with no finding counts toward the 0.1 design's section 13.4 (section 8; D10) | It counts, by the letter of section 13.4 ("a move to a newer minor release" with no change "beyond the version line and what `go tool floor fix` writes"), and the evidence pack records that it had no finding, so that the maintainer sees how little of "without hand repair" it tested; it still tests the first build of the program on the adopter's runner. The 0.1 design's roadmap calls version 0.4 "the first real upgrade" (its section 2, the paragraph of 2026-11-30, and section 13.3); by this choice it counts whatever the release's number, a release numbered before 0.4 included | It does not count: an upgrade with no finding tests little of "without hand repair" (the judge's words), so version 1 waits for upgrades that brought work | accepted, 2026-12-11, the recommendation; confirmed the same day: it counts whatever the release's number, a release numbered before 0.4 included |
 | D15 | The grain of "an internal package that another module imports" (section 4.2, item 4) | The whole package is API, so none of its functions is judged, as the judge recommends to start with: the import block is all the scan reads, and rollproof's nested module imports none (Run, judge, T13), so it costs the first adopter nothing | Only what the other module names is a root: more is judged, but the scan must read the other module's uses, not its import blocks alone. Under the coarse form a repository whose nested modules import much of the root's internal code has little judged | accepted, 2026-12-11, the recommendation |
-| D16 | How generic code is rooted (sections 3, 4.2 items 3 and 5) | The general instance: each generic root built once with type arguments from its constraints (an interface of a constraint's methods; a type of a type set), the unexported constraint method rooted on each satisfying type of its package, and by the same rule the unexported method of an interface that the API hands out or accepts (the spike's `n04b`: another module's `pub.G(pub.T{})` compiles and calls the method, and the internal function that it calls is reported today), nothing rooted for a `//go:linkname` or assembly reference to generic code, and a guard that fails with a stated cause if a generic body is ever a root. No false finding apart from `n04b`, which holds no generic code, and no lost true finding on 51 probes, no panic where the earlier roots panicked on 23; 0 / 7 on rollproof and the canary, unchanged, at no measurable time (Run, the spike of 2026-12-13). Its cost: about 600 lines, half of them a synthetic package and a type substitution that x/tools and go/types do not export | Root the instances the module builds, else walk the generic body: 3 true findings lost, and a false finding where the module instantiates with one type and another module with another. Walk the generic body: no false finding on the probes, 3 true findings lost, and a hand-made model of RTA's runtime types, calls through interfaces and calls of function values, blind to a dependency's types. Leave the generic body as root: `rta.Analyze` panics on common public code (`fmt.Sprint(xs)` in a generic function), and the check reads `could not run` | accepted, 2026-12-14, the maintainer: A as drafted, and n04b closed by the same rule |
+| D16 | How generic code is rooted (sections 3, 4.2 items 3 and 5) | The general instance: each generic root built once with type arguments from its constraints (an interface of a constraint's methods; a type of a type set). Each unexported method of an interface rooted by package and name, on each type of the method's package, or its pointer, that has a method of that package and name, for three sources of interfaces: what the API hands out or accepts, the constraints of the generic roots, and every interface that a package of the module asserts or converts a value to (the maintainer's ruling of 2026-12-14 on the review's C1 to C3). Nothing rooted for a `//go:linkname` or assembly reference to generic code. A safety net: a guard that fails with a stated cause if a root is still a generic body, and a `recover` that turns a panic of x/tools in the general instances or in `rta.Analyze` into exit 1 with its cause. On the spike's 51 probes no false finding, `n04b` included, no lost true finding, and no panic where the earlier roots panicked on 23 (Run, the spike of 2026-12-13; Run, the review of 2026-12-14); the review's `q01`, `q02`, `q03c`, `q04` and `q04b`, false findings of the first build, give only their true findings (Run, the implementation of 2026-12-14); 0 / 7 on rollproof and the canary, unchanged (Run, the spike of 2026-12-13; Run, the implementation of 2026-12-14). Its cost: about 730 lines in three new files, a synthetic package and a type substitution that x/tools and go/types do not export among them (Read, `deadexport/general.go`, `typeargs.go`, `subst.go`); a method that only shares a sealed method's name keeps what it calls alive (`q06`), and on x/tools 2 true findings of 497 are lost, since dead code is read for conversions; and generic code with no general instance stops the check (section 4.6) | Root the instances the module builds, else walk the generic body: 3 true findings lost, and a false finding where the module instantiates with one type and another module with another. Walk the generic body: no false finding on the probes, 3 true findings lost, and a hand-made model of RTA's runtime types, calls through interfaces and calls of function values, blind to a dependency's types. Leave the generic body as root: `rta.Analyze` panics on common public code (`fmt.Sprint(xs)` in a generic function), and the check reads `could not run` | accepted, 2026-12-14, the maintainer: A as drafted, and n04b closed by the same rule; 2026-12-14, after review: C1 to C3 closed by one rule, by package and name |
 
 What this design depends on, G1: the design takes G1's form for its own findings because trial 3
 shows it is the only form of the three that keeps both true findings and no false one, and because a
@@ -175,13 +179,14 @@ since reflection cannot call it (Read, `rta.go:443-448`). A function whose value
 reachable when a call of its signature is, and `reflect.Value.Call` reaches every such function
 (Read, `rta.go:190-214`). So a method called through an interface, by `fmt`, by `encoding/json`, by
 a template or by `reflect.Value.MethodByName` is never reported (Run, trial 8, for an interface and
-`MethodByName`; `fmt`, `encoding/json` and `text/template`: Run, reader, deadcode v0.53.0). RTA
-takes as roots only functions that are built, in a program built with `ssa.InstantiateGenerics`,
-never a generic body (Read, `go/callgraph/rta/rta.go:304-310`): a generic body that converts a value
-of a type built from a type parameter to an interface, as `fmt.Sprint(xs)` with `xs []X` does, makes
-`rta.Analyze` panic (Read, `internal/typesinternal/element.go:137-139`; Run, the spike of
-2026-12-13: a public `func Show[X any](xs []X) string { return fmt.Sprint(xs) }` gives exit 2).
-Section 4.2, item 3 therefore roots generic code by an instance.
+`MethodByName`; `fmt`, `encoding/json` and `text/template`: Run, reader, deadcode v0.53.0). RTA's
+roots must be entry points of a program built with `ssa.InstantiateGenerics` (Read,
+`go/callgraph/rta/rta.go:304-310`). That a generic body cannot be one is an inference, and a panic
+is its evidence: a generic body that converts a value of a type built from a type parameter to an
+interface, as `fmt.Sprint(xs)` with `xs []X` does, makes `rta.Analyze` panic (Read,
+`internal/typesinternal/element.go:137-139`; Run, the spike of 2026-12-13: a public
+`func Show[X any](xs []X) string { return fmt.Sprint(xs) }` gives exit 2). Section 4.2, item 3
+therefore roots generic code by an instance.
 
 **The spike's numbers** (Run, spike). With `-test` and A's rule: 0 / 0 / 7 / 0, in 4447 / 2607 / 811
 / 680 ms (A, median of 3, with three other agents running); the spike's judge's run with cgo off
@@ -289,22 +294,41 @@ The analysis starts from these roots, and a judged function that none of them re
    take (section 3). A generic function, each method of a generic type, and a method with type
    parameters of its own are each built once, with type arguments that stand for whatever a caller
    in another module could give. For a type parameter whose constraint has methods only, the
-   argument is an interface of those methods, so a call of one of them is a call through an
-   interface, as in a function that takes that interface. For one whose constraint has a type set,
-   it is a type of the set that satisfies the constraint; when the constraint has methods too, that
-   type has them, and they run nothing. A type argument that another module gives is its own type,
-   or a type of this module that it can name or receive, which this item counts as handed out and
-   whose exported methods it roots; so the general instance reaches what any such instance reaches,
-   apart from a constraint's unexported method, which only types of that method's package have. Such
-   a method is rooted on each type of its package that satisfies the constraint. An interface that
-   the API hands out or accepts, as the walk of this item finds it in either direction, is treated
-   the same way when it has an unexported method: that method is rooted on each named type of the
-   method's package, or its pointer, that satisfies the interface (Run, the spike of 2026-12-13,
-   `n04b`: another module's `pub.G(pub.T{})` compiles and calls the method). A generic type that the
-   API hands out with type arguments that hold no type parameter, as `*k.List[int]`, is rooted by
-   that instance (Run, the spike of 2026-12-13: on 51 probes the general instance gives no false
-   finding apart from `n04b`, which holds no generic code, and loses no true one; rooting the
-   instances the module builds, or walking the generic body, each lost 3 true findings).
+   argument is a named type whose underlying type is an interface of those methods, so a call of one
+   of them is a call through an interface, as in a function that takes that interface. For one whose
+   constraint has a type set, the argument comes from the first term of the set that satisfies the
+   constraint. An exact term is the argument itself, so a named type's own methods run. A term with
+   a tilde, when the constraint has methods too, gives a new named type of the term's underlying
+   type, with those methods and no bodies, so a call of one of them reaches nothing. A type argument
+   that another module gives is its own type, or a type of this module that it can name or receive,
+   which this item counts as handed out and whose exported methods it roots. So the general instance
+   reaches what such an instance reaches through exported methods. It does not reach an unexported
+   method of the type argument, which only an interface with an unexported method can call: a
+   constraint's, or one that the body asserts or converts a value to, as
+   `any(x).(interface{ foo() })` does (Run, the review of 2026-12-14, `q01`: another module's
+   `pub.F(pub.T{})` calls `T.foo`, and `Helper`, which only `T.foo` calls, was reported). The rule
+   below roots such methods. A generic type that the API hands out with type arguments that hold no
+   type parameter, as `*k.List[int]`, is rooted by that instance (Run, the spike of 2026-12-13: on
+   51 probes the general instance gave no false finding apart from `n04b`, which holds no generic
+   code and which the rule below closes, and lost no true one; rooting the instances the module
+   builds, or walking the generic body, each lost 3 true findings).
+
+   **An interface's unexported method is rooted by package and name.** The interfaces with an
+   unexported method come from three sources: an interface that the API hands out or accepts, as the
+   walk of this item finds it in either direction; the constraint of a type parameter of generic
+   code that this item roots; and an interface that a package of the module asserts or converts a
+   value to, explicitly or not, in any of its functions, dead ones and those of test files included.
+   Each unexported method of such an interface is rooted on each named type of the method's package,
+   or its pointer, that has a method of that package and name. No test says whether the type
+   satisfies the interface. Only an instantiation that another module chooses can tell that for a
+   generic type, as `W[int]` for `func (W[X]) m(X)` and `interface{ m(int) }`, and a type of another
+   package can satisfy it by embedding a type of the method's package. Another module can pass a
+   value of such a type where the interface stands, and the method is then called with no conversion
+   in this module that RTA sees (Run, the spike of 2026-12-13, `n04b`: another module's
+   `pub.G(pub.T{})` compiles and calls the method). Before this rule, the review's probes `q01`,
+   `q02`, `q03c`, `q04` and `q04b` each gave a false finding (Run, the review of 2026-12-14); with
+   it, each gives only its true findings (Run, the implementation of 2026-12-14). The rule only adds
+   roots; its cost is a method that merely shares the name (section 4.6).
 4. **Internal packages that another module imports:** an internal package of this module, by the
    test of section 4.1, that a Go file of another module of the repository imports is treated as
    API, by item 3. The repository is the modules gofloor checks (0.1 design, section 5, rule 7).
@@ -446,13 +470,47 @@ fixture (Run, trials 8 and 9):
   `fmt` or `encoding/json` are often in this case. A method with type parameters of its own is the
   exception: neither an interface nor reflection can call it, so it is reported when nothing calls
   it, which is a true finding (Run, the review of 2026-12-12).
-- **Generic code is judged as its general instance reaches it** (section 4.2, item 3). A call of a
-  constraint's method in a generic body counts as a call through an interface, so it reaches that
-  method of every type that live code converts to an interface and that satisfies the constraint,
-  whatever the caller passes; and a constraint's unexported method is rooted on every type of its
-  package that satisfies the constraint. A function that only reflection over the parts of a type
-  argument would reach, through a field that is not exported or the parameters of the argument's
-  methods, is reported, as for any type under section 4.2, item 3.
+- **Generic code is judged as its general instance reaches it** (section 4.2, item 3). For a
+  constraint of methods only, a call of one of its methods in a generic body counts as a call
+  through an interface, so it reaches that method of every type that live code converts to an
+  interface and that satisfies the constraint, whatever the caller passes; for a constraint with a
+  tilde term and methods, the call reaches nothing, and the method is rooted only as section 4.2,
+  item 3 roots it. A constraint's unexported method is rooted by package and name, as the next
+  bullet says. A function that only reflection over the parts of a type argument would reach,
+  through a field that is not exported or the parameters of the argument's methods, is reported, as
+  for any type under section 4.2, item 3.
+- **A method that only shares the name of a sealed interface's unexported method keeps what it calls
+  alive.** Section 4.2, item 3 roots such a method by package and name, on each type of the method's
+  package that has a method of that name, whether or not the type can satisfy the interface. In
+  `Max[X interface{ less(X) bool }]`, a `U.less(int)` that nothing calls is rooted beside the
+  `T.less(T)` that another module reaches, so a function that only `U.less` calls is not reported
+  (Run, the review of 2026-12-14, `q06`). The interfaces that a package asserts or converts a value
+  to are read in each of its functions, dead ones included, as the maintainer's ruling words them,
+  so a dead conversion roots the method too. On x/tools v0.53.0 with its tests deleted, the program
+  gives 495 findings against 497. The two lost, `WireError.Error` and `WireError.Is` in
+  `internal/jsonrpc2_v2`, are true findings: that package is dead, it converts its messages to
+  `Message`, whose `marshal` is unexported, and the method so rooted reaches them (Run, the
+  implementation of 2026-12-14). The maintainer accepted the cost of `q06` on 2026-12-14, and the
+  reading of dead code was kept within it the same day.
+- **Generic code that has no general instance stops the check.** The program derives each type
+  argument from its constraint, one type parameter at a time, taking for a type set the first term
+  that satisfies it, or the first term where the constraint names a type parameter (section 4.2,
+  item 3). Where the arguments it derives do not satisfy a constraint, or would make a type that Go
+  does not allow, the run exits 1 with `no general instance of`, the code's name and the cause, and
+  the check reads `could not run`, which no suppression clears. Another module can call some such
+  code: a constraint that intersects a term naming an earlier type parameter with a fixed term that
+  the earlier parameter's chosen term does not fit, as
+  `F[T ~int | ~string, U interface{ ~[]T; ~[]string }]`, which another module can call as
+  `F[string, []string]`, or the same with maps; the same constraint on a generic type whose methods
+  the API roots; and such a generic type in the package of a sealed interface's unexported method,
+  when it has a method of that name, whether or not anything uses it. No caller can instantiate the
+  rest: a constraint whose type set is empty, as `interface{ int; String() string }`, and a tilde
+  pointer term with a method and no type parameter under it, as `interface{ ~*int; M() }`, whose
+  argument would be a named pointer type with methods (Run, the review of 2026-12-14, `s16`, `s18`,
+  `s20` and `s45`; Run, the implementation of 2026-12-14). A panic of x/tools ends the run in the
+  same way, with exit 1 and its cause. None of these shapes was found in the canary, rollproof, the
+  standard library's `slices` and `maps`, or x/tools v0.53.0 (Run, the spike of 2026-12-13; Run, the
+  review of 2026-12-14; Run, the implementation of 2026-12-14).
 - **A package outside `internal/` that is not `main` is API by its path.** Its exported functions
   are never judged, and a function that only they reach is never reported, even in an application
   where nothing outside imports that package. A's one true finding of this kind on the canary is
@@ -609,8 +667,9 @@ internal package written before its first caller is the common case (Run, trial 
 A module that nothing can call into is one in which no tag set has a root of section 4.2. It has two
 causes. Either the module has no program, no test, no package outside `internal/`, no internal
 package that another module imports, and no function that a `//go:linkname` directive or an assembly
-file names; or its only program is in a file that the floor does not build, such as a program for
-another system, a `main` that imports `"C"`, or a script behind `ignore`. In the judge's fixture the
+file names, other than generic code (section 4.2, item 5); or its only program is in a file that the
+floor does not build, such as a program for another system, a `main` that imports `"C"`, or a script
+behind `ignore`. In the judge's fixture the
 module's only program is `cmd/tool/main_windows.go`, which calls `svc.Start` and `svc.Stop`; the
 prototype finds no root, and today's `build` reads `ok` with `1 file not compiled for linux/amd64`
 (Run, judge, T7). Every judged function is then a finding, and the check is `FAIL` with the note of
@@ -872,6 +931,12 @@ host (section 4.4). Each finding is counted exactly, so that a check that finds 
   function, and an internal type handed out with such a method that nothing in the module calls:
   `FAIL` with exactly the true `Dead`. A method with type parameters that nothing calls, of a type
   converted to an interface in live code: one finding. How the jobs hold this fixture is below.
+- Methods with type parameters whose bodies convert a slice of a type parameter to an interface and
+  call an internal function: on a public type, on a public generic type, on an internal type that
+  the API hands out, and promoted to a handed-out type from an embedded `Sub[string]`, with a
+  constraint that names the receiver's type parameter: `FAIL` with exactly the true `Dead`, and
+  never `could not run` (section 4.2, item 3; D16; the spike's `n07` and `n22`). Its module names
+  `go 1.27.0`, as the fixture above does.
 - A public generic function and a public generic type whose bodies convert a slice of their type
   parameter to an interface and call an internal function; a public generic function whose
   constraint has an unexported method, satisfied by a public type that only another module would
@@ -924,28 +989,29 @@ host (section 4.4). Each finding is counted exactly, so that a check that finds 
 A run that could not run, and a document gofloor cannot read, are tested with recorded outputs, as
 `lint`'s are; no fixture can cause them without breaking the job.
 
-The fixture with methods that have type parameters is an exception to the 0.1 design's section
-9.4, which gives each fixture's `go` line the older supported release. A module with such a method
-must name `go 1.27.0`: with `go 1.26.0`, go1.27.4 refuses the method, `generic method requires
-go1.27 or later` (Run, the fold-in). Every proofs job holds the fixture, the jobs of the 1.26
-release included, under the 1.27 release that the fixture names: its test names the 1.27
-toolchain of the proofs' matrix, go1.27.4 today, as gofloor's own tests already name releases
-(`crapReleases`, Read, `internal/checks/crap_test.go:26-28`). The step `Put both toolchains in the
-module cache` puts that toolchain in every job's module cache (Read,
-`.github/workflows/proofs.yml:38-41`), and the harness writes it as the `toolchain` line of the
+The two fixtures with methods that have type parameters, `deadexport-generic-methods` and
+`deadexport-generic-method-bodies`, are an exception to the 0.1 design's section 9.4, which gives
+each fixture's `go` line the older supported release. A module with such a method must name
+`go 1.27.0`: with `go 1.26.0`, go1.27.4 refuses the method,
+`generic method requires go1.27 or later` (Run, the fold-in). Every proofs job holds both, the jobs
+of the 1.26 release included, under the 1.27 release that the fixtures name: their tests name the
+1.27 toolchain of the proofs' matrix, go1.27.4 today, as gofloor's own tests already name releases
+(`crapReleases`, Read, `internal/checks/crap_test.go:26-28`). The step
+`Put both toolchains in the module cache` puts that toolchain in every job's module cache (Read,
+`.github/workflows/proofs.yml:38-41`), and the harness writes it as the `toolchain` line of each
 fixture's copy and puts it first on the `PATH` (Read, `internal/floortest/floortest.go:88-132`;
-`internal/floortest/modproxy.go:55-74`), as `TestTheToolchainLinkRuns` does on every job today.
-So the fixture does not skip: the workflow fails a job on a skip that its system's file in
-`.github/skips` does not list (Read, `.github/workflows/proofs.yml:59-62`), and the files gain no
-name for it. The fixture is proven by `check deadexport`, which runs `build` before it (section
-5.4), and not by a whole `check`. On a job of the 1.26 release, gofloor's tests are built by that
-release, whose `go/parser` refuses the method. `crap` parses each file with it: today's floor built
-by go1.26.7 gives such a module `build` and `test` `ok` under go1.27.4, and `crap` `error`, `method
-must have no type parameters`; built by go1.27.4 it passes (Run, the fold-in). `deadexport` reads
-no declaration with gofloor's own parser: its suppressions are read by `go/scanner` after the
-package clause (Read, `internal/suppress/places.go:25-45`), and the scan of section 6.3 parses
-the import block alone; go1.26.7 reads such a file in these three ways with no error (Run, the
-fold-in). The code itself is read by the program and by `build`, both under go1.27.4.
+`internal/floortest/modproxy.go:55-74`), as `TestTheToolchainLinkRuns` does on every job today. So
+neither fixture skips: the workflow fails a job on a skip that its system's file in `.github/skips`
+does not list (Read, `.github/workflows/proofs.yml:59-62`), and the files gain no name for them.
+Each is proven by `check deadexport`, which runs `build` before it (section 5.4), and not by a whole
+`check`. On a job of the 1.26 release, gofloor's tests are built by that release, whose `go/parser`
+refuses the method. `crap` parses each file with it: today's floor built by go1.26.7 gives such a
+module `build` and `test` `ok` under go1.27.4, and `crap` `error`,
+`method must have no type parameters`; built by go1.27.4 it passes (Run, the fold-in). `deadexport`
+reads no declaration with gofloor's own parser: its suppressions are read by `go/scanner` after the
+package clause (Read, `internal/suppress/places.go:25-45`), and the scan of section 6.3 parses the
+import block alone; go1.26.7 reads such a file in these three ways with no error (Run, the fold-in).
+The code itself is read by the program and by `build`, both under go1.27.4.
 
 ### 7.4 The existing fixtures
 
@@ -1023,8 +1089,9 @@ section 2, as the crap design did. The places:
   the program builds with; the rows of the checks that are not lint rules are seven.
 - **Section 9.6.** The upkeep line counts the program beside each pinned tool.
 - **Section 9.4.** "Each job builds the two tools": each job also builds the program. "Each
-  fixture's `go` line names the older supported release" gains its exception: the fixture with
-  methods that have type parameters names `go 1.27.0`, and every job holds it under the 1.27
+  fixture's `go` line names the older supported release" gains its exception: the two fixtures with
+  methods that have type parameters, `deadexport-generic-methods` and
+  `deadexport-generic-method-bodies`, name `go 1.27.0`, and every job holds them under the 1.27
   toolchain of the matrix (section 7.3).
 - **Section 12.** The first run builds the program too.
 - **Section 14, point 22.** The program is built with the same settings as the two tools.
@@ -1462,9 +1529,10 @@ a third thing to build on every host, and about 21 to 25 s per run on rollproof.
 
 Fail closed: nothing below counts as a pass. **V** marks an item that could change the design.
 
-- **V** The program of section 6.1 is not built. The prototype has the same roots and filter, but
-  the counts of the real program, its list of judged positions, its exit codes and its JSON are not
-  tried.
+- **V** The program of section 6.1 is built on the branch `deadexport`, and the proofs of pull
+  request 15 passed at `fc6ac5d`, before D16 (Read, that run's result). On the canary it gives the 7
+  findings, and on rollproof and its module `proofs` none (Run, the review of 2026-12-14; Run, the
+  implementation of 2026-12-14). No proofs job has run it with D16's general instance.
 - **V** C2's build path is tried in parts only: the embedding (trial 20), the module zip (trial 21)
   and a build from a written copy with `-mod=readonly` and no proxy (trial 22). gofloor's own write
   of the folder into the cache folder, its name by hash, the rename into place, the folder rules,
@@ -1508,10 +1576,11 @@ Fail closed: nothing below counts as a pass. **V** marks an item that could chan
   not begin with the root's was not tried, nor a module in a folder that gofloor does not search
   (section 4.6). Whether an adopter's module path holds an element `internal` was not sought. That
   the program applies the test from `-root` is not built.
-- **V** The fixture of section 7.3 with methods that have type parameters, on the jobs of the 1.26
-  release: the step that caches go1.27.4 and the harness that puts it on the `PATH` were read, and
-  today's floor built by go1.26.7 ran `build` and `test` on such a module under go1.27.4 (Run, the
-  fold-in); `check deadexport` there is not built, and no proofs job has run the fixture.
+- **V** The two fixtures of section 7.3 with methods that have type parameters, on the jobs of the
+  1.26 release. The proofs of pull request 15 passed at `fc6ac5d` with the first,
+  `deadexport-generic-methods` (Read, that run's result). No proofs job has run the second,
+  `deadexport-generic-method-bodies`; its test ran and passed here under go1.27.5 and with gofloor's
+  tests built by go1.26.0 (Run, the implementation of 2026-12-14).
 - The read sample 7/7 on the canary is the spike's (A read each, the spike's judge searched each
   name); neither the drafter nor the independent judge read the seven again. Trial 5's record was
   overwritten; the judge repeated the wide form with its own implementation and got the same 5 of 7
@@ -1525,16 +1594,10 @@ Fail closed: nothing below counts as a pass. **V** marks an item that could chan
 - The generator case: the floor itself was not run on the deletion (trial 9 ran the Go command
   only).
 - A plugin's exported functions, looked up by name through `plugin.Lookup`; `//go:linkname` to a
-  variable; an assembly reference from another module's package; a generic type's methods as API
-  roots (the prototype roots them for a type declared in an API package, and misses them for an
-  instance that a generic function returns and for a generic alias: Run, the review of
-  2026-12-12).
-- A method with type parameters promoted from an embedded type: not tried.
-- The general instance under gofloor's own fixture tests (`cmd/floor`): the spike compared the
-  program's output on every fixture module and tag set instead, since the harness's tool build could
-  not run; a constraint whose unexported methods come from two packages; the guard, which the spike
-  did not build; and the rule for an interface with an unexported method that the API hands out or
-  accepts, which no prototype held: the spike ran only the false finding it closes (`n04b`).
+  variable; an assembly reference from another module's package.
+- A constraint with a type set whose unexported methods come from two packages. Its argument is one
+  named type, of the package of one of those methods, so it cannot have the other's method (Read,
+  `deadexport/typeargs.go`, `placeholder`); what the program does with it was not tried.
 - A function whose value the API hands out, in a module with no test and no `reflect` (section
   4.6): whether real modules have one was not sought, nor whether real code uses the paths that
   the review of 2026-12-12 added to section 4.2, item 3.

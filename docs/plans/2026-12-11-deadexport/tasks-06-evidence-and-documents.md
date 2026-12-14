@@ -195,8 +195,8 @@ release its number (section 8), and otherwise the task's report says they wait f
 4.1, 4.2, 4.4; section 5 (eight checks, the table's row after `lint`, rules 2, 3, 5 and 10, and a
 new rule that states sections 4.2 and 4.3); section 7 (an example line, rules 1, 5, 6 and 8);
 section 8 (the part `tools`, mechanics 1, 2 and 3, "Where gofloor writes"); sections 9.1, 9.2, 9.4
-(each job also builds the program; the fixture with methods that have type parameters names
-`go 1.27.0` and every job holds it under go1.27.4) and 9.6; section 12; section 14, point 22 (the
+(each job also builds the program; the two fixtures with methods that have type parameters name
+`go 1.27.0` and every job holds them under go1.27.4) and 9.6; section 12; section 14, point 22 (the
 program is built with the same settings as the two tools); section 15. Each edit says what section 9 says and cites the deadexport design
 by section. The README names none of section 4.6's limits, those of 2026-12-12 among them: section
 9's list of the README's changes holds none, and the 0.1 design's paragraph cites the deadexport
@@ -232,8 +232,9 @@ rerun task 10's step 7 command for rollproof), then twice `deadexport        ok 
 read "Eight checks" (5), "the eight checks" (8, mechanic 3), "the seven checks that are not lint
 rules" (7, rule 5; 9.2). Section 9.4 and section 14, point 22, as section 9 words them: each job
 also builds the program; "Each fixture's `go` line names the older supported release" gains its
-exception, `testdata/fixtures/deadexport-generic-methods`, which names `go 1.27.0` and which every
-job holds under the 1.27 toolchain of the matrix (the deadexport design, section 7.3; task 9); and
+exception, the two fixtures `testdata/fixtures/deadexport-generic-methods` and
+`deadexport-generic-method-bodies`, which name `go 1.27.0` and which every job holds
+under the 1.27 toolchain of the matrix (the deadexport design, section 7.3; task 9); and
 the program is built with the same settings as the two tools. Point 15 and section 13.3 change only once the release is numbered. Rule 1's
 sentence on the `deadexport` line states its time as V25 has it, not as section 5.1's last sentence
 does.

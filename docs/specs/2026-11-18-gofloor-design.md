@@ -1891,10 +1891,11 @@ the `toolchain` line of a copy of each fixture, unless it equals the fixture's `
 `go mod tidy` removes. It is the newest toolchain of the job's Go release when the gofloor version
 is prepared, and the evidence pack names it. Each fixture's `go` line names the older supported
 release, so that both jobs judge it supported (section 14, point 11); a fixture that proves a
-refusal of section 14, point 11 or of section 8, mechanic 2 keeps its own lines. One more fixture is
-the exception: `testdata/fixtures/deadexport-generic-methods`, with methods that have type
-parameters, names `go 1.27.0`, which such a method needs, and every job holds it, those of the 1.26
-release included, under the 1.27 toolchain of the matrix, go1.27.4 today, which its test names (the
+refusal of section 14, point 11 or of section 8, mechanic 2 keeps its own lines. Two more fixtures
+are the exception: `testdata/fixtures/deadexport-generic-methods` and
+`testdata/fixtures/deadexport-generic-method-bodies`, with methods that have type parameters, name
+`go 1.27.0`, which such a method needs, and every job holds them, those of the 1.26 release
+included, under the 1.27 toolchain of the matrix, go1.27.4 today, which their tests name (the
 deadexport design, section 7.3). On a public repository these runners are free. Each job builds the
 two tools under its own toolchain, because both name `go 1.26.0` (section 8, mechanic 2), and also
 builds the analysis program of `deadexport`, which names it too (the deadexport design, section

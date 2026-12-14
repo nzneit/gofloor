@@ -313,7 +313,7 @@ a blank line, `## Error surface`, the table above, and
 Spec: section 4.2, item 3, whole (the closed list of hand-out paths, the narrow form, as amended on
 2026-12-12: every exported type name of an API package, an alias included, counts as handed out with
 what it holds, a type argument of a generic type of this module counts as one of another module's
-does, and a method with type parameters is rooted through its generic function) and item 4; section
+does, and a method with type parameters is rooted through its generic function, which D16 replaced) and item 4; section
 3, RTA's skip of such a method; D4, D15; trials 1, 2 and 5; the judge's T1 to T4; the review's F2,
 F3 and F5 (section 10); section 15's items on D4 and a generic type's methods.
 
@@ -331,6 +331,7 @@ F3 and F5 (section 10); section 15's items on D4 and a generic type's methods.
   the exported methods, by method set of the type and its pointer, of each
   named type of the module that handOut finds the API hands out. A method
   with no method value, one with type parameters, is rooted by its Origin.
+  (Superseded by V29 as replaced by D16: generic code is rooted by its general instance.)
 - Produces: `type handOut struct { module string; out, in map[types.Type]bool; named []*types.Named }`
   The named types of the module whose values the API hands to a caller in
   another module, in the order first found, with the types already walked
@@ -413,7 +414,7 @@ generic method set; any other, each exported selection of `a.prog.MethodSets.Met
 `types.NewPointer(n)`, by `a.prog.MethodValue`, or, where that is nil, as it is for a method with
 type parameters of its own, by `a.prog.FuncValue` of the `Origin()` of the selection's
 `*types.Func`, a nil result skipped (V29): a method promoted from an embedded instance of a generic
-type is an instance, whose own `FuncValue` is nil, and a nil root stops `rta.Analyze`. A named type is of the module when its
+type is an instance, whose own `FuncValue` is nil, and a nil root stops `rta.Analyze`. (Superseded by V29 as replaced by D16.) A named type is of the module when its
 package's path is `h.module` or begins with it and `/`. `walk` takes `types.Unalias(t)`, returns when
 that type is in `h.out` (out) or `h.in` (in), adds it there, then:
 

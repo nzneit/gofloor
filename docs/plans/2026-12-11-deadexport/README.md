@@ -99,8 +99,8 @@ floor run by `go tool floor`, with its own `floor.json` (profile `strict`) and w
   evidence tests reach the network only with `FLOOR_EVIDENCE_LIVE`, which no task sets.
 - **Three systems.** Tests run on Linux, macOS and Windows: `filepath`, `t.TempDir`, no shell. The
   analysis is the target's on every host (section 4.4), so a fixture asserts one outcome for every
-  job, and no task plans a skip; the program's tests load with the target's variables (V21). The
-  one fixture whose `go` line names 1.27, with methods that have type parameters, is held on every
+  job, and no task plans a skip; the program's tests load with the target's variables (V21). The two
+  fixtures whose `go` line names 1.27, with methods that have type parameters, are held on every
   proofs job under go1.27.4 (section 7.3; V28).
 - **Shells.** A command a person runs behaves the same in bash and fish: `env NAME=value command`,
   no unquoted glob, no `$(...)`.
@@ -172,7 +172,7 @@ each is to reach an adopter; each has its test in the task named.
 | `internal/suppress/judge.go`, `judge_test.go` | the name `deadexport` while the ledger holds its row | 8 |
 | `cmd/floor/run.go`, `main.go`, `main_test.go` and the tests that list the checks | the imports and the root module's path reach the check; the comments on what gofloor writes; `builtTools` builds the program | 8 |
 | `testdata/fixtures/deadexport/`, `deadexport-nested/`, `deadexport-internal-nested/`, `cmd/floor/deadexport_imports_test.go` | the row's fixture; a nested module's import of the root's internal package; a nested module in the root's `internal/` folder; a root module's path that is not known | 8 |
-| `testdata/fixtures/deadexport-*/` (eight), `cmd/floor/deadexport_rule_test.go` | the fixtures of section 7.3 that need gofloor's side, one of them under go1.27.4 (V28) | 9 |
+| `testdata/fixtures/deadexport-*/` (ten), `cmd/floor/deadexport_rule_test.go` | the fixtures of section 7.3 that need gofloor's side, two of them under go1.27.4 (V28) | 9 |
 | `cmd/floor/evidence_test.go`, `docs/evidence/template.md` | the row's evidence, and the template's place for it | 10 |
 | `README.md`, `docs/specs/2026-11-18-gofloor-design.md` | the places of section 9 | 11 |
 
@@ -816,54 +816,73 @@ an adopter meets; **Reads** marks a reading of the spec's words. Tasks cite them
   | `corp.example/internal/tool/x` | `corp.example/internal/tool` | `example.com/r` | no | a nested module whose path does not begin with the root's |
   | `corp.example/internal/billing/internal/db` | `corp.example/internal/billing` | `corp.example/internal/billing` | yes | the second element counts |
   | `example.com/rx/internal/a` | `example.com/r` | `example.com/r` | no | `example.com/rx` is not under `example.com/r` |
-- **V28. The fixture with methods that have type parameters.** Adopter: none; the proofs' jobs.
-  `testdata/fixtures/deadexport-generic-methods/` names `go 1.27.0`, section 7.3's exception to the
-  0.1 design's section 9.4. Its test (task 9) names the release in a constant,
+- **V28. The fixtures with methods that have type parameters.** Adopter: none; the proofs' jobs.
+  `testdata/fixtures/deadexport-generic-methods/` and, for D16, `deadexport-generic-method-bodies/`,
+  whose methods convert their type parameters to interfaces (the spike's `n07` and `n22`), name
+  `go 1.27.0`, section 7.3's exception to the 0.1 design's section 9.4. Their tests (task 9; D16),
+  `TestDeadexportMethodsWithTypeParameters` and
+  `TestDeadexportMethodsWithTypeParametersThatConvertThem`, name the release in one constant,
   `genericMethodsToolchain = "go1.27.4"`, the 1.27 toolchain of the proofs' matrix, which the step
-  "Put both toolchains in the module cache" caches on every job (Read, `.github/workflows/proofs.yml`),
-  as `crapReleases` names releases (Read, `internal/checks/crap_test.go:26-28`); when the matrix
-  moves, the constant moves with it. The test calls `builtTools(t)` first, so that the suite's one
-  build stays the toolchain under test's, then `t.Setenv("FLOOR_TEST_TOOLCHAIN",
-  genericMethodsToolchain)`, as `TestTheToolchainLinkRuns` does on every proofs job (Read,
-  `internal/floortest/floortest_test.go:99-127`): `floortest.Fixture` then writes `toolchain
-  go1.27.4` into the copy, and `floortest.ToolProxy` puts go1.27.4 first on the `PATH` where it is
-  not the running Go (Read, `internal/floortest/floortest.go:88-132`, `modproxy.go:55-74`,
-  `tools.go:33-43`). `t.Setenv` forbids `t.Parallel()`, so this one test runs alone. It runs
-  `check deadexport`, not a whole `check` (section 7.3), with `floortest.Env(t,
-  floortest.ToolProxy(t)...)`, so that where the toolchain under test is not go1.27.4 the check can
-  build the program under go1.27.4 from the machine's module cache (V22). It skips on no proofs job: the
-  link it needs is the one `TestTheToolchainLinkRuns` makes on every proofs job, whose step "Put
-  both toolchains in the module cache" caches go1.27.4, and `.github/skips` names neither (Read). Where the module cache holds no
-  go1.27.4, as in gofloor's own `floor` job, it skips as `ToolProxy` does there
+  "Put both toolchains in the module cache" caches on every job (Read,
+  `.github/workflows/proofs.yml`), as `crapReleases` names releases (Read,
+  `internal/checks/crap_test.go:26-28`); when the matrix moves, the constant moves with it. Each
+  test calls `builtTools(t)` first, so that the suite's one build stays the toolchain under test's,
+  then `t.Setenv("FLOOR_TEST_TOOLCHAIN", genericMethodsToolchain)`, as `TestTheToolchainLinkRuns`
+  does on every proofs job (Read, `internal/floortest/floortest_test.go:99-127`):
+  `floortest.Fixture` then writes `toolchain go1.27.4` into the copy, and `floortest.ToolProxy` puts
+  go1.27.4 first on the `PATH` where it is not the running Go (Read,
+  `internal/floortest/floortest.go:88-132`, `modproxy.go:55-74`, `tools.go:33-43`). `t.Setenv`
+  forbids `t.Parallel()`, so each of the two runs alone. Each runs `check deadexport`, not a whole
+  `check` (section 7.3), with `floortest.Env(t, floortest.ToolProxy(t)...)`, so that where the
+  toolchain under test is not go1.27.4 the check can build the program under go1.27.4 from the
+  machine's module cache (V22). Neither skips on a proofs job: the link they need is the one
+  `TestTheToolchainLinkRuns` makes on every proofs job, whose step "Put both toolchains in the
+  module cache" caches go1.27.4, and `.github/skips` names neither (Read). Where the module cache
+  holds no go1.27.4, as in gofloor's own `floor` job, each skips as `ToolProxy` does there
   (`internal/floortest/modproxy.go:121-129`); that job's `test` already reads `3 tests skipped`,
   against 1 on this machine (Run, the `floor` run on `main` of 2026-12-12), and does not fail on a
-  skip. gofloor built by go1.26.7 reads such a module's tags and suppressions with no
-  error, and its `build` passes under go1.27.4 (Run, T9). The program's own tests hold no such
-  method (V21); this fixture is what proves task 4's rule for one.
+  skip. gofloor built by go1.26.7 reads such a module's tags and suppressions with no error, and its
+  `build` passes under go1.27.4 (Run, T9). The program's own tests hold no such method (V21); these
+  fixtures are what prove task 4's rule and D16's general instance for one.
 - **V29. Generic code as a root.** Reads: section 4.2, item 3 roots generic code by its general
-  instance, and item 5 roots no generic code. In `apiRoots`, an exported generic function, the
-  exported methods of a generic type or of an instance whose type arguments hold a type parameter,
-  and a method with type parameters of its own (which has no method value: Read,
-  `go/ssa/methods.go:18-35`) are rooted by instances built with general type arguments. A generic
-  type's methods are rooted by `prog.MethodValue` of the selections of `types.Instantiate(origin,
-  args, false)` and of its pointer, which builds the instance on demand (Read, `methods.go:112-121`,
-  `instantiate.go:27-147`). A generic function and a method with type parameters of its own are
-  rooted by the functions that one synthetic package names, `_ = []any{p0.F[t1], t2.M[t3]}`,
-  type-checked against the loaded packages with each argument an alias declared in its scope,
-  created by `prog.CreatePackage` and built; the roots are the instances and thunks that its
-  function's operands name. The arguments, per type parameter: for a constraint of methods only, a
-  named type of the synthetic package whose underlying type is the interface of the constraint's
-  methods, `comparable` left out; for a type set, its first term that satisfies the constraint; for
-  a type set and methods, a named type of that term's underlying type with the methods and no
-  bodies; for `interface{ *T; M() }`, `*N`, where `N`, the argument of `T`, carries the methods on
-  its pointer. Each constraint with an unexported method roots that method on each named type of the
-  method's package, or its pointer, that satisfies the constraint. Each interface with an unexported
-  method that the API hands out or accepts, as item 3's walk finds it in either direction, roots
-  that method in the same way, generic or not. `linkRoots` roots no generic code: `methodRoot` gives
-  `MethodValue` alone, and `funcOf` gives nil for a generic function. Before `rta.Analyze`, the
-  program fails with exit 1 and the cause on stderr if a root is a generic body. Task 9's fixture
-  holds a method with type parameters on a public type, on an internal type handed out, and promoted
-  from an embedded `Gen[int]`.
+  instance and an interface's unexported method by package and name, and item 5 roots no generic
+  code. In `apiRoots`, an exported generic function, the exported methods of a generic type or of an
+  instance whose type arguments hold a type parameter, and a method with type parameters of its own
+  (which has no method value: Read, `go/ssa/methods.go:18-35`) are rooted by instances built with
+  general type arguments. A generic type's methods are rooted by `prog.MethodValue` of the
+  selections of `types.Instantiate(ctxt, origin, args, true)` and of its pointer, which builds the
+  instance on demand (Read, `methods.go:112-121`, `instantiate.go:27-147`); an instance that
+  `types.Instantiate` refuses fails the run. A generic function and a method with type parameters of
+  its own are rooted by the functions that one synthetic package names,
+  `_ = []any{p0.F[t1], t2.M[t3]}`, type-checked against the loaded packages with each argument an
+  alias declared in its scope, created by `prog.CreatePackage` and built; the roots are the
+  instances and thunks that its function's operands name. The arguments, per type parameter
+  (`typeArgs`): for a constraint of methods only, a named type whose underlying type is the
+  interface of the constraint's methods, `comparable` left out; for a type set, its first term that
+  satisfies the constraint, or its first term where the constraint names a type parameter or no term
+  satisfies it; for a tilde term with methods, or a tilde term that names a type parameter, a named
+  type of that term's underlying type, with the methods and no bodies; for `interface{ *T; M() }` or
+  `interface{ ~*T; M() }`, `*N`, where `N`, the argument of `T`, carries the methods on its pointer.
+  Such a named type is of the package of an unexported method among the constraint's methods, else
+  of the synthetic package; one whose underlying type would be a pointer, with methods, is refused,
+  as for `interface{ ~*int; M() }`. The unexported methods are rooted by package and name
+  (`implementers`). The interfaces are each one that the walk of item 3 meets in either direction,
+  each constraint of a generic root, and each one that `converted` finds as the target of a
+  `TypeAssert`, `ChangeInterface` or `MakeInterface` in any function of the module's packages: test
+  variants, generic bodies and function literals included, and dead code too. For each unexported
+  method of these, `receivers` gives each package-level named type of the method's package that is
+  no interface, or its pointer, whose method set has a method of that package and name, with no test
+  that it satisfies the interface; a generic one is taken as its general instance, and only when its
+  origin has the method. `linkRoots` roots no generic code: `methodRoot` gives `MethodValue` alone,
+  and `funcOf` gives nil for a generic function. The program fails with exit 1 and the cause on
+  stderr when a generic type's general arguments are refused, when such a named type is refused,
+  when the synthetic file does not parse or type-check, and, before `rta.Analyze`, when a root is a
+  generic body or has a type argument that holds a type parameter. `guarded` turns a panic in the
+  methods walk, the sealing and the general instances, in the build of the synthetic package, or in
+  `rta.Analyze` into exit 1 with `<step> panicked: <value>`. Task 9's fixture holds a method with
+  type parameters on a public type, on an internal type handed out, and promoted from an embedded
+  `Gen[int]`; `deadexport-generic-method-bodies` holds such methods whose bodies convert their type
+  parameters (V28).
 
 ## Trials of this plan
 
