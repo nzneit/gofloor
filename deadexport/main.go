@@ -22,7 +22,8 @@ func main() {
 // standard streams. It reads -tags, -root, each -api and the patterns (6.2),
 // loads them in dir ("" the working folder) with env (nil this process's),
 // writes the document to stdout and returns 0; 1 when the packages did not
-// load or the document could not be written, 2 for arguments it does not
+// load, when generic code has no general instance or a root is generic code (V29), or
+// when the document could not be written; 2 for arguments it does not
 // accept, an empty -root among them (V15, V26); each with the cause on stderr.
 func run(dir string, env []string, args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("deadexport", flag.ContinueOnError)
@@ -50,7 +51,11 @@ func run(dir string, env []string, args []string, stdout, stderr io.Writer) int 
 		_, _ = io.WriteString(stderr, err.Error()+"\n")
 		return 1
 	}
-	if err := json.NewEncoder(stdout).Encode(a.document()); err != nil {
+	d, err := a.document()
+	if err == nil {
+		err = json.NewEncoder(stdout).Encode(d)
+	}
+	if err != nil {
 		_, _ = io.WriteString(stderr, "deadexport: "+err.Error()+"\n")
 		return 1
 	}

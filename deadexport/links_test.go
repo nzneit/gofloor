@@ -142,12 +142,13 @@ func TestALinknameTargetThatNamesAMethodRootsIt(t *testing.T) {
 	}
 }
 
-// promoted holds a module of its own whose main pulls two methods that T promotes from an
-// embedded instance of a generic type, Gen[Impl], by //go:linkname: Pick, on Gen, as
-// b.T.Pick, and Ptr, on *Gen, as b.(*T).Ptr. Main calls both. Pick calls a method of its
-// type parameter's constraint, which only the instance resolves to Impl.M; Ptr converts a
+// promoted holds a module of its own whose main pulls two methods that T promotes from
+// embedded instances of generic types by //go:linkname: Pick, on Gen[Impl], as b.T.Pick,
+// and Ptr, on *Box[int], as b.(*T).Ptr. Main calls both. Pick calls a method of its type
+// parameter's constraint, which only the instance resolves to Impl.M; Ptr converts a
 // slice of its type parameter to an interface, which makes rta.Analyze panic when it
-// walks the generic function.
+// walks the generic function. Ptr's type argument is not Impl, so that its instance does
+// not make Impl a runtime type, which would reach Impl.M whatever roots Pick.
 var promoted = map[string]string{
 	"go.mod": "module example.com/lm\n\ngo 1.26.0\n",
 	"main.go": `package main
@@ -163,10 +164,11 @@ func main() { println(pick(b.T{}) + ptr(&b.T{})) }
 type I interface{ M() int }
 type Impl struct{}
 func (Impl) M() int { return 3 }
-type Gen[X I] struct{ x X; xs []X }
+type Gen[X I] struct{ x X }
 func (g Gen[X]) Pick() int { return g.x.M() }
-func (g *Gen[X]) Ptr() int { var a any = g.xs; _ = a; return 2 }
-type T struct{ Gen[Impl] }
+type Box[X any] struct{ xs []X }
+func (g *Box[X]) Ptr() int { var a any = g.xs; _ = a; return 2 }
+type T struct{ Gen[Impl]; Box[int] }
 `,
 }
 
@@ -215,5 +217,39 @@ func TestALinknameTargetThatNamesNoMethodRootsNothing(t *testing.T) {
 	want := []string{"internal/b/b.go:3:11 T.Bump", "internal/b/b.go:4:10 T.Get"}
 	if got := found(d, dir); !slices.Equal(got, want) {
 		t.Errorf("found %q, want %q", got, want)
+	}
+}
+
+// unlinked holds two //go:linkname pulls of generic code that nothing calls, each in a
+// module of its own: of Gen.Pick, a method of a generic type (p14), and of T.Pick, Gen's
+// Pick promoted into the generic type T (p13). Pick converts a slice of its type
+// parameter to an interface. A pull of generic code that a program calls does not link,
+// so neither pull is evidence of a call.
+var unlinked = []string{"b.Gen.Pick", "b.T.Pick"}
+
+func TestALinknameTargetThatNamesGenericCodeRootsNothing(t *testing.T) {
+	t.Parallel()
+	for _, target := range unlinked {
+		t.Run(target, func(t *testing.T) {
+			t.Parallel()
+			dir := writeModule(t, map[string]string{
+				"main.go": `package main
+import (_ "unsafe"; _ "example.com/m/internal/b")
+//go:linkname pick example.com/m/internal/` + target + `
+func pick()
+func main() {}
+`,
+				"empty.s": "",
+				"internal/b/b.go": `package b
+type Gen[X any] struct{ xs []X }
+func (g Gen[X]) Pick() int { var a any = g.xs; _ = a; return 1 }
+type T[X any] struct{ Gen[X] }
+`,
+			})
+			want := []string{"internal/b/b.go:3:17 Gen.Pick"}
+			if got := found(judge(t, dir), dir); !slices.Equal(got, want) {
+				t.Errorf("found %q, want %q", got, want)
+			}
+		})
 	}
 }

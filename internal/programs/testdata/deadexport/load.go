@@ -71,10 +71,17 @@ func (a *analysis) at(p token.Pos) position {
 
 // document is the run's document: the candidates' positions, the number of roots, and
 // each candidate that RTA from the roots does not reach; with no root, RTA
-// does not run and every candidate is a finding (5.5, D7).
-func (a *analysis) document() document {
+// does not run and every candidate is a finding (5.5, D7). It fails as roots and built
+// do, before RTA runs.
+func (a *analysis) document() (document, error) {
 	cands := a.candidates()
-	roots := a.roots()
+	roots, err := a.roots()
+	if err == nil {
+		err = built(roots)
+	}
+	if err != nil {
+		return document{}, err
+	}
 	// A function has an SSA function in each test variant of its package and in
 	// each instance of a generic type; any of them reached keeps it (T6).
 	reached := map[position]bool{}
@@ -94,7 +101,7 @@ func (a *analysis) document() document {
 	}
 	slices.SortFunc(d.Judged, comparePositions)
 	slices.SortFunc(d.Findings, func(x, y finding) int { return comparePositions(x.position, y.position) })
-	return d
+	return d, nil
 }
 
 // comparePositions orders positions by file, line and column.

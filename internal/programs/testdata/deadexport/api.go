@@ -12,9 +12,12 @@ import (
 // out, that is neither main nor internal by isInternal unless -api names it,
 // its init, exported functions and its exported types' exported methods; then
 // the exported methods, as methods gives them, of each named type of the
-// module that handOut finds the API hands out.
-func (a *analysis) apiRoots() []*ssa.Function {
+// module that handOut finds the API hands out. Generic code is rooted by its general
+// instance, and each interface with an unexported method that handOut meets goes to
+// general's seal (D16). It fails as general's roots and named do.
+func (a *analysis) apiRoots() ([]*ssa.Function, error) {
 	var roots []*ssa.Function
+	g := newGeneral(a)
 	h := &handOut{module: a.module, out: map[types.Type]bool{}, in: map[types.Type]bool{}}
 	for _, p := range a.initial {
 		if p.ID != p.PkgPath || p.Module == nil || p.Module.Path != a.module || p.Name == "main" ||
@@ -30,7 +33,11 @@ func (a *analysis) apiRoots() []*ssa.Function {
 			}
 			switch o := obj.(type) {
 			case *types.Func:
-				roots = append(roots, a.prog.FuncValue(o))
+				if o.Signature().TypeParams().Len() > 0 {
+					g.function(o)
+				} else {
+					roots = append(roots, a.prog.FuncValue(o))
+				}
 			case *types.Var:
 				// The caller can also set an exported variable: a function it
 				// stores there is given the values the module calls it with.
@@ -44,38 +51,55 @@ func (a *analysis) apiRoots() []*ssa.Function {
 		}
 	}
 	for _, n := range h.named {
-		if !types.IsInterface(n) {
-			roots = append(roots, a.methods(n)...)
+		if types.IsInterface(n) {
+			continue
 		}
+		fns, err := a.methods(n, g)
+		if err != nil {
+			return nil, err
+		}
+		roots = append(roots, fns...)
+	}
+	for _, iface := range h.sealed {
+		g.seal(iface)
+	}
+	fns, err := g.roots()
+	if err != nil {
+		return nil, err
 	}
 	// A nil root stops rta.Analyze.
-	return slices.DeleteFunc(roots, func(f *ssa.Function) bool { return f == nil })
+	return slices.DeleteFunc(append(roots, fns...), func(f *ssa.Function) bool { return f == nil }), nil
 }
 
 // methods gives the SSA functions of the exported methods of n, a named type that is no
-// interface: of a generic type, instances included, those of n's origin, since SSA gives
-// no method value of a generic method set; of any other, those of the method sets of n
-// and of its pointer, each as methodRoot gives it. Nil stands for a method that has no
-// function.
-func (a *analysis) methods(n *types.Named) []*ssa.Function {
+// interface, those of the method sets of n and of its pointer, each as methodRoot gives
+// it: of a generic type, or of an instance whose type arguments hold a type parameter,
+// those of its general instance, which has method values where the generic type has none.
+// A method with type parameters of its own has no method value either: methods asks g for
+// its general instance, which g's roots gives. Nil stands for a method that has no
+// function. It fails as g's named does.
+func (a *analysis) methods(n *types.Named, g *general) ([]*ssa.Function, error) {
 	var fns []*ssa.Function
-	if n.TypeParams().Len() > 0 {
-		for m := range n.Origin().Methods() {
-			if m.Exported() {
-				fns = append(fns, a.prog.FuncValue(m))
-			}
+	var t types.Type = n
+	if n.TypeParams().Len() > 0 && (n.TypeArgs().Len() == 0 || parameterized(n)) {
+		var err error
+		if t, err = g.named(n); err != nil {
+			return nil, err
 		}
-		return fns
 	}
-	for _, t := range []types.Type{n, types.NewPointer(n)} {
+	for _, t := range []types.Type{t, types.NewPointer(t)} {
 		for sel := range a.prog.MethodSets.MethodSet(t).Methods() {
 			if !sel.Obj().Exported() {
+				continue
+			}
+			if m, ok := sel.Obj().(*types.Func); ok && m.Signature().TypeParams().Len() > 0 {
+				g.method(t, m)
 				continue
 			}
 			fns = append(fns, a.methodRoot(sel))
 		}
 	}
-	return fns
+	return fns, nil
 }
 
 // handOut holds the named types of the module whose values the API hands to a caller in
@@ -85,6 +109,8 @@ type handOut struct {
 	module  string
 	out, in map[types.Type]bool
 	named   []*types.Named
+	// sealed holds each interface walked that has an unexported method (D16).
+	sealed []*types.Interface
 }
 
 // namedType is walk's case of a named type: the first three rows of the table below.
@@ -131,7 +157,8 @@ func (h *handOut) namedType(n *types.Named, out bool) {
 //	| signature                         | each parameter, the other way; each result, as out              |
 //	| struct                            | each exported or embedded field, as out; walked out, each       |
 //	|                                   | exported field in as well, since the caller can set it          |
-//	| interface                         | each method's signature, as out; each embedded type, out        |
+//	| interface                         | each method's signature, as out; each embedded type, out; it    |
+//	|                                   | goes to sealed when it has an unexported method                 |
 //	| type parameter; union             | its constraint, out; each term's type, out                      |
 //	| any other                         | nothing                                                         |
 func (h *handOut) walk(t types.Type, out bool) {
@@ -188,6 +215,9 @@ func (h *handOut) members(t types.Type, out bool) {
 			}
 		}
 	case *types.Interface:
+		if hasUnexported(t) {
+			h.sealed = append(h.sealed, t)
+		}
 		for m := range t.Methods() {
 			h.walk(m.Type(), out)
 		}

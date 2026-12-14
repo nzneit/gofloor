@@ -16,7 +16,8 @@ var asmName = regexp.MustCompile(`([^\s(),$]*)·([\pL_][\pL\pN_]*)\(SB\)`)
 
 // linkRoots gives item 5 of 4.2: each function of the module that a //go:linkname directive
 // in a Go file of the module names, as its local name when it has a body or as
-// its target, a method included as path.T.M or path.(*T).M, and each that an assembly
+// its target, a method included as path.T.M or path.(*T).M and generic code left out
+// (funcOf, methodRoot), and each that an assembly
 // file of a package of the module names as ·Name(SB) or path·Name(SB), with ∕ (U+2215)
 // for each / of the path.
 func (a *analysis) linkRoots() []*ssa.Function {
@@ -115,32 +116,29 @@ func (l *linker) keep(f *ssa.Function) {
 }
 
 // funcOf gives the SSA function of the function name declares in scope, or nil when it
-// declares none.
+// declares none or a generic one: generic code has no symbol of its own, so a directive or
+// an assembly reference that a built program uses cannot name it, and one that no program
+// uses is no evidence of a call (4.2, item 5; V29).
 func (a *analysis) funcOf(scope *types.Scope, name string) *ssa.Function {
-	if f, ok := scope.Lookup(name).(*types.Func); ok {
+	if f, ok := scope.Lookup(name).(*types.Func); ok && f.Signature().TypeParams().Len() == 0 {
 		return a.prog.FuncValue(f)
 	}
 	return nil
 }
 
-// methodRoot gives the function to root for the method that sel selects: its method value
-// (the promotion wrapper, for a method promoted from an embedded type), or, when it has
-// none, the function of the Origin of sel's method, as x/tools v0.53.0 gives no method
-// value for a method with type parameters of its own (V29). It gives nil when there is
-// no function, as for an interface's method.
+// methodRoot gives the function to root for the method that sel selects: its method value,
+// the promotion wrapper for a method promoted from an embedded type. It gives nil where
+// x/tools v0.53.0 gives no method value: for an interface's method, and for generic code,
+// a method with type parameters of its own, a method of a generic type or one promoted
+// into one, which no directive that a built program uses can name (4.2, item 5; V29).
 func (a *analysis) methodRoot(sel *types.Selection) *ssa.Function {
-	if f := a.prog.MethodValue(sel); f != nil {
-		return f
-	}
-	if m, ok := sel.Obj().(*types.Func); ok {
-		return a.prog.FuncValue(m.Origin())
-	}
-	return nil
+	return a.prog.MethodValue(sel)
 }
 
 // memberOf gives the SSA function of what name names in scope: the function F, the method
 // M of the named type T for T.M, or the method M of *T for (*T).M, promoted methods
-// included, by methodRoot. It gives nil when name names none of these.
+// included, as funcOf and methodRoot give them. It gives nil when name names none of
+// these, or names an interface's method or generic code, which have no function to root.
 func (a *analysis) memberOf(scope *types.Scope, name string) *ssa.Function {
 	typeName, method, ok := strings.Cut(name, ".")
 	if !ok {

@@ -259,3 +259,47 @@ func TestDeadexportMethodsWithTypeParameters(t *testing.T) {
 		t.Fatalf("code %d, output:\n%s", code, out)
 	}
 }
+
+// TestDeadexportGenericCodeIsRootedByItsGeneralInstance: public generic code whose bodies convert
+// a slice of a type parameter to an interface roots what it calls, as does the unexported method
+// of a constraint and of an interface that the API accepts, which another module can call through
+// a public type; a public generic type that only a dead function instantiates, with an internal
+// type, roots neither, and two //go:linkname pulls of generic code that nothing calls root
+// nothing. So the check fails with exactly the three true findings, and never could not run
+// (7.3; 4.2, items 3 and 5; D16; V29).
+func TestDeadexportGenericCodeIsRootedByItsGeneralInstance(t *testing.T) {
+	t.Parallel()
+	dir := floortest.Fixture(t, "deadexport-generic-roots")
+	code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t), "check", "deadexport")
+	if code != 1 ||
+		!lineReads(lineOf(out, "deadexport"), "deadexport", "FAIL", "3 findings; 7 functions judged") ||
+		!strings.Contains(out, "\n\ndeadexport"+deadexportGroup(
+			filePos("internal/b/b.go", 8, 17)+"  Gen.Pick"+isDead,
+			filePos("internal/k/k.go", 22, 13)+"  Impl.M"+isDead,
+			filePos("internal/k/k.go", 25, 6)+"  Dead"+isDead)) ||
+		strings.Contains(out, "could not run") {
+		t.Fatalf("code %d, output:\n%s", code, out)
+	}
+}
+
+// TestDeadexportMethodsWithTypeParametersThatConvertThem: under go1.27.4, methods with type
+// parameters whose bodies convert a slice of a type parameter to an interface, on a public type, on
+// a public generic type, on an internal type the API hands out, and promoted to a handed-out type
+// with a constraint that names its receiver's type parameter, each root the function they call, so
+// the check fails with exactly the function that nothing calls, and never could not run (4.2, item
+// 3; D16; V28; V29; the spike's n07 and n22). It runs as TestDeadexportMethodsWithTypeParameters
+// does, and for the same reasons.
+func TestDeadexportMethodsWithTypeParametersThatConvertThem(t *testing.T) {
+	builtTools(t)
+	t.Setenv("FLOOR_TEST_TOOLCHAIN", genericMethodsToolchain)
+	dir := floortest.Fixture(t, "deadexport-generic-method-bodies")
+	code, out := runFloor(t, dir, ledger.Embedded(), floortest.Env(t, floortest.ToolProxy(t)...), "check", "deadexport")
+	if code != 1 ||
+		!lineReads(lineOf(out, "deadexport"), "deadexport", "FAIL", "1 finding; 7 functions judged") ||
+		!strings.Contains(out, "\n\ndeadexport"+deadexportGroup(
+			filePos("internal/h/h.go", 20, 6)+"  Dead"+isDead)) ||
+		!ranAndPassed(out, "build") || !strings.Contains(out, " · "+genericMethodsToolchain+" · ") ||
+		strings.Contains(out, "could not run") {
+		t.Fatalf("code %d, output:\n%s", code, out)
+	}
+}
