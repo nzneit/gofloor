@@ -46,9 +46,9 @@ const (
 )
 
 // genericMethodsToolchain is the 1.27 toolchain of the proofs' matrix, which every proofs job holds
-// in its module cache: the release that deadexport-generic-methods, whose methods have type
-// parameters, runs under on every proofs job (7.3; V28). It moves with the matrix, as crapReleases
-// does.
+// in its module cache: the release that deadexport-generic-methods and
+// deadexport-generic-method-bodies, whose methods have type parameters, run under on every proofs
+// job (7.3; V28). It moves with the matrix, as crapReleases does.
 const genericMethodsToolchain = "go1.27.4"
 
 // TestDeadexportAModuleWhoseOnlyProgramIsForWindows is the judge's T7: Start and Stop are called

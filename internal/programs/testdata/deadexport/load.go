@@ -72,25 +72,28 @@ func (a *analysis) at(p token.Pos) position {
 // document is the run's document: the candidates' positions, the number of roots, and
 // each candidate that RTA from the roots does not reach; with no root, RTA
 // does not run and every candidate is a finding (5.5, D7). It fails as roots and built
-// do, before RTA runs.
+// do, before RTA runs, and when RTA panics.
 func (a *analysis) document() (document, error) {
 	cands := a.candidates()
 	roots, err := a.roots()
 	if err == nil {
 		err = built(roots)
 	}
-	if err != nil {
-		return document{}, err
-	}
 	// A function has an SSA function in each test variant of its package and in
 	// each instance of a generic type; any of them reached keeps it (T6).
 	reached := map[position]bool{}
-	if len(roots) > 0 { // rta.Analyze returns nil for no root.
-		for fn := range rta.Analyze(roots, false).Reachable {
-			if fn.Pos().IsValid() {
-				reached[a.at(fn.Pos())] = true
+	if err == nil && len(roots) > 0 { // rta.Analyze returns nil for no root.
+		err = guarded("rta.Analyze", func() error {
+			for fn := range rta.Analyze(roots, false).Reachable {
+				if fn.Pos().IsValid() {
+					reached[a.at(fn.Pos())] = true
+				}
 			}
-		}
+			return nil
+		})
+	}
+	if err != nil {
+		return document{}, err
 	}
 	d := document{Judged: []position{}, Roots: len(roots), Findings: []finding{}}
 	for _, c := range cands {

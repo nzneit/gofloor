@@ -19,9 +19,12 @@ import (
 //	|                                         | with the methods, which have no body             |
 //	| interface{ *P; M() }, P of list         | *N, where N, P's argument, has M on its pointer  |
 //
-// A constraint that names type parameters of list, its own included, is read with each
-// replaced by its argument. Each constraint with an unexported method goes to seal.
-func (g *general) typeArgs(list *types.TypeParamList) []types.Type {
+// A tilde term that names a type parameter of list gets a named type of its own too, so
+// that core types that name each other, as F[A ~[]B, B ~[]A], get arguments. A constraint
+// that names type parameters of list, its own included, is read with each replaced by its
+// argument. Each constraint with an unexported method goes to seal. It fails as attach
+// does.
+func (g *generalInstances) typeArgs(list *types.TypeParamList) ([]types.Type, error) {
 	n := list.Len()
 	ifaces := make([]*types.Interface, n)
 	terms := make([]*types.Term, n)
@@ -44,14 +47,15 @@ func (g *general) typeArgs(list *types.TypeParamList) []types.Type {
 	// before their methods are attached.
 	named := make([]*types.Named, n)
 	for i := range n {
-		if onPtr[i] != nil || terms[i] == nil || terms[i].Tilde() && ifaces[i].NumMethods() > 0 {
+		if onPtr[i] != nil || terms[i] == nil ||
+			ptrTo[i] < 0 && terms[i].Tilde() && (ifaces[i].NumMethods() > 0 || parameterized(terms[i].Type())) {
 			named[i] = g.placeholder(slices.Concat(slices.Collect(ifaces[i].Methods()), onPtr[i]))
 			s.args[list.At(i)] = named[i]
 		}
 	}
 	// Then the others, in an order in which each names only arguments already known. One
-	// left in a cycle gets any: where any does not satisfy its constraint, the instance is
-	// refused, and roots fails.
+	// left without, which no constraint seen so far gives, gets any: where any does not
+	// satisfy its constraint, the instance is refused, and roots fails.
 	for range n {
 		for i := range n {
 			if _, ok := s.args[list.At(i)]; !ok && s.knows(list, ptrOrTerm(list, ptrTo[i], terms[i])) {
@@ -65,11 +69,14 @@ func (g *general) typeArgs(list *types.TypeParamList) []types.Type {
 		if args[i], ok = s.args[list.At(i)]; !ok {
 			args[i] = types.Universe.Lookup("any").Type()
 		}
-		if named[i] != nil {
-			s.attach(named[i], ifaces[i], terms[i], onPtr[i])
+		if named[i] == nil {
+			continue
+		}
+		if err := s.attach(named[i], ifaces[i], terms[i], onPtr[i]); err != nil {
+			return nil, fmt.Errorf("the argument of %s: %w", list.At(i), err)
 		}
 	}
-	return args
+	return args, nil
 }
 
 // ptrOrTerm gives the type an argument is made from when it is no named type of its own:
@@ -117,10 +124,10 @@ func termsOf(iface *types.Interface) []*types.Term {
 	return all
 }
 
-// pointerForm gives, for a constraint of the form interface{ *P; M() } with P a type
-// parameter of list, the index of P; else -1.
+// pointerForm gives, for a constraint of the form interface{ *P; M() } or
+// interface{ ~*P; M() } with P a type parameter of list, the index of P; else -1.
 func pointerForm(list *types.TypeParamList, iface *types.Interface, t *types.Term) int {
-	if t == nil || t.Tilde() || iface.NumMethods() == 0 {
+	if t == nil || iface.NumMethods() == 0 {
 		return -1
 	}
 	p, _ := t.Type().(*types.Pointer)
@@ -139,7 +146,7 @@ func pointerForm(list *types.TypeParamList, iface *types.Interface, t *types.Ter
 // carries methods: of the package of an unexported method among methods, since a method
 // with no body must be of its type's package to have that method's name, else of the
 // synthetic package. It is in no package's scope.
-func (g *general) placeholder(methods []*types.Func) *types.Named {
+func (g *generalInstances) placeholder(methods []*types.Func) *types.Named {
 	pkg := g.pkg
 	for _, m := range methods {
 		if !m.Exported() {
@@ -153,15 +160,20 @@ func (g *general) placeholder(methods []*types.Func) *types.Named {
 // attach gives nt, a placeholder of typeArgs, its underlying type and its methods, each
 // with no body: for a constraint of methods only, the interface of those methods; else the
 // underlying type of the chosen term, or an empty struct for none, with the constraint's
-// methods on nt and onPtr's on *nt.
-func (s subst) attach(nt *types.Named, iface *types.Interface, t *types.Term, onPtr []*types.Func) {
+// methods on nt and onPtr's on *nt. It fails when nt would be a pointer type with methods,
+// which Go does not allow, as for interface{ ~*int; M() }, which no caller can instantiate
+// either.
+func (s subst) attach(nt *types.Named, iface *types.Interface, t *types.Term, onPtr []*types.Func) error {
 	if t == nil && onPtr == nil {
 		nt.SetUnderlying(s.methodsOnly(iface))
-		return
+		return nil
 	}
 	var under types.Type = types.NewStruct(nil, nil)
 	if t != nil {
 		under = s.typ(t.Type()).Underlying()
+	}
+	if _, ok := under.(*types.Pointer); ok && iface.NumMethods()+len(onPtr) > 0 {
+		return fmt.Errorf("it would be a named pointer type with methods, %s", types.TypeString(under, nil))
 	}
 	nt.SetUnderlying(under)
 	for m := range iface.Methods() {
@@ -170,4 +182,5 @@ func (s subst) attach(nt *types.Named, iface *types.Interface, t *types.Term, on
 	for _, m := range onPtr {
 		nt.AddMethod(s.bodiless(m, nt, types.NewPointer(nt)))
 	}
+	return nil
 }

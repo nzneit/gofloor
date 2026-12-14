@@ -7,82 +7,103 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"regexp"
 	"slices"
 	"strings"
 
 	"golang.org/x/tools/go/ssa"
 )
 
-// general builds the general instances of the generic code that 4.2, item 3 roots: each
+// generalInstances builds the general instances of the generic code that 4.2, item 3 roots: each
 // built once, with type arguments that stand for whatever a caller in another module could
 // give, so that rta.Analyze gets only built functions, which its roots must be (D16; V29).
 //
 // A generic type's methods are built by MethodValue on its general instance. A generic
 // function, and a method with type parameters of its own, are built through one synthetic
 // package whose one function names each instance, since x/tools v0.53.0 builds no other
-// instance on demand. Each interface of sealed has an unexported method: only types of
-// that method's package can satisfy it, so implementers roots the method on each of them.
-type general struct {
-	a      *analysis
-	ctxt   *types.Context
-	pkg    *types.Package // the synthetic package: its scope holds one alias per type
-	names  map[*types.Package]string
-	exprs  []rooted
-	sealed []*types.Interface
-	// instances holds each generic type's general instance, by its origin, once named
+// instance on demand. Each interface of sealed has an unexported method, which a value of
+// another module can reach through it; implementers roots that method on each type of the
+// method's package that has it.
+type generalInstances struct {
+	a     *analysis
+	ctxt  *types.Context
+	pkg   *types.Package // the synthetic package: its scope holds one alias per type
+	names map[*types.Package]string
+	exprs []instantiation
+	// aliases holds the type of each alias of pkg, by its name, so that an error can
+	// name the type rather than the alias.
+	aliases map[string]types.Type
+	sealed  []*types.Interface
+	// byOrigin holds each generic type's general instance, by its origin, once named
 	// has made it.
-	instances map[*types.Named]types.Type
-	n         int // the types named so far, for a new name
+	byOrigin map[*types.Named]types.Type
+	n        int // the types named so far, for a new name
 }
 
-// rooted is one expression of the synthetic file, and the generic code it instantiates, by
-// the name an error gives it.
-type rooted struct{ expr, of string }
+// instantiation is one expression of the synthetic file, and the name of the generic code
+// it instantiates, which an error gives.
+type instantiation struct{ expr, of string }
 
-// newGeneral gives a general with nothing asked for yet.
-func newGeneral(a *analysis) *general {
-	return &general{
-		a:         a,
-		ctxt:      types.NewContext(),
-		pkg:       types.NewPackage("deadexport.generic", "generic"),
-		names:     map[*types.Package]string{},
-		instances: map[*types.Named]types.Type{},
+// newGeneralInstances gives a generalInstances with nothing asked for yet.
+func newGeneralInstances(a *analysis) *generalInstances {
+	return &generalInstances{
+		a:        a,
+		ctxt:     types.NewContext(),
+		pkg:      types.NewPackage("deadexport.generic", "generic"),
+		names:    map[*types.Package]string{},
+		aliases:  map[string]types.Type{},
+		byOrigin: map[*types.Named]types.Type{},
 	}
 }
 
-// function asks for the general instance of f, a generic function.
-func (g *general) function(f *types.Func) {
-	expr := g.qualifier(f.Pkg()) + "." + f.Name() + g.list(f.Signature().TypeParams())
-	g.exprs = append(g.exprs, rooted{expr: expr, of: f.FullName()})
+// function asks for the general instance of f, a generic function. It fails as typeArgs
+// does.
+func (g *generalInstances) function(f *types.Func) error {
+	list, err := g.list(f.Signature().TypeParams())
+	if err != nil {
+		return fmt.Errorf("no general instance of %s: %w", f.FullName(), err)
+	}
+	g.exprs = append(g.exprs, instantiation{expr: g.qualifier(f.Pkg()) + "." + f.Name() + list, of: f.FullName()})
+	return nil
 }
 
 // method asks for the general instance of m, a method with type parameters of its own in
 // the method set of recv, which holds no type parameter. The synthetic file names it as a
-// method expression, whose function is a thunk that calls the instance.
-func (g *general) method(recv types.Type, m *types.Func) {
-	expr := g.alias(recv) + "." + m.Name() + g.list(m.Signature().TypeParams())
-	g.exprs = append(g.exprs, rooted{expr: expr, of: types.TypeString(recv, nil) + "." + m.Name()})
+// method expression, whose function is a thunk that calls the instance. It fails as
+// typeArgs does.
+func (g *generalInstances) method(recv types.Type, m *types.Func) error {
+	of := types.TypeString(recv, nil) + "." + m.Name()
+	list, err := g.list(m.Signature().TypeParams())
+	if err != nil {
+		return fmt.Errorf("no general instance of %s: %w", of, err)
+	}
+	g.exprs = append(g.exprs, instantiation{expr: g.alias(recv) + "." + m.Name() + list, of: of})
+	return nil
 }
 
 // named gives the general instance of n, a generic type or an instance of one, the same
-// one for each instance of a generic type, or an error when its general type arguments do
-// not satisfy their constraints.
-func (g *general) named(n *types.Named) (types.Type, error) {
-	if t, ok := g.instances[n.Origin()]; ok {
+// one for each instance of a generic type. It fails as typeArgs does, and when the
+// general type arguments do not satisfy their constraints.
+func (g *generalInstances) named(n *types.Named) (types.Type, error) {
+	if t, ok := g.byOrigin[n.Origin()]; ok {
 		return t, nil
 	}
-	t, err := types.Instantiate(g.ctxt, n.Origin(), g.typeArgs(n.Origin().TypeParams()), true)
+	args, err := g.typeArgs(n.Origin().TypeParams())
+	var t types.Type
+	if err == nil {
+		t, err = types.Instantiate(g.ctxt, n.Origin(), args, true)
+	}
 	if err != nil {
 		obj := n.Origin().Obj()
 		return nil, fmt.Errorf("no general instance of %s.%s: %w", obj.Pkg().Path(), obj.Name(), err)
 	}
-	g.instances[n.Origin()] = t
+	g.byOrigin[n.Origin()] = t
 	return t, nil
 }
 
 // seal adds iface to the interfaces whose unexported methods implementers roots, unless it
 // has none or is there already.
-func (g *general) seal(iface *types.Interface) {
+func (g *generalInstances) seal(iface *types.Interface) {
 	if hasUnexported(iface) && !slices.Contains(g.sealed, iface) {
 		g.sealed = append(g.sealed, iface)
 	}
@@ -99,17 +120,18 @@ func hasUnexported(iface *types.Interface) bool {
 }
 
 // alias declares an alias of t in the synthetic package and gives its name.
-func (g *general) alias(t types.Type) string {
+func (g *generalInstances) alias(t types.Type) string {
 	g.n++
 	name := fmt.Sprintf("t%d", g.n)
 	obj := types.NewTypeName(token.NoPos, g.pkg, name, nil)
 	types.NewAlias(obj, t)
 	g.pkg.Scope().Insert(obj)
+	g.aliases[name] = t
 	return name
 }
 
 // qualifier gives the name the synthetic file imports p by.
-func (g *general) qualifier(p *types.Package) string {
+func (g *generalInstances) qualifier(p *types.Package) string {
 	if name, ok := g.names[p]; ok {
 		return name
 	}
@@ -118,30 +140,85 @@ func (g *general) qualifier(p *types.Package) string {
 	return name
 }
 
-// list gives the general type arguments of tparams as an index of aliases: [t1, t2].
-func (g *general) list(tparams *types.TypeParamList) string {
+// list gives the general type arguments of tparams as an index of aliases: [t1, t2]. It
+// fails as typeArgs does.
+func (g *generalInstances) list(tparams *types.TypeParamList) (string, error) {
+	args, err := g.typeArgs(tparams)
+	if err != nil {
+		return "", err
+	}
 	var names []string
-	for _, t := range g.typeArgs(tparams) {
+	for _, t := range args {
 		names = append(names, g.alias(t))
 	}
-	return "[" + strings.Join(names, ", ") + "]"
+	return "[" + strings.Join(names, ", ") + "]", nil
 }
 
 // roots gives the functions to root for what was asked: the unexported methods that
 // implementers gives, then each function that the synthetic function names, an instance
-// or a thunk that calls one. It fails when a general instance of a type does not satisfy
-// its constraints, or when the synthetic file does not parse or type-check, as when an
-// argument does not satisfy its constraint: a root left out could only add false findings.
-func (g *general) roots() ([]*ssa.Function, error) {
+// or a thunk that calls one. It fails as implementers and check do, and when building the
+// synthetic package panics: a root left out could only add false findings.
+func (g *generalInstances) roots() ([]*ssa.Function, error) {
 	fns, err := g.implementers()
 	if err != nil || len(g.exprs) == 0 {
 		return fns, err
 	}
-	src := g.source()
-	file, err := parser.ParseFile(g.a.prog.Fset, "deadexport-generic.go", src, parser.SkipObjectResolution)
+	file, info, err := g.check()
 	if err != nil {
-		return nil, fmt.Errorf("the synthetic file of general instances does not parse: %w", err)
+		return nil, err
 	}
+	err = guarded("building the general instances", func() error {
+		sp := g.a.prog.CreatePackage(g.pkg, []*ast.File{file}, info, false)
+		sp.Build()
+		fns = append(fns, operands(sp.Func("roots"))...)
+		return nil
+	})
+	return fns, err
+}
+
+// operands gives each function that an instruction of fn names.
+func operands(fn *ssa.Function) []*ssa.Function {
+	var fns []*ssa.Function
+	var space [32]*ssa.Value
+	for _, b := range fn.Blocks {
+		for _, instr := range b.Instrs {
+			for _, op := range instr.Operands(space[:0]) {
+				if f, ok := (*op).(*ssa.Function); ok {
+					fns = append(fns, f)
+				}
+			}
+		}
+	}
+	return fns
+}
+
+// check parses and type-checks the synthetic file: it imports each package that an
+// expression names, and its function roots converts each expression to an interface, as
+// one element of a composite literal, so that SSA gives the function an operand. It fails
+// when the file does not parse or type-check, as when an argument does not satisfy its
+// constraint, with each error as cause gives it.
+func (g *generalInstances) check() (*ast.File, *types.Info, error) {
+	var b strings.Builder
+	b.WriteString("package generic\n\n")
+	for p, name := range g.names {
+		fmt.Fprintf(&b, "import %s %q\n", name, p.Path())
+	}
+	b.WriteString("\nfunc roots() {\n\t_ = []any{\n")
+	for _, e := range g.exprs {
+		b.WriteString("\t\t" + e.expr + ",\n")
+	}
+	b.WriteString("\t}\n}\n")
+	file, err := parser.ParseFile(g.a.prog.Fset, "deadexport-generic.go", b.String(), parser.SkipObjectResolution)
+	if err != nil {
+		return nil, nil, fmt.Errorf("the synthetic file of general instances does not parse: %w", err)
+	}
+	var elts []ast.Expr
+	ast.Inspect(file, func(n ast.Node) bool {
+		if c, ok := n.(*ast.CompositeLit); ok {
+			elts = c.Elts
+		}
+		return true
+	})
 	info := &types.Info{
 		Types:        map[ast.Expr]types.TypeAndValue{},
 		Instances:    map[*ast.Ident]types.Instance{},
@@ -153,57 +230,39 @@ func (g *general) roots() ([]*ssa.Function, error) {
 		FileVersions: map[*ast.File]string{},
 	}
 	var errs []error
-	conf := types.Config{Importer: g, Error: func(err error) { errs = append(errs, g.cause(err)) }}
+	conf := types.Config{Importer: g, Error: func(err error) { errs = append(errs, g.cause(err, elts)) }}
 	// Each error is in errs, and Files gives the first of them again.
 	_ = types.NewChecker(&conf, g.a.prog.Fset, g.pkg, info).Files([]*ast.File{file})
-	if len(errs) > 0 {
-		return nil, errors.Join(errs...)
-	}
-	sp := g.a.prog.CreatePackage(g.pkg, []*ast.File{file}, info, false)
-	sp.Build()
-	var space [32]*ssa.Value
-	for _, b := range sp.Func("roots").Blocks {
-		for _, instr := range b.Instrs {
-			for _, op := range instr.Operands(space[:0]) {
-				if f, ok := (*op).(*ssa.Function); ok {
-					fns = append(fns, f)
-				}
-			}
-		}
-	}
-	return fns, nil
+	return file, info, errors.Join(errs...)
 }
 
-// source gives the synthetic file: it imports each package that an expression names, and
-// its function roots converts each expression to an interface, so that SSA gives the
-// function an operand, on a line of its own, the first on line 6 plus one for each import.
-func (g *general) source() string {
-	var b strings.Builder
-	b.WriteString("package generic\n\n")
-	for p, name := range g.names {
-		fmt.Fprintf(&b, "import %s %q\n", name, p.Path())
-	}
-	b.WriteString("\nfunc roots() {\n\t_ = []any{\n")
-	for _, e := range g.exprs {
-		b.WriteString("\t\t" + e.expr + ",\n")
-	}
-	b.WriteString("\t}\n}\n")
-	return b.String()
-}
+// aliasName matches a name that alias may have given.
+var aliasName = regexp.MustCompile(`\bt[0-9]+\b`)
 
 // cause gives err, an error of the type checker in the synthetic file, with the generic
-// code whose expression it stands in, which the synthetic file's lines do not show.
-func (g *general) cause(err error) error {
-	if terr, ok := errors.AsType[types.Error](err); ok {
-		if i := g.a.prog.Fset.Position(terr.Pos).Line - 6 - len(g.names); i >= 0 && i < len(g.exprs) {
-			return fmt.Errorf("no general instance of %s: %s", g.exprs[i].of, terr.Msg)
+// code of the element of elts it stands in, and each alias it names replaced by its type,
+// which the synthetic file's lines do not show.
+func (g *generalInstances) cause(err error, elts []ast.Expr) error {
+	terr, ok := errors.AsType[types.Error](err)
+	if !ok {
+		return fmt.Errorf("the synthetic file of general instances does not type-check: %w", err)
+	}
+	msg := aliasName.ReplaceAllStringFunc(terr.Msg, func(name string) string {
+		if t, ok := g.aliases[name]; ok {
+			return types.TypeString(t, nil)
+		}
+		return name
+	})
+	for i, e := range elts {
+		if e.Pos() <= terr.Pos && terr.Pos < e.End() && i < len(g.exprs) {
+			return fmt.Errorf("no general instance of %s: %s", g.exprs[i].of, msg)
 		}
 	}
-	return fmt.Errorf("the synthetic file of general instances does not type-check: %w", err)
+	return fmt.Errorf("the synthetic file of general instances does not type-check: %s", msg)
 }
 
 // Import gives the package the synthetic file imports by path: one of the loaded packages.
-func (g *general) Import(path string) (*types.Package, error) {
+func (g *generalInstances) Import(path string) (*types.Package, error) {
 	for p := range g.names {
 		if p.Path() == path {
 			return p, nil
@@ -213,46 +272,51 @@ func (g *general) Import(path string) (*types.Package, error) {
 }
 
 // implementers gives, for each interface of sealed, each of its unexported methods on each
-// named type of that method's package, or its pointer, that satisfies the interface: a
-// caller in another module can give such a type where the interface or the constraint
-// stands, and the method is then called, although no conversion that RTA sees need exist
-// (D16; the spike's n04a, n04b, n17). It fails as named does on a generic type.
-func (g *general) implementers() ([]*ssa.Function, error) {
+// type that receivers gives for it: a caller in another module can give a value of such a
+// type where the interface or the constraint stands, and the method is then called,
+// although no conversion that RTA sees need exist (D16; the spike's n04a, n04b and n17;
+// the review's q01 to q04b). It fails as receivers does.
+func (g *generalInstances) implementers() ([]*ssa.Function, error) {
 	var fns []*ssa.Function
-	// namedTypes can seal the constraints of the generic types it instantiates, so sealed
-	// can grow while it is read.
-	for i := 0; i < len(g.sealed); i++ {
-		iface := g.sealed[i]
+	done := map[string]bool{}
+	for _, iface := range g.sealed {
 		for m := range iface.Methods() {
-			if m.Exported() {
+			if m.Exported() || done[m.Id()] {
 				continue
 			}
-			kinds, err := g.namedTypes(m.Pkg())
+			done[m.Id()] = true
+			recvs, err := g.receivers(m)
 			if err != nil {
 				return nil, err
 			}
-			for _, t := range kinds {
-				for _, recv := range []types.Type{t, types.NewPointer(t)} {
-					if g.satisfies(recv, iface) {
-						sel := g.a.prog.MethodSets.MethodSet(recv).Lookup(m.Pkg(), m.Name())
-						fns = append(fns, g.a.prog.MethodValue(sel))
-					}
-				}
+			for _, recv := range recvs {
+				fns = append(fns, g.a.prog.MethodValue(g.a.prog.MethodSets.MethodSet(recv).Lookup(m.Pkg(), m.Name())))
 			}
 		}
 	}
 	return fns, nil
 }
 
-// namedTypes gives each named type that p declares at package level and that is no
-// interface, a generic one as its general instance.
-func (g *general) namedTypes(p *types.Package) ([]types.Type, error) {
-	var kinds []types.Type
-	for _, name := range p.Scope().Names() {
+// receivers gives each named type that m's package declares at package level and that is
+// no interface, or its pointer, whose method set has a method of m's package and name: by
+// name alone, with no check that the type satisfies the interface, since only an
+// instantiation that another module chooses can tell, as W[int] for
+// func (W[X]) m(X), and a type of another package can satisfy it by embedding one of these
+// (the maintainer's ruling of 2026-12-14). A generic type is taken as its general
+// instance, and fails as named does.
+func (g *generalInstances) receivers(m *types.Func) ([]types.Type, error) {
+	var recvs []types.Type
+	scope := m.Pkg().Scope()
+	for _, name := range scope.Names() {
 		// An alias, or a variable or function of a named type, is not that type's name.
-		obj := p.Scope().Lookup(name)
+		obj := scope.Lookup(name)
 		n, ok := obj.Type().(*types.Named)
 		if !ok || n.Obj() != obj || types.IsInterface(n) {
+			continue
+		}
+		// Only a type with the method is instantiated, so that one that cannot have it
+		// does not stop the run.
+		if f, _, _ := types.LookupFieldOrMethod(n, true, m.Pkg(), m.Name()); f == nil {
 			continue
 		}
 		var t types.Type = n
@@ -262,24 +326,24 @@ func (g *general) namedTypes(p *types.Package) ([]types.Type, error) {
 				return nil, err
 			}
 		}
-		kinds = append(kinds, t)
-	}
-	return kinds, nil
-}
-
-// satisfies reports whether recv satisfies iface. An interface that holds a type parameter,
-// as interface{ less(T) bool }, cannot be checked without the argument a caller gives, so
-// it is satisfied by a type that has each of its methods by name: a root too many only
-// removes findings.
-func (g *general) satisfies(recv types.Type, iface *types.Interface) bool {
-	if !parameterized(iface) {
-		return types.Satisfies(recv, iface)
-	}
-	mset := g.a.prog.MethodSets.MethodSet(recv)
-	for m := range iface.Methods() {
-		if mset.Lookup(m.Pkg(), m.Name()) == nil {
-			return false
+		for _, recv := range []types.Type{t, types.NewPointer(t)} {
+			if sel := g.a.prog.MethodSets.MethodSet(recv).Lookup(m.Pkg(), m.Name()); sel != nil {
+				recvs = append(recvs, recv)
+			}
 		}
 	}
-	return true
+	return recvs, nil
+}
+
+// guarded runs step and gives its error, or, when it panics, an error that names what it
+// was doing and holds the panic's value: x/tools panics on some input it does not expect,
+// and a panic would reach the user as exit 2 with a stack, where every other cause that
+// stops the run is exit 1 with a line (6.2).
+func guarded(what string, step func() error) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("%s panicked: %v", what, r)
+		}
+	}()
+	return step()
 }

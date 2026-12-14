@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -127,6 +128,78 @@ func G(c C) { c.m() }
 func Helper() {}
 `,
 	}, []string{}},
+	// Another module's pub.F[pub.T]() compiles and calls Helper; the constraint is no
+	// exported type and X no parameter, so only the constraint rule seals it (review I1).
+	{"q07: a constraint with an unexported method that the API walk does not meet", map[string]string{
+		"pub/pub.go": `package pub
+import "example.com/m/internal/k"
+type T struct{}
+func (T) m() { k.Helper() }
+func F[X interface{ m() }]() { var x X; x.m() }
+`,
+		"internal/k/k.go": `package k
+func Helper() {}
+func Dead() {}
+`,
+	}, []string{"internal/k/k.go:3:6 Dead"}},
+	// Another module's pub.F(pub.T{}) and pub.G(pub.T{}) compile and call Helper.
+	{"q01, q02: a value asserted to an interface with an unexported method", map[string]string{
+		"pub/pub.go": `package pub
+import "example.com/m/internal/k"
+type T struct{}
+func (T) foo() { k.Helper() }
+func F[X any](x X) { if f, ok := any(x).(interface{ foo() }); ok { f.foo() } }
+type U struct{}
+func (U) bar() { k.ViaN() }
+func G(x any) { switch f := x.(type) { case interface{ bar() }: f.bar() } }
+`,
+		"internal/k/k.go": `package k
+func Helper() {}
+func ViaN() {}
+func Dead() {}
+`,
+	}, []string{"internal/k/k.go:4:6 Dead"}},
+	// Another module's pub.F[pub.T]() compiles and calls ViaN through the method that T
+	// promotes from b.Base: the constraint's unexported methods come from two packages.
+	{"q03c: a constraint whose unexported methods come from two packages", map[string]string{
+		"internal/b/b.go": `package b
+import "example.com/m/internal/k"
+type J interface{ n() }
+func Use(j J) { j.n() }
+type Base struct{}
+func (Base) n() { k.ViaN() }
+`,
+		"pub/pub.go": `package pub
+import "example.com/m/internal/b"
+type T struct{ b.Base }
+func (T) m() {}
+func F[X interface{ m(); b.J }]() { var x X; x.m(); b.Use(x) }
+`,
+		"internal/k/k.go": `package k
+func Helper() {}
+func ViaN() {}
+func Dead() {}
+`,
+	}, []string{"internal/k/k.go:2:6 Helper", "internal/k/k.go:4:6 Dead"}},
+	// Another module's pub.G(pub.W[int]{}) and pub.F(pub.W[int]{}) compile and call Helper,
+	// although W's general instance has no method m(int).
+	{"q04, q04b: a generic type whose unexported method uses its type parameter", map[string]string{
+		"pub/pub.go": `package pub
+import "example.com/m/internal/k"
+type C interface{ m(int) }
+type W[X any] struct{}
+func (W[X]) m(X) { k.Helper() }
+func G(c C) { c.m(1) }
+type V[X any] struct{}
+func (V[X]) n(X) { k.ViaN() }
+func F[Y interface{ n(int) }](y Y) { y.n(1) }
+`,
+		"internal/k/k.go": `package k
+func Helper() {}
+func ViaN() {}
+func Dead() {}
+`,
+	}, []string{"internal/k/k.go:4:6 Dead"}},
 	{"n13: a public generic type that only a dead function instantiates, with a type no other module can give", map[string]string{
 		"pub/pub.go": `package pub
 type I interface{ M() int }
@@ -283,9 +356,42 @@ func Dead() {}
 `,
 }, []string{"internal/h/h.go:5:6 Dead"}}
 
+// tildeCases hold constraints whose terms name other type parameters with a tilde: core
+// types that name each other, which another module can instantiate as F[X, Y] with
+// type X []Y; type Y []X (s17, s25), and a tilde pointer to another type parameter beside
+// a method, which another module can instantiate as F[Cfg, *Cfg] with func (*Cfg) M()
+// (s31, s46).
+var tildeCases = []generalCase{
+	{"s17, s25: core types that name each other", map[string]string{
+		"pub/pub.go": `package pub
+import ("fmt"; "example.com/m/internal/h")
+func F[A ~[]B, B ~[]A](a A) string { h.ByF(); return fmt.Sprint([]A{a}) }
+func G[S ~[]E, E interface{ ~[]S }](s S) string { h.ByG(); return fmt.Sprint([]S{s}) }
+`,
+		"internal/h/h.go": `package h
+func ByF() {}
+func ByG() {}
+func Dead() {}
+`,
+	}, []string{"internal/h/h.go:4:6 Dead"}},
+	{"s31, s46: a tilde pointer to another type parameter, with a method", map[string]string{
+		"pub/pub.go": `package pub
+import ("fmt"; "example.com/m/internal/h")
+func F[T any, P interface{ ~*T; M() }](p P) string { h.ByF(); p.M(); return fmt.Sprint([]P{p}) }
+type G[T any, P interface{ ~*T; M() }] struct{ p P }
+func (g G[T, P]) Run() string { h.ByG(); g.p.M(); return fmt.Sprint([]P{g.p}) }
+`,
+		"internal/h/h.go": `package h
+func ByF() {}
+func ByG() {}
+func Dead() {}
+`,
+	}, []string{"internal/h/h.go:4:6 Dead"}},
+}
+
 func TestTheGeneralInstanceOfATypeSet(t *testing.T) {
 	t.Parallel()
-	for _, c := range append(typeSetCases, moreTypeSets) {
+	for _, c := range slices.Concat(typeSetCases, []generalCase{moreTypeSets}, tildeCases) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			dir := writeModule(t, c.files)
@@ -296,45 +402,53 @@ func TestTheGeneralInstanceOfATypeSet(t *testing.T) {
 	}
 }
 
-// unsatisfiable holds generic code whose second type parameter's constraint holds only
-// []string once the first is given: the general instance gives the first the first term
-// of its union, int, so that no argument of the second satisfies its constraint. Another
-// module's pub.F[string, []string]() compiles. It holds such a function, such a type's
-// method, and such a type that only implementers instantiates, as a type of the package of
-// a sealed interface; and a function whose type parameters' core types name each other,
-// which no caller can instantiate, and whose arguments are any.
-var unsatisfiable = map[string]map[string]string{
-	"a generic function": {"pub/pub.go": `package pub
+// failsClosed is generic code that has no general instance, and what the cause on standard
+// error holds: each still valid Go. In the first three, the second type parameter's
+// constraint holds only []string once the first is given, and the general instance gives
+// the first the first term of its union, int: another module's pub.F[string, []string]()
+// compiles. The third is such a type that only implementers instantiates, as a type with
+// the sealed method's name in the package of a sealed interface. The fourth's type set is
+// empty, and the fifth's argument would be a named pointer type with a method, which Go
+// does not allow: no caller can instantiate either.
+var failsClosed = map[string]struct {
+	files map[string]string
+	want  []string
+}{
+	"a generic function": {map[string]string{"pub/pub.go": `package pub
 func F[T ~int | ~string, U interface{ ~[]T; ~[]string }]() {}
-`},
-	"a generic type's method": {"pub/pub.go": `package pub
+`}, []string{"no general instance of example.com/m/pub.F: ", "interface{~[]int; ~[]string}"}},
+	"a generic type's method": {map[string]string{"pub/pub.go": `package pub
 type G[T ~int | ~string, U interface{ ~[]T; ~[]string }] struct{}
 func (G[T, U]) M() {}
-`},
-	"a generic type beside a sealed interface": {"pub/pub.go": `package pub
+`}, []string{"no general instance of example.com/m/pub.G: ", "satisfy"}},
+	"a generic type beside a sealed interface": {map[string]string{"pub/pub.go": `package pub
 type C interface{ m() }
 func G(c C) {}
 type w[T ~int | ~string, U interface{ ~[]T; ~[]string }] struct{}
-`},
-	"a cycle of core types": {"pub/pub.go": `package pub
-func F[A ~[]B, B ~[]A]() {}
-`},
+func (w[T, U]) m() {}
+`}, []string{"no general instance of example.com/m/pub.w: ", "satisfy"}},
+	"an empty type set": {map[string]string{"pub/pub.go": `package pub
+func F[T interface{ int; String() string }]() {}
+`}, []string{"no general instance of example.com/m/pub.F: ", "int does not satisfy"}},
+	"a tilde pointer term with a method": {map[string]string{"pub/pub.go": `package pub
+func F[T interface{ ~*int; M() }](t T) { t.M() }
+`}, []string{"no general instance of example.com/m/pub.F: ", "a named pointer type"}},
 }
 
-func TestAGeneralInstanceThatDoesNotSatisfyItsConstraintExitsOne(t *testing.T) {
+func TestGenericCodeWithNoGeneralInstanceExitsOne(t *testing.T) {
 	t.Parallel()
-	for name, files := range unsatisfiable {
+	for name, c := range failsClosed {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			var stdout, stderr bytes.Buffer
-			code := run(writeModule(t, files), targetEnv(), []string{"-root=example.com/m", "./..."}, &stdout, &stderr)
+			code := run(writeModule(t, c.files), targetEnv(), []string{"-root=example.com/m", "./..."}, &stdout, &stderr)
 			if code != 1 {
 				t.Errorf("exit %d, want 1; standard error:\n%s", code, stderr.String())
 			}
 			if stdout.Len() != 0 {
 				t.Errorf("standard output %q, want nothing", stdout.String())
 			}
-			for _, want := range []string{"deadexport: ", "no general instance of example.com/m/pub.", "satisfy"} {
+			for _, want := range append([]string{"deadexport: "}, c.want...) {
 				if !strings.Contains(stderr.String(), want) {
 					t.Errorf("standard error %q does not hold %q", stderr.String(), want)
 				}
@@ -343,9 +457,9 @@ func TestAGeneralInstanceThatDoesNotSatisfyItsConstraintExitsOne(t *testing.T) {
 	}
 }
 
-// guarded holds a generic function F, and G, whose body calls F with G's own type
+// unbuilt holds a generic function F, and G, whose body calls F with G's own type
 // parameter: an instance of F whose type argument is a type parameter.
-var guarded = map[string]string{
+var unbuilt = map[string]string{
 	"internal/g/g.go": `package g
 func F[T any]() {}
 func G[T any]() { F[T]() }
@@ -379,7 +493,7 @@ func funcIn(t *testing.T, a *analysis, path, name string) *ssa.Function {
 
 func TestTheGuardRefusesARootThatIsNotBuilt(t *testing.T) {
 	t.Parallel()
-	a := loaded(t, guarded)
+	a := loaded(t, unbuilt)
 	f := funcIn(t, a, "example.com/m/internal/g", "F")
 	g := funcIn(t, a, "example.com/m/internal/g", "G")
 	h := funcIn(t, a, "example.com/m/internal/g", "H")
@@ -421,8 +535,8 @@ func TestASyntheticFileThatDoesNotParseOrCheckFailsClosed(t *testing.T) {
 		{"(", "deadexport-generic.go"},
 		{"undefined", "no general instance of the test's expression: undefined: undefined"},
 	} {
-		g := newGeneral(loaded(t, guarded))
-		g.exprs = append(g.exprs, rooted{expr: c.expr, of: "the test's expression"})
+		g := newGeneralInstances(loaded(t, unbuilt))
+		g.exprs = append(g.exprs, instantiation{expr: c.expr, of: "the test's expression"})
 		_, err := g.roots()
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%q: %v, want an error that holds %q", c.expr, err, c.want)
@@ -474,5 +588,60 @@ func TestSubstReplacesEachTypeParameter(t *testing.T) {
 	s.args[u.TypeParams().At(0)] = types.Typ[types.String]
 	if got, want := types.TypeString(s.typ(u.TypeParams().At(1).Constraint().Underlying()), nil), "interface{~[]string | ~map[string]string}"; got != want {
 		t.Errorf("U's constraint: %s, want %s", got, want)
+	}
+}
+
+func TestAPanicInAGuardedStepIsAnError(t *testing.T) {
+	t.Parallel()
+	if err := guarded("a step", func() error { return nil }); err != nil {
+		t.Errorf("no panic: %v, want nil", err)
+	}
+	want := errors.New("its own error")
+	if err := guarded("a step", func() error { return want }); !errors.Is(err, want) {
+		t.Errorf("an error: %v, want %v", err, want)
+	}
+	err := guarded("a step", func() error { panic("boom") })
+	if err == nil || !strings.Contains(err.Error(), "a step") || !strings.Contains(err.Error(), "boom") {
+		t.Errorf("a panic: %v, want an error that names the step and holds the panic", err)
+	}
+}
+
+// conversions holds each form in which a package asserts or converts a value to an
+// interface with an unexported method: a type assertion in a function literal (A), an
+// interface converted to another (B), a value converted in a generic type's method (D)
+// and in a variable's initializer (E). C, which only a parameter names, is converted to
+// nothing.
+var conversions = map[string]string{
+	"internal/c/c.go": `package c
+type A interface{ a() }
+type B interface{ b() }
+type C interface{ b(); c() }
+type D interface{ d() }
+type E interface{ e() }
+type T struct{}
+func (T) a() {}
+func (T) b() {}
+func (T) c() {}
+func (T) d() {}
+func (T) e() {}
+func Assert(v any) { func() { _, _ = v.(A) }() }
+func Change(v C) B { return v }
+type G[X any] struct{}
+func (G[X]) Make() D { return T{} }
+var V E = T{}
+`,
+}
+
+func TestConvertedFindsEachAssertionAndConversion(t *testing.T) {
+	t.Parallel()
+	var got []string
+	for _, iface := range loaded(t, conversions).converted() {
+		for m := range iface.Methods() {
+			got = append(got, m.Name())
+		}
+	}
+	slices.Sort(got)
+	if got = slices.Compact(got); !slices.Equal(got, []string{"a", "b", "d", "e"}) {
+		t.Errorf("the methods of the interfaces converted to are %q, want a, b, d and e", got)
 	}
 }

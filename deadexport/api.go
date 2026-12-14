@@ -13,12 +13,46 @@ import (
 // its init, exported functions and its exported types' exported methods; then
 // the exported methods, as methods gives them, of each named type of the
 // module that handOut finds the API hands out. Generic code is rooted by its general
-// instance, and each interface with an unexported method that handOut meets goes to
-// general's seal (D16). It fails as general's roots and named do.
+// instance; each interface with an unexported method that handOut meets, or that
+// converted finds, goes to seal (D16). It fails as exported, methods and roots do, and
+// when one of them panics.
 func (a *analysis) apiRoots() ([]*ssa.Function, error) {
-	var roots []*ssa.Function
-	g := newGeneral(a)
+	g := newGeneralInstances(a)
 	h := &handOut{module: a.module, out: map[types.Type]bool{}, in: map[types.Type]bool{}}
+	roots, err := a.exported(g, h)
+	if err != nil {
+		return nil, err
+	}
+	err = guarded("rooting the methods of the API and the general instances", func() error {
+		for _, n := range h.named {
+			if types.IsInterface(n) {
+				continue
+			}
+			fns, err := a.methods(n, g)
+			if err != nil {
+				return err
+			}
+			roots = append(roots, fns...)
+		}
+		for _, iface := range slices.Concat(h.sealed, a.converted()) {
+			g.seal(iface)
+		}
+		fns, err := g.roots()
+		roots = append(roots, fns...)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	// A nil root stops rta.Analyze.
+	return slices.DeleteFunc(roots, func(f *ssa.Function) bool { return f == nil }), nil
+}
+
+// exported gives the first part of apiRoots: each API package's init and exported
+// functions, a generic one asked of g; and it walks each exported name with h. It fails
+// as g's function does.
+func (a *analysis) exported(g *generalInstances, h *handOut) ([]*ssa.Function, error) {
+	var roots []*ssa.Function
 	for _, p := range a.initial {
 		if p.ID != p.PkgPath || p.Module == nil || p.Module.Path != a.module || p.Name == "main" ||
 			isInternal(p.PkgPath, a.module, a.root) && !a.api[p.PkgPath] {
@@ -33,10 +67,10 @@ func (a *analysis) apiRoots() ([]*ssa.Function, error) {
 			}
 			switch o := obj.(type) {
 			case *types.Func:
-				if o.Signature().TypeParams().Len() > 0 {
-					g.function(o)
-				} else {
+				if o.Signature().TypeParams().Len() == 0 {
 					roots = append(roots, a.prog.FuncValue(o))
+				} else if err := g.function(o); err != nil {
+					return nil, err
 				}
 			case *types.Var:
 				// The caller can also set an exported variable: a function it
@@ -50,25 +84,63 @@ func (a *analysis) apiRoots() ([]*ssa.Function, error) {
 			h.walk(obj.Type(), true)
 		}
 	}
-	for _, n := range h.named {
-		if types.IsInterface(n) {
+	return roots, nil
+}
+
+// converted gives each interface with an unexported method that a package of the module,
+// test variants included, asserts a value to, by a type assertion or a type switch, or
+// converts a value to, implicitly or not: the targets of SSA's TypeAssert, ChangeInterface
+// and MakeInterface, which every such assertion and conversion is, in each function of the
+// package, a generic body included, as convertedIn reads it (D16; the review's q01, q02).
+func (a *analysis) converted() []*types.Interface {
+	var found []*types.Interface
+	add := func(t types.Type) {
+		if i, ok := t.Underlying().(*types.Interface); ok && hasUnexported(i) {
+			found = append(found, i)
+		}
+	}
+	for _, p := range a.initial {
+		if p.Module == nil || p.Module.Path != a.module {
 			continue
 		}
-		fns, err := a.methods(n, g)
-		if err != nil {
-			return nil, err
+		for _, member := range a.prog.Package(p.Types).Members {
+			switch m := member.(type) {
+			case *ssa.Function:
+				convertedIn(m, add)
+			case *ssa.Type:
+				// The methods the package declares, a generic type's by their
+				// generic bodies.
+				if n, ok := m.Type().(*types.Named); ok {
+					for method := range n.Methods() {
+						convertedIn(a.prog.FuncValue(method), add)
+					}
+				}
+			}
 		}
-		roots = append(roots, fns...)
 	}
-	for _, iface := range h.sealed {
-		g.seal(iface)
+	return found
+}
+
+// convertedIn calls add with the target of each TypeAssert, ChangeInterface and
+// MakeInterface in fn and in the function literals it holds. A package's functions are its
+// members, its init among them, which holds its variables' initializers, and its types'
+// methods.
+func convertedIn(fn *ssa.Function, add func(types.Type)) {
+	for _, b := range fn.Blocks {
+		for _, instr := range b.Instrs {
+			switch instr := instr.(type) {
+			case *ssa.TypeAssert:
+				add(instr.AssertedType)
+			case *ssa.ChangeInterface:
+				add(instr.Type())
+			case *ssa.MakeInterface:
+				add(instr.Type())
+			}
+		}
 	}
-	fns, err := g.roots()
-	if err != nil {
-		return nil, err
+	for _, anon := range fn.AnonFuncs {
+		convertedIn(anon, add)
 	}
-	// A nil root stops rta.Analyze.
-	return slices.DeleteFunc(append(roots, fns...), func(f *ssa.Function) bool { return f == nil }), nil
 }
 
 // methods gives the SSA functions of the exported methods of n, a named type that is no
@@ -77,8 +149,8 @@ func (a *analysis) apiRoots() ([]*ssa.Function, error) {
 // those of its general instance, which has method values where the generic type has none.
 // A method with type parameters of its own has no method value either: methods asks g for
 // its general instance, which g's roots gives. Nil stands for a method that has no
-// function. It fails as g's named does.
-func (a *analysis) methods(n *types.Named, g *general) ([]*ssa.Function, error) {
+// function. It fails as g's named and method do.
+func (a *analysis) methods(n *types.Named, g *generalInstances) ([]*ssa.Function, error) {
 	var fns []*ssa.Function
 	var t types.Type = n
 	if n.TypeParams().Len() > 0 && (n.TypeArgs().Len() == 0 || parameterized(n)) {
@@ -93,7 +165,9 @@ func (a *analysis) methods(n *types.Named, g *general) ([]*ssa.Function, error) 
 				continue
 			}
 			if m, ok := sel.Obj().(*types.Func); ok && m.Signature().TypeParams().Len() > 0 {
-				g.method(t, m)
+				if err := g.method(t, m); err != nil {
+					return nil, err
+				}
 				continue
 			}
 			fns = append(fns, a.methodRoot(sel))

@@ -253,3 +253,45 @@ type T[X any] struct{ Gen[X] }
 		})
 	}
 }
+
+// genericFuncs holds a //go:linkname pull and an assembly call of a generic function,
+// neither of which a program uses: a generic function has no symbol of its own (n14, n15).
+var genericFuncs = map[string]map[string]string{
+	"n14: a pull": {
+		"main.go": `package main
+import (_ "unsafe"; _ "example.com/m/internal/b")
+//go:linkname show example.com/m/internal/b.Show
+func show()
+func main() {}
+`,
+		"empty.s": "",
+		"internal/b/b.go": `package b
+func Show[X any](xs []X) int { var a any = xs; _ = a; return 1 }
+`,
+	},
+	"n15: an assembly call": {
+		"main.go": `package main
+import _ "example.com/m/internal/b"
+func main() {}
+`,
+		"internal/b/b.go": `package b
+func Show[X any](xs []X) int { var a any = xs; _ = a; return 1 }
+func Asm()
+`,
+		"internal/b/b_amd64.s": "#include \"textflag.h\"\nTEXT ·Asm(SB),NOSPLIT,$0-0\n\tCALL ·Show(SB)\n\tRET\n",
+	},
+}
+
+func TestALinknameOrAssemblyNameOfAGenericFunctionRootsNothing(t *testing.T) {
+	t.Parallel()
+	for name, files := range genericFuncs {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := writeModule(t, files)
+			want := []string{"internal/b/b.go:2:6 Show"}
+			if got := found(judge(t, dir), dir); !slices.Equal(got, want) {
+				t.Errorf("found %q, want %q", got, want)
+			}
+		})
+	}
+}
