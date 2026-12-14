@@ -840,16 +840,30 @@ an adopter meets; **Reads** marks a reading of the spec's words. Tasks cite them
   skip. gofloor built by go1.26.7 reads such a module's tags and suppressions with no
   error, and its `build` passes under go1.27.4 (Run, T9). The program's own tests hold no such
   method (V21); this fixture is what proves task 4's rule for one.
-- **V29. A method with no method value.** Reads: section 4.2, item 3 roots a method with type
-  parameters of its own "through its generic function". In `apiRoots`, an exported selection of a
-  method set whose `a.prog.MethodValue` is nil, which x/tools v0.53.0 gives such a method (Read,
-  `go/ssa/methods.go:18-35`), is rooted by `a.prog.FuncValue` of the `Origin()` of the selection's
-  `*types.Func`, as the review's `dx4` roots it (Run, the review of 2026-12-12; Run, T9); a nil
-  result is skipped. `dx4` took only a method declared on the type itself; the plan takes a promoted
-  one too, since a root too many only removes findings. A method promoted from an embedded instance
-  of a generic type, such as `Gen[int]`, is an instance: its own `FuncValue` is nil, and a nil root
-  makes `rta.Analyze` panic, while its `Origin()` gives the generic function (Run, reader D). Task
-  9's fixture holds one.
+- **V29. Generic code as a root.** Reads: section 4.2, item 3 roots generic code by its general
+  instance, and item 5 roots no generic code. In `apiRoots`, an exported generic function, the
+  exported methods of a generic type or of an instance whose type arguments hold a type parameter,
+  and a method with type parameters of its own (which has no method value: Read,
+  `go/ssa/methods.go:18-35`) are rooted by instances built with general type arguments. A generic
+  type's methods are rooted by `prog.MethodValue` of the selections of `types.Instantiate(origin,
+  args, false)` and of its pointer, which builds the instance on demand (Read, `methods.go:112-121`,
+  `instantiate.go:27-147`). A generic function and a method with type parameters of its own are
+  rooted by the functions that one synthetic package names, `_ = []any{p0.F[t1], t2.M[t3]}`,
+  type-checked against the loaded packages with each argument an alias declared in its scope,
+  created by `prog.CreatePackage` and built; the roots are the instances and thunks that its
+  function's operands name. The arguments, per type parameter: for a constraint of methods only, a
+  named type of the synthetic package whose underlying type is the interface of the constraint's
+  methods, `comparable` left out; for a type set, its first term that satisfies the constraint; for
+  a type set and methods, a named type of that term's underlying type with the methods and no
+  bodies; for `interface{ *T; M() }`, `*N`, where `N`, the argument of `T`, carries the methods on
+  its pointer. Each constraint with an unexported method roots that method on each named type of the
+  method's package, or its pointer, that satisfies the constraint. Each interface with an unexported
+  method that the API hands out or accepts, as item 3's walk finds it in either direction, roots
+  that method in the same way, generic or not. `linkRoots` roots no generic code: `methodRoot` gives
+  `MethodValue` alone, and `funcOf` gives nil for a generic function. Before `rta.Analyze`, the
+  program fails with exit 1 and the cause on stderr if a root is a generic body. Task 9's fixture
+  holds a method with type parameters on a public type, on an internal type handed out, and promoted
+  from an embedded `Gen[int]`.
 
 ## Trials of this plan
 
@@ -894,7 +908,12 @@ copy of `dx5` with a flag `-root` that applies section 4.1's test in place of "a
   go1.27.4`: `check build` gives `build ok`, `tag sets: none`, `Suppressions in this repo: 0`,
   `Result: PASS`, exit 0. Reader D ran the fixture extended by `Gen`, `Pick` and `Outer` (V29):
   `dx4` and `dx5` print the same two, and `dx2` adds `Gen.Pick` at 26:15 too; rooted by the
-  selection's own `*types.Func`, as V29 first said, the program panicked in `rta.Analyze`. On the extended fixture, gofloor at `56339b6` built by go1.26.7
+  selection's own `*types.Func`, as V29 first said, the program panicked in `rta.Analyze`.
+  At a22ace5 the program still rooted a generic body through the Origin fallback, and panicked on a
+  public generic function or type whose body converts a slice of its type parameter to an interface
+  (`p11`, `p12`) and on a `//go:linkname` pull of generic code never called (`p13`, `p14`); with the
+  general instance it gives exit 0 and the true findings (Run, the spike of 2026-12-13).
+  On the extended fixture, gofloor at `56339b6` built by go1.26.7
   gives `build ok` and `Result: PASS` (Run, reader D).
 - **T10.** Task 4's `fill`: `dx5` prints `internal/k/k.go:8:6: Dead` alone; `dx2` and `dx4` add
   `ByOwnGeneric.Get`. Task 4's `instances`: `dx4` and `dx5` print nothing; `dx2` prints `Set.Has`
