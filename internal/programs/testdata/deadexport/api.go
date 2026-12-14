@@ -75,11 +75,9 @@ func (a *analysis) methods(n *types.Named) []*ssa.Function {
 			}
 			f := a.prog.MethodValue(sel)
 			// A method with no method value, one with type parameters of its own, is
-			// rooted by its generic function (V29): by its Origin, since one promoted
-			// from an embedded instance of a generic type is an instance, whose own
-			// FuncValue is nil.
+			// rooted by its generic function (V29).
 			if m, ok := sel.Obj().(*types.Func); ok && f == nil {
-				f = a.prog.FuncValue(m.Origin())
+				f = a.funcOfMethod(m)
 			}
 			fns = append(fns, f)
 		}

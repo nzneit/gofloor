@@ -123,11 +123,18 @@ func (a *analysis) funcOf(scope *types.Scope, name string) *ssa.Function {
 	return nil
 }
 
+// funcOfMethod gives the SSA function of the method m, or of its Origin when m is a method
+// promoted from an embedded instance of a generic type, as Gen[int], which is an instance
+// whose own FuncValue is nil (V29). It gives nil when the method has no function.
+func (a *analysis) funcOfMethod(m *types.Func) *ssa.Function {
+	return a.prog.FuncValue(m.Origin())
+}
+
 // memberOf gives the SSA function of what name names in scope: the function F, the method
 // M of the named type T for T.M, or the method M of *T for (*T).M, promoted methods
-// included. It gives nil when name names none of these, names an interface's method,
-// which has no function, or names a method promoted from an embedded instance of a
-// generic type, whose FuncValue is nil (methods roots such a method by its Origin).
+// included. A method promoted from an embedded instance of a generic type is the
+// function of its generic type's method (see funcOfMethod). It gives nil when name names
+// none of these or names an interface's method, which has no function.
 func (a *analysis) memberOf(scope *types.Scope, name string) *ssa.Function {
 	typeName, method, ok := strings.Cut(name, ".")
 	if !ok {
@@ -149,7 +156,7 @@ func (a *analysis) memberOf(scope *types.Scope, name string) *ssa.Function {
 	if f == nil {
 		return nil
 	}
-	return a.prog.FuncValue(f)
+	return a.funcOfMethod(f)
 }
 
 // receiver gives the named type that typeName names in scope, as T or as (*T), and whether

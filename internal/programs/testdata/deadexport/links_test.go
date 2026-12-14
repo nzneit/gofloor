@@ -142,6 +142,37 @@ func TestALinknameTargetThatNamesAMethodRootsIt(t *testing.T) {
 	}
 }
 
+// promoted holds a module of its own whose main pulls two methods that T promotes from an
+// embedded instance of a generic type, Gen[int], by //go:linkname: Pick, on Gen, as
+// b.T.Pick, and Ptr, on *Gen, as b.(*T).Ptr. Main calls both. Each selection's method is an
+// instance, whose own FuncValue is nil.
+var promoted = map[string]string{
+	"go.mod": "module example.com/lm\n\ngo 1.26.0\n",
+	"main.go": `package main
+import (_ "unsafe"; "example.com/lm/internal/b")
+//go:linkname pick example.com/lm/internal/b.T.Pick
+func pick(b.T) int
+//go:linkname ptr example.com/lm/internal/b.(*T).Ptr
+func ptr(*b.T) int
+func main() { println(pick(b.T{}) + ptr(&b.T{})) }
+`,
+	"empty.s": "",
+	"internal/b/b.go": `package b
+type Gen[T any] struct{}
+func (Gen[T]) Pick() int { return 1 }
+func (*Gen[T]) Ptr() int { return 2 }
+type T struct{ Gen[int] }
+`,
+}
+
+func TestALinknameTargetThatNamesAMethodPromotedFromAGenericInstanceRootsIt(t *testing.T) {
+	t.Parallel()
+	dir := writeModule(t, promoted)
+	if got := found(judge(t, dir, "-root=example.com/lm"), dir); !slices.Equal(got, []string{}) {
+		t.Errorf("found %q, want nothing", got)
+	}
+}
+
 // nowhere holds //go:linkname targets that look like methods of internal/b but name none:
 // a type b lacks, a value form of a pointer method, a (*T without its ")", a variable,
 // an interface's method and a method T lacks. Nothing calls T's two methods.
