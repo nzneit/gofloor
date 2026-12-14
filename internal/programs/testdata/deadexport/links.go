@@ -123,18 +123,24 @@ func (a *analysis) funcOf(scope *types.Scope, name string) *ssa.Function {
 	return nil
 }
 
-// funcOfMethod gives the SSA function of the method m, or of its Origin when m is a method
-// promoted from an embedded instance of a generic type, as Gen[int], which is an instance
-// whose own FuncValue is nil (V29). It gives nil when the method has no function.
-func (a *analysis) funcOfMethod(m *types.Func) *ssa.Function {
-	return a.prog.FuncValue(m.Origin())
+// methodRoot gives the function to root for the method that sel selects: its method value
+// (the promotion wrapper, for a method promoted from an embedded type), or, when it has
+// none, the function of the Origin of sel's method, as x/tools v0.53.0 gives no method
+// value for a method with type parameters of its own (V29). It gives nil when there is
+// no function, as for an interface's method.
+func (a *analysis) methodRoot(sel *types.Selection) *ssa.Function {
+	if f := a.prog.MethodValue(sel); f != nil {
+		return f
+	}
+	if m, ok := sel.Obj().(*types.Func); ok {
+		return a.prog.FuncValue(m.Origin())
+	}
+	return nil
 }
 
 // memberOf gives the SSA function of what name names in scope: the function F, the method
 // M of the named type T for T.M, or the method M of *T for (*T).M, promoted methods
-// included. A method promoted from an embedded instance of a generic type is the
-// function of its generic type's method (see funcOfMethod). It gives nil when name names
-// none of these or names an interface's method, which has no function.
+// included, by methodRoot. It gives nil when name names none of these.
 func (a *analysis) memberOf(scope *types.Scope, name string) *ssa.Function {
 	typeName, method, ok := strings.Cut(name, ".")
 	if !ok {
@@ -148,15 +154,11 @@ func (a *analysis) memberOf(scope *types.Scope, name string) *ssa.Function {
 	if pointer {
 		recv = types.NewPointer(named)
 	}
-	// A method set's selection names a *types.Func; nil stands for no method.
-	var f *types.Func
+	// A method set's lookup gives nil when it holds no such method.
 	if sel := types.NewMethodSet(recv).Lookup(named.Obj().Pkg(), method); sel != nil {
-		f, _ = sel.Obj().(*types.Func)
+		return a.methodRoot(sel)
 	}
-	if f == nil {
-		return nil
-	}
-	return a.funcOfMethod(f)
+	return nil
 }
 
 // receiver gives the named type that typeName names in scope, as T or as (*T), and whether

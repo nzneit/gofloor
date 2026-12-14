@@ -55,9 +55,8 @@ func (a *analysis) apiRoots() []*ssa.Function {
 // methods gives the SSA functions of the exported methods of n, a named type that is no
 // interface: of a generic type, instances included, those of n's origin, since SSA gives
 // no method value of a generic method set; of any other, those of the method sets of n
-// and of its pointer, a method with no method value, as one with type parameters of
-// its own, by the generic function of its Origin (V29). Nil stands for a method that
-// has no function.
+// and of its pointer, each as methodRoot gives it. Nil stands for a method that has no
+// function.
 func (a *analysis) methods(n *types.Named) []*ssa.Function {
 	var fns []*ssa.Function
 	if n.TypeParams().Len() > 0 {
@@ -73,13 +72,7 @@ func (a *analysis) methods(n *types.Named) []*ssa.Function {
 			if !sel.Obj().Exported() {
 				continue
 			}
-			f := a.prog.MethodValue(sel)
-			// A method with no method value, one with type parameters of its own, is
-			// rooted by its generic function (V29).
-			if m, ok := sel.Obj().(*types.Func); ok && f == nil {
-				f = a.funcOfMethod(m)
-			}
-			fns = append(fns, f)
+			fns = append(fns, a.methodRoot(sel))
 		}
 	}
 	return fns

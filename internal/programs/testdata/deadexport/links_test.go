@@ -143,9 +143,11 @@ func TestALinknameTargetThatNamesAMethodRootsIt(t *testing.T) {
 }
 
 // promoted holds a module of its own whose main pulls two methods that T promotes from an
-// embedded instance of a generic type, Gen[int], by //go:linkname: Pick, on Gen, as
-// b.T.Pick, and Ptr, on *Gen, as b.(*T).Ptr. Main calls both. Each selection's method is an
-// instance, whose own FuncValue is nil.
+// embedded instance of a generic type, Gen[Impl], by //go:linkname: Pick, on Gen, as
+// b.T.Pick, and Ptr, on *Gen, as b.(*T).Ptr. Main calls both. Pick calls a method of its
+// type parameter's constraint, which only the instance resolves to Impl.M; Ptr converts a
+// slice of its type parameter to an interface, which makes rta.Analyze panic when it
+// walks the generic function.
 var promoted = map[string]string{
 	"go.mod": "module example.com/lm\n\ngo 1.26.0\n",
 	"main.go": `package main
@@ -158,14 +160,17 @@ func main() { println(pick(b.T{}) + ptr(&b.T{})) }
 `,
 	"empty.s": "",
 	"internal/b/b.go": `package b
-type Gen[T any] struct{}
-func (Gen[T]) Pick() int { return 1 }
-func (*Gen[T]) Ptr() int { return 2 }
-type T struct{ Gen[int] }
+type I interface{ M() int }
+type Impl struct{}
+func (Impl) M() int { return 3 }
+type Gen[X I] struct{ x X; xs []X }
+func (g Gen[X]) Pick() int { return g.x.M() }
+func (g *Gen[X]) Ptr() int { var a any = g.xs; _ = a; return 2 }
+type T struct{ Gen[Impl] }
 `,
 }
 
-func TestALinknameTargetThatNamesAMethodPromotedFromAGenericInstanceRootsIt(t *testing.T) {
+func TestALinknameTargetThatNamesAMethodPromotedFromAGenericInstanceRootsTheInstance(t *testing.T) {
 	t.Parallel()
 	dir := writeModule(t, promoted)
 	if got := found(judge(t, dir, "-root=example.com/lm"), dir); !slices.Equal(got, []string{}) {
