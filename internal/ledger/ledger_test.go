@@ -22,7 +22,7 @@ func TestEmbeddedParses(t *testing.T) {
 		"gocritic", "ineffassign", "nilerr", "bodyclose", "makezero", "unused", "wastedassign",
 		"recvcheck", "copyloopvar", "durationcheck", "gocheckcompilerdirectives", "goimports",
 		"misspell", "nilnesserr", "nolintlint", "reassign", "unconvert", "usetesting",
-		"vulnerabilities", "test", "crap",
+		"deadexport", "vulnerabilities", "test", "crap",
 	}
 	if !slices.Equal(rules, want) {
 		t.Fatalf("rules = %v, want %v", rules, want)
@@ -47,13 +47,23 @@ func TestTheToolsArePinned(t *testing.T) {
 	}
 }
 
+// TestTheProgramIsRecorded holds the record of the program gofloor builds from its own source: its
+// name, the module of the library it is built on, the version its go.mod requires and its go line as
+// a toolchain (the deadexport design, 6.1; V19).
+func TestTheProgramIsRecorded(t *testing.T) {
+	want := []Program{{Name: "deadexport", Module: "golang.org/x/tools", Version: "v0.53.0", Toolchain: "go1.26.0"}}
+	if got := Embedded().Programs; !slices.Equal(got, want) {
+		t.Fatalf("Programs = %+v, want %+v", got, want)
+	}
+}
+
 // TestEveryRowNamesAKnownTool: a row's tool is the Go command, gofloor itself or a pinned tool
-// (9.2; W1); the rows of tidy, build and test name the Go command, compromised and crap gofloor; a
-// lint row names golangci-lint and the vulnerabilities row govulncheck; and each lint row holds its
-// fix.
+// (9.2; W1); the rows of tidy, build and test name the Go command, compromised, crap and deadexport
+// gofloor; a lint row names golangci-lint and the vulnerabilities row govulncheck; and each lint
+// row holds its fix.
 func TestEveryRowNamesAKnownTool(t *testing.T) {
 	l := Embedded()
-	fixed := map[string]string{"tidy": "go", "compromised": "gofloor", "build": "go", "test": "go", "crap": "gofloor"}
+	fixed := map[string]string{"tidy": "go", "compromised": "gofloor", "build": "go", "test": "go", "crap": "gofloor", "deadexport": "gofloor"}
 	byCheck := map[string]string{"lint": "golangci-lint", "vulnerabilities": "govulncheck"}
 	for _, r := range l.Rows {
 		if r.Check == "" || r.DefectClass == "" || r.Reason == "" || r.Fixture == "" || len(r.Expect) == 0 {
@@ -110,6 +120,10 @@ func TestRowAndWithout(t *testing.T) {
 	off.Tools[0].Version = "changed"
 	if l.Tools[0].Version != "v2.15.0" {
 		t.Fatalf("Without's copy shares its tools: l.Tools[0].Version = %q, want %q", l.Tools[0].Version, "v2.15.0")
+	}
+	off.Programs[0].Version = "changed"
+	if l.Programs[0].Version != "v0.53.0" {
+		t.Fatalf("Without's copy shares its programs: l.Programs[0].Version = %q, want %q", l.Programs[0].Version, "v0.53.0")
 	}
 	releases, expect := slices.Clone(l.SupportedGoReleases), l.Rows[0].Expect[0]
 	off.SupportedGoReleases[0] = "9.99"
@@ -213,9 +227,9 @@ func TestEveryRowHasEvidence(t *testing.T) {
 				if re.Findings == nil || re.Read == nil || re.Time != nil || !measured(re.Findings) || !measuredRead(re.Read) {
 					t.Errorf("row %q: a lint row's cells are %+v", r.Rule, re)
 				}
-			case "crap":
+			case "crap", "deadexport":
 				if re.Findings == nil || re.Read == nil || re.Time == nil || !measured(re.Findings) || !measuredRead(re.Read) || !measured(re.Time) {
-					t.Errorf("row %q: the row crap's cells are %+v", r.Rule, re)
+					t.Errorf("row %q: the row %s's cells are %+v", r.Rule, r.Check, re)
 				}
 			default:
 				if re.Time == nil || re.Findings != nil || re.Read != nil || !measured(re.Time) {

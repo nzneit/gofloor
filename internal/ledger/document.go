@@ -14,13 +14,14 @@ const documentIntro = "This file is generated from the ledger that gofloor ships
 
 // Document returns the readable ledger document: a title, sentences that say what
 // it is, the command that writes it again and what a repository's time covers,
-// the supported Go releases, the tools, and one section for each check in the
-// order of section 5, with a table of its rows. A check's table has the findings
-// columns when one of its rows holds findings, the read-sample columns when one
-// holds a read sample, and the time columns when one holds a time, in that order
-// (V16). Every text is written as it is, with each character Markdown reads
-// escaped by a backslash before it, and a cell that does not apply is "-". It
-// changes only when the ledger does (9.2).
+// the supported Go releases, the tools, the programs gofloor builds from its own
+// source (V19), and one section for each check in the order of section 5, with a
+// table of its rows. A check's table has the findings columns when one of its
+// rows holds findings, the read-sample columns when one holds a read sample, and
+// the time columns when one holds a time, in that order (V16). Every text is
+// written as it is, with each character Markdown reads escaped by a backslash
+// before it, and a cell that does not apply is "-". It changes only when the
+// ledger does (9.2).
 func (l *Ledger) Document() []byte {
 	parts := []string{"# The ledger", documentIntro}
 	releases := []string{"## Supported Go releases", ""}
@@ -34,6 +35,12 @@ func (l *Ledger) Document() []byte {
 			escape(tool.Package)+" with "+escape(tool.Toolchain))
 	}
 	parts = append(parts, strings.Join(tools, "\n"))
+	programs := []string{"## Programs", ""}
+	for _, p := range l.Programs {
+		programs = append(programs, "- "+escape(p.Name)+", gofloor's own program, built from its embedded source on "+
+			escape(p.Module)+" "+escape(p.Version)+" with "+escape(p.Toolchain))
+	}
+	parts = append(parts, strings.Join(programs, "\n"))
 	for _, check := range l.checkNames() {
 		lines := []string{"## " + escape(check), ""}
 		lines = append(lines, table(l.rows(check))...)

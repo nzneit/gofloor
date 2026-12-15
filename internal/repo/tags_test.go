@@ -541,3 +541,31 @@ func TestUntaggedWhenEveryFileNeedsATag(t *testing.T) {
 		t.Errorf("Untagged() = %q, and %q for the zero TagPlan; want nil for both", got, zero)
 	}
 }
+
+// TestInEverySet: a file's sets are those of Compiles; a file absent from it takes every set (W13,
+// J10); a plan with no set asks nothing and holds.
+func TestInEverySet(t *testing.T) {
+	p := TagPlan{Sets: [][]string{{}, {"e2e"}, {"x"}}, Compiles: map[string][]int{"a.go": {0, 2}}}
+	in := func(sets ...int) func(int) bool {
+		return func(i int) bool { return slices.Contains(sets, i) }
+	}
+	for _, c := range []struct {
+		file  string
+		holds func(int) bool
+		want  bool
+	}{
+		{"a.go", in(0, 2), true},
+		{"a.go", in(0), false},
+		{"a.go", in(2), false},
+		{"a.go", in(), false},
+		{"free.go", in(0, 1, 2), true},
+		{"free.go", in(0, 2), false},
+	} {
+		if got := p.InEverySet(c.file, c.holds); got != c.want {
+			t.Errorf("InEverySet(%q) = %v, want %v", c.file, got, c.want)
+		}
+	}
+	if !(TagPlan{}).InEverySet("a.go", func(int) bool { t.Error("holds was asked with no set"); return false }) {
+		t.Error("InEverySet with no set = false, want true")
+	}
+}

@@ -276,6 +276,21 @@ func (p TagPlan) Untagged() []string {
 	return files
 }
 
+// InEverySet reports whether holds is true for each set of Sets that compiles
+// file, a slash path from the module's folder, by Compiles; a file absent from
+// Compiles takes every set (W13, J10). The one test of "every set that
+// compiles its file" that lint's suppressions and deadexport's findings share.
+func (p TagPlan) InEverySet(file string, holds func(set int) bool) bool {
+	sets, ok := p.Compiles[file]
+	if !ok {
+		sets = make([]int, len(p.Sets))
+		for i := range sets {
+			sets[i] = i
+		}
+	}
+	return !slices.ContainsFunc(sets, func(i int) bool { return !holds(i) })
+}
+
 // PlanHost returns the HostPlan of module m on host when the first run has cgo
 // on or off and the build tag race when race is true. Release tags,
 // experiments and the CPU level (amd64.v1, arm64.v8.0) are judged as the Go

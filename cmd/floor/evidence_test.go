@@ -17,6 +17,7 @@ import (
 	"github.com/nzneit/gofloor/internal/checks"
 	"github.com/nzneit/gofloor/internal/floortest"
 	"github.com/nzneit/gofloor/internal/ledger"
+	"github.com/nzneit/gofloor/internal/programs"
 	"github.com/nzneit/gofloor/internal/repo"
 	"github.com/nzneit/gofloor/internal/settings"
 	"github.com/nzneit/gofloor/internal/tools"
@@ -71,19 +72,18 @@ func printTable(tb testing.TB, title string, rows [][]string) {
 	}
 }
 
-// checkSummaryLine matches one check's line of the summary: the check's name, its outcome, its printed
-// duration and, when it has one, its note, with crap among the seven names, so that
-// TestEvidenceTimes reads the crap line and its time (the crap design's 6.4).
-var checkSummaryLine = regexp.MustCompile(`^(tidy|compromised|build|lint|vulnerabilities|test|crap) +(ok|FAIL|gap|not run|error|unverified) +([0-9]+\.[0-9]) s(?:   (.*))?$`)
+// checkSummaryLine matches one check's summary line: its name, one of the eight with
+// deadexport after lint, its outcome, its printed duration and its note when it has one.
+var checkSummaryLine = regexp.MustCompile(`^(tidy|compromised|build|lint|deadexport|vulnerabilities|test|crap) +(ok|FAIL|gap|not run|error|unverified) +([0-9]+\.[0-9]) s(?:   (.*))?$`)
 
 // summaryLineStart matches the start of a summary line: a check's name and a space. A line
 // that begins so, is no heading and does not match checkSummaryLine has a shape the reader
 // does not know.
-var summaryLineStart = regexp.MustCompile(`^(tidy|compromised|build|lint|vulnerabilities|test|crap) `)
+var summaryLineStart = regexp.MustCompile(`^(tidy|compromised|build|lint|deadexport|vulnerabilities|test|crap) `)
 
 // headingLine matches the report's headings: a check alone, or a check and the module of its
 // section.
-var headingLine = regexp.MustCompile(`^(?:tidy|compromised|build|lint|vulnerabilities|test|crap)(?: · \S.*)?$`)
+var headingLine = regexp.MustCompile(`^(?:tidy|compromised|build|lint|deadexport|vulnerabilities|test|crap)(?: · \S.*)?$`)
 
 // moduleHeading returns the module of the report's heading line for a module block: the
 // module's path alone, or its path, " · " and a toolchain when the module's differs from the
@@ -102,7 +102,7 @@ func moduleHeading(line string, known map[string]bool) (string, bool) {
 // title of a part; the one untitled line the report prints after its sections, which says that a
 // floor.json setting was not needed; the pointer line of a check held up by the archive; the
 // suppressions line, the Result line and the rerun line.
-var lintSectionEnder = regexp.MustCompile(`^(?:Skipped folders|Not verified.*|compromised\.allow_unverified in floor\.json was not needed on this run\.|(?:tidy|compromised|build|lint|vulnerabilities|test|crap): held up by |Suppressions in this repo:|Result:|Rerun one check: )`)
+var lintSectionEnder = regexp.MustCompile(`^(?:Skipped folders|Not verified.*|compromised\.allow_unverified in floor\.json was not needed on this run\.|(?:tidy|compromised|build|lint|deadexport|vulnerabilities|test|crap): held up by |Suppressions in this repo:|Result:|Rerun one check: )`)
 
 // endsLintSection reports whether line may end a lint section: a check's heading, a line
 // lintSectionEnder matches, a module's heading, or a summary line.
@@ -473,24 +473,41 @@ func TestEvidenceFindings(t *testing.T) {
 	}
 }
 
-// crapNote matches the count of findings at the start of a crap line's note: `<n> findings` or
-// `1 finding`.
-var crapNote = regexp.MustCompile(`^([0-9]+) findings?(?:;|$)`)
+// findingsNote matches the count of findings at the start of a crap or deadexport line's note:
+// `<n> findings` or `1 finding`.
+var findingsNote = regexp.MustCompile(`^([0-9]+) findings?(?:;|$)`)
 
 // TestEvidenceCrap, behind the tag evidence: one run of check crap on the copy
 // FLOOR_EVIDENCE_REPO names; per module the crap line's note, the findings of the rows crap and
 // nolintlint under the check and their sum; then each module's first ten findings as file:line
 // and message, for the read sample (the crap design's 7.1; V24).
 func TestEvidenceCrap(t *testing.T) {
+	evidenceOfCheck(t, "crap")
+}
+
+// TestEvidenceDeadExport, behind the tag evidence: one run of check deadexport on the copy that
+// FLOOR_EVIDENCE_REPO names; per module the deadexport line's note, the findings of the rows
+// deadexport and nolintlint under the check and their sum; then each module's first ten findings
+// as file:line and message, for the read sample (the deadexport design's 7.1; V24).
+func TestEvidenceDeadExport(t *testing.T) {
+	evidenceOfCheck(t, "deadexport")
+}
+
+// evidenceOfCheck runs check once on the copy that FLOOR_EVIDENCE_REPO names, fails t unless
+// each module's groups of the rows check and nolintlint sum to the count its line of check
+// gives, and prints three tables: per module the findings of those two rows and their sum;
+// each module's line of check; each module's first ten findings as file:line and message.
+func evidenceOfCheck(t *testing.T, check string) {
+	t.Helper()
 	dir := evidenceRepo(t)
 	name := evidenceName(t)
 	loaded, err := repo.Load(dir)
 	if err != nil {
 		t.Fatalf("the copy could not be read: %v", err)
 	}
-	_, out := runFloorIn(t, t.TempDir(), dir, ledger.Embedded(), floortest.Env(t), "check", "crap")
+	_, out := runFloorIn(t, t.TempDir(), dir, ledger.Embedded(), floortest.Env(t), "check", check)
 	summary := parseSummary(t, out, loaded.Modules)
-	rules := []string{"crap", "nolintlint"}
+	rules := []string{check, "nolintlint"}
 	known := map[string]bool{}
 	counts := map[string]map[string]int{}
 	findings := map[string]map[string][]lintFinding{}
@@ -500,8 +517,8 @@ func TestEvidenceCrap(t *testing.T) {
 		findings[m.Path] = map[string][]lintFinding{}
 	}
 
-	// The sections of crap: each group of a rule, from its line with the count to the next, and
-	// its findings; the check's Text, from its first line on, is not read.
+	// The sections of the check: each group of a rule, from its line with the count to the next,
+	// and its findings; the check's Text, from its first line on, is not read.
 	section, rule := "", ""
 	inText := false
 	for line := range strings.SplitSeq(out, "\n") {
@@ -518,10 +535,10 @@ func TestEvidenceCrap(t *testing.T) {
 					}
 					m := lintFindLine.FindStringSubmatch(line)
 					if m == nil {
-						t.Fatalf("the crap section for module %s has a line of an unknown shape: %q", section, line)
+						t.Fatalf("the %s section for module %s has a line of an unknown shape: %q", check, section, line)
 					}
 					if rule == "" {
-						t.Fatalf("a finding stands before any rule in the crap section for module %s: %q", section, line)
+						t.Fatalf("a finding stands before any rule in the %s section for module %s: %q", check, section, line)
 					}
 					lineNo, err := strconv.Atoi(m[2])
 					if err != nil {
@@ -535,10 +552,10 @@ func TestEvidenceCrap(t *testing.T) {
 						continue
 					}
 					if !slices.Contains(rules, m[1]) {
-						t.Fatalf("the crap section for module %s names %q, a rule but crap and nolintlint: %q", section, m[1], line)
+						t.Fatalf("the %s section for module %s names %q, a rule but %s and nolintlint: %q", check, section, m[1], check, line)
 					}
 					if _, ok := counts[section][m[1]]; ok {
-						t.Fatalf("the crap section for module %s names rule %s twice: %q", section, m[1], line)
+						t.Fatalf("the %s section for module %s names rule %s twice: %q", check, section, m[1], line)
 					}
 					n, err := strconv.Atoi(m[2])
 					if err != nil {
@@ -547,22 +564,22 @@ func TestEvidenceCrap(t *testing.T) {
 					counts[section][m[1]] = n
 					rule = m[1]
 				default:
-					t.Fatalf("the crap section for module %s has a line of an unknown shape: %q", section, line)
+					t.Fatalf("the %s section for module %s has a line of an unknown shape: %q", check, section, line)
 				}
 				continue
 			}
 			section, rule, inText = "", "", false
 		}
 		switch {
-		case line == "crap":
+		case line == check:
 			if len(loaded.Modules) != 1 {
-				t.Fatalf("the report has a crap heading without a module in a repository of %d modules", len(loaded.Modules))
+				t.Fatalf("the report has a %s heading without a module in a repository of %d modules", check, len(loaded.Modules))
 			}
 			section = "."
-		case strings.HasPrefix(line, "crap · "):
-			section = strings.TrimPrefix(line, "crap · ")
+		case strings.HasPrefix(line, check+" · "):
+			section = strings.TrimPrefix(line, check+" · ")
 			if !known[section] {
-				t.Fatalf("the report has a crap section for %q, which is not a module of the repository", section)
+				t.Fatalf("the report has a %s section for %q, which is not a module of the repository", check, section)
 			}
 		}
 	}
@@ -573,33 +590,33 @@ func TestEvidenceCrap(t *testing.T) {
 	totals := map[string]int{}
 	for _, m := range loaded.Modules {
 		byRule[0] = append(byRule[0], m.Path)
-		c, ok := summary[m.Path]["crap"]
+		c, ok := summary[m.Path][check]
 		if !ok {
-			t.Fatalf("the run's summary has no crap line for module %s", m.Path)
+			t.Fatalf("the run's summary has no %s line for module %s", check, m.Path)
 		}
 		switch c.outcome {
 		case "ok", "FAIL", "gap":
 		default:
-			t.Fatalf("the crap check of module %s gave %q, so it has no findings to report: %q", m.Path, c.outcome, c.line)
+			t.Fatalf("the %s check of module %s gave %q, so it has no findings to report: %q", check, m.Path, c.outcome, c.line)
 		}
 		note := checkSummaryLine.FindStringSubmatch(c.line)[4]
-		if n := crapNote.FindStringSubmatch(note); n != nil {
+		if n := findingsNote.FindStringSubmatch(note); n != nil {
 			if totals[m.Path], err = strconv.Atoi(n[1]); err != nil {
-				t.Fatalf("the count of findings of the crap line of module %s cannot be read: %v", m.Path, err)
+				t.Fatalf("the count of findings of the %s line of module %s cannot be read: %v", check, m.Path, err)
 			}
 		}
 		sum := 0
 		for _, r := range rules {
 			if got := len(findings[m.Path][r]); got != counts[m.Path][r] {
-				t.Fatalf("the crap section for module %s says %d findings of %s and prints %d", m.Path, counts[m.Path][r], r, got)
+				t.Fatalf("the %s section for module %s says %d findings of %s and prints %d", check, m.Path, counts[m.Path][r], r, got)
 			}
 			sum += counts[m.Path][r]
 		}
 		if sum != totals[m.Path] {
-			t.Fatalf("the groups of module %s sum to %d findings, and its crap line says %d: %q", m.Path, sum, totals[m.Path], c.line)
+			t.Fatalf("the groups of module %s sum to %d findings, and its %s line says %d: %q", m.Path, sum, check, totals[m.Path], c.line)
 		}
 		lines = append(lines, []string{m.Path, c.outcome, note})
-		found := findings[m.Path]["crap"]
+		found := findings[m.Path][check]
 		if len(found) > 10 {
 			found = found[:10]
 		}
@@ -621,9 +638,9 @@ func TestEvidenceCrap(t *testing.T) {
 		}
 		byRule = append(byRule, append(row, strconv.Itoa(sum)))
 	}
-	printTable(t, "### "+name+": findings of crap by module", byRule)
-	printTable(t, "### "+name+": the crap line of each module", lines)
-	printTable(t, "### "+name+": first ten findings of crap", first)
+	printTable(t, "### "+name+": findings of "+check+" by module", byRule)
+	printTable(t, "### "+name+": the "+check+" line of each module", lines)
+	printTable(t, "### "+name+": first ten findings of "+check, first)
 }
 
 // TestEvidenceTimes prints the median printed duration of each check on the copy: one warming run,
@@ -703,9 +720,10 @@ func medianSeconds(runs []summaryCheck) float64 {
 	return values[len(values)/2]
 }
 
-// TestEvidenceFirstBuild prints each pinned tool's first build on a clean build cache: the wall
-// time, the download size, the bytes of its folder and, for golangci-lint, the bytes of the cache
-// its one lint run makes (9.6).
+// TestEvidenceFirstBuild prints a table that holds each pinned tool's first build on a clean
+// build cache and the analysis program's first build on an empty build cache: the wall time, the
+// download size, the bytes of its folder and, for golangci-lint, the bytes of the cache its one
+// lint run makes (9.6).
 func TestEvidenceFirstBuild(t *testing.T) {
 	dir := evidenceRepo(t)
 	name := evidenceName(t)
@@ -768,6 +786,24 @@ func TestEvidenceFirstBuild(t *testing.T) {
 			strconv.FormatInt(disk, 10),
 		})
 	}
+	buildEnv := floortest.Env(t, append([]string{"GOCACHE=" + t.TempDir()}, floortest.ToolProxy(t)...)...)
+	bg := tools.Go{Dir: t.TempDir(), Toolchain: toolchain, Env: buildEnv}
+	folder := t.TempDir()
+	start := time.Now()
+	file, err := tools.Pinned{Dir: folder}.BuildEmbedded(t.Context(), bg, programs.DeadExport())
+	took := time.Since(start)
+	if err != nil {
+		t.Fatalf("the first build of deadexport: %v\n%s", err, floortest.FetchHint)
+	}
+	files := folderBytes(t, folder)
+	rows = append(rows, []string{
+		"deadexport",
+		fmt.Sprintf("%.1f", took.Seconds()),
+		strconv.FormatInt(downloadBytes(t, bg, file), 10),
+		strconv.FormatInt(files, 10),
+		"none",
+		strconv.FormatInt(files, 10),
+	})
 	printTable(t, "### "+name+": first build of each tool with an empty build cache", rows)
 }
 
@@ -782,7 +818,8 @@ func policyOf(tb testing.TB, m *repo.Module) settings.Policy {
 }
 
 // downloadBytes returns the summed bytes of the module zips that `go version -m file` names, from
-// the machine's module cache.
+// the machine's module cache; it passes over a mod line of version (devel), the main module of a
+// program built from its own source, which no cache holds as a zip.
 func downloadBytes(tb testing.TB, g tools.Go, file string) int64 {
 	tb.Helper()
 	out := g.Plain(tb.Context(), "env", "GOMODCACHE")
@@ -799,6 +836,9 @@ func downloadBytes(tb testing.TB, g tools.Go, file string) int64 {
 	for line := range strings.SplitSeq(version.Stdout, "\n") {
 		fields := strings.Fields(line)
 		if len(fields) < 3 || fields[0] != "mod" && fields[0] != "dep" {
+			continue
+		}
+		if fields[0] == "mod" && fields[2] == "(devel)" {
 			continue
 		}
 		named++

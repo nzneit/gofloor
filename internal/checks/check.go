@@ -93,21 +93,28 @@ type Result struct {
 // says why), VulnDB: the vulnerability database's address, as govulncheck's
 // -db takes it, which the runner passes on unread, and Now and Dates: the
 // run's clock and the lookup of a module version's date (8, mechanic 4),
-// which the command fills and the suite fixes.
+// which the command fills and the suite fixes. Imported: for each module, by
+// its Path, the import paths of its own internal packages that another module
+// of the repository imports, which deadexport roots as API (the deadexport
+// design, 4.2, item 4), none for a module with no entry; and RootModule: the
+// root module's path, empty when its go.mod cannot be read, which deadexport
+// passes as -root (the deadexport design, 6.2). The command fills both.
 type Shared struct {
-	Env       []string
-	Exec      tools.ExecFunc
-	Host      repo.Platform
-	Dir       string
-	Policy    settings.Policy
-	OSV       *osv.Loader
-	FloorJSON bool
-	Ledger    *ledger.Ledger
-	Tools     tools.Pinned
-	CacheDir  string
-	VulnDB    string
-	Now       func() time.Time
-	Dates     DateLookup
+	Env        []string
+	Exec       tools.ExecFunc
+	Host       repo.Platform
+	Dir        string
+	Policy     settings.Policy
+	OSV        *osv.Loader
+	FloorJSON  bool
+	Ledger     *ledger.Ledger
+	Tools      tools.Pinned
+	CacheDir   string
+	VulnDB     string
+	Now        func() time.Time
+	Dates      DateLookup
+	Imported   map[string][]string
+	RootModule string
 }
 
 // Input is what one check gets for one module: the shared values, the module,

@@ -1,8 +1,9 @@
 // Package ledger holds the rules this gofloor version ships with: for each
 // rule, its check, the tool that finds it, the defect class, the reason and the
 // fix that the report prints, its tool's settings, and the fixture its proofs
-// use; the tools it pins; and the Go releases this version was proven with. A
-// ledger is a value, never shared state.
+// use; the tools it pins; the programs it builds from its own source; and the
+// Go releases this version was proven with. A ledger is a value, never shared
+// state.
 package ledger
 
 import (
@@ -21,11 +22,13 @@ var embedded []byte
 // releases they were proven with.
 //
 // SupportedGoReleases are minor lines such as "1.26", oldest first; Rows are in
-// the order of the checks of section 5.
+// the order of the checks of section 5. Programs are the programs this version
+// builds from its own source, which the table of tools does not list.
 type Ledger struct {
-	SupportedGoReleases []string `json:"supported_go_releases"`
-	Tools               []Tool   `json:"tools"`
-	Rows                []Row    `json:"rows"`
+	SupportedGoReleases []string  `json:"supported_go_releases"`
+	Tools               []Tool    `json:"tools"`
+	Programs            []Program `json:"programs"`
+	Rows                []Row     `json:"rows"`
 }
 
 // Tool is one tool that gofloor builds with the Go command: the name rows give
@@ -36,6 +39,17 @@ type Tool struct {
 	Name      string `json:"name"`
 	Module    string `json:"module"`
 	Package   string `json:"package"`
+	Version   string `json:"version"`
+	Toolchain string `json:"toolchain"`
+}
+
+// Program is a program gofloor builds from its own source, not a pinned tool
+// (the deadexport design, 6.1): its name, the module of the library it is built
+// on and the version its go.mod requires, and its go line as a toolchain such
+// as "go1.26.0".
+type Program struct {
+	Name      string `json:"name"`
+	Module    string `json:"module"`
 	Version   string `json:"version"`
 	Toolchain string `json:"toolchain"`
 }
@@ -73,7 +87,8 @@ type Evidence struct {
 // RepoEvidence is one repository's cells for one row: Name as U18 says, the
 // commit measured, the toolchain line written beside it; Findings and Read are
 // set for a lint row, Time for a row of another check, and all three for the
-// row crap (the crap design's 7.1); a cell that does not apply is nil.
+// rows crap and deadexport (the crap design's 7.1; the deadexport design's
+// 7.1); a cell that does not apply is nil.
 type RepoEvidence struct {
 	Name      string       `json:"name"`
 	Commit    string       `json:"commit"`
@@ -152,12 +167,13 @@ func (l *Ledger) Row(rule string) (Row, bool) {
 
 // Without returns a copy with the row named rule removed: "switched off" of
 // 9.3. The copy shares no slice or number with l: SupportedGoReleases, Tools,
-// and each row's Settings, Silencers, Expect and Evidence are new values, so l
-// is unchanged whatever the caller does to it.
+// Programs, and each row's Settings, Silencers, Expect and Evidence are new
+// values, so l is unchanged whatever the caller does to it.
 func (l *Ledger) Without(rule string) *Ledger {
 	out := &Ledger{
 		SupportedGoReleases: slices.Clone(l.SupportedGoReleases),
 		Tools:               slices.Clone(l.Tools),
+		Programs:            slices.Clone(l.Programs),
 	}
 	for _, r := range l.Rows {
 		if r.Rule == rule {

@@ -26,10 +26,14 @@ func filePos(path string, line, col int) string {
 
 // crapGroup is the group of the row crap as report prints it: its heading with the number of
 // findings, the row's reason and fix, then one line for each finding.
-func crapGroup(findings ...string) string {
-	row, _ := ledger.Embedded().Row("crap")
-	return fmt.Sprintf("\n  crap (%d): %s\n    Why: %s\n    Fix: %s\n    %s\n",
-		len(findings), row.DefectClass, row.Reason, row.Fix, strings.Join(findings, "\n    "))
+func crapGroup(findings ...string) string { return rowGroup("crap", findings...) }
+
+// rowGroup is the group of the ledger's row rule as report prints it: its heading with the
+// number of findings, the row's reason and fix, then one line for each finding, as given.
+func rowGroup(rule string, findings ...string) string {
+	row, _ := ledger.Embedded().Row(rule)
+	return fmt.Sprintf("\n  %s (%d): %s\n    Why: %s\n    Fix: %s\n    %s\n",
+		rule, len(findings), row.DefectClass, row.Reason, row.Fix, strings.Join(findings, "\n    "))
 }
 
 // crapRefuses runs check crap in dir and fails t unless the run exits 1, its crap line reads FAIL

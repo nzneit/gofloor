@@ -3,7 +3,8 @@
 // for each module's fetch, removed after it; a temporary folder for each
 // measuring run of crap, holding its profile, removed when the check returns;
 // and its cache folder: the OSV archive for compromised, the lint configuration
-// for lint, and the pinned tools, built there when a check first needs them,
+// for lint, and the pinned tools and the analysis program of deadexport, each
+// built there when a check first needs it,
 // with golangci-lint's own cache beside them; through fix, each module's go.mod
 // and go.sum, which tidy's go mod tidy rewrites, and the module's own Go files,
 // which lint's golangci-lint fmt formats; through init, the module's starting
@@ -103,8 +104,8 @@ func cacheFolder(userCache string, err error) (string, error) {
 	return filepath.Join(userCache, "gofloor"), nil
 }
 
-// toolsFolder is the folder of the pinned tools, inside gofloor's cache folder
-// (8, "Where gofloor writes").
+// toolsFolder is the folder of the pinned tools and of the analysis program of
+// deadexport, inside gofloor's cache folder (8, "Where gofloor writes").
 func toolsFolder(cache string) string {
 	return filepath.Join(cache, "tools")
 }

@@ -7,10 +7,11 @@ import (
 	"github.com/nzneit/gofloor/internal/ledger"
 )
 
-// All returns tidy, compromised, build, lint, vulnerabilities, test and crap: the
-// order of section 5, crap after test (the crap design's 6.4).
+// All returns tidy, compromised, build, lint, deadexport, vulnerabilities, test and crap:
+// the order of section 5, deadexport after lint (the deadexport design's D2)
+// and crap after test (the crap design's 6.4).
 func All() []Check {
-	return []Check{Tidy, Compromised, Build, Lint, Vulnerabilities, Test, Crap}
+	return []Check{Tidy, Compromised, Build, Lint, DeadExport, Vulnerabilities, Test, Crap}
 }
 
 // Enabled returns the checks of All with a row in l, in order; a check

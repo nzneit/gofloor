@@ -30,9 +30,10 @@ import (
 // says why the user's cache folder could not be found), the OSV archive's
 // address, and the run's one clock, for the archive's refresh and the grace
 // periods of vulnerabilities, never nil, since vulnerabilities calls it with
-// no check; and toolsDir: the folder of the pinned tools, a field of its own
-// beside cacheDir so that a test's cache folder and the tools that the whole
-// test process shares are apart; empty when cacheDirErr is set; and
+// no check; and toolsDir: the folder of the pinned tools and of the analysis
+// program of deadexport, a field of its own beside cacheDir so that a test's
+// cache folder and the tools that the whole test process shares are apart;
+// empty when cacheDirErr is set; and
 // vulnDB and dates: the vulnerability database's address and the lookup of a
 // module version's date, neither empty nor nil, since vulnerabilities
 // uses both with no check; main gives checks.GoVulnDB and checks.GoListDate,
@@ -74,7 +75,8 @@ func archiveSource(inv invocation) osv.Source {
 // after it; a temporary folder for each measuring run of crap, holding its
 // profile, removed when the check returns; in the cache folder, the OSV archive
 // through compromised and the lint configuration through lint; and, in
-// inv.toolsDir, the pinned tools, built there when a check first needs them,
+// inv.toolsDir, the pinned tools and the analysis program of deadexport, each
+// built there when a check first needs it,
 // with golangci-lint's own cache beside them; through fix, each module's go.mod
 // and go.sum, which tidy's go mod tidy rewrites, and the module's own Go files,
 // which lint's golangci-lint fmt formats; through init, the module's starting
@@ -273,6 +275,9 @@ func runFix(ctx context.Context, inv invocation, header report.Header, r *repo.R
 // then the runner and report.Write; and, while the ledger holds the row crap,
 // the exempt units counted before the suppressions (V14), a file that cannot
 // be read stopping the run with exit code 2, and the listing passed to report.
+// The Shared its checks get holds repo.InternalImports(r), read after the
+// count of suppressions, and the root module's path, empty when its go.mod
+// cannot be read (V10, V26).
 func runCheck(ctx context.Context, inv invocation, header report.Header, r *repo.Repo, policy settings.Policy, selected []checks.Check) int {
 	// The exempt units are counted before the suppressions, from the files
 	// alone and whatever checks are named, so that the listing is on every
@@ -300,10 +305,16 @@ func runCheck(ctx context.Context, inv invocation, header report.Header, r *repo
 		}
 	}
 
+	// The scan's list and the root's path are deadexport's, so fix gets
+	// neither. With no root's path the program refuses its run, so every
+	// module's deadexport is an error, never ok (V26).
+	s := shared(inv, policy, r.Modules[0])
+	s.Imported = repo.InternalImports(r)
+	s.RootModule = repo.ModulePath(r.Modules[0])
 	results := runner.Run(ctx, runner.Input{
 		Repo:      r,
 		Checks:    selected,
-		Shared:    shared(inv, policy, r.Modules[0]),
+		Shared:    s,
 		Supported: inv.ledger.SupportedGoReleases,
 	})
 	return report.Write(inv.stdout, report.Input{
@@ -344,7 +355,9 @@ func initCommandLine(args []string) (strict bool, cause string) {
 
 // shared is what every check of inv's run shares, check's and fix's alike, so
 // that the two commands cannot give their checks different values; policy is
-// the root module's settings and root the root module.
+// the root module's settings and root the root module. Imported and RootModule
+// are not filled here: they belong to check alone, which fills them in
+// runCheck, since fix runs no check that reads them.
 func shared(inv invocation, policy settings.Policy, root *repo.Module) checks.Shared {
 	return checks.Shared{
 		Env: inv.env, Exec: inv.exec, Host: repo.Host(), Dir: inv.dir, Policy: policy,

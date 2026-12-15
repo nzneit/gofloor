@@ -400,22 +400,39 @@ func TestSuppressionsAtALineEndAndGeneratedLines(t *testing.T) {
 // (the crap design's 5.3; V29). The "on" half uses the embedded ledger, so that it holds that the
 // shipped row turns the name on; the "off" half takes the row out with Without("crap") (V3).
 func TestTheNameCrapWithTheRowOnAndOff(t *testing.T) {
+	nameWithTheRowOnAndOff(t, "crap")
+}
+
+// TestTheNameDeadexportWithTheRowOnAndOff: deadexport is a rule while the ledger holds its row,
+// and only then (the deadexport design's 5.3). The "on" half uses the embedded ledger, so that it
+// holds that the shipped row turns the name on; the "off" half takes the row out with
+// Without("deadexport").
+func TestTheNameDeadexportWithTheRowOnAndOff(t *testing.T) {
+	nameWithTheRowOnAndOff(t, "deadexport")
+}
+
+// nameWithTheRowOnAndOff fails t unless name, a check whose row makes its name a rule, is that
+// rule under the embedded ledger and not one with its row taken out: with the row on, two
+// suppressions that name it, one alone and one beside errcheck, are counted and give no finding,
+// and one with no reason is NoReason; with the row off, each is NotARule of name at its comment.
+func nameWithTheRowOnAndOff(t *testing.T, name string) {
+	t.Helper()
 	on := ledger.Embedded()
 	m := load(t, map[string]string{"f.go": "package p\n\nimport \"os\"\n\nfunc F() {\n" +
-		"\tos.Remove(\"x\") //nolint:crap // r\n\tos.Remove(\"y\") //nolint:errcheck,crap // r\n}\n"})
-	if res, err := Scan(m, on); err != nil || len(res.Findings) != 0 || res.Counts["crap"] != 2 {
-		t.Errorf("the row on: %+v, %v; want no finding and crap counted 2", res, err)
+		"\tos.Remove(\"x\") //nolint:" + name + " // r\n\tos.Remove(\"y\") //nolint:errcheck," + name + " // r\n}\n"})
+	if res, err := Scan(m, on); err != nil || len(res.Findings) != 0 || res.Counts[name] != 2 {
+		t.Errorf("the row on: %+v, %v; want no finding and %s counted 2", res, err, name)
 	}
-	if f := findingOn(t, on, "//nolint:crap"); f == nil || f.Fault != NoReason {
+	if f := findingOn(t, on, "//nolint:"+name); f == nil || f.Fault != NoReason {
 		t.Errorf("no reason, the row on: %+v; want NoReason", f)
 	}
-	res, err := Scan(m, ledger.Embedded().Without("crap"))
+	res, err := Scan(m, ledger.Embedded().Without(name))
 	if err != nil || len(res.Findings) != 2 {
 		t.Fatalf("the row off: %+v, %v; want two findings", res, err)
 	}
 	for i, f := range res.Findings {
-		if f.Fault != NotARule || f.Name != "crap" || f.Line != 6+i || f.Col != 17 {
-			t.Errorf("the row off, finding %d: %+v; want NotARule of crap at %d:17", i, f, 6+i)
+		if f.Fault != NotARule || f.Name != name || f.Line != 6+i || f.Col != 17 {
+			t.Errorf("the row off, finding %d: %+v; want NotARule of %s at %d:17", i, f, name, 6+i)
 		}
 	}
 }
