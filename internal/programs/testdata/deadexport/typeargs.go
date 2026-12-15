@@ -47,8 +47,7 @@ func (g *generalInstances) typeArgs(list *types.TypeParamList) ([]types.Type, er
 	// before their methods are attached.
 	named := make([]*types.Named, n)
 	for i := range n {
-		if onPtr[i] != nil || terms[i] == nil ||
-			ptrTo[i] < 0 && terms[i].Tilde() && (ifaces[i].NumMethods() > 0 || parameterized(terms[i].Type())) {
+		if needsPlaceholder(ifaces[i], terms[i], ptrTo[i], onPtr[i]) {
 			named[i] = g.placeholder(slices.Concat(slices.Collect(ifaces[i].Methods()), onPtr[i]))
 			s.args[list.At(i)] = named[i]
 		}
@@ -77,6 +76,24 @@ func (g *generalInstances) typeArgs(list *types.TypeParamList) ([]types.Type, er
 		}
 	}
 	return args, nil
+}
+
+// needsPlaceholder reports whether a type parameter's general argument must be a synthetic
+// named type of its own: when another parameter puts methods on its pointer, when it has no
+// type term, or for a non-pointer-form tilde term that names a type parameter or whose type
+// does not already satisfy the constraint's methods (as ~int with String(), unlike ~*S
+// where *S already has M()).
+func needsPlaceholder(iface *types.Interface, t *types.Term, ptrTo int, onPtr []*types.Func) bool {
+	if onPtr != nil || t == nil {
+		return true
+	}
+	if ptrTo >= 0 || !t.Tilde() {
+		return false
+	}
+	if parameterized(t.Type()) {
+		return true
+	}
+	return iface.NumMethods() > 0 && (parameterized(iface) || !types.Satisfies(t.Type(), iface))
 }
 
 // ptrOrTerm gives the type an argument is made from when it is no named type of its own:
@@ -161,8 +178,7 @@ func (g *generalInstances) placeholder(methods []*types.Func) *types.Named {
 // with no body: for a constraint of methods only, the interface of those methods; else the
 // underlying type of the chosen term, or an empty struct for none, with the constraint's
 // methods on nt and onPtr's on *nt. It fails when nt would be a pointer type with methods,
-// which Go does not allow, as for interface{ ~*int; M() }, which no caller can instantiate
-// either.
+// which Go does not allow, as for interface{ ~*int; M() }, where *int has no methods.
 func (s subst) attach(nt *types.Named, iface *types.Interface, t *types.Term, onPtr []*types.Func) error {
 	if t == nil && onPtr == nil {
 		nt.SetUnderlying(s.methodsOnly(iface))

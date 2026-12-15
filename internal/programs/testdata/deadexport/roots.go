@@ -9,7 +9,7 @@ import (
 
 // roots gives the roots of 4.2 for this tag set, each once: each main package's init
 // and main, test mains included (items 1, 2), then apiRoots (items 3, 4), then
-// linkRoots (item 5). It fails as apiRoots does.
+// linkRoots (item 5). It fails as apiRoots does, or if linkRoots panics.
 func (a *analysis) roots() ([]*ssa.Function, error) {
 	var roots []*ssa.Function
 	seen := map[*ssa.Function]bool{}
@@ -32,7 +32,14 @@ func (a *analysis) roots() ([]*ssa.Function, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, f := range slices.Concat(api, a.linkRoots()) {
+	var links []*ssa.Function
+	if err := guarded("rooting linkname and assembly targets", func() error {
+		links = a.linkRoots()
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	for _, f := range slices.Concat(api, links) {
 		add(f)
 	}
 	return roots, nil

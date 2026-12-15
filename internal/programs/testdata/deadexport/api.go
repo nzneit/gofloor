@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"golang.org/x/tools/go/packages"
 	"golang.org/x/tools/go/ssa"
 )
 
@@ -19,11 +20,13 @@ import (
 func (a *analysis) apiRoots() ([]*ssa.Function, error) {
 	g := newGeneralInstances(a)
 	h := &handOut{module: a.module, out: map[types.Type]bool{}, in: map[types.Type]bool{}}
-	roots, err := a.exported(g, h)
-	if err != nil {
-		return nil, err
-	}
-	err = guarded("rooting the methods of the API and the general instances", func() error {
+	var roots []*ssa.Function
+	err := guarded("rooting the API and the general instances", func() error {
+		var err error
+		roots, err = a.exported(g, h)
+		if err != nil {
+			return err
+		}
 		for _, n := range h.named {
 			if types.IsInterface(n) {
 				continue
@@ -37,6 +40,7 @@ func (a *analysis) apiRoots() ([]*ssa.Function, error) {
 		for _, iface := range slices.Concat(h.sealed, a.converted()) {
 			g.seal(iface)
 		}
+		g.scan(roots...)
 		fns, err := g.roots()
 		roots = append(roots, fns...)
 		return err
@@ -88,44 +92,61 @@ func (a *analysis) exported(g *generalInstances, h *handOut) ([]*ssa.Function, e
 }
 
 // converted gives each interface with an unexported method that a package of the module,
-// test variants included, asserts a value to, by a type assertion or a type switch, or
-// converts a value to, implicitly or not: the targets of SSA's TypeAssert, ChangeInterface
-// and MakeInterface, which every such assertion and conversion is, in each function of the
-// package, a generic body included, as convertedIn reads it (D16; the review's q01, q02).
+// test variants included, asserts a value to, converts a value to, or invokes an unexported
+// method on, directly or through instantiated generic helpers, closures, method values or
+// method expressions (D16; the reviews' q01, q02, r02–r04, r22, r23, r28, r30).
 func (a *analysis) converted() []*types.Interface {
 	var found []*types.Interface
+	seen := map[*ssa.Function]bool{}
 	add := func(t types.Type) {
 		if i, ok := t.Underlying().(*types.Interface); ok && hasUnexported(i) {
 			found = append(found, i)
 		}
 	}
-	for _, p := range a.initial {
+	packages.Visit(a.initial, nil, func(p *packages.Package) {
 		if p.Module == nil || p.Module.Path != a.module {
-			continue
+			return
 		}
-		for _, member := range a.prog.Package(p.Types).Members {
+		sp := a.prog.Package(p.Types)
+		if sp == nil {
+			return
+		}
+		for _, member := range sp.Members {
 			switch m := member.(type) {
 			case *ssa.Function:
-				convertedIn(m, add)
+				convertedIn(m, seen, add)
 			case *ssa.Type:
 				// The methods the package declares, a generic type's by their
 				// generic bodies.
 				if n, ok := m.Type().(*types.Named); ok {
 					for method := range n.Methods() {
-						convertedIn(a.prog.FuncValue(method), add)
+						convertedIn(a.prog.FuncValue(method), seen, add)
 					}
 				}
 			}
 		}
-	}
+	})
 	return found
 }
 
+// followConverted reports whether convertedIn should descend into an SSA function operand f:
+// instantiated generic functions and methods (such as errors.AsType or generic helpers),
+// closures, and synthetic wrappers or thunks (such as bound method values and method
+// expressions), leaving out package initializers of imported dependencies.
+func followConverted(f *ssa.Function) bool {
+	return len(f.TypeArgs()) > 0 || f.Parent() != nil || f.Synthetic != "" && f.Synthetic != "package initializer"
+}
+
 // convertedIn calls add with the target of each TypeAssert, ChangeInterface and
-// MakeInterface in fn and in the function literals it holds. A package's functions are its
-// members, its init among them, which holds its variables' initializers, and its types'
-// methods.
-func convertedIn(fn *ssa.Function, add func(types.Type)) {
+// MakeInterface, and the receiver interface of each unexported interface method invoke, in
+// fn, in the function literals it holds, and in any instantiated generic or synthetic
+// function operands it references.
+func convertedIn(fn *ssa.Function, seen map[*ssa.Function]bool, add func(types.Type)) {
+	if fn == nil || seen[fn] {
+		return
+	}
+	seen[fn] = true
+	var space [16]*ssa.Value
 	for _, b := range fn.Blocks {
 		for _, instr := range b.Instrs {
 			switch instr := instr.(type) {
@@ -135,11 +156,20 @@ func convertedIn(fn *ssa.Function, add func(types.Type)) {
 				add(instr.Type())
 			case *ssa.MakeInterface:
 				add(instr.Type())
+			case ssa.CallInstruction:
+				if c := instr.Common(); c.IsInvoke() && !c.Method.Exported() {
+					add(c.Value.Type())
+				}
+			}
+			for _, op := range instr.Operands(space[:0]) {
+				if f, ok := (*op).(*ssa.Function); ok && followConverted(f) {
+					convertedIn(f, seen, add)
+				}
 			}
 		}
 	}
 	for _, anon := range fn.AnonFuncs {
-		convertedIn(anon, add)
+		convertedIn(anon, seen, add)
 	}
 }
 

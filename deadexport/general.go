@@ -37,7 +37,8 @@ type generalInstances struct {
 	// byOrigin holds each generic type's general instance, by its origin, once named
 	// has made it.
 	byOrigin map[*types.Named]types.Type
-	n        int // the types named so far, for a new name
+	scanned  map[*ssa.Function]bool // general-instance functions already scanned by scan
+	n        int                    // the types named so far, for a new name
 }
 
 // instantiation is one expression of the synthetic file, and the name of the generic code
@@ -53,6 +54,7 @@ func newGeneralInstances(a *analysis) *generalInstances {
 		names:    map[*types.Package]string{},
 		aliases:  map[string]types.Type{},
 		byOrigin: map[*types.Named]types.Type{},
+		scanned:  map[*ssa.Function]bool{},
 	}
 }
 
@@ -109,6 +111,19 @@ func (g *generalInstances) seal(iface *types.Interface) {
 	}
 }
 
+// scan seals each interface with an unexported method that convertedIn finds in fns,
+// catching generic helpers instantiated only when general instances are built.
+func (g *generalInstances) scan(fns ...*ssa.Function) {
+	add := func(t types.Type) {
+		if i, ok := t.Underlying().(*types.Interface); ok {
+			g.seal(i)
+		}
+	}
+	for _, fn := range fns {
+		convertedIn(fn, g.scanned, add)
+	}
+}
+
 // hasUnexported reports whether iface has an unexported method.
 func hasUnexported(iface *types.Interface) bool {
 	for m := range iface.Methods() {
@@ -154,26 +169,34 @@ func (g *generalInstances) list(tparams *types.TypeParamList) (string, error) {
 	return "[" + strings.Join(names, ", ") + "]", nil
 }
 
-// roots gives the functions to root for what was asked: the unexported methods that
-// implementers gives, then each function that the synthetic function names, an instance
-// or a thunk that calls one. It fails as implementers and check do, and when building the
-// synthetic package panics: a root left out could only add false findings.
+// roots gives the functions to root for what was asked: each function that the synthetic
+// function names, an instance or a thunk that calls one, then the unexported methods that
+// implementers gives after scanning the built synthetic instances for further assertions,
+// conversions or unexported invokes. It fails as check and implementers do, and when
+// building the synthetic package panics: a root left out could only add false findings.
 func (g *generalInstances) roots() ([]*ssa.Function, error) {
-	fns, err := g.implementers()
-	if err != nil || len(g.exprs) == 0 {
-		return fns, err
+	var synth []*ssa.Function
+	if len(g.exprs) > 0 {
+		file, info, err := g.check()
+		if err != nil {
+			return nil, err
+		}
+		err = guarded("building the general instances", func() error {
+			sp := g.a.prog.CreatePackage(g.pkg, []*ast.File{file}, info, false)
+			sp.Build()
+			synth = operands(sp.Func("roots"))
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+		g.scan(synth...)
 	}
-	file, info, err := g.check()
+	impls, err := g.implementers()
 	if err != nil {
 		return nil, err
 	}
-	err = guarded("building the general instances", func() error {
-		sp := g.a.prog.CreatePackage(g.pkg, []*ast.File{file}, info, false)
-		sp.Build()
-		fns = append(fns, operands(sp.Func("roots"))...)
-		return nil
-	})
-	return fns, err
+	return slices.Concat(impls, synth), nil
 }
 
 // operands gives each function that an instruction of fn names.
@@ -279,7 +302,10 @@ func (g *generalInstances) Import(path string) (*types.Package, error) {
 func (g *generalInstances) implementers() ([]*ssa.Function, error) {
 	var fns []*ssa.Function
 	done := map[string]bool{}
-	for _, iface := range g.sealed {
+	// receivers and scan can append to g.sealed when instantiating a generic receiver
+	// whose constraint or body seals another interface, so read by index (review C1).
+	for i := 0; i < len(g.sealed); i++ {
+		iface := g.sealed[i]
 		for m := range iface.Methods() {
 			if m.Exported() || done[m.Id()] {
 				continue
@@ -290,7 +316,9 @@ func (g *generalInstances) implementers() ([]*ssa.Function, error) {
 				return nil, err
 			}
 			for _, recv := range recvs {
-				fns = append(fns, g.a.prog.MethodValue(g.a.prog.MethodSets.MethodSet(recv).Lookup(m.Pkg(), m.Name())))
+				fn := g.a.prog.MethodValue(g.a.prog.MethodSets.MethodSet(recv).Lookup(m.Pkg(), m.Name()))
+				fns = append(fns, fn)
+				g.scan(fn)
 			}
 		}
 	}
@@ -314,9 +342,10 @@ func (g *generalInstances) receivers(m *types.Func) ([]types.Type, error) {
 		if !ok || n.Obj() != obj || types.IsInterface(n) {
 			continue
 		}
-		// Only a type with the method is instantiated, so that one that cannot have it
-		// does not stop the run.
-		if f, _, _ := types.LookupFieldOrMethod(n, true, m.Pkg(), m.Name()); f == nil {
+		// Only a type with the method (never a struct field of the same name) is
+		// instantiated, so that one that cannot have it does not stop the run (review I3).
+		f, _, _ := types.LookupFieldOrMethod(n, true, m.Pkg(), m.Name())
+		if _, ok := f.(*types.Func); !ok {
 			continue
 		}
 		var t types.Type = n

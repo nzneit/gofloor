@@ -236,6 +236,149 @@ func ViaU() {}
 func Dead() {}
 `,
 	}, []string{"internal/k/k.go:4:6 Dead"}},
+	// Another module's pub.Use(pub.Make()) compiles and calls Helper: Make returns a
+	// concrete instantiation of unexported generic types, so implementers seals their
+	// constraints only while sealing Outer/I1 (review C1: r01, r29).
+	{"r01, r29: transitive constraint sealing across concrete unexported generic types", map[string]string{
+		"pub/pub.go": `package pub
+import "example.com/m/internal/k"
+type I1 interface{ step1() }
+type i2 interface{ step2() }
+type i3 interface{ step3() }
+type top[X i2] struct{ x X }
+func (t top[X]) step1() { t.x.step2() }
+type mid[X i3] struct{ x X }
+func (m mid[X]) step2() { m.x.step3() }
+type leaf struct{}
+func (leaf) step3() { k.Helper() }
+func Make() top[mid[leaf]] { return top[mid[leaf]]{} }
+func Use(x I1) { x.step1() }
+`,
+		"internal/k/k.go": `package k
+func Helper() {}
+func Dead() {}
+`,
+	}, []string{"internal/k/k.go:3:6 Dead"}},
+	// Another module's pub.Handle(pub.MyErr{}) compiles and calls Helper and ViaN:
+	// errors.AsType asserts inside an instantiated stdlib generic, and errors.As fills an
+	// interface whose unexported method is invoked directly, as a bound value, and as a
+	// method expression (review C2: r03, r23).
+	{"r03, r23: errors.AsType and errors.As with an unexported interface method", map[string]string{
+		"pub/pub.go": `package pub
+import ("errors"; "example.com/m/internal/k")
+type secretA interface{ error; secretA() }
+type secretB interface{ error; secretB() }
+type secretC interface{ error; secretC() }
+type secretD interface{ error; secretD() }
+type MyErr struct{}
+func (MyErr) Error() string { return "e" }
+func (MyErr) secretA() { k.ViaA() }
+func (MyErr) secretB() { k.ViaB() }
+func (MyErr) secretC() { k.ViaC() }
+func (MyErr) secretD() { k.ViaD() }
+func Handle(err error) {
+	if se, ok := errors.AsType[secretA](err); ok {
+		se.secretA()
+	}
+	var sb secretB
+	if errors.As(err, &sb) {
+		sb.secretB()
+	}
+	var sc secretC
+	if errors.As(err, &sc) {
+		fn := sc.secretC
+		fn()
+	}
+	var sd secretD
+	if errors.As(err, &sd) {
+		fn := secretD.secretD
+		fn(sd)
+	}
+}
+`,
+		"internal/k/k.go": `package k
+func ViaA() {}
+func ViaB() {}
+func ViaC() {}
+func ViaD() {}
+func Dead() {}
+`,
+	}, []string{"internal/k/k.go:6:6 Dead"}},
+	// Another module's pub.G(pub.T{}) and pub.Gen(pub.T{}) compile and call every Via*
+	// helper through assertions in instantiated generic helpers, methods, closures, and a
+	// generic helper instantiated only when pub.Gen's general instance is built (review C2:
+	// r02, r04, r22, r28, r30).
+	{"r02, r04, r22, r28, r30: assertions inside instantiated generic helpers", map[string]string{
+		"internal/b/b.go": `package b
+func As[T any](x any) (T, bool) { v, ok := x.(T); return v, ok }
+type Caster[T any] struct{}
+func (Caster[T]) Cast(x any) (T, bool) { v, ok := x.(T); return v, ok }
+func Box[T any](x any) T { return x.(T) }
+func MakeAsserter[T any]() func(any) (T, bool) {
+	return func(x any) (T, bool) { v, ok := x.(T); return v, ok }
+}
+func Handle[T interface{ Run() }, Y any](x any, _ Y) {
+	if v, ok := x.(T); ok {
+		v.Run()
+	}
+}
+`,
+		"pub/pub.go": `package pub
+import ("example.com/m/internal/b"; "example.com/m/internal/k")
+type f1 interface{ m1() }
+type f2 interface{ m2() }
+type f3 interface{ m3() }
+type f4 interface{ m4() }
+type f5 interface{ Run(); m5() }
+type T struct{}
+func (T) m1() { k.Via1() }
+func (T) m2() { k.Via2() }
+func (T) m3() { k.Via3() }
+func (T) m4() { k.Via4() }
+func (T) m5() { k.Via5() }
+func (T) Run() {}
+var as4 = b.MakeAsserter[f4]()
+func G(x any) {
+	if v, ok := b.As[f1](x); ok {
+		v.m1()
+	}
+	if v, ok := (b.Caster[f2]{}).Cast(x); ok {
+		v.m2()
+	}
+	b.Box[f3](x).m3()
+	if v, ok := as4(x); ok {
+		v.m4()
+	}
+}
+func Gen[X any](x X) {
+	b.Handle[f5, X](x, x)
+}
+`,
+		"internal/k/k.go": `package k
+func Via1() {}
+func Via2() {}
+func Via3() {}
+func Via4() {}
+func Via5() {}
+func Dead() {}
+`,
+	}, []string{"internal/k/k.go:7:6 Dead"}},
+	// A generic struct with only a field named m beside a sealed interface{ m() } has no
+	// method m, so receivers must not instantiate it (review I3: r19).
+	{"r19: a generic struct whose field shares a sealed method's name is not instantiated", map[string]string{
+		"pub/pub.go": `package pub
+import "example.com/m/internal/k"
+type C interface{ m() }
+type T struct{}
+func (T) m() { k.Helper() }
+func G(c C) { c.m() }
+type w[T ~int | ~string, U interface{ ~[]T; ~[]string }] struct{ m int }
+`,
+		"internal/k/k.go": `package k
+func Helper() {}
+func Dead() {}
+`,
+	}, []string{"internal/k/k.go:3:6 Dead"}},
 }
 
 func TestGenericCodeIsRootedByItsGeneralInstance(t *testing.T) {
@@ -387,6 +530,20 @@ func ByG() {}
 func Dead() {}
 `,
 	}, []string{"internal/h/h.go:4:6 Dead"}},
+	// Another module's pub.F(&pub.S{}) compiles and calls ByS: *S already satisfies the
+	// constraint's methods, so no pointer placeholder is needed (review I2: r14).
+	{"r14: a tilde pointer to a concrete named type with a method", map[string]string{
+		"pub/pub.go": `package pub
+import ("fmt"; "example.com/m/internal/h")
+type S struct{}
+func (*S) M() { h.ByS() }
+func F[T interface{ ~*S; M() }](t T) string { t.M(); return fmt.Sprint([]T{t}) }
+`,
+		"internal/h/h.go": `package h
+func ByS() {}
+func Dead() {}
+`,
+	}, []string{"internal/h/h.go:3:6 Dead"}},
 }
 
 func TestTheGeneralInstanceOfATypeSet(t *testing.T) {
@@ -409,7 +566,7 @@ func TestTheGeneralInstanceOfATypeSet(t *testing.T) {
 // compiles. The third is such a type that only implementers instantiates, as a type with
 // the sealed method's name in the package of a sealed interface. The fourth's type set is
 // empty, and the fifth's argument would be a named pointer type with a method, which Go
-// does not allow: no caller can instantiate either.
+// does not allow; no caller can instantiate those two.
 var failsClosed = map[string]struct {
 	files map[string]string
 	want  []string
@@ -603,6 +760,13 @@ func TestAPanicInAGuardedStepIsAnError(t *testing.T) {
 	err := guarded("a step", func() error { panic("boom") })
 	if err == nil || !strings.Contains(err.Error(), "a step") || !strings.Contains(err.Error(), "boom") {
 		t.Errorf("a panic: %v, want an error that names the step and holds the panic", err)
+	}
+	// exported runs inside guarded too (review I1): a nil program panics in exported and
+	// must return an error rather than crashing.
+	a := loaded(t, map[string]string{"pub/pub.go": "package pub\nfunc F() {}\n"})
+	a.prog = nil
+	if _, err := a.apiRoots(); err == nil || !strings.Contains(err.Error(), "panicked") {
+		t.Errorf("a panic in exported: %v, want a panicked error", err)
 	}
 }
 
