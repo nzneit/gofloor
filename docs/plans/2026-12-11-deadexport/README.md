@@ -172,7 +172,7 @@ each is to reach an adopter; each has its test in the task named.
 | `internal/suppress/judge.go`, `judge_test.go` | the name `deadexport` while the ledger holds its row | 8 |
 | `cmd/floor/run.go`, `main.go`, `main_test.go` and the tests that list the checks | the imports and the root module's path reach the check; the comments on what gofloor writes; `builtTools` builds the program | 8 |
 | `testdata/fixtures/deadexport/`, `deadexport-nested/`, `deadexport-internal-nested/`, `cmd/floor/deadexport_imports_test.go` | the row's fixture; a nested module's import of the root's internal package; a nested module in the root's `internal/` folder; a root module's path that is not known | 8 |
-| `testdata/fixtures/deadexport-*/` (ten), `cmd/floor/deadexport_rule_test.go` | the fixtures of section 7.3 that need gofloor's side, two of them under go1.27.4 (V28) | 9 |
+| `testdata/fixtures/deadexport-*/` (ten), `cmd/floor/deadexport_rule_test.go` | the fixtures of section 7.3 that need gofloor's side, two of them under go1.27.4 (V28) | 9, D16 |
 | `cmd/floor/evidence_test.go`, `docs/evidence/template.md` | the row's evidence, and the template's place for it | 10 |
 | `README.md`, `docs/specs/2026-11-18-gofloor-design.md` | the places of section 9 | 11 |
 
@@ -860,26 +860,34 @@ an adopter meets; **Reads** marks a reading of the spec's words. Tasks cite them
   (`typeArgs`): for a constraint of methods only, a named type whose underlying type is the
   interface of the constraint's methods, `comparable` left out; for a type set, its first term that
   satisfies the constraint, or its first term where the constraint names a type parameter or no term
-  satisfies it; for a tilde term with methods, or a tilde term that names a type parameter, a named
-  type of that term's underlying type, with the methods and no bodies; for `interface{ *T; M() }` or
-  `interface{ ~*T; M() }`, `*N`, where `N`, the argument of `T`, carries the methods on its pointer.
-  Such a named type is of the package of an unexported method among the constraint's methods, else
-  of the synthetic package; one whose underlying type would be a pointer, with methods, is refused,
-  as for `interface{ ~*int; M() }`. The unexported methods are rooted by package and name
-  (`implementers`). The interfaces are each one that the walk of item 3 meets in either direction,
-  each constraint of a generic root, and each one that `converted` finds as the target of a
-  `TypeAssert`, `ChangeInterface` or `MakeInterface` in any function of the module's packages: test
-  variants, generic bodies and function literals included, and dead code too. For each unexported
-  method of these, `receivers` gives each package-level named type of the method's package that is
-  no interface, or its pointer, whose method set has a method of that package and name, with no test
-  that it satisfies the interface; a generic one is taken as its general instance, and only when its
-  origin has the method. `linkRoots` roots no generic code: `methodRoot` gives `MethodValue` alone,
-  and `funcOf` gives nil for a generic function. The program fails with exit 1 and the cause on
-  stderr when a generic type's general arguments are refused, when such a named type is refused,
-  when the synthetic file does not parse or type-check, and, before `rta.Analyze`, when a root is a
-  generic body or has a type argument that holds a type parameter. `guarded` turns a panic in the
-  methods walk, the sealing and the general instances, in the build of the synthetic package, or in
-  `rta.Analyze` into exit 1 with `<step> panicked: <value>`. Task 9's fixture holds a method with
+  satisfies it; for a tilde term with methods that the term's own type does not satisfy (or where
+  the constraint is parameterized), or a tilde term that names a type parameter, a named type of
+  that term's underlying type, with the methods and no bodies (a tilde term whose type already
+  satisfies the constraint, as `~*S; M()` where `*S` has `M()`, uses `*S` directly); for
+  `interface{ *T; M() }` or `interface{ ~*T; M() }`, `*N`, where `N`, the argument of `T`, carries
+  the methods on its pointer. Such a named type is of the package of an unexported method among the
+  constraint's methods, else of the synthetic package; one whose underlying type would be a pointer,
+  with methods, is refused, as for `interface{ ~*int; M() }`. The unexported methods are rooted by
+  package and name (`implementers`, reading `sealed` by index so constraints and conversions sealed
+  while instantiating receivers are processed transitively). The interfaces are each one that the
+  walk of item 3 meets in either direction, each constraint of a generic root, and each one that
+  `converted` (via `packages.Visit`, with nil guards) and `scan` find as the target of a
+  `TypeAssert`, `ChangeInterface` or `MakeInterface` or the receiver of an unexported interface
+  method `CallInstruction` in any function of the module's packages: test variants, generic bodies,
+  function literals, instantiated generic helpers (such as `errors.AsType`), non-initializer
+  synthetic wrappers (such as bound method values and method expressions after `errors.As`), built
+  general instances, and dead code too. `roots` builds the synthetic package and scans its operands
+  before `implementers` runs. For each unexported method of these, `receivers` gives each
+  package-level named type of the method's package that is no interface, or its pointer, whose
+  method set has a method of that package and name, with no test that it satisfies the interface; a
+  generic one is taken as its general instance, and only when its origin has a `*types.Func` method
+  (not merely a struct field) of that name. `linkRoots` roots no generic code: `methodRoot` gives
+  `MethodValue` alone, and `funcOf` gives nil for a generic function. The program fails with exit 1
+  and the cause on stderr when a generic type's general arguments are refused, when such a named
+  type is refused, when the synthetic file does not parse or type-check, and, before `rta.Analyze`,
+  when a root is a generic body or has a type argument that holds a type parameter. `guarded` turns
+  a panic in `apiRoots` (`exported`, `methods`, sealing, `implementers` and the synthetic package
+  build), in `linkRoots`, or in `rta.Analyze` into exit 1 with `<step> panicked: <value>`. Task 9's fixture holds a method with
   type parameters on a public type, on an internal type handed out, and promoted from an embedded
   `Gen[int]`; `deadexport-generic-method-bodies` holds such methods whose bodies convert their type
   parameters (V28).

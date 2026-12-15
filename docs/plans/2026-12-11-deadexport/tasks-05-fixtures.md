@@ -2,7 +2,7 @@
 
 Read `README.md` first. Spec: section 7.3, whole, with its paragraph on the fixture with methods
 that have type parameters; sections 3 and 4.2, item 3 (such a method rooted through its generic
-function), 4.3 (tag sets), 4.4 (the target), 4.5
+function — superseded by V29 as replaced by D16), 4.3 (tag sets), 4.4 (the target), 4.5
 (the builds the floor does not make, and the row of such a method), 4.6 (its limit), 5.1 (the note),
 5.3 (suppressions), 5.5 (outcomes, and a module
 that nothing can call into); D2, D5, D7, D8, D12; trials 3 and 9; the judge's T7, T8 and T9; the
