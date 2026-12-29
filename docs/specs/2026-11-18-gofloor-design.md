@@ -56,7 +56,16 @@ folder the command runs in. After that, the job `proofs` ran the whole suite, th
 among it, on linux/amd64, darwin/arm64 and windows/amd64, under go1.26.11 and go1.27.4, and the job
 `floor` passed, with `crap` among gofloor's own checks. On 2026-12-01 gofloor's adoption of itself
 was built, as `docs/specs/2026-11-30-own-adoption-design.md` designs it, amending this text at the
-places its section 8 lists (end of section 2).
+places its section 8 lists (end of section 2). The release that holds `crap` had been tagged
+`v0.2.0` on 2026-11-30 at the maintainer's word, before rollproof's adoption and with no evidence
+pack before it; rollproof adopted it on 2026-12-01. On 2026-12-13 the check `deadexport` was built,
+as `docs/specs/2026-12-09-dead-exports-design.md` designs it, amending this text at the places its
+section 9 lists (end of section 2); its tests have run on linux/amd64, darwin/arm64 and
+windows/amd64, under go1.26.11 and go1.27.4, and its release, a minor whose number is not chosen,
+waits for its evidence pack and the maintainer's approval (that design, section 8). On 2026-12-29
+the maintainer agreed texts for section 13 that rollproof's adoption called for, decided from
+rollproof's numbers that the row `crap` stays, and had `test` named as one more check whose answer
+can change while the code does not (end of section 2).
 
 `gofloor` is a working name for the repository and the module. `floor` is the working name of the
 command. Until version 1 only the maintainer's own projects pin it, so a rename stays cheap.
@@ -431,6 +440,48 @@ included, and the evidence pack records that it had no finding; the maintainer c
 same day (its section 8). D15: an internal package that another module of the repository imports is
 API as a whole (its section 4.2, item 4).
 
+On 2026-12-29 the maintainer agreed texts for section 13, from those that rollproof's adoption
+called for. rollproof moved to a repository of its own on 2026-11-27, so 13.1 no longer counts a
+module below its git root among its needs, 13.2 says that `init` writes or skips rollproof's files
+at its root and that the plan for the adoption is rollproof's own, and row 4 of 13.3 names the word
+that the adoption needed. By 13.2 a rule that mostly earned suppressions on rollproof is now weighed
+at each release by section 9.1, and no longer before 0.1 ships, since 0.1 was released on
+2026-11-29, before rollproof adopted; rows 4 and 5 of 13.3 keep the order that was planned.
+
+The release that holds the check `crap` was tagged `v0.2.0` on 2026-11-30, at the maintainer's word,
+before rollproof adopted it, where the crap design's section 2, ruling 6 had the release wait for
+rollproof; rollproof adopted it on 2026-12-01, in its pull request 5, merged as `b99fdba`. No
+evidence pack came before that tag, where section 9.6 makes a release an evidence pack that the
+maintainer approves, and section 11, point 3 has every minor ship its numbers. The pack,
+`docs/evidence/0.2.md`, was written on 2026-12-29 from the numbers that existed then, those of
+rollproof's adoption among them. The evidence tests are to run at `v0.2.0` in the sitting that
+measures the next release: that fills the cells that wait for those tests, not those that wait for
+the maintainer's time or for a clean machine, and gives the next pack the numbers of a previous
+release. The maintainer ruled that an approval of the 0.2 pack, given after its tag, accepts its
+record and does not reopen the tag. From the next release on the pack comes before the tag, as
+section 9.6 and D10 of the deadexport design have it. From rollproof's numbers the maintainer
+decided on 2026-12-29 that the row `crap` stays as it is.
+
+The same day the maintainer weighed the three rules that mostly earned suppressions on rollproof,
+`unused`, `nilerr` and `errcheck`, and removed none. The findings of `unused` there all came from a
+tag set that does not compile the caller, which is a fault of how the findings of the tag sets are
+joined (section 5, rule 3) and not of the rule. For `errcheck`, two exclusions are to be measured
+for the evidence pack of the next release: prints to any writer, and clean-up calls. An error
+assigned to the blank name (`_ =`) stays unreported by `errcheck`, as today. The maintainer agreed
+three candidates, each to get a design of its own: that `unused` reports only what every tag set
+that compiles the file reports, as `deadexport` does; that gofloor gives gofumpt the module's own
+path; and that `crap` prints Go's own output for a test that failed in its measuring run. The first,
+with any change to how a `//nolint:unused` is judged, is not for the next release, so that release
+does not hold the second half of G1, which D10 of the deadexport design names as what would make
+rollproof's upgrade more than the version line.
+
+Naming `test` in section 5, rule 11, in section 10 and in section 11, point 4, also on 2026-12-29,
+amends points 2 and 7 once more, as the paragraph of 2026-11-30 did for `crap`: the seed of rule 11
+fixes the order of the tests and not their outcome, so a test with a data race, or one whose result
+depends on scheduling or the time, can fail on one run of the same code and pass on the next, as
+rollproof's adoption measured on 2026-11-29
+(`docs/plans/2026-11-29-gofloor-adoption/measurements.md` in its repository, "The race").
+
 A limit stated plainly: "loosening needs a written reason" makes a bypass visible, not
 impossible. An agent can always write a reason. Judging the reason stays with review.
 
@@ -723,7 +774,10 @@ Rules across the checks:
     sentence on running the check again: a function whose path depends on map order, scheduling,
     the time or randomness can run a different number of statements on each run, so `crap` can
     refuse it on one run of the same code and pass it on another (the crap design, section 4.6
-    and trial 24).
+    and trial 24). The verdict of `test` is not held by that sentence either: the seed fixes the
+    order of the tests and not their outcome, so a test with a data race, or one whose result
+    depends on scheduling or the time, can fail on one run and pass on the next, as a race on
+    rollproof did under the seed of the check that found it (end of section 2).
 12. **A compromised dependency stops the tests.** When `compromised` fails for a module, that
     module's `test` is reported as "not run: a compromised dependency", and so is its `crap`,
     through `test` (rule 14). A test run executes the
@@ -1900,7 +1954,7 @@ deadexport design, section 7.3). On a public repository these runners are free. 
 two tools under its own toolchain, because both name `go 1.26.0` (section 8, mechanic 2), and also
 builds the analysis program of `deadexport`, which names it too (the deadexport design, section
 6.1). gofloor must also pass its own `check` under
-`strict`: its `go.mod` names `toolchain go1.27.4`, and its repository carries the `floor.json` of
+`strict`: its `go.mod` names `toolchain go1.27.5`, and its repository carries the `floor.json` of
 profile `strict`.
 
 gofloor's own workflows are `floor.yml`, `live.yml` and `proofs.yml`, and its Dependabot
@@ -2037,7 +2091,8 @@ The workflow:
   `crap` is a third check whose answer can change while the code does not, since a function whose
   path depends on map order, scheduling, the time or randomness can run a different number of
   statements on each run (the crap design, section 4.6 and trial 24); the scan does not run it
-  (its section 5.5).
+  (its section 5.5). `test` is a fourth, for a test with a data race or one whose result depends
+  on scheduling or the time (section 5, rule 11); the scan does not run it either.
 - **The schedule line is the third dial.** `init` writes a weekly schedule (Mondays, UTC) and,
   with `--profile strict`, a daily one, at a minute that is not the start of an hour. The tool
   never reads the workflow. An adopter who wants another frequency edits that one line, and an
@@ -2135,6 +2190,8 @@ Two limits:
    a release. `crap` is one more check whose answer can change while the code does not: a
    function whose path depends on map order, scheduling, the time or randomness can run a
    different number of statements on each run (the crap design, section 4.6 and trial 24).
+   `test` is another: a test with a data race, or one whose result depends on scheduling or the
+   time, can fail on one run of the same code and pass on another (section 5, rule 11).
 5. **No backports.** Only the newest release gets fixes. Old versions keep working, and an
    adopter may skip versions.
 6. **Go:** the two most recent releases that every pinned tool passes the proofs with. Support
@@ -2239,11 +2296,12 @@ archive, the failed refresh is the named gap of section 5.1.
 
 ### 13.1 What rollproof requires of 0.1
 
-- A module that is not at the root of its git repository: rollproof sits in a subfolder of
-  another repository (sections 4.2 and 10).
 - Two modules (section 5, rule 7). The second showed 60 findings.
 - Build tags and Linux-only files: 7 tagged files and 24 files tagged `linux` (section 5,
   rules 3 to 6).
+
+rollproof moved to a repository of its own on 2026-11-27; the nested form of section 10 stays for
+the next adopter.
 
 ### 13.2 The adoption
 
@@ -2254,20 +2312,17 @@ It starts after rollproof's current work is merged, so that the two do not meet 
 3. One mechanical commit from `fix`.
 4. The remaining findings, fixed or suppressed with a reason.
 5. Replace the steps of rollproof's pull-request workflow with `go tool floor check`, using the
-   workflow that `init` prints.
+   workflow that `init` writes.
 
 Measured while doing it: agent time to reach green (the bar is about a day; more means the floor
 is too strict); suppressions for each rule (a rule that mostly earned suppressions is a candidate
-for removal before 0.1 ships). `strict` is run for evidence and not adopted; rollproof stays on
-`standard`.
+for removal, weighed at each release by the rule of section 9.1 that suppressions stay low).
+`strict` is run for evidence and not adopted; rollproof stays on `standard`.
 
-Step 5 changes a file of the repository that hosts rollproof, outside rollproof's own folder,
-and that repository's rules apply to it. The Dependabot file that step 1 prints for the git root
-is a second file of that kind. One of that repository's recorded decisions limits what a hosted
-project's workflows may run on a pull request and on a schedule. The plan for the adoption, which
-is written in that repository, proposes an amendment there for the maintainer's word, and says
-whether the Dependabot file is placed while rollproof is hosted. While rollproof stays in that
-repository its scheduled scan is on manual trigger (a manual run executes the scan).
+rollproof has a repository of its own since 2026-11-27, so step 1 writes or skips every file at
+its root, with the weekly schedule of section 10, and step 5 changes only its own workflow folder.
+The plan for the adoption is rollproof's own: `docs/plans/2026-11-29-gofloor-adoption/` in its
+repository.
 
 ### 13.3 The order
 
@@ -2276,7 +2331,7 @@ repository its scheduled scan is on manual trigger (a manual run executes the sc
 | 1 | This spec, then a plan, in the local repository | Review of this file |
 | 2 | Build 0.1 with its ledger and fixtures | |
 | 3 | Publish the repository and tag a release candidate | Yes: it becomes public |
-| 4 | rollproof adopts | The amendment in the hosting repository (13.2) |
+| 4 | rollproof adopts | The word to push its branch and open its pull request (its plan, 13.2) |
 | 5 | Release 0.1 with its evidence pack | Approval of the pack |
 | 6 | 0.2, the check `crap`; 0.3, the template for new projects; 0.4, the first real upgrade | Approval of each release's pack (9.6) |
 
@@ -3383,6 +3438,42 @@ module whose `go.mod` names `toolchain go1.27.4` and whose `floor.json` is of pr
   `file://` folder (section 12).
 - Not tried: the own floor alone in such a module; the trial of gofloor's own check ran the whole
   check with the line.
+
+Tried on 2026-12-01 on GitHub, for section 10: whether the run that a push to a branch starts,
+whose job `floor` the job's `if` skips, lets a required `floor` pass while the pull request's own
+run fails. The trial used a public scratch repository, `nzneit/required-check-probe`, with a
+ruleset that required `floor` and had no bypass actors, and a workflow of `init`'s shape whose one
+step failed while a file `FAIL` was present.
+
+- A failing pull-request run alone blocked the merge. With the skipped push run created first and
+  the failing pull-request run second, the merge was blocked and `gh pr merge` was refused ("the
+  base branch policy prohibits the merge"); so it was after six more pushes, each with the push
+  run created 1 to 7 s first, and after the skipped run was run again, so that it was the newest.
+  A passing pull-request run beside the skipped one left the pull request `CLEAN`. So the reading
+  of 2026-11-25 above, that "a skipped job reports success and cannot block a required check",
+  does not make the skipped run satisfy the check while a pull request's run of the same name
+  fails.
+- The record is a summary in the own adoption's working notes, which are not in the repository,
+  and in the body of gofloor's pull request 11, which counts seven more pushes where the notes,
+  and the commits of a local clone outside the repository, count six. No run id was kept, and the
+  scratch repository was deleted afterwards, so the runs cannot be read again.
+- Not tried: a pull-request run created before the push run, never seen in eight pushes; a ruleset
+  that ties the check to an app, which the next entry tries; branch protection instead of a
+  ruleset; a pull request from a fork; that the passing pull request was merged.
+
+Tried on 2026-12-29 on GitHub, for section 10: the same question in gofloor's own repository, in its
+pull request 16, where the runs can be read again. The ruleset of `main` requires `floor` alone,
+ties it to the app GitHub Actions and has no bypass actors.
+
+- At `c1b4bd0`, a commit that does not compile, on purpose, the push run 52534449490 was created
+  first and its job `floor` was skipped; the pull request's run 52534457644 was created 3 s later
+  and its job `floor` failed. GitHub's API then gave the pull request the merge state `blocked`,
+  with no conflict (`mergeable` was true). So the skipped job did not satisfy the required check
+  while the pull request's own job had failed.
+- At `907c884`, the revert of that commit, with the skipped job of the push run 52534972412 beside
+  the passing job of the pull request's run 52534981730, the merge state was `clean`.
+- Not tried: a merge while the state was `blocked`; a skipped run that is run again, so that it is
+  the newest; the cases that the entry above leaves.
 
 ## 17. Alternatives considered
 

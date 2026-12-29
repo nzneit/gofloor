@@ -1361,6 +1361,22 @@ whether it is needed") and section 13.4 ("from what 0.3 showed"). Both places of
 name version 0.4. Those sentences and that item stand as they were approved, and nothing else of
 this document changes.
 
+On 2026-11-30 the maintainer had the release tagged before rollproof's adoption: the tag `v0.2.0`,
+on `6a3b73c`, was published that day at the maintainer's word, and no evidence pack came before
+it. rollproof adopted that release on 2026-12-01 in its own session, in its pull request 5, merged
+as `b99fdba`, and its job `floor` passed on that commit. The 0.1 design records this in the
+paragraphs of 2026-12-29 at the end of its section 2 and in a sentence of its status. This amends
+the sentences that put rollproof's adoption before the tag: in section 2, round 1, item 2, "Ruling 6
+below puts it back before the release."; in ruling 6, "rollproof then adopts that commit in its
+own session, and the release is tagged only when rollproof passes"; in the paragraph "Done now
+means" after the six rulings, "rollproof adopts the merged commit and passes before the release is
+tagged"; in this section, "It waits for rollproof to adopt the merged commit and pass"; and in
+section 11, "The release waits for it (section 2, ruling 6)." The maintainer's second decision on
+the row, from rollproof's numbers (section 2, point 23; section 7.1; and the paragraph "The
+release." of this section), did not come before the tag. It came on 2026-12-29: the row stays as it
+is. Those numbers are in `docs/evidence/0.2.md`. The sentences and places named here stand as they
+were approved, and nothing else of this document changes.
+
 ## 9. What this changes in other documents
 
 The 0.1 design is edited in the build, and an independent reader checks the edits. Each changed

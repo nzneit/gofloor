@@ -26,6 +26,8 @@ at the end of the line the finding names. A finding of `deadexport` is silenced 
 `//nolint:deadexport // <reason>` at the end of the line it names, for a function that only a build
 this floor does not make calls.
 
+`deadexport` is not in a release yet: `v0.2.0`, which the next section pins, runs the other seven.
+
 ## How to start
 
 For a new project, three commands after `go mod init example.com/project`:
@@ -37,7 +39,15 @@ go tool floor check
 ```
 
 An existing project runs four commands: the first two above, then `go tool floor fix`, then
-`go tool floor check`. `fix` clears first what gofloor repairs itself.
+`go tool floor check`. `fix` clears first what gofloor repairs itself. When the `go` line of an
+existing `go.mod` has no patch number, such as `go 1.27`, and the file has no `toolchain` line,
+gofloor checks the module with that release's first version, go1.27.0: its compiler and its
+standard library, so `vulnerabilities` also reports what a later patch of Go has fixed. The Go
+command downloads that version when the machine lacks it. Where it cannot, no check of the module
+runs: gofloor exits with 2, or, when the root module's release is newer than the Go that runs
+`go tool`, the Go command exits with 1 before gofloor starts. To choose the version yourself, give
+the `go` line a patch number or add a `toolchain` line, such as `toolchain go1.27.5`, before
+`go tool floor fix`.
 
 `init` writes five files once and never overwrites one: `AGENTS.md`, `CLAUDE.md`, `.gitattributes`,
 `.github/workflows/floor.yml` and `.github/dependabot.yml`. With `--profile strict` it writes
@@ -77,11 +87,14 @@ no `Result:` line did not come from gofloor: report it and do not change code.
 ## CI
 
 `init` writes one job named `floor`. Making it a required check before a merge is a setting of the
-repository, which gofloor cannot make. A failed scheduled run is the notice: GitHub tells whoever
-created the workflow or last changed its schedule line, and nobody else. GitHub switches a scheduled
-workflow off in a public repository after 60 days without activity, and may delay or drop a
-scheduled run. A check that needs longer than the workflow's `timeout-minutes` needs that line
-raised: edit it.
+repository, which gofloor cannot make. A push to a branch other than the default one starts a run
+whose job `floor` is skipped, so a pull request from a branch of the repository shows it beside
+its own run. The skipped job did not satisfy a required `floor` when that was tried: the merge
+stayed blocked while the pull request's own run failed. A failed scheduled run is the notice: GitHub
+tells whoever created the workflow or last changed its schedule line, and nobody else. GitHub
+switches a scheduled workflow off in a public repository after 60 days without activity, and may
+delay or drop a scheduled run. A check that needs longer than the workflow's `timeout-minutes` needs
+that line raised: edit it.
 
 ## The network
 
