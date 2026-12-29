@@ -7,6 +7,7 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -37,7 +38,10 @@ import (
 // vulnDB and dates: the vulnerability database's address and the lookup of a
 // module version's date, neither empty nor nil, since vulnerabilities
 // uses both with no check; main gives checks.GoVulnDB and checks.GoListDate,
-// the tests a local database and fixed dates. These are the test seams; no
+// the tests a local database and fixed dates; and, for runAgain, self: what the
+// build recorded of this program, nil when it recorded nothing; start: the
+// start of the second floor, startFloor or a test's fake; and sleep: the pause
+// between two tries, time.Sleep or a test's fake. These are the test seams; no
 // setting (K5).
 type invocation struct {
 	args        []string
@@ -54,6 +58,9 @@ type invocation struct {
 	toolsDir    string
 	vulnDB      string
 	dates       checks.DateLookup
+	self        *debug.BuildInfo
+	start       func(file string, args, env []string) (int, error)
+	sleep       func(time.Duration)
 }
 
 // archiveSource is the osv.Source of inv's run: the folder osv in gofloor's
