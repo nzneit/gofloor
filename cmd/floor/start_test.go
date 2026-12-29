@@ -19,8 +19,12 @@ const startVar = "FLOOR_TEST_START"
 
 // beTheFloorOfStartTest makes this process, when startVar is set, one of the two floors of
 // TestStartFloor, and does not return: the first starts this same program as the second, which
-// prints its process ID and its arguments and exits with 7.
+// prints its process ID and its arguments and exits with 7. It panics in a process that has the
+// arguments of the second and not its environment, which would start one more, and so on without end.
 func beTheFloorOfStartTest() {
+	if len(os.Args) > 1 && os.Args[1] == "check" && os.Getenv(startVar) != "second" {
+		panic("startFloor did not pass on the environment it was given")
+	}
 	switch os.Getenv(startVar) {
 	case "first":
 		exe, err := os.Executable()
