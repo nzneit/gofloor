@@ -74,7 +74,8 @@ func RealExec(ctx context.Context, dir string, env []string, argv []string) Outp
 // top of the machine's environment Env, with the variables every mode sets in
 // place of Env's: GOTOOLCHAIN=Toolchain, GOWORK=off, GOFLAGS=-buildvcs=false,
 // GOEXPERIMENT="," and GOFIPS140=off (M1), and PWD=Dir, so that the Go command
-// names Dir as gofloor does. A nil Exec means RealExec.
+// names Dir as gofloor does. ToolFile is no mode: it sets only the variables its
+// comment names. A nil Exec means RealExec.
 type Go struct {
 	Dir, Toolchain string
 	Env            []string
@@ -176,6 +177,30 @@ func (g Go) Fetch(ctx context.Context) error {
 	return failure(cause, out)
 }
 
+// NoPathError is ToolFile's error when the Go command exits with 0 and prints
+// no absolute path, as it can while another Go command builds the same tool:
+// the caller may ask again.
+type NoPathError struct{ error }
+
+// ToolFile has the Go command build pkg, a tool that the module of g.Dir pins,
+// under g.Toolchain, and returns the file's absolute path; pkg does not run.
+// The Go command gets g.Env but for GOTOOLCHAIN, an empty GOROOT and PWD, so
+// that it finds the pin as the go tool that a person runs does. The error says
+// that there is no file, then what the Go command printed.
+func (g Go) ToolFile(ctx context.Context, pkg string) (string, error) {
+	env := g.with([]string{"GOTOOLCHAIN=" + g.Toolchain, "GOROOT=", "PWD=" + g.Dir})
+	out := g.run(ctx, env, []string{"tool", "-n", pkg})
+	file := strings.TrimSuffix(out.Stdout, "\n")
+	if out.Code == 0 && filepath.IsAbs(file) {
+		return file, nil
+	}
+	err := failure("go tool -n "+pkg+" gave no file under "+g.Toolchain, out)
+	if out.Code == 0 {
+		return "", NoPathError{err}
+	}
+	return "", err
+}
+
 // exec returns g.Exec, or RealExec when it is nil.
 func (g Go) exec() ExecFunc {
 	if g.Exec == nil {
@@ -206,10 +231,14 @@ func (g Go) env(own ...string) []string {
 	// links resolved; on Windows it never reads PWD. os/exec sets PWD only for
 	// a nil environment. So PWD names g.Dir, and the Go command names that
 	// folder as gofloor spells it, a symbolic link included.
-	set := append([]string{
+	return g.with(append([]string{
 		"GOTOOLCHAIN=" + g.Toolchain, "GOWORK=off", "GOFLAGS=-buildvcs=false",
 		"GOEXPERIMENT=,", "GOFIPS140=off", "PWD=" + g.Dir,
-	}, own...)
+	}, own...))
+}
+
+// with returns g.Env without the entries whose names set sets, followed by set.
+func (g Go) with(set []string) []string {
 	env := make([]string, 0, len(g.Env)+len(set))
 	for _, e := range g.Env {
 		if !setsName(set, name(e)) {
