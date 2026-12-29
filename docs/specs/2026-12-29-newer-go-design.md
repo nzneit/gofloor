@@ -2,20 +2,20 @@
 
 Date: 2026-12-29.
 
-Status: a draft for the maintainer's review; nothing of it is built. On 2026-12-29 the maintainer
-ruled on issue 14: "1. Let's opt for the full fix in the same release. 2. You may edit the crap
-design for this." The full fix is that floor notices that a module needs a newer Go than the one
-that built floor, and runs itself again under that Go. It ships in a minor release. The maintainer
-was also told that a clear message stays as what it falls back to, that `lint` gives an `error` for
-a file floor's parser cannot read, and that the message names the Go that runs `go tool floor`. D2
-below proposes to change the second of these points. A drafter wrote this text from
-`.superpowers/issue-14/brief-design-draft.md`, after an analysis with a prototype
-(`fable-analysis.md` and `prototype.diff` beside the brief, "the analysis" below). An independent
-reader then checked it against the code and the trials, and reported 7 important and 9 minor
-findings (`reader-design.md`, beside the brief). The drafter repeated the reader's trials that the
-text rests on and folded the findings in, and the signals, D4, left the design at that point. The
-reader then checked the changes, and found that a file cut short could be started, which section 2.3
-now rules out. The main session folded that second reading in.
+Status: approved by the maintainer on 2026-12-29, with the recommendations of D1 to D4; nothing of
+it is built. The same day, before this text, the maintainer ruled on issue 14: "1. Let's opt for the
+full fix in the same release. 2. You may edit the crap design for this." The full fix is that floor
+notices that a module needs a newer Go than the one that built floor, and runs itself again under
+that Go. It ships in a minor release. The maintainer was also told that a clear message stays as
+what it falls back to, that `lint` gives an `error` for a file floor's parser cannot read, and that
+the message names the Go that runs `go tool floor`. D2 below changed the second of these points. A
+drafter wrote this text from `.superpowers/issue-14/brief-design-draft.md`, after an analysis with a
+prototype (`fable-analysis.md` and `prototype.diff` beside the brief, "the analysis" below). An
+independent reader then checked it against the code and the trials, and reported 7 important and 9
+minor findings (`reader-design.md`, beside the brief). The drafter repeated the reader's trials that
+the text rests on and folded the findings in, and the signals, D4, left the design at that point.
+The reader then checked the changes, and found that a file cut short could be started, which section
+2.3 now rules out. The main session folded that second reading in.
 
 This document amends `docs/specs/2026-11-18-gofloor-design.md` ("the 0.1 design"),
 `docs/specs/2026-11-29-crap-check-design.md` ("the crap design"),
@@ -30,14 +30,14 @@ trial's number in section 9, or that the reader did, where it says so; the recor
 **Read** means read in source at the place named. **Reasoned** means neither. What is unverified is
 in section 12, and nothing there counts as a pass. macOS, Windows and hosted runners were not tried.
 
-## Decisions for the maintainer
+## The maintainer's decisions
 
 | # | Decision | Recommended | Alternative, and its cost | Your word |
 |---|---|---|---|---|
-| D1 | When floor runs again (section 2.1) | When the toolchain of a module is of a newer Go release than the Go that built floor, on every `check`, whatever checks it names. Its cost, in such a repository only: one more build of floor, 3.7 s here with an empty build cache, and about 0.03 s on each run after that (Run, 10). And the older modules are then read by the newer parser too, so `lint` can fail on a file of theirs behind `//go:build go1.27`, which no check of theirs compiles, where it passed (Run, 12) | Only when floor's parser refuses a file. It spares a repository of mixed releases that holds no new syntax that build. But every file must be parsed before the checks to find out, and a file that the older parser accepts is then trusted to be read as the newer one reads it, which nothing proves | |
-| D2 | What a run does when no second floor can start (section 2.5) | Each check of a module of a newer release is `error`, with the cause and the remedy printed once, as when the module's toolchain cannot be had; the other modules are checked as always. **This differs from what you were told.** It is one test in one place, and no reading by an older parser can pass in silence. **Its cost:** a repository of mixed releases with no new syntax passes today, and would get exit code 2 when a Go of the older release starts floor by another way than the root's `go.mod`: `go tool -modfile=<file>`, `go run <package>@<version>` or an installed program (Run, 7; `go run` itself then gives 1). There, a newer module that fails today, exit code 1, would give 2 as well, since nothing of it is checked. Neither repository that runs gofloor today is of mixed releases | As you were told, with two additions that keep every count from being low in silence. The run goes on, and `lint` and `crap` are `error` where a file is refused; `crap` also for a file outside the build, and a refused file in an exempt folder stops the run before its checks. A module with no new syntax goes on passing, and one with new syntax keeps the verdicts of its other checks. The drafter built it too: about 55 more production lines, in `lint`, `crap`, `suppress` and the listing, and several edits of the crap design, for a path that few runs take | |
-| D3 | What the output says (section 2.6) | The first line of `check` ends with the Go that read the code, ` · read by go1.27.5`, in a repository whose modules name more than one release. It is there on a developer's machine too, where it may name another Go, and that is a difference worth seeing | A line on standard error from the first floor, on second runs only. It would explain the wait for the build, but it is not in the report that people paste. Or nothing: then nobody can tell which Go read the code | |
-| D4 | A fault of today that the trials found: under `go tool` of Go 1.26, a floor that a signal stops ends with exit code 0 and no `Result:` line (section 2.7) | An issue and a change of its own. The fault does not come from this design, which does not make it worse on Linux; the issue's text is ready (`signals-issue.md`, beside the brief) | In this change: floor catches the signals and exits with 2. About 60 lines on every command of every adopter, with edits of the 0.1 design and the crap design that have nothing to do with issue 14, one of them to the promise that code 2 means nothing is known to be wrong with the code. About 3 ms at the start of the second floor would stay open (Read, the reader's I3) | |
+| D1 | When floor runs again (section 2.1) | When the toolchain of a module is of a newer Go release than the Go that built floor, on every `check`, whatever checks it names. Its cost, in such a repository only: one more build of floor, 3.7 s here with an empty build cache, and about 0.03 s on each run after that (Run, 10). And the older modules are then read by the newer parser too, so `lint` can fail on a file of theirs behind `//go:build go1.27`, which no check of theirs compiles, where it passed (Run, 12) | Only when floor's parser refuses a file. It spares a repository of mixed releases that holds no new syntax that build. But every file must be parsed before the checks to find out, and a file that the older parser accepts is then trusted to be read as the newer one reads it, which nothing proves | "Take your recommendation", 2026-12-29 |
+| D2 | What a run does when no second floor can start (section 2.5) | Each check of a module of a newer release is `error`, with the cause and the remedy printed once, as when the module's toolchain cannot be had; the other modules are checked as always. **This differs from what you were told.** It is one test in one place, and no reading by an older parser can pass in silence. **Its cost:** a repository of mixed releases with no new syntax passes today, and would get exit code 2 when a Go of the older release starts floor by another way than the root's `go.mod`: `go tool -modfile=<file>`, `go run <package>@<version>` or an installed program (Run, 7; `go run` itself then gives 1). There, a newer module that fails today, exit code 1, would give 2 as well, since nothing of it is checked. Neither repository that runs gofloor today is of mixed releases | As you were told, with two additions that keep every count from being low in silence. The run goes on, and `lint` and `crap` are `error` where a file is refused; `crap` also for a file outside the build, and a refused file in an exempt folder stops the run before its checks. A module with no new syntax goes on passing, and one with new syntax keeps the verdicts of its other checks. The drafter built it too: about 55 more production lines, in `lint`, `crap`, `suppress` and the listing, and several edits of the crap design, for a path that few runs take | "Take your recommendation", 2026-12-29 |
+| D3 | What the output says (section 2.6) | The first line of `check` ends with the Go that read the code, ` · read by go1.27.5`, in a repository whose modules name more than one release. It is there on a developer's machine too, where it may name another Go, and that is a difference worth seeing | A line on standard error from the first floor, on second runs only. It would explain the wait for the build, but it is not in the report that people paste. Or nothing: then nobody can tell which Go read the code | "Take your recommendation", 2026-12-29 |
+| D4 | A fault of today that the trials found: under `go tool` of Go 1.26, a floor that a signal stops ends with exit code 0 and no `Result:` line (section 2.7) | An issue and a change of its own. The fault does not come from this design, which does not make it worse on Linux. It is issue 20 | In this change: floor catches the signals and exits with 2. About 60 lines on every command of every adopter, with edits of the 0.1 design and the crap design that have nothing to do with issue 14, one of them to the promise that code 2 means nothing is known to be wrong with the code. About 3 ms at the start of the second floor would stay open (Read, the reader's I3) | "Take your recommendation", 2026-12-29 |
 
 The size: you were told about 150 production and 240 test lines. The prototype of the recommended
 form has 315 production and about 270 test lines, comments included, and a fixture of 20; 58 of the
@@ -199,7 +199,7 @@ design does not make it worse (Run, 9):
 - **In the second floor** the signal finds one floor, as in the first.
 
 On Windows a kill of the first floor leaves the second (section 2.4). To catch the signals is a
-change of its own (D4).
+change of its own (D4, issue 20).
 
 ## 3. The fixed texts
 
@@ -324,7 +324,7 @@ console. Each job builds floor up to twice more. The step's tests may take 15 mi
 
 ## 8. What this changes in other documents
 
-The texts follow the recommendations; D1 to D3 can change them. In the 0.1 design, a paragraph at
+In the 0.1 design, a paragraph at
 the end of section 2:
 
 > On 2026-12-29 the maintainer ruled on issue 14, a floor that an older Go built and that cannot
@@ -428,7 +428,7 @@ was simulated by a Go of its release first on the `PATH` and `GOTOOLCHAIN=local`
 - A file behind `//go:build go1.27` in a repository whose modules are all of Go 1.26. A floor built
   by Go 1.26 cannot parse it and says nothing, as today; one built by Go 1.27 judges its
   suppressions (Run, 12). Section 8 has the 0.1 design say so.
-- What a signal does to a run (D4), and the Go commands that a stopped floor leaves behind.
+- What a signal does to a run (D4, issue 20), and the Go commands that a stopped floor leaves behind.
 
 ## 11. Turned down
 
