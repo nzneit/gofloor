@@ -84,11 +84,14 @@ no `Result:` line did not come from gofloor: report it and do not change code.
 ## CI
 
 `init` writes one job named `floor`. Making it a required check before a merge is a setting of the
-repository, which gofloor cannot make. A failed scheduled run is the notice: GitHub tells whoever
-created the workflow or last changed its schedule line, and nobody else. GitHub switches a scheduled
-workflow off in a public repository after 60 days without activity, and may delay or drop a
-scheduled run. A check that needs longer than the workflow's `timeout-minutes` needs that line
-raised: edit it.
+repository, which gofloor cannot make. A push to a branch other than the default one starts a run
+whose job `floor` is skipped, so a pull request from a branch of the repository shows it beside
+its own run. The skipped job did not satisfy a required `floor` when that was tried: the merge
+stayed blocked while the pull request's own run failed. A failed scheduled run is the notice: GitHub
+tells whoever created the workflow or last changed its schedule line, and nobody else. GitHub
+switches a scheduled workflow off in a public repository after 60 days without activity, and may
+delay or drop a scheduled run. A check that needs longer than the workflow's `timeout-minutes` needs
+that line raised: edit it.
 
 ## The network
 
