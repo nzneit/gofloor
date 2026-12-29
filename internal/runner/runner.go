@@ -9,6 +9,7 @@ package runner
 
 import (
 	"context"
+	"go/version"
 	"slices"
 	"strings"
 	"time"
@@ -27,6 +28,20 @@ type Input struct {
 	Shared    checks.Shared
 	Supported []string
 	Now       func() time.Time
+	// BuiltBy is the Go that built gofloor; empty for no comparison, as runFix
+	// leaves it.
+	BuiltBy string
+	// NoSecondFloor is, by toolchain, why gofloor could not run again under
+	// it. A module of a newer release stops with or without an entry.
+	NoSecondFloor map[string]NoSecondFloor
+}
+
+// NoSecondFloor is why gofloor, which an older Go built, could not run itself
+// again under a module's toolchain: Cause, its lines, and Unready, true when
+// the cause is a file that another run may still have been writing.
+type NoSecondFloor struct {
+	Cause   []string
+	Unready bool
 }
 
 // CheckRun is one check's result on one module, and how long it ran; 0 when
@@ -74,10 +89,10 @@ func (p *prepared) stop(note string, cause []string) {
 
 // Run, before the first check, chooses each module's toolchain, probes every
 // module not stopped and, when a check needs dependencies, fetches them; then
-// runs the checks module by module. A module refused, unprobed or whose go.mod
-// cannot be read has error for every check, with the cause in the first
-// check's Text only. A failed fetch makes error only the checks that need
-// dependencies.
+// runs the checks module by module. A module refused, unprobed, of a newer Go
+// release than in.BuiltBy or whose go.mod cannot be read has error for every
+// check, with the cause in the first check's Text only. A failed fetch makes
+// error only the checks that need dependencies.
 func Run(ctx context.Context, in Input) Results {
 	now := clock(in)
 	mods := prepare(ctx, in)
@@ -140,7 +155,9 @@ func clock(in Input) func() time.Time {
 // prepare is what Run and Fix do before the first check: it chooses each
 // module's toolchain, stops a module whose go.mod cannot be read or that is
 // refused, and probes every module not stopped, in that order, so that every
-// probe comes before the first check. It fetches nothing.
+// probe comes before the first check. A module whose probe fails is stopped,
+// and so is one that passes but is of a newer Go release than in.BuiltBy. It
+// fetches nothing.
 func prepare(ctx context.Context, in Input) []*prepared {
 	mods := make([]*prepared, len(in.Repo.Modules))
 	for i, m := range in.Repo.Modules {
@@ -172,9 +189,30 @@ func prepare(ctx context.Context, in Input) []*prepared {
 		}
 		if err := p.goCmd.Probe(ctx); err != nil {
 			p.stop("toolchain "+p.goCmd.Toolchain+" could not be had", lines(err))
+			continue
+		}
+		if repo.OlderRelease(in.BuiltBy, p.goCmd.Toolchain) {
+			p.stop("floor could not run again under a newer Go", olderFloor(in.BuiltBy, p.goCmd.Toolchain, in.NoSecondFloor[p.goCmd.Toolchain]))
 		}
 	}
 	return mods
+}
+
+// olderFloor is the cause that the checks of a module of toolchain give when
+// builtBy, the Go that built gofloor, is of an older release: gofloor's parser
+// can refuse what the newer release adds to the language, and a check would
+// then pass over the file. It says why no second floor runs, and the remedy.
+func olderFloor(builtBy, toolchain string, why NoSecondFloor) []string {
+	release := strings.TrimPrefix(version.Lang(toolchain), "go")
+	text := []string{checks.Printable("This module needs a floor built by Go " + release + " or later. This one was built by " + builtBy + " and could not run itself again under a newer Go:")}
+	for _, line := range checks.GoCommandText(why.Cause) {
+		text = append(text, "  "+line)
+	}
+	if why.Unready {
+		text = append(text, "Another run may still have been writing that file, so first run the check again.")
+	}
+	return append(text, checks.Printable("Run floor with Go "+release+" or later. On this machine: put env GOTOOLCHAIN="+toolchain+
+		" before the go command that starts or installs floor. In CI: set up Go "+release+" or later for the job."))
 }
 
 // runModule runs in.Checks on the module p, or gives each the result of p's
