@@ -1954,7 +1954,7 @@ deadexport design, section 7.3). On a public repository these runners are free. 
 two tools under its own toolchain, because both name `go 1.26.0` (section 8, mechanic 2), and also
 builds the analysis program of `deadexport`, which names it too (the deadexport design, section
 6.1). gofloor must also pass its own `check` under
-`strict`: its `go.mod` names `toolchain go1.27.4`, and its repository carries the `floor.json` of
+`strict`: its `go.mod` names `toolchain go1.27.5`, and its repository carries the `floor.json` of
 profile `strict`.
 
 gofloor's own workflows are `floor.yml`, `live.yml` and `proofs.yml`, and its Dependabot
