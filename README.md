@@ -37,7 +37,14 @@ go tool floor check
 ```
 
 An existing project runs four commands: the first two above, then `go tool floor fix`, then
-`go tool floor check`. `fix` clears first what gofloor repairs itself.
+`go tool floor check`. `fix` clears first what gofloor repairs itself. When the `go` line of an
+existing `go.mod` has no patch number, such as `go 1.27`, and the file has no `toolchain` line,
+gofloor checks the module with that release's first version, go1.27.0: its compiler and its
+standard library. The Go command downloads that version when the machine lacks it. Where it
+cannot, no check of the module runs: gofloor exits with 2, or, when the root module's release is
+newer than the Go that runs `go tool`, the Go command exits with 1 before gofloor starts. To
+choose the version yourself, give the `go` line a patch number or add a `toolchain` line, such as
+`toolchain go1.27.5`, before `go tool floor fix`.
 
 `init` writes five files once and never overwrites one: `AGENTS.md`, `CLAUDE.md`, `.gitattributes`,
 `.github/workflows/floor.yml` and `.github/dependabot.yml`. With `--profile strict` it writes
