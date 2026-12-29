@@ -3458,8 +3458,22 @@ step failed while a file `FAIL` was present.
   and the commits of a local clone outside the repository, count six. No run id was kept, and the
   scratch repository was deleted afterwards, so the runs cannot be read again.
 - Not tried: a pull-request run created before the push run, never seen in eight pushes; a ruleset
-  that ties the check to an app, as gofloor's own ruleset does; branch protection instead of a
+  that ties the check to an app, which the next entry tries; branch protection instead of a
   ruleset; a pull request from a fork; that the passing pull request was merged.
+
+Tried on 2026-12-29 on GitHub, for section 10: the same question in gofloor's own repository, in its
+pull request 16, where the runs can be read again. The ruleset of `main` requires `floor` alone,
+ties it to the app GitHub Actions and has no bypass actors.
+
+- At `c1b4bd0`, a commit that does not compile, on purpose, the push run 52534449490 was created
+  first and its job `floor` was skipped; the pull request's run 52534457644 was created 3 s later
+  and its job `floor` failed. GitHub's API then gave the pull request the merge state `blocked`,
+  with no conflict (`mergeable` was true). So the skipped job did not satisfy the required check
+  while the pull request's own job had failed.
+- At `907c884`, the revert of that commit, with the skipped job of the push run 52534972412 beside
+  the passing job of the pull request's run 52534981730, the merge state was `clean`.
+- Not tried: a merge while the state was `blocked`; a skipped run that is run again, so that it is
+  the newest; the cases that the entry above leaves.
 
 ## 17. Alternatives considered
 
