@@ -2,14 +2,15 @@
 
 Date: 2026-12-29.
 
-Status: approved by the maintainer on 2026-12-29, with the recommendations of D1 to D4; nothing of
-it is built. The same day, before this text, the maintainer ruled on issue 14: "1. Let's opt for the
-full fix in the same release. 2. You may edit the crap design for this." The full fix is that floor
-notices that a module needs a newer Go than the one that built floor, and runs itself again under
-that Go. It ships in a minor release. The maintainer was also told that a clear message stays as
-what it falls back to, that `lint` gives an `error` for a file floor's parser cannot read, and that
-the message names the Go that runs `go tool floor`. D2 below changed the second of these points. A
-drafter wrote this text from `.superpowers/issue-14/brief-design-draft.md`, after an analysis with a
+Status: approved by the maintainer on 2026-12-29, with the recommendations of D1 to D4; built by
+docs/plans/2026-12-29-newer-go.md. The same day, before this text, the maintainer ruled on issue 14:
+"1. Let's opt for the full fix in the same release. 2. You may edit the crap design for this." The
+full fix is that floor notices that a module needs a newer Go than the one that built floor, and
+runs itself again under that Go. It ships in a minor release. The maintainer was also told that a
+clear message stays as what it falls back to, that `lint` gives an `error` for a file floor's parser
+cannot read, and that the message names the Go that runs `go tool floor`. D2 below changed the
+second of these points. A drafter wrote this text from
+`.superpowers/issue-14/brief-design-draft.md`, after an analysis with a
 prototype (`fable-analysis.md` and `prototype.diff` beside the brief, "the analysis" below). An
 independent reader then checked it against the code and the trials, and reported 7 important and 9
 minor findings (`reader-design.md`, beside the brief). The drafter repeated the reader's trials that
@@ -42,7 +43,8 @@ in section 12, and nothing there counts as a pass. macOS, Windows and hosted run
 The size: you were told about 150 production and 240 test lines. The prototype of the recommended
 form has 315 production and about 270 test lines, comments included, and a fixture of 20; 58 of the
 production lines came with the check of section 2.3 for a file cut short. Proofs 5 and 6 are not
-among the tests. It passes gofloor's whole suite under go1.26.7 and go1.27.5 (Run, 11).
+among the tests. It passes gofloor's whole suite under go1.26.7 and go1.27.5 (Run, 11). As built it
+has 396 production and 871 test lines.
 
 ## 1. The fault
 
@@ -174,6 +176,7 @@ section 2.3. Then the first floor does the run, and each check of a module of a 
 line, the cause once, under the module's first check, and exit code 2, or 1 when another module
 fails. The cause says what went wrong and names the remedy. When the module's own toolchain cannot
 be had, that is the cause, as today; any other newer module still gets its second floor (Run, 7).
+When several toolchains gave no floor, a module prints the cause met under its own toolchain.
 
 This closes every case of section 1 in one place, the `error` of `crap` among them. In such a run
 the listing of `crap.exempt` can still count too few functions, but the run never ends with exit
@@ -284,16 +287,19 @@ caches the second floor started (Run, 6).
 | `internal/report` | One more part of the header |
 
 `lint`, `crap`, `suppress`, the settings and the ledger do not change. No setting turns this off.
-The Go version, the build record and the start are fields of `invocation`, as the clock and the
-ledger are. The harness leaves the version empty, so the suite's other tests compare nothing and go
-on as today, the deadexport design's two fixtures of Go 1.27 on the 1.26 jobs among them.
+The Go version, the build record, the start and the pause between two tries are fields of
+`invocation`, as the clock and the ledger are. The harness leaves the version empty, so the suite's
+other tests compare nothing and go on as today, the deadexport design's two fixtures of Go 1.27 on
+the 1.26 jobs among them.
 
 ## 7. The proofs
 
 Each runs on all six jobs, with no network and no skip, unless it says otherwise. "Older" and
-"newer" are the two toolchains of the matrix, go1.26.11 and go1.27.4 today. A step of the job puts
-both in its module cache (Read, `.github/workflows/proofs.yml:38-41`), and the tests name them in
-constants that move with the matrix, as `genericMethodsToolchain` does.
+"newer" are the two toolchains of the matrix, go1.26.11 and go1.27.4 today. A step of the job asks
+for both (Read, `.github/workflows/proofs.yml:38-41`), which puts the one that is not the job's own
+Go in its module cache; the tests that need both put a link to each on the `PATH`, and name them in
+constants that move with the matrix, as `genericMethodsToolchain` does. gofloor's own job `floor`
+has neither of the two, and proof 1 skips there.
 
 1. **The real thing.** `go tool floor check build` under the older toolchain, in a repository that
    pins this tree by a `replace`, whose nested module names the newer one and holds a method with
@@ -304,11 +310,18 @@ constants that move with the matrix, as `genericMethodsToolchain` does.
 2. **The issue's module**, a new fixture `crap-generic-method`, run in the test's own process with
    the Go that built the test: `crap ok` on the 1.27 jobs, and the stop of section 2.5 with its text
    on the 1.26 jobs.
-3. **No second floor**, with fakes of `go tool -n` and of the start: no pin, another version, and,
-   after the 20 tries, no absolute path, a file that is no Go program, a file that does not start.
-   Each gives the stop with its cause and its remedy, and the root module's checks run. A file whose
-   record can be read only at the third try is started.
-4. **`fix`** formats a file of the new syntax, with the version of an older Go, and starts nothing.
+3. **No second floor**, with fakes of `go tool -n` and of the start. A table on the one function
+   that runs again holds each cause: no build record, no pin, another version, an older Go, and,
+   after the 20 tries, no absolute path, a file that is no Go program, a file that does not start. A
+   file whose record can be read only at the third try is started. Two of the causes, no pin and no
+   absolute path, also go through a whole run: each gives the stop with its cause and its remedy,
+   and the root module's checks run. The nested module of that run names a release that only the
+   test's ledger supports, and every Go command under it is a fake, so no machine needs a third
+   toolchain.
+4. **`fix`**, in two tests that both start nothing. On every job, with the version of an older Go,
+   it hands a file of the new syntax to a fake golangci-lint. With the real one it formats a module
+   of the job's own release, with the new syntax on the 1.27 jobs. A second build of golangci-lint
+   would take the Windows job of Go 1.26 too near its limit.
 5. **The start.** On the Linux and macOS jobs the program started has the process ID of the one that
    started it. On the Windows jobs its exit code comes back.
 6. **A file cut short.** The test's own program file is taken when it is whole, and refused with its
@@ -428,6 +441,9 @@ was simulated by a Go of its release first on the `PATH` and `GOTOOLCHAIN=local`
 - A file behind `//go:build go1.27` in a repository whose modules are all of Go 1.26. A floor built
   by Go 1.26 cannot parse it and says nothing, as today; one built by Go 1.27 judges its
   suppressions (Run, 12). Section 8 has the 0.1 design say so.
+- An environment that names another `GOOS` or `GOARCH` while a program `go_<GOOS>_<GOARCH>_exec` is
+  on the `PATH`. `go tool -n` then prints that program before the file, floor finds no such file,
+  and the run ends in the error of section 2.5.
 - What a signal does to a run (D4, issue 20), and the Go commands that a stopped floor leaves behind.
 
 ## 11. Turned down
@@ -458,6 +474,3 @@ Only a push to CI can show the first three; the last of them needs a repository 
   pass proof 1 before gofloor supports it. If it fails, the affected modules are `error`, never a
   pass.
 - A cache that `GOCACHEPROG` serves.
-- Proofs 5 and 6 are described and not in the prototype; the reader tried a form of proof 6. The
-  prototype has a form of the others. It also still puts the line on another run (section 3) in the
-  place of the remedy, not before it.

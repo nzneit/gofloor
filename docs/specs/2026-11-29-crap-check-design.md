@@ -1090,6 +1090,9 @@ when that row is on (section 5.3), the gap from `Unmeasured`, the note from `Cou
 failed tests and packages, and the outcome by the table of section 5.6. The command counts the
 exempt units with `Exempt` before the checks, for the listing of section 5.4.
 
+For error 3: gofloor's parser is never that of an older release than the module's toolchain (0.1
+design, section 8, mechanic 7), so no file is refused here only because an older Go built gofloor.
+
 ### 6.3 Where gofloor writes
 
 One more kind of file, in the system's temporary folder: the profile of a measuring run, in a
@@ -1241,6 +1244,9 @@ job.
   its statements run, so the root's test gave it no coverage.
 - A failed test leaves `crap` `not run`, and so does a module whose files are all behind a
   discovered tag, with the note `no packages`.
+- A module of `go 1.27.0` with a method that has type parameters, which a test runs, under the 1.27
+  toolchain of the matrix on every job: `ok` where a Go of release 1.27 builds the tests, and
+  `error` with the cause of the 0.1 design's mechanic 7 where one of release 1.26 does.
 
 ### 7.4 Tests of the parts
 

@@ -1031,9 +1031,11 @@ Each is proven by `check deadexport`, which runs `build` before it (section 5.4)
 `check`. On a job of the 1.26 release, gofloor's tests are built by that release, whose `go/parser`
 refuses the method. `crap` parses each file with it: today's floor built by go1.26.7 gives such a
 module `build` and `test` `ok` under go1.27.4, and `crap` `error`,
-`method must have no type parameters`; built by go1.27.4 it passes (Run, the fold-in). `deadexport`
-reads no declaration with gofloor's own parser: its suppressions are read by `go/scanner` after the
-package clause (Read, `internal/suppress/places.go:25-45`), and the scan of section 6.3 parses the
+`method must have no type parameters`; built by go1.27.4 it passes (Run, the fold-in). Since the
+newer-go design, `go tool floor` runs itself again under go1.27.4 there; gofloor's tests, which run
+floor in their own process, do not. `deadexport` reads no declaration with gofloor's own parser: its
+suppressions are read by `go/scanner` after the package clause (Read,
+`internal/suppress/places.go:25-45`), and the scan of section 6.3 parses the
 import block alone; go1.26.7 reads such a file in these three ways with no error (Run, the fold-in).
 The code itself is read by the program and by `build`, both under go1.27.4.
 
