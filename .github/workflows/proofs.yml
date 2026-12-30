@@ -31,11 +31,6 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ matrix.go }}
-          cache-dependency-path: |
-            go.mod
-            internal/ledger/ledger.json
-            internal/programs/testdata/deadexport/go.mod.txt
-            .github/workflows/proofs.yml
       - name: Fetch the pinned tools' modules
         run: |
           go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 version
