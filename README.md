@@ -91,8 +91,24 @@ has the Go command build it a second time under that module's toolchain, and tha
 run. In a repository whose modules name more than one release, the first line ends with the Go that
 read the code, such as `read by go1.27.5`. When floor cannot be built again, every check of that
 module is `error` and says why. The Go that built floor is the one that `go tool` uses in your root
-module. To spare the second build, run `go tool floor check` with a Go of the newest release that
-your modules name: each module is still checked under its own toolchain.
+module.
+
+On your own machine the second build stays in Go's build cache, and a later run takes about 0.03 s
+more. A CI job pays for the build on each run whose build cache does not hold it. The workflow that
+`init` writes can restore a build cache, but setup-go does not renew a saved one until the Go
+version or the `go.mod` at the repository's root changes, so the build can be missing from it. To
+spare the build there, write `go-version: '1.27.5'` in place of the `go-version-file` line, with the
+newest release that your modules name, and raise it with them. On your own machine,
+`env GOTOOLCHAIN=go1.27.5 go tool floor check` does the same. Each module is still checked under its
+own toolchain.
+
+A floor started another way than by `go tool` gives a run that needs a second build to the gofloor
+that the repository names. A release that `go install` or `go run` built has a checksum in its build
+record, and starts only a gofloor with the same one. A floor built from a checkout has none: it
+cannot tell a changed gofloor of the same version from itself, and a changed one can print any
+result. So do not run a floor built from a checkout on a repository you do not trust, unless you
+built it with a Go of the newest release that the repository's modules name: then there is no second
+build.
 
 ## CI
 

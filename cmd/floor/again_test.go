@@ -99,9 +99,10 @@ func TestRunAgain(t *testing.T) {
 	notGo := filepath.Join(floortest.ModuleRoot(t), "go.mod")
 	own := ownRecord(t)
 	short, shortCause := shortFile(t)
-	other, elsewhere, replaced := *own, *own, *own
+	other, elsewhere, replaced, summed := *own, *own, *own, *own
 	other.Main.Version, elsewhere.Path = "v9.9.9", "example.com/floor"
 	replaced.Main.Replace = &debug.Module{Path: "../gofloor"}
+	summed.Main.Sum = "h1:another"
 	name, asks := own.Path+" "+own.Main.Version, "go tool -n "+own.Path+" gave no file under "+running
 	path := func(file string) tools.Output { return tools.Output{Stdout: file + "\n"} }
 	for _, tt := range []struct {
@@ -122,6 +123,7 @@ func TestRunAgain(t *testing.T) {
 		{"another version", &other, running, []tools.Output{path(exe)}, 0, []string{"go tool -n gives another floor: " + name + "; this one is " + own.Path + " v9.9.9"}, false, 1},
 		{"another package", &elsewhere, running, []tools.Output{path(exe)}, 0, []string{"go tool -n gives another floor: " + name + "; this one is example.com/floor " + own.Main.Version}, false, 1},
 		{"another folder", &replaced, running, []tools.Output{path(exe)}, 0, []string{"go tool -n gives another floor: " + name + "; this one is " + name + " => ../gofloor"}, false, 1},
+		{"another checksum", &summed, running, []tools.Output{path(exe)}, 0, []string{"go tool -n gives another floor: " + name + "; this one is " + name}, false, 1},
 		{"an older Go", own, "go1.99.0", []tools.Output{path(exe)}, 0, []string{exe + " was built by " + running}, false, 1},
 		{"no path", own, running, []tools.Output{path("DO NOT USE - no entry")}, 0, []string{asks, "  DO NOT USE - no entry"}, true, 20},
 		{"no Go program", own, running, []tools.Output{path(notGo)}, 0, []string{"could not read Go build info from " + notGo + ": unrecognized file format"}, true, 20},
