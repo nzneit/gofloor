@@ -49,25 +49,26 @@ darwin/arm64 and windows/amd64. The release is not built, and the repository is 
 amending this text at the places its section 9 lists (end of section 2); its tests have run on
 linux/amd64 only, and its release waits for rollproof's adoption and the maintainer's decision
 (that design, section 8). Later that day the maintainer made two decisions, which the end of section
-2 records. The maintainer gave that release the number 0.2, which moved the versions of the roadmap:
-version 0.3 is the template for new projects, and version 0.4 is the first real upgrade. The
-maintainer also confirmed one more variable of every Go command gofloor runs, `PWD`, set to the
-folder the command runs in. After that, the job `proofs` ran the whole suite, the tests of `crap`
-among it, on linux/amd64, darwin/arm64 and windows/amd64, under go1.26.11 and go1.27.4, and the job
-`floor` passed, with `crap` among gofloor's own checks. On 2026-12-01 gofloor's adoption of itself
-was built, as `docs/specs/2026-11-30-own-adoption-design.md` designs it, amending this text at the
-places its section 8 lists (end of section 2). The release that holds `crap` had been tagged
+2 records. The maintainer gave that release the number 0.2, which moved the versions of the roadmap
+by one. The maintainer also confirmed one more variable of every Go command gofloor runs, `PWD`, set
+to the folder the command runs in. After that, the job `proofs` ran the whole suite, the tests of
+`crap` among it, on linux/amd64, darwin/arm64 and windows/amd64, under go1.26.11 and go1.27.4, and
+the job `floor` passed, with `crap` among gofloor's own checks. On 2026-12-01 gofloor's adoption of
+itself was built, as `docs/specs/2026-11-30-own-adoption-design.md` designs it, amending this text
+at the places its section 8 lists (end of section 2). The release that holds `crap` had been tagged
 `v0.2.0` on 2026-11-30 at the maintainer's word, before rollproof's adoption and with no evidence
 pack before it; rollproof adopted it on 2026-12-01. On 2026-12-13 the check `deadexport` was built,
 as `docs/specs/2026-12-09-dead-exports-design.md` designs it, amending this text at the places its
 section 9 lists (end of section 2); its tests have run on linux/amd64, darwin/arm64 and
-windows/amd64, under go1.26.11 and go1.27.4, and its release, a minor whose number is not chosen,
-waits for its evidence pack and the maintainer's approval (that design, section 8). On 2026-12-29
-the maintainer agreed texts for section 13 that rollproof's adoption called for, decided from
-rollproof's numbers that the row `crap` stays, and had `test` named as one more check whose answer
-can change while the code does not (end of section 2). The same day `check` was made to run again
-under a newer Go, as `docs/specs/2026-12-29-newer-go-design.md` designs it, amending this text at
-the places its section 8 lists (end of section 2).
+windows/amd64, under go1.26.11 and go1.27.4, and its release, a minor, waits for its evidence pack
+and the maintainer's approval (that design, section 8). On 2026-12-29 the maintainer agreed texts
+for section 13 that rollproof's adoption called for, decided from rollproof's numbers that the row
+`crap` stays, and had `test` named as one more check whose answer can change while the code does not
+(end of section 2). The same day `check` was made to run again under a newer Go, as
+`docs/specs/2026-12-29-newer-go-design.md` designs it, amending this text at the places its section
+8 lists (end of section 2). On 2026-12-30 the maintainer gave the release that holds both the number
+0.3, which moved the roadmap by one again: version 0.4 is the template for new projects, and version
+0.5 is the first real upgrade.
 
 `gofloor` is a working name for the repository and the module. `floor` is the working name of the
 command. Until version 1 only the maintainer's own projects pin it, so a rename stays cheap.
@@ -491,6 +492,13 @@ For a module of a newer release it has the Go command build it again, and that b
 run of `check` (section 8, mechanic 7). The maintainer's word on the decisions stands in
 `docs/specs/2026-12-29-newer-go-design.md` (called the newer-go design here), which amends this text
 at the places its section 8 lists.
+
+On 2026-12-30 the maintainer gave the release that holds the check `deadexport` and the second build
+of gofloor (section 8, mechanic 7) the number 0.3. It amends point 15 once more, as the number 0.2
+did: version 0.3 is that release, version 0.4 is the template for new projects, and version 0.5 is
+the first real upgrade. Its evidence pack, `docs/evidence/0.3.md`, comes before its tag. The same
+sitting measured `v0.2.0`, which fills the cells of `docs/evidence/0.2.md` that waited for the
+evidence tests.
 
 A limit stated plainly: "loosening needs a written reason" makes a bypass visible, not
 impossible. An agent can always write a reason. Judging the reason stays with review.
@@ -1850,7 +1858,7 @@ To get in, it needs a row with all of these:
    report almost every case of each other, each alone only on a narrow case (section 9.5).
 4. Numbers from real code: for a lint row its findings on each of rollproof and the canary, for a
    row of another check its run time on each, and for a lint row a read sample that says how many
-   findings would be fixed (from 0.3 also on the template's sample program). The rows `crap` and
+   findings would be fixed (from 0.4 also on the template's sample program). The rows `crap` and
    `deadexport` hold all three: their findings, their run time and a read sample (the crap design,
    section 7.1; the deadexport design, section 7.1).
 5. A failure message the literal author can act on.
@@ -1907,7 +1915,7 @@ module file (section 8, mechanic 2).
    harness's ledger without that row. For `build` the fixture is a `go vet` defect; a compile
    error is proven by proof 1 alone.
 3. **The clean module still passes.** One shared module without defects stays green with every
-   row on, and its `test` line reads `ok` or `gap`. In 0.3 it becomes the template's sample
+   row on, and its `test` line reads `ok` or `gap`. In 0.4 it becomes the template's sample
    program.
 
 Proof 2 accepts `ok` or `gap` for the check of every other row, and proof 3 for the `test` line;
@@ -2083,7 +2091,7 @@ An agent prepares it, and the maintainer approves or rejects it:
 
 - The version changes.
 - The proofs green on all six jobs.
-- Findings before and after on rollproof and the canary (from 0.3 also on the template's sample
+- Findings before and after on rollproof and the canary (from 0.4 also on the template's sample
   program), and how many the tools fix themselves.
 - Suppressions for each rule in the adopters.
 - Upkeep: the maintainer's time spent on each tool since the previous release, against the
@@ -2242,7 +2250,7 @@ Two limits:
    projects adopt.
 
 An upgrade that adds findings carries its own fixes in the same change. Whether that makes
-adopters put upgrades off is what 0.4 is for; if it does, the file of exempted old findings
+adopters put upgrades off is what 0.5 is for; if it does, the file of exempted old findings
 (section 2, point 6) is designed then. The folder exemption of `crap` is not that file, and is
 looser: it takes in every new function, where that file freezes old findings (the crap design,
 section 5.4).
@@ -2373,12 +2381,12 @@ repository.
 | 3 | Publish the repository and tag a release candidate | Yes: it becomes public |
 | 4 | rollproof adopts | The word to push its branch and open its pull request (its plan, 13.2) |
 | 5 | Release 0.1 with its evidence pack | Approval of the pack |
-| 6 | 0.2, the check `crap`; 0.3, the template for new projects; 0.4, the first real upgrade | Approval of each release's pack (9.6) |
+| 6 | 0.2, the check `crap`; 0.3, the check `deadexport` and the second build of gofloor; 0.4, the template for new projects; 0.5, the first real upgrade | Approval of each release's pack (9.6) |
 
 ### 13.4 Conditions for version 1
 
 - rollproof and one new project have each taken two upgrades without hand repair. The new
-  project is the first real Go project the maintainer starts after 0.3. An upgrade is a move to
+  project is the first real Go project the maintainer starts after 0.4. An upgrade is a move to
   a newer minor release. Hand repair is any change in the adopter beyond the version line and
   what `go tool floor fix` writes.
 - The run on a Windows machine without administrator rights.
@@ -2387,7 +2395,7 @@ repository.
   `GOSUMDB=off` blocks every Go toolchain but the host's own (apart from one exception for the
   proxy's own use, section 12).
 - How suppression counts arrive from adopters the maintainer cannot read is decided.
-- The decision on the file of exempted old findings, from what 0.4 showed. The folder exemption
+- The decision on the file of exempted old findings, from what 0.5 showed. The folder exemption
   of `crap` is not that file, and is looser: it takes in every new function, where that file
   freezes old findings (the crap design, section 5.4).
 
@@ -2501,7 +2509,7 @@ repository.
 
 14. **Peak memory.** It is read from `syscall.Wait4` on Linux and macOS, with the unit measured and
     not assumed, and is not reported on Windows.
-15. **The template's step that renames the module**, for 0.3.
+15. **The template's step that renames the module**, for 0.4.
 16. **The first evidence pack has no previous release** to compare with.
 17. **The README and the licence file**, written with the first code. The README says that
     `GOSUMDB=off` blocks every Go toolchain but the host's own, unless `GOPROXY` is one
@@ -2598,7 +2606,7 @@ repository.
   report and never gate, because some surviving mutants are equivalent to the original code.
   Fuzzing will run on a schedule for a fixed time; a crash fails that run, and the saved input
   then fails the ordinary tests.
-- The template for new projects (0.3).
+- The template for new projects (0.4).
 - Layers.
 - A git hook.
 - Severity as a dial. The Go vulnerability database assigns none.

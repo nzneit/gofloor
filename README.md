@@ -26,16 +26,12 @@ at the end of the line the finding names. A finding of `deadexport` is silenced 
 `//nolint:deadexport // <reason>` at the end of the line it names, for a function that only a build
 this floor does not make calls.
 
-`deadexport` is not in a release yet, and neither is the second build of floor that "The output and
-the exit codes" describes: `v0.2.0`, which the next section pins, runs the other seven checks and
-never builds itself again.
-
 ## How to start
 
 For a new project, three commands after `go mod init example.com/project`:
 
 ```sh
-go get -tool github.com/nzneit/gofloor/cmd/floor@v0.2.0
+go get -tool github.com/nzneit/gofloor/cmd/floor@v0.3.0
 go tool floor init
 go tool floor check
 ```
