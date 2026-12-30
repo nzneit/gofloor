@@ -1989,18 +1989,27 @@ schedule runs the scan each day (the own adoption design). `live.yml` and `proof
 request, on a push to the default branch and on a manual dispatch, with permission to read the
 repository only, and each has a concurrency group that cancels an earlier run of the same pull
 request. `live.yml` holds the job `live`, which runs the two tests against the live sources (section
-9.3), with a timeout of 10 minutes. `proofs.yml` holds one job, `proofs`, run once for each of the
-three systems and each of the two releases, which are the six above, with a timeout of 30 minutes,
-of which the tests of one package may take 20. The job `proofs` sets `GOTOOLCHAIN` to the toolchain
-of its matrix in the job's environment (section 8, mechanic 2), so that the run of the older release
-is under that release and not under the one gofloor's `go.mod` names. Its steps fail on a file that
-`gofmt -l` prints, on `go vet`, and on a failing test, and its last step compares the tests that
-skipped, one name to a line in byte order, with `.github/skips/Linux.txt`, `.github/skips/macOS.txt`
-or `.github/skips/Windows.txt`, the file of the runner's own system: a skip that its file does not
-hold fails the job, and so does a line of the file that no test skipped. The crap design's section
-7.4 has each proof that holds on some jobs only skip on the others and join that system's file; the
-build instead wrote each proof of the row `crap` to assert the outcome of the host it runs on, so
-none skips and these files gain no name for it.
+9.3), with a timeout of 10 minutes. `proofs.yml` holds two jobs. The first, `proofs`, is run once
+for each of the three systems and each of the two releases, which are the six above, with a timeout
+of 30 minutes, of which the tests of one package may take 20. The job `proofs` sets `GOTOOLCHAIN` to
+the toolchain of its matrix in the job's environment (section 8, mechanic 2), so that the run of the
+older release is under that release and not under the one gofloor's `go.mod` names. Its steps fail
+on a file that `gofmt -l` prints, on `go vet`, and on a failing test. The step after the tests
+writes the time of each package and of the 20 slowest top-level tests to the log and to the job's
+summary, also when a test failed. It holds no limit and never fails the job, since the same tree
+took 588 s in one run and 794 s in another on the Windows job of 1.26. The last step compares the
+tests that skipped, one name to a line in byte order, with `.github/skips/Linux.txt`,
+`.github/skips/macOS.txt` or `.github/skips/Windows.txt`, the file of the runner's own system: a
+skip that its file does not hold fails the job, and so does a line of the file that no test skipped.
+The crap design's section 7.4 has each proof that holds on some jobs only skip on the others and
+join that system's file; the build instead wrote each proof of the row `crap` to assert the outcome
+of the host it runs on, so none skips and these files gain no name for it.
+
+The second job of `proofs.yml`, `proofs-passed`, is the one name that a rule on `main` can require
+for all six: the names of the six hold the toolchains and change with each new one. It needs
+`proofs`, runs also when a job of it failed or was cancelled, since GitHub counts a required job
+that is skipped as passed, and fails unless the result of `proofs` is `success`. A test holds these
+three. The maintainer approved on 2026-12-30 to require it on `main` beside `floor`.
 
 "Supported" means these jobs pass on that system. Anything else is written as "expected to work,
 not verified": at the start, processor architectures other than the one each runner offers, and

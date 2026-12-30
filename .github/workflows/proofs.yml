@@ -56,7 +56,33 @@ jobs:
             grep -e '"Action":"fail"' -e '"Action":"output"' "$RUNNER_TEMP/suite.jsonl" || true
           fi
           exit "$code"
+      - name: Show the times
+        if: ${{ always() }}
+        run: |
+          set +e
+          export LC_ALL=C
+          (
+            echo '### Seconds of each package'
+            echo '```'
+            sed -nE 's#^.*"Action":"(pass|fail)","Package":"([^"]*)","Elapsed":([0-9.]+).*$#\3 \1 \2#p' "$RUNNER_TEMP/suite.jsonl" | sort -rn
+            echo '```'
+            echo '### Seconds of the 20 slowest tests'
+            echo '```'
+            sed -nE 's#^.*"Action":"(pass|fail|skip)","Package":"([^"]*)","Test":"([^"/]*)","Elapsed":([0-9.]+).*$#\4 \1 \2 \3#p' "$RUNNER_TEMP/suite.jsonl" | sort -rn | sed -n 1,20p
+            echo '```'
+          ) 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 0
       - name: Audit the skips
         run: |
           grep '"Action":"skip"' "$RUNNER_TEMP/suite.jsonl" | sed -n 's/.*"Test":"\([^"]*\)".*/\1/p' | LC_ALL=C sort -u > "$RUNNER_TEMP/skips.txt" || true
           diff -u ".github/skips/$RUNNER_OS.txt" "$RUNNER_TEMP/skips.txt"
+  proofs-passed:
+    needs: proofs
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require that every proofs job passed
+        env:
+          RESULT: ${{ needs.proofs.result }}
+        run: echo "The result of the proofs jobs is $RESULT" && test "$RESULT" = success

@@ -141,7 +141,8 @@ func TestToolchainOnPath(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(first, other+ExeSuffix())); err != nil {
 		t.Errorf("the first PATH element %q holds no %s: %v", first, other+ExeSuffix(), err)
 	}
-	// A cache that holds no toolchain makes the helper skip, naming the toolchain and the cache.
+	// A cache that holds no toolchain makes the helper skip, naming the toolchain, the cache and the
+	// command that fetches it.
 	rec := &skipRecorder{TB: t}
 	done := make(chan struct{})
 	go func() {
@@ -149,8 +150,9 @@ func TestToolchainOnPath(t *testing.T) {
 		toolchainFirst(rec, func(testing.TB) string { return t.TempDir() })
 	}()
 	<-done
-	if !strings.Contains(rec.msg, other) || !strings.Contains(rec.msg, "is not in the module cache") {
-		t.Errorf("the skip says %q, want the toolchain %s and the cache", rec.msg, other)
+	if !strings.Contains(rec.msg, other) || !strings.Contains(rec.msg, "is not in the module cache") ||
+		!strings.HasSuffix(rec.msg, "fetch it with: env GOTOOLCHAIN="+other+" go version") {
+		t.Errorf("the skip says %q, want the toolchain %s, the cache and the command that fetches it", rec.msg, other)
 	}
 	t.Setenv("FLOOR_TEST_TOOLCHAIN", runtime.Version())
 	if env := ToolchainOnPath(t); env != nil {

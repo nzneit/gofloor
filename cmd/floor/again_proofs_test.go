@@ -17,7 +17,7 @@ import (
 )
 
 // olderToolchain is the 1.26 toolchain of the proofs' matrix, as genericMethodsToolchain is its 1.27
-// one. It moves with the matrix.
+// one. TestTheProofsRunTheToolchainsTheTestsName holds both to the matrix.
 const olderToolchain = "go1.26.11"
 
 // boxGo is a file with a method that has type parameters, which the parser of Go 1.26 refuses.
