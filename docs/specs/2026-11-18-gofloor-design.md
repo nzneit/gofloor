@@ -2007,9 +2007,11 @@ of the host it runs on, so none skips and these files gain no name for it.
 
 The second job of `proofs.yml`, `proofs-passed`, is the one name that a rule on `main` can require
 for all six: the names of the six hold the toolchains and change with each new one. It needs
-`proofs`, runs also when a job of it failed or was cancelled, since GitHub counts a required job
-that is skipped as passed, and fails unless the result of `proofs` is `success`. A test holds these
-three. The maintainer approved on 2026-12-30 to require it on `main` beside `floor`.
+`proofs`, runs also when a job of it failed or was cancelled, and fails unless the result of
+`proofs` is `success`. A test holds these three. The job must run then, because GitHub's
+documentation says that a skipped job reports success (Read, section 16); the trials there, where a
+failing job of the same name stood beside the skipped one, do not cover this case. The maintainer
+approved on 2026-12-30 to require it on `main` beside `floor`.
 
 "Supported" means these jobs pass on that system. Anything else is written as "expected to work,
 not verified": at the start, processor architectures other than the one each runner offers, and

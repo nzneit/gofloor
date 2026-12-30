@@ -70,8 +70,8 @@ func TestInitPinsTheActionsTheOwnWorkflowsRun(t *testing.T) {
 	})
 }
 
-// proofsFile is the name of the file of the proofs, which the messages of the second test that
-// name a line of it begin with.
+// proofsFile is the name of the file of the proofs, which the messages of the tests that read it
+// begin with.
 const proofsFile = "proofs.yml"
 
 // threeSystems is the os of the matrix of the proofs, the three systems the proofs run on, Linux,
@@ -115,9 +115,9 @@ func theActionsInitPinsRunInTheProofs(t *testing.T, text string) {
 	for _, gate := range proofs.value.named("if") {
 		t.Errorf("%s:%d: an if gates the proofs: %s", name, gate.key.line, written(gate))
 	}
-	// A job that needs another job runs only when that job succeeds, and a job with a uses of its
-	// own beside its steps is refused by GitHub Actions: neither is the one job the design names
-	// (9.4). An empty value is no less a key the design does not give the job.
+	// A job that needs another job and has no if runs only when that job succeeds, and a job with a
+	// uses of its own beside its steps is refused by GitHub Actions: neither is the job proofs that
+	// the design names (9.4). An empty value is no less a key the design does not give the job.
 	for _, other := range proofs.value.named("needs") {
 		if isEmpty(other.value) {
 			t.Errorf("%s:%d: the job proofs holds the key needs, which the design does not give "+
@@ -225,9 +225,9 @@ func theActionsInitPinsRunInTheProofs(t *testing.T, text string) {
 	})
 }
 
-// readProofs gives the text of the proofs and its jobs, and fails t on a line the reader does not
+// readProofs gives the text of the proofs and its root, and fails t on a line the reader does not
 // read.
-func readProofs(t *testing.T) (text string, jobs *node) {
+func readProofs(t *testing.T) (text string, root *node) {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(floortest.ModuleRoot(t), ".github", "workflows", proofsFile))
 	if err != nil {
@@ -237,14 +237,17 @@ func readProofs(t *testing.T) (text string, jobs *node) {
 	if len(unreadable) > 0 {
 		t.Fatalf("%s: %s", proofsFile, strings.Join(unreadable, "\n"))
 	}
-	return string(data), one(t, root, "jobs", "the file").value
+	return string(data), root
 }
 
 // TestOneJobStandsForTheProofs holds what makes the job proofs-passed safe to require on main
-// (9.4): it needs the job proofs, it runs whatever became of that job, since GitHub counts a
-// required job that is skipped as passed, and its one step fails unless the result is success.
+// (9.4): it needs the job proofs, it runs whatever became of that job, since a required job that is
+// skipped may not hold a merge back, and its one step fails unless the result is success. It and
+// its step hold no other key, the file no defaults, which would reach that step, and the job proofs
+// and its steps no continue-on-error: each could let a failure pass.
 func TestOneJobStandsForTheProofs(t *testing.T) {
-	_, jobs := readProofs(t)
+	_, root := readProofs(t)
+	jobs := one(t, root, "jobs", "the file").value
 	const where = "the job proofs-passed"
 	job := one(t, jobs, "proofs-passed", "the jobs").value
 	steps := one(t, job, "steps", where)
@@ -266,16 +269,52 @@ func TestOneJobStandsForTheProofs(t *testing.T) {
 				held.entry.key.text, held.want, written(held.entry))
 		}
 	}
+	onlyKeys(t, job, where, "needs", "if", "runs-on", "timeout-minutes", "steps")
+	onlyKeys(t, step, "the step of the job proofs-passed", "name", "env", "run")
+	for _, p := range root.named("defaults") {
+		t.Errorf("%s:%d: the file holds defaults, which reach the step of %s and could let a failure pass: "+
+			"give them to the job proofs", proofsFile, p.key.line, where)
+	}
+	proofs := one(t, jobs, "proofs", "the jobs").value
+	tolerant := proofs.named("continue-on-error")
+	if all := one(t, proofs, "steps", "the job proofs").value; all != nil {
+		for _, step := range all.items {
+			tolerant = append(tolerant, step.named("continue-on-error")...)
+		}
+	}
+	for _, p := range tolerant {
+		t.Errorf("%s:%d: the job proofs holds %s: take it out, since proofs-passed could then pass over a failure",
+			proofsFile, p.key.line, written(p))
+	}
+}
+
+// onlyKeys fails t for each entry of the mapping n whose key is none of allowed; where names n in
+// the message.
+func onlyKeys(t *testing.T, n *node, where string, allowed ...string) {
+	t.Helper()
+	for _, key := range keys(n) {
+		if !slices.Contains(allowed, key) {
+			t.Errorf("%s:%d: %s holds the key %q: take it out, since only %s are known not to let a failure pass",
+				proofsFile, n.line, where, key, bracketed(allowed))
+		}
+	}
 }
 
 // TestTheProofsRunTheToolchainsTheTestsName holds the go of the matrix of the proofs to the two
 // toolchains that the tests name, to the step that fetches both, and to the releases that the
-// ledger supports: TestGoToolFloorRunsAgain proves what go tool -n prints for these two alone, and a
-// release that gofloor supports must have passed it (the newer-go design, sections 7 and 12).
+// ledger supports, and refuses an include, which could add a toolchain beside them.
+// TestGoToolFloorRunsAgain proves what go tool -n prints for these two alone, and a release that
+// gofloor supports must have passed it (the newer-go design, sections 7 and 12).
 func TestTheProofsRunTheToolchainsTheTestsName(t *testing.T) {
-	text, jobs := readProofs(t)
-	proofs := one(t, jobs, "proofs", "the jobs").value
+	text, root := readProofs(t)
+	proofs := one(t, one(t, root, "jobs", "the file").value, "proofs", "the jobs").value
 	matrix := one(t, one(t, proofs, "strategy", "the job proofs").value, "matrix", "the strategy of the proofs").value
+	for _, cells := range matrix.named("include") {
+		if excludes(cells.value) {
+			t.Errorf("%s:%d: the matrix of the proofs includes cells beside its lists: %s: name each toolchain "+
+				"in its go", proofsFile, cells.key.line, written(cells))
+		}
+	}
 	entry := one(t, matrix, "go", "the matrix of the proofs")
 	var toolchains, releases []string
 	if entry.value != nil {

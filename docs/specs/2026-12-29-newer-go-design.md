@@ -301,11 +301,11 @@ the 1.26 jobs among them.
 
 Each runs on all six jobs, with no network and no skip, unless it says otherwise. "Older" and
 "newer" are the two toolchains of the matrix, go1.26.11 and go1.27.4 today. A step of the job asks
-for both (Read, `.github/workflows/proofs.yml:38-41`), which puts the one that is not the job's own
-Go in its module cache; the tests that need both put a link to each on the `PATH`, and name them in
-the constants `olderToolchain` and `genericMethodsToolchain`, which a test,
-`TestTheProofsRunTheToolchainsTheTestsName`, holds to the matrix and to that step. gofloor's own job
-`floor` has neither of the two, and proof 1 skips there.
+for both (Read, `.github/workflows/proofs.yml`, the step `Put both toolchains in the module cache`),
+which puts the one that is not the job's own Go in its module cache; the tests that need both put a
+link to each on the `PATH`, and name them in the constants `olderToolchain` and
+`genericMethodsToolchain`, which a test, `TestTheProofsRunTheToolchainsTheTestsName`, holds to the
+matrix and to that step. gofloor's own job `floor` has neither of the two, and proof 1 skips there.
 
 1. **The real thing.** `go tool floor check build` under the older toolchain, in a repository that
    pins this tree by a `replace`, whose nested module names the newer one and holds a method with
