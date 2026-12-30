@@ -23,6 +23,34 @@ const olderToolchain = "go1.26.11"
 // boxGo is a file with a method that has type parameters, which the parser of Go 1.26 refuses.
 const boxGo = "// Package box holds a method with type parameters.\npackage box\n\n// Box holds a number.\ntype Box struct{ n int }\n\n// Map gives f of the number, as a T.\nfunc (b Box) Map[T any](f func(int) T) T { return f(b.n) }\n"
 
+// mixedModules writes a repository of two releases and returns its folder. The root module names
+// olderToolchain, and pin ends its go.mod. The nested module gen names genericMethodsToolchain and
+// holds, in an exempt folder, a method with type parameters, which the older Go's parser refuses.
+func mixedModules(t *testing.T, pin string) string {
+	t.Helper()
+	return floortest.WriteModule(t, map[string]string{
+		"go.mod":          "module example.com/mixed\n\ngo 1.26.0\n\ntoolchain " + olderToolchain + "\n" + pin,
+		"mixed.go":        "// Package mixed is the root module.\npackage mixed\n",
+		"floor.json":      `{"crap": {"exempt": ["gen/hand"], "reason": "Run by hand."}}` + "\n",
+		"gen/go.mod":      "module example.com/mixed/gen\n\ngo 1.27.0\n\ntoolchain " + genericMethodsToolchain + "\n",
+		"gen/gen.go":      "// Package gen is the nested module.\npackage gen\n",
+		"gen/hand/box.go": boxGo,
+	})
+}
+
+// wantTheNewerReader runs go tool floor check build in dir, a repository of mixedModules, and fails
+// t unless the run passes and was read by genericMethodsToolchain, whose parser alone finds the
+// method that the listing counts.
+func wantTheNewerReader(t *testing.T, dir string, env []string) {
+	t.Helper()
+	code, out := runGo(t, dir, env, "tool", "floor", "check", "build")
+	head, _, _ := strings.Cut(out, "\n")
+	if code != 0 || !strings.HasSuffix(head, " · profile standard · "+olderToolchain+" · target linux/amd64 · read by "+genericMethodsToolchain) ||
+		!strings.Contains(out, "\n  crap: 1 function in gen/hand is exempt\n") || !strings.HasPrefix(lastLine(out), "Result: PASS") {
+		t.Fatalf("code %d, output:\n%s", code, out)
+	}
+}
+
 // TestGoToolFloorRunsAgain runs go tool floor as an adopter does, in a job of the older Go: the
 // root module pins this tree's floor, and its nested module gen names the newer toolchain and holds,
 // in an exempt folder, a method with type parameters, which the older Go's parser refuses. The floor
@@ -31,21 +59,8 @@ const boxGo = "// Package box holds a method with type parameters.\npackage box\
 func TestGoToolFloorRunsAgain(t *testing.T) {
 	t.Parallel()
 	env := floortest.Env(t, floortest.ToolchainsOnPath(t, olderToolchain, genericMethodsToolchain), "GOTOOLCHAIN="+olderToolchain)
-	dir := floortest.WriteModule(t, map[string]string{
-		"go.mod": "module example.com/mixed\n\ngo 1.26.0\n\ntoolchain " + olderToolchain + "\n\ntool github.com/nzneit/gofloor/cmd/floor\n\n" +
-			"require github.com/nzneit/gofloor v0.0.0 // indirect\n\nreplace github.com/nzneit/gofloor => " + filepath.ToSlash(floortest.ModuleRoot(t)) + "\n",
-		"mixed.go":        "// Package mixed is the root module.\npackage mixed\n",
-		"floor.json":      `{"crap": {"exempt": ["gen/hand"], "reason": "Run by hand."}}` + "\n",
-		"gen/go.mod":      "module example.com/mixed/gen\n\ngo 1.27.0\n\ntoolchain " + genericMethodsToolchain + "\n",
-		"gen/gen.go":      "// Package gen is the nested module.\npackage gen\n",
-		"gen/hand/box.go": boxGo,
-	})
-	code, out := runCommand(t, dir, env, "go", "tool", "floor", "check", "build")
-	head, _, _ := strings.Cut(out, "\n")
-	if code != 0 || !strings.HasSuffix(head, " · profile standard · "+olderToolchain+" · target linux/amd64 · read by "+genericMethodsToolchain) ||
-		!strings.Contains(out, "\n  crap: 1 function in gen/hand is exempt\n") || !strings.HasPrefix(lastLine(out), "Result: PASS") {
-		t.Fatalf("code %d, output:\n%s", code, out)
-	}
+	wantTheNewerReader(t, mixedModules(t, "\ntool github.com/nzneit/gofloor/cmd/floor\n\n"+
+		"require github.com/nzneit/gofloor v0.0.0 // indirect\n\nreplace github.com/nzneit/gofloor => "+filepath.ToSlash(floortest.ModuleRoot(t))+"\n"), env)
 }
 
 // mixedRun gives the invocation of floor with args, built by builtBy, in a repository whose root
@@ -154,6 +169,23 @@ func TestNoSecondFloorStopsTheNewerModule(t *testing.T) {
 	}
 }
 
+// TestEachNewerModulePrintsItsOwnCause: when two toolchains give no floor, each for a cause of its
+// own, each module prints the cause met under its own toolchain.
+func TestEachNewerModulePrintsItsOwnCause(t *testing.T) {
+	t.Parallel()
+	running, asks := runtime.Version(), "    go tool -n "+ownRecord(t).Path+" gave no file under "
+	inv, out, asked := mixedRun(t, "go1.25.0", func(toolchain string) tools.Output {
+		return tools.Output{Stderr: "go: the cause of " + toolchain + "\n", Code: 1}
+	}, "check", "tidy")
+	code := run(t.Context(), inv)
+	root, gen, _ := strings.Cut(out.String(), "\ntidy · gen\n")
+	if code != 2 || !slices.Equal(*asked, []string{"go1.28.0", running}) ||
+		!strings.Contains(root, "\ntidy · .\n") || !strings.Contains(root, asks+running+"\n      go: the cause of "+running+"\n") || strings.Contains(root, "the cause of go1.28.0") ||
+		!strings.Contains(gen, asks+"go1.28.0\n      go: the cause of go1.28.0\n") || strings.Contains(gen, "the cause of "+running) {
+		t.Fatalf("code %d, asked under %q, output:\n%s", code, *asked, out)
+	}
+}
+
 // TestNoSecondFloorIsAskedFor: a floor of the newest release reads a repository of mixed releases
 // itself and says so in its first line, also when the run stops before its checks; settings that are
 // refused stop the run before a floor that an older Go built asks for another; and fix of such a
@@ -225,6 +257,57 @@ func TestAModuleOfTheNewerRelease(t *testing.T) {
 		return
 	}
 	if code != 0 || !lineReads(line, "crap", "ok", "1 function judged") {
+		t.Fatalf("code %d, output:\n%s", code, out)
+	}
+}
+
+// TestLintIsNotSilentOnTheNewerRelease is the other half of issue 14, in the test's own process: a
+// suppression that also covers the next line, in a test file that the older parser refuses. Where a
+// Go of the newer release built the tests, lint reports it; where an older one did, the module stops
+// with nothing passed over, and golangci-lint is not built.
+func TestLintIsNotSilentOnTheNewerRelease(t *testing.T) {
+	newerGo(t)
+	dir := floortest.WriteModule(t, map[string]string{
+		"go.mod": "module example.com/box\n\n" + floortest.GoLines(t, "1.27.0"),
+		"box.go": "// Package box is tested.\npackage box\n",
+		"box_test.go": `package box
+
+import "testing"
+
+type rec struct {
+	aa int //nolint:unused // kept for the trial
+	bb int // the next line
+	c  int
+}
+
+func (r rec) as[T any](f func(int) T) T { return f(r.c) }
+
+func TestAs(t *testing.T) {
+	if got := (rec{c: 2}).as(func(n int) int { return n }); got != 2 {
+		t.Fatal(got)
+	}
+}
+`,
+	})
+	older := repo.OlderRelease(runtime.Version(), genericMethodsToolchain)
+	// A run that does not stop finds what it needs to build golangci-lint.
+	toolsDir := floortest.ToolsDir(t)
+	if !older {
+		toolsDir = builtTools(t)
+	}
+	var w strings.Builder
+	inv := testInvocationWithoutTools(t, floortest.CacheFolder(t, floortest.Records(t, "fixed"), testNow), dir, ledger.Embedded(), floortest.Env(t, floortest.ToolProxy(t)...), &w, "check", "lint")
+	inv.toolsDir, inv.builtBy = toolsDir, runtime.Version()
+	code := run(t.Context(), inv)
+	out, line := w.String(), lineOf(w.String(), "lint")
+	if older {
+		built, err := os.ReadDir(toolsDir)
+		if code != 2 || !lineReads(line, "lint", "error", "floor could not run again under a newer Go") || err != nil || len(built) != 0 {
+			t.Fatalf("code %d, tools %v, %v, output:\n%s", code, built, err, out)
+		}
+		return
+	}
+	if code != 1 || !lineReads(line, "lint", "FAIL", "1 finding") || !strings.Contains(out, "suppression `//nolint:unused // kept for the trial` also covers line 7, ") {
 		t.Fatalf("code %d, output:\n%s", code, out)
 	}
 }

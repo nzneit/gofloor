@@ -69,7 +69,10 @@ func runAgain(ctx context.Context, inv invocation, toolchain string) (code int, 
 // starts the file only when the file is whole and its build record names this
 // program, of the same module, version, sum and replace, built by a Go of
 // toolchain's release or later, so that the second floor has no reason to ask
-// for toolchain again. On Unix a start that succeeds does not return.
+// for toolchain again. The sum counts because, for a floor that go run
+// <package>@<version> or go install built, it is what keeps a repository from
+// putting another program in its place under the same version. On Unix a start
+// that succeeds does not return.
 func tryAgain(ctx context.Context, inv invocation, toolchain string) (int, *runner.NoSecondFloor) {
 	file, err := tools.Go{Dir: inv.dir, Toolchain: toolchain, Env: inv.env, Exec: inv.exec}.ToolFile(ctx, inv.self.Path)
 	if err != nil {

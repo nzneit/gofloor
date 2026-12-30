@@ -83,11 +83,11 @@ func moduleZip(t *testing.T, root, path, prefix string) {
 	}
 }
 
-// runCommand runs name with args in dir with env, and returns the exit code and
-// the two streams joined. It fails t where the command cannot be started.
-func runCommand(t *testing.T, dir string, env []string, name string, args ...string) (int, string) {
+// runGo runs go with args in dir with env, and returns the exit code and the two
+// streams joined. It fails t where the command cannot be started.
+func runGo(t *testing.T, dir string, env []string, args ...string) (int, string) {
 	t.Helper()
-	cmd := exec.CommandContext(t.Context(), name, args...)
+	cmd := exec.CommandContext(t.Context(), "go", args...)
 	cmd.Dir = dir
 	cmd.Env = env
 	out, err := cmd.CombinedOutput()
@@ -97,7 +97,7 @@ func runCommand(t *testing.T, dir string, env []string, name string, args ...str
 	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 		return exit.ExitCode(), string(out)
 	}
-	t.Fatalf("%s: %v", name, err)
+	t.Fatalf("go: %v", err)
 	return 0, ""
 }
 
@@ -112,8 +112,11 @@ func rootGoMod(t *testing.T, root string) []byte {
 	return data
 }
 
-// TestTheModuleCanBePinned serves gofloor's tree as v0.0.0 and pins it with go get -tool (4.1).
-func TestTheModuleCanBePinned(t *testing.T) {
+// servePinnable serves gofloor's tree as v0.0.0 from a file proxy. It returns the module's path, the
+// names in the module's zip, and the NAME=value entries with which a Go command finds the module
+// there and keeps it in a module cache of the test's own.
+func servePinnable(t *testing.T) (module string, names, env []string) {
+	t.Helper()
 	root := floortest.ModuleRoot(t)
 	mod, err := repo.ParseGoMod(rootGoMod(t, root))
 	if err != nil {
@@ -132,28 +135,11 @@ func TestTheModuleCanBePinned(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var names []string
 	for _, f := range z.File {
 		names = append(names, f.Name)
 	}
 	if err := z.Close(); err != nil {
 		t.Fatal(err)
-	}
-	prefix := mod.Module + "@v0.0.0/"
-	if !slices.Contains(names, prefix+"cmd/floor/main.go") {
-		t.Errorf("the zip holds no cmd/floor/main.go:\n%s", strings.Join(names, "\n"))
-	}
-	for _, name := range names {
-		if strings.HasSuffix(name, "/go.mod") && name != prefix+"go.mod" {
-			t.Errorf("the zip holds %s, a go.mod outside its root", name)
-		}
-	}
-	// The copy of the analysis program goes with gofloor's module, so that an adopter's gofloor
-	// builds it (trial 21).
-	for _, want := range []string{"go.mod.txt", "main.go"} {
-		if !slices.Contains(names, prefix+"internal/programs/testdata/deadexport/"+want) {
-			t.Errorf("the zip holds no internal/programs/testdata/deadexport/%s:\n%s", want, strings.Join(names, "\n"))
-		}
 	}
 	if err := os.WriteFile(filepath.Join(at, "v0.0.0.mod"), rootGoMod(t, root), 0o644); err != nil {
 		t.Fatal(err)
@@ -176,14 +162,34 @@ func TestTheModuleCanBePinned(t *testing.T) {
 			t.Error(err)
 		}
 	})
+	return mod.Module, names, []string{"GOPROXY=" + floortest.FileURL(proxy), "GOSUMDB=off", "GOMODCACHE=" + cache}
+}
+
+// TestTheModuleCanBePinned serves gofloor's tree as v0.0.0 and pins it with go get -tool (4.1).
+func TestTheModuleCanBePinned(t *testing.T) {
+	module, names, served := servePinnable(t)
+	prefix := module + "@v0.0.0/"
+	if !slices.Contains(names, prefix+"cmd/floor/main.go") {
+		t.Errorf("the zip holds no cmd/floor/main.go:\n%s", strings.Join(names, "\n"))
+	}
+	for _, name := range names {
+		if strings.HasSuffix(name, "/go.mod") && name != prefix+"go.mod" {
+			t.Errorf("the zip holds %s, a go.mod outside its root", name)
+		}
+	}
+	// The copy of the analysis program goes with gofloor's module, so that an adopter's gofloor
+	// builds it (trial 21).
+	for _, want := range []string{"go.mod.txt", "main.go"} {
+		if !slices.Contains(names, prefix+"internal/programs/testdata/deadexport/"+want) {
+			t.Errorf("the zip holds no internal/programs/testdata/deadexport/%s:\n%s", want, strings.Join(names, "\n"))
+		}
+	}
 	adopter := floortest.WriteModule(t, map[string]string{
 		"go.mod":  "module example.com/adopter\n\ngo 1.26.0\n",
 		"main.go": "package main\n\nfunc main() {}\n",
 	})
-	env := floortest.Env(t, append(floortest.ToolchainOnPath(t),
-		"GOTOOLCHAIN="+floortest.Toolchain(t),
-		"GOPROXY="+floortest.FileURL(proxy), "GOSUMDB=off", "GOMODCACHE="+cache)...)
-	code, out := runCommand(t, adopter, env, "go", "get", "-tool", mod.Module+"/cmd/floor@v0.0.0")
+	env := floortest.Env(t, append(append(floortest.ToolchainOnPath(t), served...), "GOTOOLCHAIN="+floortest.Toolchain(t))...)
+	code, out := runGo(t, adopter, env, "get", "-tool", module+"/cmd/floor@v0.0.0")
 	if code != 0 {
 		t.Fatalf("go get -tool: %d\n%s", code, out)
 	}
@@ -191,7 +197,7 @@ func TestTheModuleCanBePinned(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"\ntool " + mod.Module + "/cmd/floor\n", "\nrequire " + mod.Module + " v0.0.0 // indirect\n"} {
+	for _, want := range []string{"\ntool " + module + "/cmd/floor\n", "\nrequire " + module + " v0.0.0 // indirect\n"} {
 		if !strings.Contains(string(got), want) {
 			t.Errorf("the adopter's go.mod lacks %q:\n%s", want, got)
 		}
@@ -199,9 +205,24 @@ func TestTheModuleCanBePinned(t *testing.T) {
 	if strings.Contains(string(got), "toolchain ") {
 		t.Errorf("the adopter's go.mod gained a toolchain line:\n%s", got)
 	}
-	code, out = runCommand(t, adopter, env, "go", "tool", "floor")
+	code, out = runGo(t, adopter, env, "tool", "floor")
 	if code != 2 || !strings.Contains(out, "Valid checks: tidy, compromised, build, lint, deadexport, vulnerabilities, test, crap\n") ||
 		!strings.HasSuffix(out, "Result: ERROR (no command)\n") {
 		t.Fatalf("go tool floor: %d\n%s", code, out)
 	}
+}
+
+// TestAPublishedFloorRunsAgain is TestGoToolFloorRunsAgain for a gofloor pinned at a version from a
+// proxy, as an adopter pins it: its build record holds the module's checksum, which one pinned by a
+// replace has not, and the floor that the newer Go builds must have the same one.
+func TestAPublishedFloorRunsAgain(t *testing.T) {
+	t.Parallel()
+	path := floortest.ToolchainsOnPath(t, olderToolchain, genericMethodsToolchain)
+	module, _, served := servePinnable(t)
+	env := floortest.Env(t, append(served, path, "GOTOOLCHAIN="+olderToolchain)...)
+	dir := mixedModules(t, "")
+	if code, out := runGo(t, dir, env, "get", "-tool", module+"/cmd/floor@v0.0.0"); code != 0 {
+		t.Fatalf("go get -tool: %d\n%s", code, out)
+	}
+	wantTheNewerReader(t, dir, env)
 }

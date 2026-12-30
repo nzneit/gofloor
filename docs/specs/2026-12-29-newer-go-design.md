@@ -288,7 +288,7 @@ caches the second floor started (Run, 6).
 | `internal/repo/toolchain.go` | `OlderRelease(built, toolchain)`, the one comparison of releases, on the standard library's `go/version`. The trigger, the check of the file and the module's stop all use it |
 | `internal/tools` | The run of `go tool -n`, beside the other Go commands; it gives the path or an error with what the Go command printed |
 | `cmd/floor` | The choice of the toolchains, the check of the file, its length included, the tries, and the start, in one file for Unix and one for other systems, as `owner_unix.go` and `owner_other.go` are; the call in `run`, after the settings and the command `fix` |
-| `internal/runner` | The stop of a module of a newer release, in `prepare`, after the probe; the one place of the message. `Fix` passes no version, so it does not stop |
+| `internal/runner` | The stop of a module of a newer release, in `Run`, after the probes and before the fetch; the one place of the message. `Fix` makes no such comparison, so it does not stop |
 | `internal/report` | One more part of the header |
 
 `lint`, `crap`, `suppress`, the settings and the ledger do not change. No setting turns this off.

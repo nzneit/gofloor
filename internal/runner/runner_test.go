@@ -554,7 +554,8 @@ func TestNoFetchWithoutACheckThatNeedsDependencies(t *testing.T) {
 }
 
 // TestFixRunsEachFixInOrder: only checks with a Fix run, in order, in each module; a refused module
-// gives error for each, with the cause in the first (8, mechanic 2); nothing is fetched.
+// gives error for each, with the cause in the first (8, mechanic 2), and one of a newer release than
+// the Go that built gofloor is fixed as any other; nothing is fetched.
 func TestFixRunsEachFixInOrder(t *testing.T) {
 	var log []string
 	var ran []string
@@ -577,7 +578,7 @@ func TestFixRunsEachFixInOrder(t *testing.T) {
 	}}
 	res := runner.Fix(context.Background(), runner.Input{
 		Repo: r, Checks: []checks.Check{fixer("tidy"), plain, fixer("lint")},
-		Shared: checks.Shared{Exec: goCmd(&log, "")}, Supported: []string{"1.26", "1.27"},
+		Shared: checks.Shared{Exec: goCmd(&log, "")}, Supported: []string{"1.26", "1.27"}, BuiltBy: "go1.26.7",
 	})
 	if !slices.Equal(ran, []string{"tidy .", "lint ."}) {
 		t.Errorf("ran %q", ran)
