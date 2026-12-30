@@ -21,6 +21,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"time"
 
@@ -41,16 +42,19 @@ func main() {
 	os.Exit(realMain(os.Args[1:], os.Stdout))
 }
 
-// realMain is main's whole work, for a test to call: the build's version, the
-// folder the command runs in, the user's cache folder and the tools' folder,
-// then run with args, the machine's environment, stdout, real processes, the
-// public archive and database, and the real clock; returns run's exit code, or
+// realMain is main's whole work, for a test to call: the build's version and
+// record, the Go that built it, the folder the command runs in, the user's
+// cache folder and the tools' folder, then run with args, the machine's
+// environment, stdout, real processes, the public archive and database, the
+// real clock, and the real start of a second floor, which on Unix takes this
+// process's place and does not return; returns run's exit code, or
 // 2 after writing the error, escaped, when the folder it runs in cannot be read
 // (P12).
 func realMain(args []string, stdout io.Writer) int {
 	version := "(devel)"
-	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
-		version = info.Main.Version
+	self, ok := debug.ReadBuildInfo()
+	if ok && self.Main.Version != "" {
+		version = self.Main.Version
 	}
 	dir, err := os.Getwd()
 	if err != nil {
@@ -77,6 +81,10 @@ func realMain(args []string, stdout io.Writer) int {
 		toolsDir:    toolsDir,
 		vulnDB:      checks.GoVulnDB,
 		dates:       checks.GoListDate,
+		builtBy:     runtime.Version(),
+		self:        self,
+		start:       startFloor,
+		sleep:       time.Sleep,
 	})
 }
 
