@@ -23,6 +23,19 @@ it. An upgrade that is the version line alone counts toward section 13.4 whateve
 number, and the pack records that it had no finding (`docs/specs/2026-12-09-dead-exports-design.md`,
 D14).
 
+For the release that adds the second build of floor, the change list tells an adopter what it costs
+(`docs/specs/2026-12-29-newer-go-design.md`, D1 to D3 and section 2.5). Where the Go that built
+floor is of an older release than a module's toolchain, also in a repository of one module:
+
+- floor has the Go command build it a second time. A CI job that keeps no build cache pays for that
+  build on every run; elsewhere the build is kept;
+- `lint` can find more, also in an older module: a file of it behind a build tag of the newer
+  release, such as `//go:build go1.27`, can fail where it passed;
+- `check` gives exit code 2 where floor cannot be built again, also where it passed before.
+
+And in a repository whose modules name more than one release, whichever Go built floor, the first
+line of `check` ends with the Go that read the code, as in `read by go1.27.5`.
+
 ## Proofs green on all six jobs
 
 One row for each of the six jobs, Linux, macOS and Windows, each with go1.26.11 and go1.27.4,
@@ -88,7 +101,9 @@ A first run on a machine with Go and git only, timed from the first command to t
 check against the five minutes of section 2, point 5. It records each tool's build time and the
 analysis program's, which the first run builds too, the download size and the disk use
 (`TestEvidenceFirstBuild`) and the run's own time, and it is the maintainer's or a runner's. The
-commands, with the release's number in place of `v0.1.0`:
+row `floor` of that test's table is the second build of floor with an empty build cache, which only
+a run that needs it pays (`docs/specs/2026-12-29-newer-go-design.md`, D1). The commands, with the
+release's number in place of `v0.1.0`:
 
 ```sh
 go get -tool github.com/nzneit/gofloor/cmd/floor@v0.1.0

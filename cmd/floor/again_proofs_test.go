@@ -38,6 +38,13 @@ func mixedModules(t *testing.T, pin string) string {
 	})
 }
 
+// treePin gives the end of a go.mod that pins this tree's floor by a replace.
+func treePin(t *testing.T) string {
+	t.Helper()
+	return "\ntool github.com/nzneit/gofloor/cmd/floor\n\nrequire github.com/nzneit/gofloor v0.0.0 // indirect\n\n" +
+		"replace github.com/nzneit/gofloor => " + filepath.ToSlash(floortest.ModuleRoot(t)) + "\n"
+}
+
 // wantTheNewerReader runs go tool floor check build in dir, a repository of mixedModules, and fails
 // t unless the run passes and was read by genericMethodsToolchain, whose parser alone finds the
 // method that the listing counts.
@@ -59,8 +66,7 @@ func wantTheNewerReader(t *testing.T, dir string, env []string) {
 func TestGoToolFloorRunsAgain(t *testing.T) {
 	t.Parallel()
 	env := floortest.Env(t, floortest.ToolchainsOnPath(t, olderToolchain, genericMethodsToolchain), "GOTOOLCHAIN="+olderToolchain)
-	wantTheNewerReader(t, mixedModules(t, "\ntool github.com/nzneit/gofloor/cmd/floor\n\n"+
-		"require github.com/nzneit/gofloor v0.0.0 // indirect\n\nreplace github.com/nzneit/gofloor => "+filepath.ToSlash(floortest.ModuleRoot(t))+"\n"), env)
+	wantTheNewerReader(t, mixedModules(t, treePin(t)), env)
 }
 
 // mixedRun gives the invocation of floor with args, built by builtBy, in a repository whose root

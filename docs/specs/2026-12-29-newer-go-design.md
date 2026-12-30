@@ -371,6 +371,7 @@ And these places:
 | 9.4 | "Two more fixtures are the exception: `testdata/fixtures/deadexport-generic-methods` and `testdata/fixtures/deadexport-generic-method-bodies`, with methods that have type parameters, name `go 1.27.0`" | "Three more fixtures are the exception: `testdata/fixtures/deadexport-generic-methods`, `testdata/fixtures/deadexport-generic-method-bodies` and `testdata/fixtures/crap-generic-method`, with methods that have type parameters, name `go 1.27.0`" |
 | 9.4, the end of that sentence | "(the deadexport design, section 7.3)" | "(the deadexport design, section 7.3; the crap design, section 7.3)" |
 | 9.4, the workflows | "with a timeout of 20 minutes" | "with a timeout of 30 minutes, of which the tests of one package may take 20" (section 7) |
+| 9.6, a first run on a clean machine | "build time for each tool," | "build time for each tool and for the second build of gofloor (section 8, mechanic 7)," |
 | 11, point 4, at its end | | "So can `lint`, and the counts of `crap` can differ, on a file that only a newer Go release than its module's toolchain compiles: gofloor reads it with the parser of the Go that built it, which can differ between two machines (section 8, mechanic 7)." |
 | 12, network use 1 | "and when a module names a toolchain that the tools are not built for yet." | the same, then "The second build of gofloor (section 8, mechanic 7) asks for nothing more: its toolchain is a module's own, and its source is what the first build used." |
 
