@@ -43,8 +43,8 @@ func beTheFloorOfStartTest() {
 	}
 }
 
-// TestStartFloor: the program started gets the arguments, the environment and the streams, and its
-// exit code comes back; on Unix it has the process ID of the one that started it, whose place it
+// TestStartFloor: the program started gets the arguments, the environment and standard output, and
+// its exit code comes back; on Unix it has the process ID of the one that started it, whose place it
 // takes.
 func TestStartFloor(t *testing.T) {
 	var out, stderr strings.Builder

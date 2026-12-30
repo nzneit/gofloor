@@ -18,6 +18,11 @@ func readFloor(file string) (*debug.BuildInfo, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The record alone does not prove the file whole: that of a program for
+	// macOS on arm64 can be read while the code signature at its end is missing.
+	// A system that kills such a floor at its start would leave exit code 0 and
+	// no Result line, since go tool of Go 1.26 gives 0 for a tool that a signal
+	// ends.
 	if err := whole(file); err != nil {
 		return nil, err
 	}
@@ -27,7 +32,8 @@ func readFloor(file string) (*debug.BuildInfo, error) {
 // whole returns nil when the program file is as long as its own headers say: no
 // section or segment that they name ends after the file does. A file that the Go
 // command is still writing is a beginning of the whole one, and is refused. So
-// is a file that is no ELF, Mach-O or PE program.
+// is a file that none of debug/elf, debug/macho and debug/pe opens. Whether the
+// file is a Go program is readFloor's to say.
 func whole(file string) error {
 	// The size is read before the headers, so that a file which grows
 	// meanwhile is called short and never whole.

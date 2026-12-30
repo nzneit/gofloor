@@ -115,9 +115,10 @@ func Run(ctx context.Context, in Input) Results {
 // Fix runs the Fix of each check of in.Checks that has one, module by module,
 // in order, once each module's toolchain is chosen and probed as Run does them;
 // a module refused, unprobed or whose go.mod cannot be read gets error for each
-// such check, the cause in the first. A Fix gets no TagPlan: neither fix loads
-// packages. A check's Fix runs in a module with no packages too (J37). It
-// fetches nothing.
+// such check, the cause in the first. So does one of a newer Go release than
+// in.BuiltBy, so a caller whose fixes need no newer parser leaves that empty. A
+// Fix gets no TagPlan: neither fix loads packages. A check's Fix runs in a
+// module with no packages too (J37). It fetches nothing.
 func Fix(ctx context.Context, in Input) Results {
 	now := clock(in)
 	var fixers []checks.Check

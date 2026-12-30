@@ -28,10 +28,11 @@ places section 8 lists. They change with the build. "The first floor" is the one
 is one patch of it, such as go1.27.5 (0.1 design, section 11, point 6).
 
 Marks: **Run** means the drafter ran it on 2026-12-29 on one Linux machine (linux/amd64), with the
-trial's number in section 9, or that the reader did, where it says so; the record is
-`.superpowers/issue-14/trials.md`, which is not tracked.
-**Read** means read in source at the place named. **Reasoned** means neither. What is unverified is
-in section 12, and nothing there counts as a pass. macOS, Windows and hosted runners were not tried.
+trial's number in section 9, or that the reader or the final reviewer of the built branch did, where
+it says so; the record is `.superpowers/issue-14/trials.md`, and for the final reviewer
+`.superpowers/issue-14/sdd/final-review.md`, neither tracked. **Read** means read in source at the
+place named. **Reasoned** means neither. What is unverified is in section 12, and nothing there
+counts as a pass. macOS, Windows and hosted runners were not tried.
 
 ## The maintainer's decisions
 
@@ -46,7 +47,7 @@ The size: you were told about 150 production and 240 test lines. The prototype o
 form has 315 production and about 270 test lines, comments included, and a fixture of 20; 58 of the
 production lines came with the check of section 2.3 for a file cut short. Proofs 5 and 6 are not
 among the tests. It passes gofloor's whole suite under go1.26.7 and go1.27.5 (Run, 11). As built,
-the design has 396 production and 874 test lines, and the same fixture.
+the design has 406 production and 874 test lines, and the same fixture.
 
 ## 1. The fault
 
@@ -494,5 +495,5 @@ Only a push to CI can show the first three; the last of them needs a repository 
 - A cache that `GOCACHEPROG` serves.
 - A build cache that cannot keep the file, as a read-only one. Where it holds the record of an
   earlier build and not the file, `go tool -n` prints a path that is not there: floor asks 20 times
-  and the message says that another run may be the cause. The run ends with exit code 2, and the
-  remedy as printed then gave `PASS` (Run, the final reviewer).
+  and the message says that another run may be the cause. In the one trial of it, the run ended with
+  exit code 2 and the remedy as printed then gave `PASS` (Run, the final reviewer).

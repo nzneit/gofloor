@@ -719,7 +719,7 @@ func TestAModuleOfANewerReleaseThanGofloorsGo(t *testing.T) {
 	}
 }
 
-// A newer module whose toolchain cannot be had says that, and nothing of a second floor.
+// A newer module whose toolchain cannot be had has that as its note, and not the stop of an older floor.
 func TestAToolchainThatCannotBeHadIsTheCause(t *testing.T) {
 	cs, _ := floor(nil)
 	var log []string
