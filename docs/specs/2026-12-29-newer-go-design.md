@@ -183,7 +183,9 @@ When several toolchains gave no floor, a module prints the cause met under its o
 
 This closes every case of section 1 in one place, the `error` of `crap` among them. In such a run
 the listing of `crap.exempt` can still count too few functions, but the run never ends with exit
-code 0. `fix` does not stop for it.
+code 0. `fix` does not stop for it. The stop is not only for repositories of mixed releases, which
+alone D2's row names: one module of go1.27.5 with no new syntax, checked by a floor that go1.26.11
+built and that was installed apart, gave `PASS` at `a414988` and gives exit code 2 at `50fded2`.
 
 ### 2.6 What the output says
 
