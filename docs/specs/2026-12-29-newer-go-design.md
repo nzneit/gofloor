@@ -313,10 +313,12 @@ the 1.26 jobs among them.
 
 Each runs on all six jobs, with no network and no skip, unless it says otherwise. "Older" and
 "newer" are the two toolchains of the matrix, go1.26.11 and go1.27.4 today. A step of the job asks
-for both (Read, `.github/workflows/proofs.yml:38-41`), which puts the one that is not the job's own
-Go in its module cache; the tests that need both put a link to each on the `PATH`, and name them in
-constants that move with the matrix, as `genericMethodsToolchain` does. gofloor's own job `floor`
-has neither of the two, and both tests of proof 1 skip there.
+for both (Read, `.github/workflows/proofs.yml`, the step `Put both toolchains in the module cache`),
+which puts the one that is not the job's own Go in its module cache; the tests that need both put a
+link to each on the `PATH`, and name them in the constants `olderToolchain` and
+`genericMethodsToolchain`, which a test, `TestTheProofsRunTheToolchainsTheTestsName`, holds to the
+matrix and to that step. gofloor's own job `floor` has neither of the two, and both tests of proof 1
+skip there.
 
 1. **The real thing.** `go tool floor check build` under the older toolchain, in a repository that
    pins this tree by a `replace`, whose nested module names the newer one and holds a method with
@@ -536,8 +538,9 @@ Run 52664230280 of `proofs`, at `2966ab7`, showed the start in place on macOS, a
   reaches floor's own code is not checked.
 - A toolchain downloaded from the public proxy. A download from a local one worked (Run, 3).
 - `go tool -n` of a later Go release. gofloor depends on what it prints, so each new release must
-  pass proof 1 before gofloor supports it. If it fails, the affected modules are `error`, never a
-  pass.
+  pass proof 1 before gofloor supports it. The test of section 7 enforces it: it fails when the
+  ledger supports a release that no toolchain of the matrix is of. If proof 1 fails, the affected
+  modules are `error`, never a pass.
 - A cache that `GOCACHEPROG` serves.
 - A build cache that cannot keep the file, as a read-only one. Where it holds the record of an
   earlier build and not the file, `go tool -n` prints a path that is not there: floor asks 20 times

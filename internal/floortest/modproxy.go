@@ -166,7 +166,7 @@ func linkToolchain(tb testing.TB, tc, modCache string) string {
 	bin := filepath.Join(modCache, "golang.org",
 		"toolchain@v0.0.1-"+tc+"."+runtime.GOOS+"-"+runtime.GOARCH, "bin", "go"+ExeSuffix())
 	if _, err := os.Stat(bin); errors.Is(err, fs.ErrNotExist) {
-		tb.Skipf("the toolchain %s is not in the module cache (%s), and a module cache of the test's own holds no toolchain", tc, bin)
+		tb.Skipf("the toolchain %s is not in the module cache (%s), and a module cache of the test's own holds no toolchain; fetch it with: env GOTOOLCHAIN=%s go version", tc, bin, tc)
 	} else if err != nil {
 		tb.Fatal(err)
 	}

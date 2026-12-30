@@ -1022,13 +1022,14 @@ of the 1.26 release included, under the 1.27 release that the fixtures name: the
 1.27 toolchain of the proofs' matrix, go1.27.4 today, as gofloor's own tests already name releases
 (`crapReleases`, Read, `internal/checks/crap_test.go:26-28`). The step
 `Put both toolchains in the module cache` puts that toolchain in every job's module cache (Read,
-`.github/workflows/proofs.yml:38-41`), and the harness writes it as the `toolchain` line of each
-fixture's copy and puts it first on the `PATH` (Read, `internal/floortest/floortest.go:88-132`;
+`.github/workflows/proofs.yml`), and the harness writes it as the `toolchain` line of each fixture's
+copy and puts it first on the `PATH` (Read, `internal/floortest/floortest.go:88-132`;
 `internal/floortest/modproxy.go:55-62, 84-94`), as `TestTheToolchainLinkRuns` does on every job
 today. So neither fixture skips: the workflow fails a job on a skip that its system's file in
-`.github/skips` does not list (Read, `.github/workflows/proofs.yml:59-62`), and the files gain no
-name for them. Each is proven by `check deadexport`, which runs `build` before it (section 5.4), and
-not by a whole `check`. On a job of the 1.26 release, gofloor's tests are built by that release,
+`.github/skips` does not list (Read, `.github/workflows/proofs.yml`, the step `Audit the skips`),
+and the files gain no name for them. Each is proven by `check deadexport`, which runs `build` before
+it (section 5.4), and not by a whole `check`. On a job of the 1.26 release, gofloor's tests are
+built by that release,
 whose `go/parser` refuses the method. `crap` parses each file with it: today's floor built by
 go1.26.7 gives such a module `build` and `test` `ok` under go1.27.4, and `crap` `error`,
 `method must have no type parameters`; built by go1.27.4 it passes (Run, the fold-in). Since the
