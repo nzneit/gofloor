@@ -723,7 +723,10 @@ func medianSeconds(runs []summaryCheck) float64 {
 // TestEvidenceFirstBuild prints a table that holds each pinned tool's first build on a clean
 // build cache and the analysis program's first build on an empty build cache: the wall time, the
 // download size, the bytes of its folder and, for golangci-lint, the bytes of the cache its one
-// lint run makes (9.6).
+// lint run makes (9.6). Its last row is this tree's floor, built on an empty build cache as a run
+// builds it again under a newer Go: the bytes of its file, and those of the build cache that the
+// build leaves, which holds that file, so its disk use is the cache's alone. Its download is that of
+// the modules it is built from, but for gofloor itself, which the row takes from this tree.
 func TestEvidenceFirstBuild(t *testing.T) {
 	dir := evidenceRepo(t)
 	name := evidenceName(t)
@@ -742,7 +745,7 @@ func TestEvidenceFirstBuild(t *testing.T) {
 	if !ok {
 		t.Fatal("the ledger pins no golangci-lint")
 	}
-	rows := [][]string{{"Tool", "Wall (s)", "Download (bytes)", "Tool folder (bytes)", "Cache (bytes)", "Disk use (bytes)"}}
+	rows := [][]string{{"Tool", "Wall (s)", "Download (bytes)", "File or folder (bytes)", "Cache (bytes)", "Disk use (bytes)"}}
 	for _, tool := range l.Tools {
 		buildEnv := floortest.Env(t, append([]string{"GOCACHE=" + t.TempDir()}, floortest.ToolProxy(t)...)...)
 		bg := tools.Go{Dir: t.TempDir(), Toolchain: toolchain, Env: buildEnv}
@@ -804,7 +807,42 @@ func TestEvidenceFirstBuild(t *testing.T) {
 		"none",
 		strconv.FormatInt(files, 10),
 	})
-	printTable(t, "### "+name+": first build of each tool with an empty build cache", rows)
+	rows = append(rows, secondFloorRow(t, toolchain))
+	printTable(t, "### "+name+": first build of each tool and of floor with an empty build cache", rows)
+}
+
+// secondFloorRow measures the row of TestEvidenceFirstBuild for this tree's floor, built under
+// toolchain.
+func secondFloorRow(t *testing.T, toolchain string) []string {
+	t.Helper()
+	cache := t.TempDir()
+	g := tools.Go{
+		Dir:       floortest.WriteModule(t, map[string]string{"go.mod": "module example.com/pin\n\n" + floortest.GoLines(t, "1.26.0") + treePin(t)}),
+		Toolchain: toolchain,
+		Env:       floortest.Env(t, append([]string{"GOCACHE=" + cache}, floortest.ToolProxy(t)...)...),
+	}
+	start := time.Now()
+	file, err := g.ToolFile(t.Context(), "github.com/nzneit/gofloor/cmd/floor")
+	took := time.Since(start)
+	if err != nil {
+		t.Fatalf("the build of floor: %v", err)
+	}
+	info, err := os.Stat(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rel, err := filepath.Rel(cache, file); err != nil || !filepath.IsLocal(rel) {
+		t.Fatalf("floor's file %s is not in the build cache %s, so the row's disk use would be wrong", file, cache)
+	}
+	left := strconv.FormatInt(folderBytes(t, cache), 10)
+	return []string{
+		"floor",
+		fmt.Sprintf("%.1f", took.Seconds()),
+		strconv.FormatInt(downloadBytes(t, g, file), 10),
+		strconv.FormatInt(info.Size(), 10),
+		left,
+		left,
+	}
 }
 
 // policyOf returns the policy of the module m, whose floor.json gofloor reads.
@@ -819,7 +857,8 @@ func policyOf(tb testing.TB, m *repo.Module) settings.Policy {
 
 // downloadBytes returns the summed bytes of the module zips that `go version -m file` names, from
 // the machine's module cache; it passes over a mod line of version (devel), the main module of a
-// program built from its own source, which no cache holds as a zip.
+// program built from its own source, and counts nothing for a module that a folder replaces: no
+// cache holds either as a zip.
 func downloadBytes(tb testing.TB, g tools.Go, file string) int64 {
 	tb.Helper()
 	out := g.Plain(tb.Context(), "env", "GOMODCACHE")
@@ -833,7 +872,8 @@ func downloadBytes(tb testing.TB, g tools.Go, file string) int64 {
 	}
 	var total int64
 	named := 0
-	for line := range strings.SplitSeq(version.Stdout, "\n") {
+	lines := strings.Split(version.Stdout, "\n")
+	for i, line := range lines {
 		fields := strings.Fields(line)
 		if len(fields) < 3 || fields[0] != "mod" && fields[0] != "dep" {
 			continue
@@ -842,6 +882,10 @@ func downloadBytes(tb testing.TB, g tools.Go, file string) int64 {
 			continue
 		}
 		named++
+		// A replace is on the next line; a folder has the version (devel).
+		if next := strings.TrimSpace(lines[i+1]); strings.HasPrefix(next, "=>") && strings.HasSuffix(next, "(devel)") {
+			continue
+		}
 		zip := filepath.Join(cache, "cache", "download", filepath.FromSlash(escapeModule(fields[1])), "@v", fields[2]+".zip")
 		info, err := os.Stat(zip)
 		if err != nil {

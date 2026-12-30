@@ -554,7 +554,8 @@ func TestNoFetchWithoutACheckThatNeedsDependencies(t *testing.T) {
 }
 
 // TestFixRunsEachFixInOrder: only checks with a Fix run, in order, in each module; a refused module
-// gives error for each, with the cause in the first (8, mechanic 2); nothing is fetched.
+// gives error for each, with the cause in the first (8, mechanic 2), and one of a newer release than
+// the Go that built gofloor is fixed as any other; nothing is fetched.
 func TestFixRunsEachFixInOrder(t *testing.T) {
 	var log []string
 	var ran []string
@@ -577,7 +578,7 @@ func TestFixRunsEachFixInOrder(t *testing.T) {
 	}}
 	res := runner.Fix(context.Background(), runner.Input{
 		Repo: r, Checks: []checks.Check{fixer("tidy"), plain, fixer("lint")},
-		Shared: checks.Shared{Exec: goCmd(&log, "")}, Supported: []string{"1.26", "1.27"},
+		Shared: checks.Shared{Exec: goCmd(&log, "")}, Supported: []string{"1.26", "1.27"}, BuiltBy: "go1.26.7",
 	})
 	if !slices.Equal(ran, []string{"tidy .", "lint ."}) {
 		t.Errorf("ran %q", ran)
@@ -675,7 +676,8 @@ func TestACheckRunsAfterAListedCheckThatCouldNotRun(t *testing.T) {
 
 // TestAModuleOfANewerReleaseThanGofloorsGo: each check of such a module is an error, with the cause
 // once, under the first, its lines escaped, and then the remedy; the line on another run stands
-// before the remedy when the cause is a file that was not ready. An older module's checks run.
+// before the remedy when the cause is a file that was not ready. Nothing is fetched for such a
+// module, and an older module's checks run.
 func TestAModuleOfANewerReleaseThanGofloorsGo(t *testing.T) {
 	const (
 		first  = "This module needs a floor built by Go 1.27 or later. This one was built by go1.26.7 and could not run itself again under a newer Go:"
@@ -715,6 +717,9 @@ func TestAModuleOfANewerReleaseThanGofloorsGo(t *testing.T) {
 		}
 		if got := outcomes(r, 0); got["tidy"] != "ok|" || *runs["tidy"] != 1 {
 			t.Errorf("%s: the older module: %v, tidy ran %d times", name, got, *runs["tidy"])
+		}
+		if want := []string{"probe go1.26.9", "probe go1.27.5", "fetch go1.26.9"}; !slices.Equal(log, want) {
+			t.Errorf("%s: Go commands %q, want %q", name, log, want)
 		}
 	}
 }

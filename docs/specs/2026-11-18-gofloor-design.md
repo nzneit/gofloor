@@ -2084,8 +2084,9 @@ An agent prepares it, and the maintainer approves or rejects it:
   - for each lint rule, its cost on rollproof, measured by switching each off in turn, with an
     empty golangci-lint cache for each run; a rule whose difference lies inside the band of the
     full runs is reported as inside the noise;
-  - a first run on a clean machine: build time for each tool, download size, disk use, and the
-    time to a passing check against the five minutes of section 2, point 5;
+  - a first run on a clean machine: build time for each tool and for the second build of gofloor
+    (section 8, mechanic 7), download size, disk use, and the time to a passing check against the
+    five minutes of section 2, point 5;
   - peak memory for each check, where the system reports it;
   - for each host system, the duration of the proofs;
   - every number beside the previous release's, with the change in percent. A slowdown above 20%

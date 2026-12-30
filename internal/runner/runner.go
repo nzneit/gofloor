@@ -28,8 +28,8 @@ type Input struct {
 	Shared    checks.Shared
 	Supported []string
 	Now       func() time.Time
-	// BuiltBy is the Go that built gofloor; empty for no comparison, as runFix
-	// leaves it.
+	// BuiltBy is the Go that built gofloor, which Run compares with each
+	// module's toolchain; empty for no comparison. Fix does not read it.
 	BuiltBy string
 	// NoSecondFloor is, by toolchain, why gofloor could not run again under
 	// it. A module of a newer release stops with or without an entry.
@@ -96,6 +96,11 @@ func (p *prepared) stop(note string, cause []string) {
 func Run(ctx context.Context, in Input) Results {
 	now := clock(in)
 	mods := prepare(ctx, in)
+	for _, p := range mods {
+		if !p.stopped && repo.OlderRelease(in.BuiltBy, p.goCmd.Toolchain) {
+			p.stop("floor could not run again under a newer Go", olderFloor(in.BuiltBy, p.goCmd.Toolchain, in.NoSecondFloor[p.goCmd.Toolchain]))
+		}
+	}
 	// The fetch (M2) comes after every probe and before the first check, and
 	// only when a check reads what it fetches.
 	if slices.ContainsFunc(in.Checks, func(c checks.Check) bool { return c.NeedsDependencies }) {
@@ -115,10 +120,10 @@ func Run(ctx context.Context, in Input) Results {
 // Fix runs the Fix of each check of in.Checks that has one, module by module,
 // in order, once each module's toolchain is chosen and probed as Run does them;
 // a module refused, unprobed or whose go.mod cannot be read gets error for each
-// such check, the cause in the first. So does one of a newer Go release than
-// in.BuiltBy, so a caller whose fixes need no newer parser leaves that empty. A
-// Fix gets no TagPlan: neither fix loads packages. A check's Fix runs in a
-// module with no packages too (J37). It fetches nothing.
+// such check, the cause in the first. One of a newer Go release than the Go that
+// built gofloor is fixed as any other: no fix needs gofloor's own parser to read
+// what that release adds. A Fix gets no TagPlan: neither fix loads packages. A
+// check's Fix runs in a module with no packages too (J37). It fetches nothing.
 func Fix(ctx context.Context, in Input) Results {
 	now := clock(in)
 	var fixers []checks.Check
@@ -156,8 +161,7 @@ func clock(in Input) func() time.Time {
 // prepare is what Run and Fix do before the first check: it chooses each
 // module's toolchain, stops a module whose go.mod cannot be read or that is
 // refused, and probes every module not stopped, in that order, so that every
-// probe comes before the first check. A module whose probe fails is stopped,
-// and so is one that passes but is of a newer Go release than in.BuiltBy. It
+// probe comes before the first check. A module whose probe fails is stopped. It
 // fetches nothing.
 func prepare(ctx context.Context, in Input) []*prepared {
 	mods := make([]*prepared, len(in.Repo.Modules))
@@ -190,10 +194,6 @@ func prepare(ctx context.Context, in Input) []*prepared {
 		}
 		if err := p.goCmd.Probe(ctx); err != nil {
 			p.stop("toolchain "+p.goCmd.Toolchain+" could not be had", lines(err))
-			continue
-		}
-		if repo.OlderRelease(in.BuiltBy, p.goCmd.Toolchain) {
-			p.stop("floor could not run again under a newer Go", olderFloor(in.BuiltBy, p.goCmd.Toolchain, in.NoSecondFloor[p.goCmd.Toolchain]))
 		}
 	}
 	return mods
