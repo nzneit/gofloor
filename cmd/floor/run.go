@@ -141,8 +141,8 @@ func run(ctx context.Context, inv invocation) int {
 	}
 	// gofloor reads the modules' files with the parser of the Go that built
 	// it, so a module of a newer release needs this program built again. fix
-	// reads no more than a file's package clause with that parser, so it is
-	// done by here.
+	// uses no more of what that parser reads than a file's package clause, so
+	// it is done by here.
 	newer, several := releases(r, inv.builtBy, inv.ledger.SupportedGoReleases)
 	none := map[string]runner.NoSecondFloor{}
 	for _, toolchain := range newer {

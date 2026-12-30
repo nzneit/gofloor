@@ -90,7 +90,9 @@ When a module names a newer Go release than the Go that built floor, as a nested
 has the Go command build it a second time under that module's toolchain, and that floor does the
 run. In a repository whose modules name more than one release, the first line ends with the Go that
 read the code, such as `read by go1.27.5`. When floor cannot be built again, every check of that
-module is `error` and says why.
+module is `error` and says why. The Go that built floor is the one that `go tool` uses in your root
+module. To spare the second build, run `go tool floor check` with a Go of the newest release that
+your modules name: each module is still checked under its own toolchain.
 
 ## CI
 

@@ -3,8 +3,9 @@
 Date: 2026-12-29.
 
 Status: approved by the maintainer on 2026-12-29, with the recommendations of D1 to D4; built by
-`docs/plans/2026-12-29-newer-go.md`. Its sections 7 and 8 were corrected while it was built, where a
-text did not hold. The same day, before this text, the maintainer ruled on issue 14:
+`docs/plans/2026-12-29-newer-go.md`. While it was built, texts of its sections 6, 7 and 8 were
+corrected where they did not hold, and its sections 2.5, 10 and 12 and its size were brought up to
+date. The same day, before this text, the maintainer ruled on issue 14:
 "1. Let's opt for the full fix in the same release. 2. You may edit the crap design for this." The
 full fix is that floor notices that a module needs a newer Go than the one that built floor, and
 runs itself again under that Go. It ships in a minor release. The maintainer was also told that a
@@ -45,7 +46,7 @@ The size: you were told about 150 production and 240 test lines. The prototype o
 form has 315 production and about 270 test lines, comments included, and a fixture of 20; 58 of the
 production lines came with the check of section 2.3 for a file cut short. Proofs 5 and 6 are not
 among the tests. It passes gofloor's whole suite under go1.26.7 and go1.27.5 (Run, 11). As built,
-the design has 396 production and 871 test lines, and the same fixture.
+the design has 396 production and 874 test lines, and the same fixture.
 
 ## 1. The fault
 
@@ -361,7 +362,7 @@ And these places:
 | 8, the environment | "Every Go command gofloor runs gets `GOTOOLCHAIN`," | "Every Go command gofloor runs, but the one that builds gofloor again (mechanic 7), which gets `GOTOOLCHAIN`, an empty `GOROOT` and `PWD` alone, gets `GOTOOLCHAIN`," |
 | 8, the environment | "So a workspace file (`go.work`) is not used and each module is checked alone, the author's `GOFLAGS` is ignored whole," | "So, the second build of gofloor apart, a workspace file (`go.work`) is not used and each module is checked alone, the author's `GOFLAGS` is ignored whole," |
 | 9.4 | "Two more fixtures are the exception: `testdata/fixtures/deadexport-generic-methods` and `testdata/fixtures/deadexport-generic-method-bodies`, with methods that have type parameters, name `go 1.27.0`" | "Three more fixtures are the exception: `testdata/fixtures/deadexport-generic-methods`, `testdata/fixtures/deadexport-generic-method-bodies` and `testdata/fixtures/crap-generic-method`, with methods that have type parameters, name `go 1.27.0`" |
-| 9.4, after that sentence | "(the deadexport design, section 7.3)" | "(the deadexport design, section 7.3; the crap design, section 7.3)" |
+| 9.4, the end of that sentence | "(the deadexport design, section 7.3)" | "(the deadexport design, section 7.3; the crap design, section 7.3)" |
 | 11, point 4, at its end | | "So can `lint`, and the counts of `crap` can differ, on a file that only a newer Go release than its module's toolchain compiles: gofloor reads it with the parser of the Go that built it, which can differ between two machines (section 8, mechanic 7)." |
 | 12, network use 1 | "and when a module names a toolchain that the tools are not built for yet." | the same, then "The second build of gofloor (section 8, mechanic 7) asks for nothing more: its toolchain is a module's own, and its source is what the first build used." |
 
@@ -391,9 +392,9 @@ The crap design:
 The deadexport design, 7.3, after "built by go1.27.4 it passes (Run, the fold-in).": "Since the
 newer-go design (`docs/specs/2026-12-29-newer-go-design.md`), `go tool floor` runs itself again
 under go1.27.4 where such a module is nested in a repository whose root module is of the 1.26
-release; the tests of these two fixtures, which run floor in their own process, do not." In the same
-section the citation `internal/floortest/modproxy.go:55-74` becomes
-`internal/floortest/modproxy.go:55-62, 84-94`.
+release, and a Go of that release built floor; the tests of these two fixtures, which run floor in
+their own process, do not." In the same section the citation `internal/floortest/modproxy.go:55-74`
+becomes `internal/floortest/modproxy.go:55-62, 84-94`.
 
 The README:
 
@@ -407,7 +408,10 @@ The README:
   than the Go that built floor, as a nested module can, floor has the Go command build it a second
   time under that module's toolchain, and that floor does the run. In a repository whose modules
   name more than one release, the first line ends with the Go that read the code, such as `read by
-  go1.27.5`. When floor cannot be built again, every check of that module is `error` and says why."
+  go1.27.5`. When floor cannot be built again, every check of that module is `error` and says why.
+  The Go that built floor is the one that `go tool` uses in your root module. To spare the second
+  build, run `go tool floor check` with a Go of the newest release that your modules name: each
+  module is still checked under its own toolchain."
 - "The network", after "the CPU level.": "The one exception is the command that builds floor a
   second time: it gets `GOTOOLCHAIN`, `PWD` and an empty `GOROOT` alone, and finds floor through
   your `GOFLAGS` and `go.work` as `go tool` does."
@@ -488,3 +492,7 @@ Only a push to CI can show the first three; the last of them needs a repository 
   pass proof 1 before gofloor supports it. If it fails, the affected modules are `error`, never a
   pass.
 - A cache that `GOCACHEPROG` serves.
+- A build cache that cannot keep the file, as a read-only one. Where it holds the record of an
+  earlier build and not the file, `go tool -n` prints a path that is not there: floor asks 20 times
+  and the message says that another run may be the cause. The run ends with exit code 2, and the
+  remedy as printed then gave `PASS` (Run, the final reviewer).
