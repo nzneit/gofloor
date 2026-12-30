@@ -1990,17 +1990,17 @@ request, on a push to the default branch and on a manual dispatch, with permissi
 repository only, and each has a concurrency group that cancels an earlier run of the same pull
 request. `live.yml` holds the job `live`, which runs the two tests against the live sources (section
 9.3), with a timeout of 10 minutes. `proofs.yml` holds one job, `proofs`, run once for each of the
-three systems and each of the two releases, which are the six above, with a timeout of 20 minutes.
-The job `proofs` sets `GOTOOLCHAIN` to the toolchain of its matrix in the job's environment (section
-8, mechanic 2), so that the run of the older release is under that release and not under the one
-gofloor's `go.mod` names. Its steps fail on a file that `gofmt -l` prints, on `go vet`, and on a
-failing test, and its last step compares the tests that skipped, one name to a line in byte order,
-with `.github/skips/Linux.txt`, `.github/skips/macOS.txt` or `.github/skips/Windows.txt`, the file
-of the runner's own system: a skip that its file does not hold fails the job, and so does a line of
-the file that no test skipped. The crap design's section 7.4 has each proof that holds on some jobs
-only skip on the others and join that system's file; the build instead wrote each proof of the row
-`crap` to assert the outcome of the host it runs on, so none skips and these files gain no name for
-it.
+three systems and each of the two releases, which are the six above, with a timeout of 30 minutes,
+of which the tests of one package may take 20. The job `proofs` sets `GOTOOLCHAIN` to the toolchain
+of its matrix in the job's environment (section 8, mechanic 2), so that the run of the older release
+is under that release and not under the one gofloor's `go.mod` names. Its steps fail on a file that
+`gofmt -l` prints, on `go vet`, and on a failing test, and its last step compares the tests that
+skipped, one name to a line in byte order, with `.github/skips/Linux.txt`, `.github/skips/macOS.txt`
+or `.github/skips/Windows.txt`, the file of the runner's own system: a skip that its file does not
+hold fails the job, and so does a line of the file that no test skipped. The crap design's section
+7.4 has each proof that holds on some jobs only skip on the others and join that system's file; the
+build instead wrote each proof of the row `crap` to assert the outcome of the host it runs on, so
+none skips and these files gain no name for it.
 
 "Supported" means these jobs pass on that system. Anything else is written as "expected to work,
 not verified": at the start, processor architectures other than the one each runner offers, and

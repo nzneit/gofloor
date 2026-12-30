@@ -337,8 +337,12 @@ has neither of the two, and proof 1 skips there.
 
 What the jobs cannot show: a Go that setup-go installed and that then starts the older floor by
 itself (proof 1 sets `GOTOOLCHAIN`), a toolchain that must be downloaded, and Ctrl-C in a Windows
-console. Each job builds floor up to twice more. Each package's tests may take 15 minutes and the
-job 20, and the step took 4 to 8.5 on the six jobs at `a414988` (Read, the reader).
+console. Each job builds floor up to twice more. The step `Test` took 4 to 8.5 minutes on the six
+jobs at `a414988` (Read, the reader). In the first run of this design, at `50fded2`, it took 808 s
+on the Windows job of 1.26, where the package `cmd/floor` alone took 802 of the 900 s that a
+package's tests had; the new tests were about 21 s of it (Read, run 52659319828 of `proofs`). So
+the limits were raised, at the maintainer's word of 2026-12-29: from 15 to 20 minutes for the tests
+of one package, and from 20 to 30 for the job.
 
 ## 8. What this changes in other documents
 
@@ -366,6 +370,7 @@ And these places:
 | 8, the environment | "So a workspace file (`go.work`) is not used and each module is checked alone, the author's `GOFLAGS` is ignored whole," | "So, the second build of gofloor apart, a workspace file (`go.work`) is not used and each module is checked alone, the author's `GOFLAGS` is ignored whole," |
 | 9.4 | "Two more fixtures are the exception: `testdata/fixtures/deadexport-generic-methods` and `testdata/fixtures/deadexport-generic-method-bodies`, with methods that have type parameters, name `go 1.27.0`" | "Three more fixtures are the exception: `testdata/fixtures/deadexport-generic-methods`, `testdata/fixtures/deadexport-generic-method-bodies` and `testdata/fixtures/crap-generic-method`, with methods that have type parameters, name `go 1.27.0`" |
 | 9.4, the end of that sentence | "(the deadexport design, section 7.3)" | "(the deadexport design, section 7.3; the crap design, section 7.3)" |
+| 9.4, the workflows | "with a timeout of 20 minutes" | "with a timeout of 30 minutes, of which the tests of one package may take 20" (section 7) |
 | 11, point 4, at its end | | "So can `lint`, and the counts of `crap` can differ, on a file that only a newer Go release than its module's toolchain compiles: gofloor reads it with the parser of the Go that built it, which can differ between two machines (section 8, mechanic 7)." |
 | 12, network use 1 | "and when a module names a toolchain that the tools are not built for yet." | the same, then "The second build of gofloor (section 8, mechanic 7) asks for nothing more: its toolchain is a module's own, and its source is what the first build used." |
 
@@ -419,7 +424,8 @@ The README:
   second time: it gets `GOTOOLCHAIN`, `PWD` and an empty `GOROOT` alone, and finds floor through
   your `GOFLAGS` and `go.work` as `go tool` does."
 
-`init`'s files, the ledger and the workflows do not change.
+`init`'s files and the ledger do not change, and of the workflows only `proofs.yml` does, in its two
+limits (section 7).
 
 ## 9. Trials
 
