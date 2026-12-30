@@ -676,7 +676,8 @@ func TestACheckRunsAfterAListedCheckThatCouldNotRun(t *testing.T) {
 
 // TestAModuleOfANewerReleaseThanGofloorsGo: each check of such a module is an error, with the cause
 // once, under the first, its lines escaped, and then the remedy; the line on another run stands
-// before the remedy when the cause is a file that was not ready. An older module's checks run.
+// before the remedy when the cause is a file that was not ready. Nothing is fetched for such a
+// module, and an older module's checks run.
 func TestAModuleOfANewerReleaseThanGofloorsGo(t *testing.T) {
 	const (
 		first  = "This module needs a floor built by Go 1.27 or later. This one was built by go1.26.7 and could not run itself again under a newer Go:"
@@ -716,6 +717,9 @@ func TestAModuleOfANewerReleaseThanGofloorsGo(t *testing.T) {
 		}
 		if got := outcomes(r, 0); got["tidy"] != "ok|" || *runs["tidy"] != 1 {
 			t.Errorf("%s: the older module: %v, tidy ran %d times", name, got, *runs["tidy"])
+		}
+		if want := []string{"probe go1.26.9", "probe go1.27.5", "fetch go1.26.9"}; !slices.Equal(log, want) {
+			t.Errorf("%s: Go commands %q, want %q", name, log, want)
 		}
 	}
 }

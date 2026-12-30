@@ -27,8 +27,9 @@ For the release that adds the second build of floor, the change list tells an ad
 (`docs/specs/2026-12-29-newer-go-design.md`, D1 to D3 and section 2.5). Where the Go that built
 floor is of an older release than a module's toolchain, also in a repository of one module:
 
-- floor has the Go command build it a second time. A CI job that keeps no build cache pays for that
-  build on every run; elsewhere the build is kept;
+- floor has the Go command build it a second time. On a machine the build is kept. A CI job pays for
+  it on each run whose build cache does not hold it, and the one that the workflow of `init`
+  restores may not;
 - `lint` can find more, also in an older module: a file of it behind a build tag of the newer
   release, such as `//go:build go1.27`, can fail where it passed;
 - `check` gives exit code 2 where floor cannot be built again, also where it passed before.

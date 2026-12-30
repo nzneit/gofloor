@@ -5,7 +5,8 @@ Date: 2026-12-29.
 Status: approved by the maintainer on 2026-12-29, with the recommendations of D1 to D4; built by
 `docs/plans/2026-12-29-newer-go.md`. While it was built, texts of its sections 6, 7 and 8 were
 corrected where they did not hold, and its sections 2.5, 10 and 12 and its size were brought up to
-date. The same day, before this text, the maintainer ruled on issue 14:
+date. After a review of pull request 21, its sections 4 to 8 and 12 were corrected on
+2026-12-30. On 2026-12-29, before this text, the maintainer ruled on issue 14:
 "1. Let's opt for the full fix in the same release. 2. You may edit the crap design for this." The
 full fix is that floor notices that a module needs a newer Go than the one that built floor, and
 runs itself again under that Go. It ships in a minor release. The maintainer was also told that a
@@ -32,7 +33,7 @@ trial's number in section 9, or that the reader or the final reviewer of the bui
 it says so; the record is `.superpowers/issue-14/trials.md`, and for the final reviewer
 `.superpowers/issue-14/sdd/final-review.md`, neither tracked. **Read** means read in source at the
 place named. **Reasoned** means neither. What is unverified is in section 12, and nothing there
-counts as a pass. macOS, Windows and hosted runners were not tried.
+counts as a pass. macOS, Windows and hosted runners were not tried by the drafter.
 
 ## The maintainer's decisions
 
@@ -257,14 +258,24 @@ lines are also escaped where the text is built, as a failed fetch's are.
 
 ## 4. Trust, and where gofloor writes
 
-Floor starts a file whose path a command printed. That adds no trust: the first floor is itself a
-file that the same Go command built into the same cache and started, so whoever can write there
-already controls the run. The rule for a pinned tool's file (`internal/tools/pinned.go:242-273`: the
-user's own, with no write bit for group or others) guards gofloor's own cache folder, and is not
-applied here. The Go command writes that file with mode 775 under a umask of 002 (Run, 3), so the
-rule would refuse a sound floor. The check of section 2.3 guards against a mistake and not against
-an attacker, who can write any record. A false Go on the `PATH` stays outside what gofloor can guard
-(0.1 design, section 4.4).
+Floor starts a file whose path a command printed. For a floor that `go tool` started, that adds no
+trust: the first floor is itself a file that the same Go command built into the same cache and
+started, so whoever can write there already controls the run. The rule for a pinned tool's file
+(`internal/tools/pinned.go:242-273`: the user's own, with no write bit for group or others) guards
+gofloor's own cache folder, and is not applied here. The Go command writes that file with mode 775
+under a umask of 002 (Run, 3), so the rule would refuse a sound floor. The check of section 2.3
+guards against a mistake and not against an attacker who can write there, and so can write any
+record. A false Go on the `PATH` stays outside what gofloor can guard (0.1 design, section 4.4).
+
+A floor started another way (`go run <package>@<version>`, an installed program, one built from a
+checkout) gives the run, when a module needs a second floor, to the gofloor that the repository
+names. A floor with a checksum in its build record, as `go run` and `go install` of a version give
+it, starts only a file with the same one. A floor without one, such as one built from a checkout,
+cannot tell a changed gofloor of the same version from itself, so a repository can put a changed one
+in its place. The changed one can print any result, and it runs before `compromised` (Run, the
+review of pull request 21). So a floor without a checksum is not to be run on a repository that one
+does not trust, unless a Go of the newest release that the repository's modules name built that
+floor: then there is no second floor.
 
 gofloor writes nothing new. The second build goes into Go's own build cache, which the 0.1 design
 names.
@@ -274,8 +285,9 @@ names.
 Only a repository that needs a second floor pays. The build took 3.7 s of wall time, 24 s of CPU
 time and 125 MB of build cache with that cache empty, with other work beside it. Warm, a whole
 `check tidy` took 0.08 to 0.11 s with the second floor and 0.06 to 0.08 s without (Run, 10). A CI
-job that keeps no build cache builds floor twice on each run; the time on a hosted runner is not
-measured.
+job pays for the build on each run whose build cache does not hold it, and one that setup-go
+restored may not: it is not renewed while the Go version and the root `go.mod` stay the same (Read,
+the log of run 52666777900). The time on a hosted runner is not measured.
 
 There is no new request to the network. The toolchain is one that a module names, so the run needs
 it anyway, and floor's source is what the first build used. With `GOPROXY=off` and everything in the
@@ -304,25 +316,29 @@ Each runs on all six jobs, with no network and no skip, unless it says otherwise
 for both (Read, `.github/workflows/proofs.yml:38-41`), which puts the one that is not the job's own
 Go in its module cache; the tests that need both put a link to each on the `PATH`, and name them in
 constants that move with the matrix, as `genericMethodsToolchain` does. gofloor's own job `floor`
-has neither of the two, and proof 1 skips there.
+has neither of the two, and both tests of proof 1 skip there.
 
 1. **The real thing.** `go tool floor check build` under the older toolchain, in a repository that
    pins this tree by a `replace`, whose nested module names the newer one and holds a method with
    type parameters in an exempt folder. The first line ends `read by go1.27.4`, the listing counts
    the function, which the older parser does not read, and the result is `PASS`. It names `build`
    because a real floor that runs `lint` or `compromised` would need the machine's own cache folder
-   and the public archive.
+   and the public archive. A second test does the same with gofloor pinned at a version from a file
+   proxy, so that its record holds a checksum.
 2. **The issue's module**, a new fixture `crap-generic-method`, run in the test's own process with
    the Go that built the test: `crap ok` on the 1.27 jobs, and the stop of section 2.5 with its text
-   on the 1.26 jobs.
+   on the 1.26 jobs. The silent pass of `lint` (section 1) has a test of the same form, with a
+   module written in the test: `FAIL` on the 1.27 jobs, and on the 1.26 jobs the stop, with no
+   golangci-lint built.
 3. **No second floor**, with fakes of `go tool -n` and of the start. A table on the one function
-   that runs again holds each cause: no build record, no pin, another version, an older Go, and,
-   after the 20 tries, no absolute path, a file that is no Go program, a file cut short, a file that
-   does not start. A file whose record can be read only at the third try is started. Two of the
-   causes, no pin and no absolute path, also go through a whole run: each gives the stop with its
-   cause and its remedy, and the root module's checks run. The nested module of that run names a
-   release that only the test's ledger supports, and every Go command under it is a fake, so no
-   machine needs a third toolchain.
+   that runs again holds each cause: no build record, no pin, another version, another checksum, an
+   older Go, and, after the 20 tries, no absolute path, a file that is no Go program, a file cut
+   short, a file that does not start. A file whose record can be read only at the third try is
+   started. Two of the causes, no pin and no absolute path, also go through a whole run: each gives
+   the stop with its cause and its remedy, and the root module's checks run. In a third such run two
+   toolchains give no floor, and each module prints the cause met under its own. The nested module
+   of these runs names a release that only the test's ledger supports, and every Go command under it
+   is a fake, so no machine needs a third toolchain.
 4. **`fix`**, in two tests that both start nothing. On every job, with the version of an older Go,
    it hands a file of the new syntax to a fake golangci-lint. With the real one it formats a module
    of the job's own release, with the new syntax on the 1.27 jobs. A second build of golangci-lint
@@ -337,12 +353,12 @@ has neither of the two, and proof 1 skips there.
 
 What the jobs cannot show: a Go that setup-go installed and that then starts the older floor by
 itself (proof 1 sets `GOTOOLCHAIN`), a toolchain that must be downloaded, and Ctrl-C in a Windows
-console. Each job builds floor up to twice more. The step `Test` took 4 to 8.5 minutes on the six
-jobs at `a414988` (Read, the reader). In the first run of this design, at `50fded2`, it took 808 s
-on the Windows job of 1.26, where the package `cmd/floor` alone took 802 of the 900 s that a
-package's tests had; the new tests were about 21 s of it (Read, run 52659319828 of `proofs`). So
-the limits were raised, at the maintainer's word of 2026-12-29: from 15 to 20 minutes for the tests
-of one package, and from 20 to 30 for the job.
+console. Each job builds floor up to four times more. The step `Test` took 4 to 8.5 minutes on the
+six jobs at `a414988` (Read, the reader). In the first run of this design, at `50fded2`, it took
+808 s on the Windows job of 1.26, where the package `cmd/floor` alone took 802 of the 900 s that a
+package's tests had; the new tests were about 21 s of it (Read, run 52659319828 of `proofs`). So the
+limits were raised, at the maintainer's word of 2026-12-29: from 15 to 20 minutes for the tests of
+one package, and from 20 to 30 for the job.
 
 ## 8. What this changes in other documents
 
@@ -413,14 +429,32 @@ The README:
   > and the exit codes" describes: `v0.2.0`, which the next section pins, runs the other seven
   > checks and never builds itself again.
 
-- "The output and the exit codes", a new last paragraph: "When a module names a newer Go release
-  than the Go that built floor, as a nested module can, floor has the Go command build it a second
-  time under that module's toolchain, and that floor does the run. In a repository whose modules
-  name more than one release, the first line ends with the Go that read the code, such as `read by
-  go1.27.5`. When floor cannot be built again, every check of that module is `error` and says why.
-  The Go that built floor is the one that `go tool` uses in your root module. To spare the second
-  build, run `go tool floor check` with a Go of the newest release that your modules name: each
-  module is still checked under its own toolchain."
+- "The output and the exit codes", three new last paragraphs:
+
+  > When a module names a newer Go release than the Go that built floor, as a nested module can,
+  > floor has the Go command build it a second time under that module's toolchain, and that floor
+  > does the run. In a repository whose modules name more than one release, the first line ends with
+  > the Go that read the code, such as `read by go1.27.5`. When floor cannot be built again, every
+  > check of that module is `error` and says why. The Go that built floor is the one that `go tool`
+  > uses in your root module.
+  >
+  > On your own machine the second build stays in Go's build cache, and a later run takes about 0.03
+  > s more. A CI job pays for the build on each run whose build cache does not hold it. The workflow
+  > that `init` writes can restore a build cache, but setup-go does not renew a saved one until the
+  > Go version or the `go.mod` at the repository's root changes, so the build can be missing from
+  > it. To spare the build there, write `go-version: '1.27.5'` in place of the `go-version-file`
+  > line, with the newest release that your modules name, and raise it with them. On your own
+  > machine, `env GOTOOLCHAIN=go1.27.5 go tool floor check` does the same. Each module is still
+  > checked under its own toolchain.
+  >
+  > A floor started another way than by `go tool` gives a run that needs a second build to the
+  > gofloor that the repository names. A release that `go install` or `go run` built has a checksum
+  > in its build record, and starts only a gofloor with the same one. A floor built from a checkout
+  > has none: it cannot tell a changed gofloor of the same version from itself, and a changed one
+  > can print any result. So do not run a floor built from a checkout on a repository you do not
+  > trust, unless you built it with a Go of the newest release that the repository's modules name:
+  > then there is no second build.
+
 - "The network", after "the CPU level.": "The one exception is the command that builds floor a
   second time: it gets `GOTOOLCHAIN`, `PWD` and an empty `GOROOT` alone, and finds floor through
   your `GOFLAGS` and `go.work` as `go tool` does."
@@ -489,14 +523,17 @@ was simulated by a Go of its release first on the `PATH` and `GOTOOLCHAIN=local`
 
 ## 12. Unverified
 
-Only a push to CI can show the first three; the last of them needs a repository of mixed releases.
+Run 52664230280 of `proofs`, at `2966ab7`, showed the start in place on macOS, and on Windows what
+`go tool -n` prints, the start as a child, its output and its exit code (Read). What is left:
 
-- **macOS:** the start in place; and whether the system lets a program start, and go on, while a
-  second Go command writes the same bytes over its file.
-- **Windows:** all of it: what `go tool -n` prints, the start as a child, its streams and exit code,
-  and an interrupt. What was built passes `go vet` for Windows and macOS, and no more.
+- **macOS:** whether the system lets a program start, and go on, while a second Go command writes
+  the same bytes over its file.
+- **Windows:** an interrupt in a console, and two floors that start together.
 - **A hosted runner:** the time of the second build, with and without a build cache, and setup-go's
-  own Go starting the first floor.
+  own Go starting the first floor. It needs a repository of mixed releases.
+- **The second floor's standard library** is that of the toolchain that the module names, which can
+  be an older patch and lack a fix that the first floor's has. Whether an advisory of such a patch
+  reaches floor's own code is not checked.
 - A toolchain downloaded from the public proxy. A download from a local one worked (Run, 3).
 - `go tool -n` of a later Go release. gofloor depends on what it prints, so each new release must
   pass proof 1 before gofloor supports it. If it fails, the affected modules are `error`, never a
