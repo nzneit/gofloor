@@ -2,7 +2,10 @@ package main
 
 import (
 	"context"
+	"debug/buildinfo"
+	"debug/elf"
 	"errors"
+	"os"
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
@@ -47,6 +50,46 @@ func TestReleases(t *testing.T) {
 	}
 }
 
+// shortFile gives a copy of ownFile that is shorter than its own headers say, and readFloor's words
+// for it. On Linux a copy that lost its end has no build record to read, so there the copy keeps its
+// length and its record, and its PT_GNU_STACK header, which nothing reads, names a part that ends one
+// byte after the file does. On the other systems the copy loses its last 100 bytes.
+func shortFile(t *testing.T) (file, cause string) {
+	t.Helper()
+	data, err := os.ReadFile(ownFile(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS == "linux" {
+		f, err := elf.Open(ownFile(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = f.Close() }()
+		i := slices.IndexFunc(f.Progs, func(p *elf.Prog) bool { return p.Type == elf.PT_GNU_STACK })
+		if i < 0 || f.Class != elf.ELFCLASS64 {
+			t.Fatalf("no PT_GNU_STACK program header of a 64-bit file in the test's own program, a file of %v", f.Class)
+		}
+		// The places of e_phoff, e_phentsize, p_offset and p_filesz in a 64-bit ELF file.
+		header := data[f.ByteOrder.Uint64(data[32:])+uint64(i)*uint64(f.ByteOrder.Uint16(data[54:])):]
+		f.ByteOrder.PutUint64(header[8:], uint64(len(data)))
+		f.ByteOrder.PutUint64(header[32:], 1)
+	} else {
+		data = data[:len(data)-100]
+	}
+	file = filepath.Join(t.TempDir(), "floor"+floortest.ExeSuffix())
+	if err := os.WriteFile(file, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := buildinfo.ReadFile(file); err != nil && runtime.GOOS == "linux" {
+		t.Fatalf("the short file has no build record to read, so it does not show that its length counts: %v", err)
+	}
+	if _, err = readFloor(file); err == nil {
+		t.Fatal("readFloor takes a file that is shorter than its own headers say")
+	}
+	return file, err.Error()
+}
+
 // TestRunAgain: what becomes of each answer of go tool -n, which is asked in the run's folder and
 // environment under the toolchain. The file that is this program is started with the run's arguments
 // and environment, once it is ready, and no other file is; a cause that asking again cannot change
@@ -55,6 +98,7 @@ func TestRunAgain(t *testing.T) {
 	exe, running := ownFile(t), runtime.Version()
 	notGo := filepath.Join(floortest.ModuleRoot(t), "go.mod")
 	own := ownRecord(t)
+	short, shortCause := shortFile(t)
 	other, elsewhere, replaced := *own, *own, *own
 	other.Main.Version, elsewhere.Path = "v9.9.9", "example.com/floor"
 	replaced.Main.Replace = &debug.Module{Path: "../gofloor"}
@@ -81,6 +125,7 @@ func TestRunAgain(t *testing.T) {
 		{"an older Go", own, "go1.99.0", []tools.Output{path(exe)}, 0, []string{exe + " was built by " + running}, false, 1},
 		{"no path", own, running, []tools.Output{path("DO NOT USE - no entry")}, 0, []string{asks, "  DO NOT USE - no entry"}, true, 20},
 		{"no Go program", own, running, []tools.Output{path(notGo)}, 0, []string{"could not read Go build info from " + notGo + ": unrecognized file format"}, true, 20},
+		{"a file cut short", own, running, []tools.Output{path(short)}, 0, []string{shortCause}, true, 20},
 		{"no start", own, running, []tools.Output{path(exe)}, 20, []string{"no start"}, true, 20},
 	} {
 		asked, starts, paused := 0, 0, time.Duration(0)
