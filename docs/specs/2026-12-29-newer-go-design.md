@@ -47,7 +47,7 @@ The size: you were told about 150 production and 240 test lines. The prototype o
 form has 315 production and about 270 test lines, comments included, and a fixture of 20; 58 of the
 production lines came with the check of section 2.3 for a file cut short. Proofs 5 and 6 are not
 among the tests. It passes gofloor's whole suite under go1.26.7 and go1.27.5 (Run, 11). As built,
-the design has 406 production and 874 test lines, and the same fixture.
+the design has 406 production and 888 test lines, and the same fixture.
 
 ## 1. The fault
 

@@ -72,7 +72,7 @@ func ToolchainsOnPath(tb testing.TB, toolchains ...string) string {
 	for _, tc := range toolchains {
 		var dir string
 		if tc == runtime.Version() {
-			dir = linkGo(tb, tc, filepath.Join(goEnv(tb, "GOROOT"), "bin", "go"+ExeSuffix()))
+			dir = linkGo(tb, tc, filepath.Join(ownGOROOT(tb), "bin", "go"+ExeSuffix()))
 		} else {
 			dir = linkToolchain(tb, tc, machineModCache(tb))
 		}
@@ -91,6 +91,20 @@ func toolchainFirst(tb testing.TB, modCache func(testing.TB) string) []string {
 		return nil
 	}
 	return []string{"PATH=" + linkToolchain(tb, tc, modCache(tb)) + string(os.PathListSeparator) + os.Getenv("PATH")}
+}
+
+// ownGOROOT returns the folder of the Go running the tests or, where that is a
+// link that names an absolute path, the folder it names. On a Windows runner,
+// actions/setup-go can make it, on C:, a junction to a folder on D:, and a go
+// command that is started by a link finds its GOROOT by filepath.EvalSymlinks,
+// which gives an error for a path through a junction.
+func ownGOROOT(tb testing.TB) string {
+	tb.Helper()
+	dir := goEnv(tb, "GOROOT")
+	if behind, err := os.Readlink(dir); err == nil && filepath.IsAbs(behind) {
+		return behind
+	}
+	return dir
 }
 
 // machineModCache returns the machine's module cache folder, absolute, as goEnv
