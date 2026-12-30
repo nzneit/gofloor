@@ -1,6 +1,7 @@
 package repo
 
 import (
+	goversion "go/version"
 	"slices"
 	"strconv"
 	"strings"
@@ -104,6 +105,18 @@ func LaterToolchain(a, b string) (string, bool) {
 		return b, true
 	}
 	return a, true
+}
+
+// OlderRelease reports whether built, the version of the Go that built a
+// program as runtime.Version gives it, is of an older Go release than
+// toolchain; a patch does not count. built counts up to its first space, tab or
+// hyphen, as the Go command reads it. A built that names no release is older
+// than any; an empty one is not.
+func OlderRelease(built, toolchain string) bool {
+	if i := strings.IndexAny(built, " \t-"); i >= 0 {
+		built = built[:i]
+	}
+	return built != "" && goversion.Compare(goversion.Lang(built), goversion.Lang(toolchain)) < 0
 }
 
 // version is a Go 1 toolchain version go1.<minor>.<patch>.

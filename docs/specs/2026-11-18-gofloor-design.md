@@ -65,7 +65,9 @@ windows/amd64, under go1.26.11 and go1.27.4, and its release, a minor whose numb
 waits for its evidence pack and the maintainer's approval (that design, section 8). On 2026-12-29
 the maintainer agreed texts for section 13 that rollproof's adoption called for, decided from
 rollproof's numbers that the row `crap` stays, and had `test` named as one more check whose answer
-can change while the code does not (end of section 2).
+can change while the code does not (end of section 2). The same day `check` was made to run again
+under a newer Go, as `docs/specs/2026-12-29-newer-go-design.md` designs it, amending this text at
+the places its section 8 lists (end of section 2).
 
 `gofloor` is a working name for the repository and the module. `floor` is the working name of the
 command. Until version 1 only the maintainer's own projects pin it, so a rename stays cheap.
@@ -482,6 +484,14 @@ depends on scheduling or the time, can fail on one run of the same code and pass
 rollproof's adoption measured on 2026-11-29
 (`docs/plans/2026-11-29-gofloor-adoption/measurements.md` in its repository, "The race").
 
+On 2026-12-29 the maintainer ruled on issue 14, a floor that an older Go built and that cannot read
+a module of a newer release: the full fix, in the next minor release, with an edit of the crap
+design where it needs one. gofloor compares the Go that built it with the toolchain of each module.
+For a module of a newer release it has the Go command build it again, and that build does the whole
+run of `check` (section 8, mechanic 7). The maintainer's word on the decisions stands in
+`docs/specs/2026-12-29-newer-go-design.md` (called the newer-go design here), which amends this text
+at the places its section 8 lists.
+
 A limit stated plainly: "loosening needs a written reason" makes a bypass visible, not
 impossible. An agent can always write a reason. Judging the reason stays with review.
 
@@ -605,7 +615,7 @@ gives its content.
 |---|---|
 | 0 | Pass. On a run outside CI this includes named gaps, which the output lists. On every run it includes a check that `floor.json` lets go `unverified` (section 6.4), which the output also lists. Output with no `Result:` line did not come from gofloor (see below). |
 | 1 | The code does not meet the floor. Output with no `Result:` line came from the Go command, or from a file that ran in its place, and not from gofloor (see below). |
-| 2 | The check itself could not run: a tool crashed, a toolchain or a tool could not be had (with no cache folder, `lint`, `deadexport` and `vulnerabilities` could not run), a module's dependencies could not be fetched (section 8, mechanic 2), a module's `go.mod` cannot be read, the settings are invalid, a check name or flag is unknown, a tool printed something gofloor cannot read, the vulnerability database answered with an error or with data gofloor cannot read (section 6.2), the OSV archive in use cannot be opened or fails the reading, a record in it cannot be read or holds a value gofloor does not know in an entry that concerns the module while no dependency fails, a module's `go` line is below 1.17 or missing (section 6.4), a module's `go` line or toolchain is of a Go release this version was not proven with (section 14, point 11), a module's `toolchain` line is older than its `go` line or reads `default` (section 8, mechanic 2), any `error` of `crap` (the crap design, section 5.6), any `error` of `deadexport` (the deadexport design, section 5.5), an entry of `crap.exempt` that is not accepted, on `check` and on `fix` (the crap design, section 5.4), or, in CI, a named gap. A failed refresh of the OSV archive is not one of these: the archive on disk stays in use, and with none it is a named gap (section 6.4). The author must not change code to fix this. A `go.mod` that cannot be read because its text is broken is the exception: what is wrong is in that file, and the output gives the place. When `floor.json` sets `compromised.allow_unverified` to `true`, two causes give `unverified` instead, on every run: gofloor has no archive and a refresh did not give it one, or a record that gofloor cannot read, or a value that it does not know, concerns the module (section 6.4). |
+| 2 | The check itself could not run: a tool crashed, a toolchain or a tool could not be had (with no cache folder, `lint`, `deadexport` and `vulnerabilities` could not run), a module's dependencies could not be fetched (section 8, mechanic 2), a module's `go.mod` cannot be read, the settings are invalid, a check name or flag is unknown, a tool printed something gofloor cannot read, the vulnerability database answered with an error or with data gofloor cannot read (section 6.2), the OSV archive in use cannot be opened or fails the reading, a record in it cannot be read or holds a value gofloor does not know in an entry that concerns the module while no dependency fails, a module's `go` line is below 1.17 or missing (section 6.4), a module's `go` line or toolchain is of a Go release this version was not proven with (section 14, point 11), a module's `toolchain` line is older than its `go` line or reads `default` (section 8, mechanic 2), a module is of a newer Go release than the Go that built gofloor, and gofloor could not run itself again under that release (section 8, mechanic 7), any `error` of `crap` (the crap design, section 5.6), any `error` of `deadexport` (the deadexport design, section 5.5), an entry of `crap.exempt` that is not accepted, on `check` and on `fix` (the crap design, section 5.4), or, in CI, a named gap. A failed refresh of the OSV archive is not one of these: the archive on disk stays in use, and with none it is a named gap (section 6.4). The author must not change code to fix this. A `go.mod` that cannot be read because its text is broken is the exception: what is wrong is in that file, and the output gives the place. When `floor.json` sets `compromised.allow_unverified` to `true`, two causes give `unverified` instead, on every run: gofloor has no archive and a refresh did not give it one, or a record that gofloor cannot read, or a value that it does not know, concerns the module (section 6.4). |
 
 When outcomes differ within one run, the code is 1 if any check failed on the code; otherwise 2 if
 any check could not run, or if, in CI, any check is a named gap; otherwise 0. A named gap outside CI
@@ -1639,14 +1649,16 @@ Rules:
     that of `crap` among them, each folder of `crap.exempt` that the listing prints, every module
     path, skipped folder and finding path that the report writes itself, a skipped
     folder's reason, the text of a `go.mod` that cannot be read, the errors that stop a run, the
-    `Reproduce:` line, a toolchain's refusal, the shuffle seed's error, the fetch's own error, the
+    `Reproduce:` line, a toolchain's refusal, the cause and the remedy of a gofloor that could not
+    run itself again (section 8, mechanic 7), the shuffle seed's error, the fetch's own error, the
     comment of a suppression finding and the name it gives, the paths of a call site and of a
     require line, the lines of `init`, a pinned tool's folder, the errors of the lint configuration
     and of the count of suppressions, the name of each suppression in the count, and the system's
     error when a fix cannot examine or read a file. A path that `init` prints and the system's error
     of a file that `init` cannot write are escaped where they are built. Three forms differ: in the
-    lines that `go mod edit -json` printed, in the fetch's own error, in the lines of a pinned
-    tool's run that `lint` and `vulnerabilities` print when the run could not run, be read or reach
+    lines that `go mod edit -json` printed, in the fetch's own error, in the cause of a gofloor that
+    could not run itself again, in the lines of a pinned tool's run that `lint` and
+    `vulnerabilities` print when the run could not run, be read or reach
     the vulnerability database, in the error of a call that was to run a pinned tool and could not
     be had, and in the warnings that `fix` prints of the calls of `lint`'s fix, each tab at the
     start of a line, after the two spaces that indent it, is printed as two spaces before the line
@@ -1749,7 +1761,9 @@ Mechanics:
    starts gofloor, with its own message and exit code 1 (sections 4.4 and 16). A file on the `PATH`
    named after that toolchain runs instead of gofloor, and its exit code is the run's (section 4.4).
    A root module that names an older toolchain is probed like any other. The header prints the root
-   module's toolchain, and a nested module that names another prints it in its own heading.
+   module's toolchain, and a nested module that names another prints it in its own heading. When the
+   modules name more than one release, the header of `check` ends with the Go that read the code, as
+   in `read by go1.27.5` (mechanic 7).
 
    Before the first check, when a check of the run needs a module's dependencies, gofloor fetches
    them with `go mod download`, reading a copy of `go.mod` and `go.sum` in a temporary folder so
@@ -1767,11 +1781,21 @@ Mechanics:
 5. **Checks run one after another** in 0.1.
 6. **Deliberately absent:** plug-ins, checks defined by the adopter, and merging of
    configurations.
+7. **gofloor reads a module's code with a Go that is not of an older release than the module's
+   toolchain.** It parses files itself, with the parser of the Go that built it. When a module's
+   toolchain is of a newer release, `check` has the Go command build gofloor again under the newest
+   such toolchain that can be had, by `go tool -n`, in the folder and with the environment it was
+   started with, but for `GOTOOLCHAIN`, `GOROOT` and `PWD`. It starts that file in its own place (on
+   Windows, as its child) when the file's build record says that it is the same gofloor, built by a
+   Go of that release or later, and the file is as long as its own headers say. Where that cannot be
+   done, each check of such a module is `error`, with the cause and the remedy under the first, as
+   when its toolchain cannot be had. `fix` needs none of this (the newer-go design).
 
-Every Go command gofloor runs gets `GOTOOLCHAIN`, `GOWORK=off`, `GOFLAGS=-buildvcs=false`,
-`GOEXPERIMENT=,`, `GOFIPS140=off` and `PWD`, set to the folder it runs in, in place of the
-environment's values, so that the Go command names the module's folder as gofloor does, a link's
-spelling included; analysis also gets
+Every Go command gofloor runs, but the one that builds gofloor again (mechanic 7), which gets
+`GOTOOLCHAIN`, an empty `GOROOT` and `PWD` alone, gets `GOTOOLCHAIN`, `GOWORK=off`,
+`GOFLAGS=-buildvcs=false`, `GOEXPERIMENT=,`, `GOFIPS140=off` and `PWD`, set to the folder it runs
+in, in place of the environment's values, so that the Go command names the module's folder as
+gofloor does, a link's spelling included; analysis also gets
 `GOOS=linux`, `GOARCH=amd64`, `GOAMD64=v1` and `CGO_ENABLED=0`, and the test run, both its runs and
 its C compiler probe, the host's `GOOS` and `GOARCH`, `GOAMD64=v1`, `GOARM64=v8.0` and its own
 `CGO_ENABLED`, and the measuring run of `crap` the host's `GOOS` and `GOARCH`, `GOAMD64=v1`,
@@ -1784,12 +1808,12 @@ set to the module's folder, `GOPACKAGESDRIVER=off` and no `GOVERSION`; golangci-
 `GOLANGCI_LINT_CACHE`, a folder beside the tool's file, and neither `GOLANGCI_DIFF_PROCESSOR_PATCH`
 nor `GOLANGCI_LINT_CACHEPROG`. Every other variable of the environment passes through unchanged; of
 the machine's settings, those that gofloor relies on are the ones for fetching: the proxy, the
-checksum database and the private-module settings. So a workspace file (`go.work`) is not used and
-each module is checked alone, the author's `GOFLAGS` is ignored whole, and code that builds only
-with an experiment set does not pass `build`. A machine's `GOAMD64` or `GOARM64` is ignored too, so
-a test file behind `amd64.v2` or higher, or `arm64.v8.1` or higher, never runs; on other
-architectures their own level variables, such as `GORISCV64`, pass through, and those hosts are
-expected to work, not verified (section 9.4).
+checksum database and the private-module settings. So, the second build of gofloor apart, a
+workspace file (`go.work`) is not used and each module is checked alone, the author's `GOFLAGS` is
+ignored whole, and code that builds only with an experiment set does not pass `build`. A machine's
+`GOAMD64` or `GOARM64` is ignored too, so a test file behind `amd64.v2` or higher, or `arm64.v8.1`
+or higher, never runs; on other architectures their own level variables, such as `GORISCV64`, pass
+through, and those hosts are expected to work, not verified (section 9.4).
 
 Where gofloor writes: into the repository only through `fix`, through `init`, the starting files at
 the module's folder and the git root, each only when no file and no link is at its path, and
@@ -1945,17 +1969,17 @@ the `toolchain` line of a copy of each fixture, unless it equals the fixture's `
 `go mod tidy` removes. It is the newest toolchain of the job's Go release when the gofloor version
 is prepared, and the evidence pack names it. Each fixture's `go` line names the older supported
 release, so that both jobs judge it supported (section 14, point 11); a fixture that proves a
-refusal of section 14, point 11 or of section 8, mechanic 2 keeps its own lines. Two more fixtures
-are the exception: `testdata/fixtures/deadexport-generic-methods` and
-`testdata/fixtures/deadexport-generic-method-bodies`, with methods that have type parameters, name
-`go 1.27.0`, which such a method needs, and every job holds them, those of the 1.26 release
-included, under the 1.27 toolchain of the matrix, go1.27.4 today, which their tests name (the
-deadexport design, section 7.3). On a public repository these runners are free. Each job builds the
-two tools under its own toolchain, because both name `go 1.26.0` (section 8, mechanic 2), and also
-builds the analysis program of `deadexport`, which names it too (the deadexport design, section
-6.1). gofloor must also pass its own `check` under
-`strict`: its `go.mod` names `toolchain go1.27.5`, and its repository carries the `floor.json` of
-profile `strict`.
+refusal of section 14, point 11 or of section 8, mechanic 2 keeps its own lines. Three more fixtures
+are the exception: `testdata/fixtures/deadexport-generic-methods`,
+`testdata/fixtures/deadexport-generic-method-bodies` and `testdata/fixtures/crap-generic-method`,
+with methods that have type parameters, name `go 1.27.0`, which such a method needs, and every job
+holds them, those of the 1.26 release included, under the 1.27 toolchain of the matrix, go1.27.4
+today, which their tests name (the deadexport design, section 7.3; the crap design, section 7.3). On
+a public repository these runners are free. Each job builds the two tools under its own toolchain,
+because both name `go 1.26.0` (section 8, mechanic 2), and also builds the analysis program of
+`deadexport`, which names it too (the deadexport design, section 6.1). gofloor must also pass its
+own `check` under `strict`: its `go.mod` names `toolchain go1.27.5`, and its repository carries the
+`floor.json` of profile `strict`.
 
 gofloor's own workflows are `floor.yml`, `live.yml` and `proofs.yml`, and its Dependabot
 configuration is `.github/dependabot.yml`. `floor.yml` is the workflow that `init --profile strict`
@@ -1966,17 +1990,17 @@ request, on a push to the default branch and on a manual dispatch, with permissi
 repository only, and each has a concurrency group that cancels an earlier run of the same pull
 request. `live.yml` holds the job `live`, which runs the two tests against the live sources (section
 9.3), with a timeout of 10 minutes. `proofs.yml` holds one job, `proofs`, run once for each of the
-three systems and each of the two releases, which are the six above, with a timeout of 20 minutes.
-The job `proofs` sets `GOTOOLCHAIN` to the toolchain of its matrix in the job's environment (section
-8, mechanic 2), so that the run of the older release is under that release and not under the one
-gofloor's `go.mod` names. Its steps fail on a file that `gofmt -l` prints, on `go vet`, and on a
-failing test, and its last step compares the tests that skipped, one name to a line in byte order,
-with `.github/skips/Linux.txt`, `.github/skips/macOS.txt` or `.github/skips/Windows.txt`, the file
-of the runner's own system: a skip that its file does not hold fails the job, and so does a line of
-the file that no test skipped. The crap design's section 7.4 has each proof that holds on some jobs
-only skip on the others and join that system's file; the build instead wrote each proof of the row
-`crap` to assert the outcome of the host it runs on, so none skips and these files gain no name for
-it.
+three systems and each of the two releases, which are the six above, with a timeout of 30 minutes,
+of which the tests of one package may take 20. The job `proofs` sets `GOTOOLCHAIN` to the toolchain
+of its matrix in the job's environment (section 8, mechanic 2), so that the run of the older release
+is under that release and not under the one gofloor's `go.mod` names. Its steps fail on a file that
+`gofmt -l` prints, on `go vet`, and on a failing test, and its last step compares the tests that
+skipped, one name to a line in byte order, with `.github/skips/Linux.txt`, `.github/skips/macOS.txt`
+or `.github/skips/Windows.txt`, the file of the runner's own system: a skip that its file does not
+hold fails the job, and so does a line of the file that no test skipped. The crap design's section
+7.4 has each proof that holds on some jobs only skip on the others and join that system's file; the
+build instead wrote each proof of the row `crap` to assert the outcome of the host it runs on, so
+none skips and these files gain no name for it.
 
 "Supported" means these jobs pass on that system. Anything else is written as "expected to work,
 not verified": at the start, processor architectures other than the one each runner offers, and
@@ -2191,7 +2215,10 @@ Two limits:
    function whose path depends on map order, scheduling, the time or randomness can run a
    different number of statements on each run (the crap design, section 4.6 and trial 24).
    `test` is another: a test with a data race, or one whose result depends on scheduling or the
-   time, can fail on one run of the same code and pass on another (section 5, rule 11).
+   time, can fail on one run of the same code and pass on another (section 5, rule 11). So can
+   `lint`, and the counts of `crap` can differ, on a file that only a newer Go release than its
+   module's toolchain compiles: gofloor reads it with the parser of the Go that built it, which can
+   differ between two machines (section 8, mechanic 7).
 5. **No backports.** Only the newest release gets fixes. Old versions keep working, and an
    adopter may skip versions.
 6. **Go:** the two most recent releases that every pinned tool passes the proofs with. Support
@@ -2221,11 +2248,12 @@ way, which is a condition for version 1.
 **Network.** Three uses and no others:
 
 1. Modules and Go toolchains, fetched by the Go command with the machine's own settings (proxy,
-   checksum database, private-module settings), on a first run, on an upgrade, and when a
-   module names a toolchain that the tools are not built for yet. The first run also builds the
-   analysis program of `deadexport`, so it fetches golang.org/x/tools, golang.org/x/mod and
-   golang.org/x/sync, which the program builds with (the deadexport design, sections 6.1 and 8).
-   The dates of fixed versions
+   checksum database, private-module settings), on a first run, on an upgrade, and when a module
+   names a toolchain that the tools are not built for yet. The second build of gofloor (section 8,
+   mechanic 7) asks for nothing more: its toolchain is a module's own, and its source is what the
+   first build used. The first run also builds the analysis program of `deadexport`, so it fetches
+   golang.org/x/tools, golang.org/x/mod and golang.org/x/sync, which the program builds with (the
+   deadexport design, sections 6.1 and 8). The dates of fixed versions
    (section 6.2) are read the same way. With the default settings, a lookup that the proxy
    cannot answer goes to the module's own origin. The Go command checks every toolchain
    download against the checksum database. `GONOSUMDB` did not exempt a toolchain, so

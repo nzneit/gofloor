@@ -134,7 +134,7 @@ func TestTheFirstExampleOfTheSpec(t *testing.T) {
 		{Note: "host linux/amd64, seed 1846304985172261937; tests behind tags cluster, e2e compiled, not run"},
 	}, []time.Duration{1 * s, 3 * s, 32 * s, 51 * s, 60 * s, 304 * s})
 	var b strings.Builder
-	code := Write(&b, Input{Header: Header{"v0.1.0", "standard", "go1.27.3"}, Run: run, Ledger: ledger.Embedded(), Suppressions: map[string]int{}})
+	code := Write(&b, Input{Header: Header{Version: "v0.1.0", Profile: "standard", Toolchain: "go1.27.3"}, Run: run, Ledger: ledger.Embedded(), Suppressions: map[string]int{}})
 	if want := golden(t, "example1.txt"); code != 1 || b.String() != want {
 		t.Fatalf("code %d, output:\n%s\nwant:\n%s", code, b.String(), want)
 	}
@@ -154,7 +154,7 @@ func TestTheSecondExampleOfTheSpec(t *testing.T) {
 		},
 	}, []time.Duration{1 * s, 3 * s, 18 * s, 26 * s, 34 * s, 92 * s})
 	var b strings.Builder
-	code := Write(&b, Input{Header: Header{"v0.1.0", "standard", "go1.27.3"}, Run: run, Ledger: ledger.Embedded(), Suppressions: map[string]int{}})
+	code := Write(&b, Input{Header: Header{Version: "v0.1.0", Profile: "standard", Toolchain: "go1.27.3"}, Run: run, Ledger: ledger.Embedded(), Suppressions: map[string]int{}})
 	if want := golden(t, "example2.txt"); code != 0 || b.String() != want {
 		t.Fatalf("code %d, output:\n%s\nwant:\n%s", code, b.String(), want)
 	}
@@ -188,7 +188,7 @@ func TestTwoModules(t *testing.T) {
 	}}
 	var b strings.Builder
 	code := Write(&b, Input{
-		Header: Header{"v0.0.0-test", "standard", "go1.27.3"}, Run: run, Dir: root, Ledger: ledger.Embedded(),
+		Header: Header{Version: "v0.0.0-test", Profile: "standard", Toolchain: "go1.27.3"}, Run: run, Dir: root, Ledger: ledger.Embedded(),
 		Skipped: []repo.Skip{
 			{Path: "_old", Module: false, Why: "the folder's name begins with an underscore"},
 			{Path: "testdata/inner", Module: true, Why: "it is inside testdata, which is not searched"},
@@ -575,7 +575,7 @@ func TestTheThirdExampleOfTheSpec(t *testing.T) {
 		Text: textOf(t, want, "compromised"), HeldUp: true,
 	})
 	var b strings.Builder
-	code := Write(&b, Input{Header: Header{"v0.1.0", "standard", "go1.27.3"}, Run: run, CI: true, Ledger: ledger.Embedded(), Suppressions: map[string]int{}})
+	code := Write(&b, Input{Header: Header{Version: "v0.1.0", Profile: "standard", Toolchain: "go1.27.3"}, Run: run, CI: true, Ledger: ledger.Embedded(), Suppressions: map[string]int{}})
 	if code != 2 || b.String() != want {
 		t.Fatalf("code %d, output:\n%s\nwant:\n%s", code, b.String(), want)
 	}
@@ -591,7 +591,7 @@ func TestTheSettingOnRun(t *testing.T) {
 	})
 	for _, ci := range []bool{false, true} {
 		var b strings.Builder
-		code := Write(&b, Input{Header: Header{"v0.1.0", "standard", "go1.27.3"}, Run: run, CI: ci, Ledger: ledger.Embedded(), Suppressions: map[string]int{}})
+		code := Write(&b, Input{Header: Header{Version: "v0.1.0", Profile: "standard", Toolchain: "go1.27.3"}, Run: run, CI: ci, Ledger: ledger.Embedded(), Suppressions: map[string]int{}})
 		if code != 0 || b.String() != want {
 			t.Fatalf("CI %v: code %d, output:\n%s\nwant:\n%s", ci, code, b.String(), want)
 		}
@@ -842,7 +842,7 @@ func TestEveryLineIsEscapedAsItIsWritten(t *testing.T) {
 	}}
 	var b strings.Builder
 	Write(&b, Input{
-		Header: Header{hostile, hostile, hostile}, Run: run, Dir: root, Ledger: ledger.Embedded(),
+		Header: Header{Version: hostile, Profile: hostile, Toolchain: hostile, ReadBy: hostile}, Run: run, Dir: root, Ledger: ledger.Embedded(),
 		Suppressions: map[string]int{hostile: 1},
 	})
 	out := b.String()
@@ -856,7 +856,7 @@ func TestEveryLineIsEscapedAsItIsWritten(t *testing.T) {
 	if results != 1 {
 		t.Errorf("%d lines begin with Result:, want 1; output:\n%q", results, out)
 	}
-	if want := "floor " + hostileEscaped + " · profile " + hostileEscaped + " · " + hostileEscaped + " · target linux/amd64\n"; !strings.HasPrefix(out, want) {
+	if want := "floor " + hostileEscaped + " · profile " + hostileEscaped + " · " + hostileEscaped + " · target linux/amd64 · read by " + hostileEscaped + "\n"; !strings.HasPrefix(out, want) {
 		t.Errorf("output does not begin with %q:\n%q", want, out)
 	}
 	for _, want := range []string{
@@ -924,7 +924,7 @@ func TestWriteFix(t *testing.T) {
 	},
 		[]time.Duration{4 * s, 6 * s})
 	var b strings.Builder
-	code := WriteFix(&b, Input{Header: Header{"v0.1.0", "standard", "go1.27.3"}, Run: run, Ledger: ledger.Embedded()})
+	code := WriteFix(&b, Input{Header: Header{Version: "v0.1.0", Profile: "standard", Toolchain: "go1.27.3"}, Run: run, Ledger: ledger.Embedded()})
 	want := "floor v0.1.0 · profile standard · go1.27.3 · target linux/amd64\n\n" +
 		"tidy              ok      0.4 s   changed go.mod\n" +
 		"lint              ok      0.6 s   formatted 1 file\n\n" +

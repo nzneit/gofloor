@@ -158,6 +158,19 @@ func TestToolchainOnPath(t *testing.T) {
 	}
 }
 
+// TestToolchainsOnPath: the entry's first folder holds the running Go under its toolchain's name,
+// and it runs, though the machine's module cache need not hold it.
+func TestToolchainsOnPath(t *testing.T) {
+	tc := runtime.Version()
+	first, _, _ := strings.Cut(strings.TrimPrefix(ToolchainsOnPath(t, tc), "PATH="), string(os.PathListSeparator))
+	cmd := exec.CommandContext(t.Context(), filepath.Join(first, tc+ExeSuffix()), "version")
+	cmd.Env = Env(t, "GOTOOLCHAIN=local")
+	out, err := cmd.CombinedOutput()
+	if want := "go version " + tc + " " + runtime.GOOS + "/" + runtime.GOARCH + "\n"; err != nil || string(out) != want {
+		t.Fatalf("%v, output %q, want %q", err, out, want)
+	}
+}
+
 func TestFixtureWritesTheToolchainLine(t *testing.T) {
 	read := func(dir, name string) string {
 		b, err := os.ReadFile(filepath.Join(dir, name))

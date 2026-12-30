@@ -26,7 +26,9 @@ at the end of the line the finding names. A finding of `deadexport` is silenced 
 `//nolint:deadexport // <reason>` at the end of the line it names, for a function that only a build
 this floor does not make calls.
 
-`deadexport` is not in a release yet: `v0.2.0`, which the next section pins, runs the other seven.
+`deadexport` is not in a release yet, and neither is the second build of floor that "The output and
+the exit codes" describes: `v0.2.0`, which the next section pins, runs the other seven checks and
+never builds itself again.
 
 ## How to start
 
@@ -84,6 +86,14 @@ In CI a named gap gives exit code 2; outside CI it gives 0. A run is in CI when 
 variable `CI` is `true`; a CI system which does not set `CI` must set it for the check. Output with
 no `Result:` line did not come from gofloor: report it and do not change code.
 
+When a module names a newer Go release than the Go that built floor, as a nested module can, floor
+has the Go command build it a second time under that module's toolchain, and that floor does the
+run. In a repository whose modules name more than one release, the first line ends with the Go that
+read the code, such as `read by go1.27.5`. When floor cannot be built again, every check of that
+module is `error` and says why. The Go that built floor is the one that `go tool` uses in your root
+module. To spare the second build, run `go tool floor check` with a Go of the newest release that
+your modules name: each module is still checked under its own toolchain.
+
 ## CI
 
 `init` writes one job named `floor`. Making it a required check before a merge is a setting of the
@@ -112,6 +122,8 @@ local.
 gofloor sets `GOTOOLCHAIN`, `GOWORK`, `GOFLAGS`, `GOEXPERIMENT`, `GOFIPS140` and `PWD`, the folder
 the command runs in, for every Go command and, for analysis, `GOOS`, `GOARCH`, `GOAMD64` and
 `CGO_ENABLED`; for the test run, the host's `GOOS` and `GOARCH`, `CGO_ENABLED` and the CPU level.
+The one exception is the command that builds floor a second time: it gets `GOTOOLCHAIN`, `PWD` and
+an empty `GOROOT` alone, and finds floor through your `GOFLAGS` and `go.work` as `go tool` does.
 Every other variable passes through, and of your machine's settings it relies on those for fetching.
 Each module is checked alone, without your `go.work`.
 

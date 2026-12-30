@@ -93,3 +93,32 @@ func TestToolchainOfAndLaterToolchain(t *testing.T) {
 		t.Error("LaterToolchain accepted default as the first toolchain")
 	}
 }
+
+// TestOlderRelease: patches do not count; a suffix after a space, a tab or a hyphen is no part of
+// the version; an empty version compares nothing; and one that names no release is older than any.
+func TestOlderRelease(t *testing.T) {
+	for _, tt := range []struct {
+		built, toolchain string
+		want             bool
+	}{
+		{"go1.26.7", "go1.27.5", true},
+		{"go1.26.7", "go1.27.0", true},
+		{"go1.27.3", "go1.27.5", false},
+		{"go1.27.5", "go1.26.0", false},
+		{"go1.27rc1", "go1.27.0", false},
+		{"go1.26rc2", "go1.27.0", true},
+		{"go1.26.7-X:nodwarf5", "go1.27.5", true},
+		{"go1.27.5-X:nodwarf5", "go1.27.5", false},
+		{"go1.27.5 (Red Hat 1.27.5-1.el10)", "go1.27.5", false},
+		{"go1.27.5\tX:nodwarf5", "go1.27.5", false},
+		{"go1.28-devel_abc Mon Jan 2 2026", "go1.27.5", false},
+		{"go1.27.5+vendor", "go1.27.5", true},
+		{"unknown", "go1.26.0", true},
+		{"", "go1.27.5", false},
+		{"go1.26.7", "", false},
+	} {
+		if got := OlderRelease(tt.built, tt.toolchain); got != tt.want {
+			t.Errorf("OlderRelease(%q, %q) = %v, want %v", tt.built, tt.toolchain, got, tt.want)
+		}
+	}
+}

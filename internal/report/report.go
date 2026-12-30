@@ -24,11 +24,14 @@ import (
 	"github.com/nzneit/gofloor/internal/scaffold"
 )
 
-// Header is the first line's parts: gofloor's version, the profile and the
-// root module's toolchain. An empty Profile or Toolchain is left out of the
-// line.
+// Header is the first line's parts: gofloor's version, the profile, the root
+// module's toolchain and ReadBy. An empty Profile or Toolchain is left out of
+// the line.
 type Header struct {
 	Version, Profile, Toolchain string
+	// ReadBy is the Go whose parser read the modules' files, the last part of
+	// the first line. Empty: the part is left out.
+	ReadBy string
 }
 
 // Input is one report: the results, the skipped folders, whether the run is in
@@ -249,7 +252,11 @@ func headerLine(h Header) string {
 	if h.Toolchain != "" {
 		line += " · " + h.Toolchain
 	}
-	return line + " · target " + repo.Target.String()
+	line += " · target " + repo.Target.String()
+	if h.ReadBy != "" {
+		line += " · read by " + h.ReadBy
+	}
+	return line
 }
 
 // summaryLine is one check's line of the summary: its name, its outcome, its

@@ -7,6 +7,7 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -37,8 +38,12 @@ import (
 // vulnDB and dates: the vulnerability database's address and the lookup of a
 // module version's date, neither empty nor nil, since vulnerabilities
 // uses both with no check; main gives checks.GoVulnDB and checks.GoListDate,
-// the tests a local database and fixed dates. These are the test seams; no
-// setting (K5).
+// the tests a local database and fixed dates; builtBy: the Go that built this
+// program, as runtime.Version gives it, empty in a test that wants no
+// comparison; and, for runAgain, self: what the build recorded of this
+// program, nil when it recorded nothing; start: the start of the second floor,
+// startFloor or a test's fake; and sleep: the pause between two tries,
+// time.Sleep or a test's fake. These are the test seams; no setting (K5).
 type invocation struct {
 	args        []string
 	dir         string
@@ -54,6 +59,10 @@ type invocation struct {
 	toolsDir    string
 	vulnDB      string
 	dates       checks.DateLookup
+	builtBy     string
+	self        *debug.BuildInfo
+	start       func(file string, args, env []string) (int, error)
+	sleep       func(time.Duration)
 }
 
 // archiveSource is the osv.Source of inv's run: the folder osv in gofloor's
@@ -84,7 +93,10 @@ func archiveSource(inv invocation) osv.Source {
 // repository files there, each only when no file and no link is at its path (8,
 // "Where gofloor writes"); and, through the Go commands and the tools it runs,
 // Go's own caches and Go's telemetry counters under the user's configuration
-// folder. Its commands are check, fix and init.
+// folder. Its commands are check, fix and init. On check, once the settings are
+// accepted, a module of a newer release than inv.builtBy makes it build this
+// program again and start it; that one then does the whole run and gives the
+// exit code. fix never does.
 func run(ctx context.Context, inv invocation) int {
 	cmd, code, done := readCommandLine(inv)
 	if done {
@@ -127,7 +139,23 @@ func run(ctx context.Context, inv invocation) int {
 	if cmd.name == "fix" {
 		return runFix(ctx, inv, header, r, policy)
 	}
-	return runCheck(ctx, inv, header, r, policy, cmd.selected)
+	// gofloor reads the modules' files with the parser of the Go that built
+	// it, so a module of a newer release needs this program built again. fix
+	// uses no more of what that parser reads than a file's package clause, so
+	// it is done by here.
+	newer, several := releases(r, inv.builtBy, inv.ledger.SupportedGoReleases)
+	none := map[string]runner.NoSecondFloor{}
+	for _, toolchain := range newer {
+		code, why := runAgain(ctx, inv, toolchain)
+		if why == nil {
+			return code
+		}
+		none[toolchain] = *why
+	}
+	if several {
+		header.ReadBy = inv.builtBy
+	}
+	return runCheck(ctx, inv, header, r, policy, cmd.selected, none)
 }
 
 // command is what the command line asks for: name is "check", "fix" or "init";
@@ -277,8 +305,9 @@ func runFix(ctx context.Context, inv invocation, header report.Header, r *repo.R
 // be read stopping the run with exit code 2, and the listing passed to report.
 // The Shared its checks get holds repo.InternalImports(r), read after the
 // count of suppressions, and the root module's path, empty when its go.mod
-// cannot be read (V10, V26).
-func runCheck(ctx context.Context, inv invocation, header report.Header, r *repo.Repo, policy settings.Policy, selected []checks.Check) int {
+// cannot be read (V10, V26). none says, by toolchain, why no second floor runs
+// in this one's place; it is empty when no module needs one.
+func runCheck(ctx context.Context, inv invocation, header report.Header, r *repo.Repo, policy settings.Policy, selected []checks.Check, none map[string]runner.NoSecondFloor) int {
 	// The exempt units are counted before the suppressions, from the files
 	// alone and whatever checks are named, so that the listing is on every
 	// run; a count that left a file out would be wrong, so an error stops the
@@ -312,10 +341,12 @@ func runCheck(ctx context.Context, inv invocation, header report.Header, r *repo
 	s.Imported = repo.InternalImports(r)
 	s.RootModule = repo.ModulePath(r.Modules[0])
 	results := runner.Run(ctx, runner.Input{
-		Repo:      r,
-		Checks:    selected,
-		Shared:    s,
-		Supported: inv.ledger.SupportedGoReleases,
+		Repo:          r,
+		Checks:        selected,
+		Shared:        s,
+		Supported:     inv.ledger.SupportedGoReleases,
+		BuiltBy:       inv.builtBy,
+		NoSecondFloor: none,
 	})
 	return report.Write(inv.stdout, report.Input{
 		Header:       header,

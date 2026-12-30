@@ -389,3 +389,49 @@ func TestFetchWithTheGoCommand(t *testing.T) {
 		t.Fatalf("Fetch of a module that cannot be had: %v", err)
 	}
 }
+
+// TestToolFile: go tool -n runs in g.Dir with g's own environment but for the three variables it
+// sets, and its one line is the file, a space in it kept.
+func TestToolFile(t *testing.T) {
+	const pkg = "example.com/tools/cmd/floor"
+	dir, file := t.TempDir(), filepath.Join(t.TempDir(), "a b", "floor")
+	var calls []call
+	g := Go{
+		Dir: dir, Toolchain: "go1.27.5",
+		Env: []string{"PATH=/bin", "GOTOOLCHAIN=local", "GOROOT=/old", "PWD=/elsewhere", "GOFLAGS=-modfile=tools.mod", "GOWORK=/w/go.work", "GOEXPERIMENT=nodwarf5"},
+		Exec: fake(&calls, func([]string) Output {
+			return Output{Stdout: file + "\n", Stderr: "go: downloading go1.27.5 (linux/amd64)\n"}
+		}),
+	}
+	if got, err := g.ToolFile(t.Context(), pkg); got != file || err != nil {
+		t.Fatalf("ToolFile = %q, %v", got, err)
+	}
+	want := []string{"PATH=/bin", "GOFLAGS=-modfile=tools.mod", "GOWORK=/w/go.work", "GOEXPERIMENT=nodwarf5", "GOTOOLCHAIN=go1.27.5", "GOROOT=", "PWD=" + dir}
+	if len(calls) != 1 || calls[0].dir != dir || !slices.Equal(calls[0].argv, []string{"go", "tool", "-n", pkg}) || !slices.Equal(calls[0].env, want) {
+		t.Fatalf("calls %+v", calls)
+	}
+}
+
+// TestToolFileFails: the error says that there is no file and holds what the Go command printed;
+// it is a NoPathError only when the command exits with 0, the one case where asking again can help.
+func TestToolFileFails(t *testing.T) {
+	const first = "go tool -n p gave no file under go1.27.5"
+	abs := filepath.Join(t.TempDir(), "a b", "floor")
+	for _, tt := range []struct {
+		out    Output
+		want   string
+		noPath bool
+	}{
+		{Output{Stderr: "go: no such tool \"p\"\n", Code: 2}, first + "\n  go: no such tool \"p\"", false},
+		{Output{Stdout: "DO NOT USE - no entry\n"}, first + "\n  DO NOT USE - no entry", true},
+		{Output{}, first, true},
+		{Output{Code: -1, Err: errors.New("no go here")}, first + "\n  no go here", false},
+		{Output{Stdout: abs + "\n", Code: 1}, first + "\n  " + abs, false},
+	} {
+		g := Go{Dir: "/m", Toolchain: "go1.27.5", Exec: fake(new([]call), func([]string) Output { return tt.out })}
+		file, err := g.ToolFile(t.Context(), "p")
+		if _, noPath := errors.AsType[NoPathError](err); file != "" || err == nil || err.Error() != tt.want || noPath != tt.noPath {
+			t.Errorf("%+v: %q, %v, a NoPathError: %v", tt.out, file, err, noPath)
+		}
+	}
+}

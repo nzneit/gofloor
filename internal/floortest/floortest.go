@@ -8,8 +8,9 @@
 // their one build for the test process (Tools, RunTests), a local Go
 // vulnerability database (VulnDB), the listing of a folder's paths and files
 // (Tree), the go lines of a hand-written go.mod (GoLines), the PATH entry that
-// puts the toolchain under test first (ToolchainOnPath), the file:// address of
-// a folder (FileURL), and the suffix of an executable's name on this host
+// puts the toolchain under test first (ToolchainOnPath), the one that puts a
+// link to each of some toolchains first (ToolchainsOnPath), the file:// address
+// of a folder (FileURL), and the suffix of an executable's name on this host
 // (ExeSuffix). Only tests import it.
 package floortest
 

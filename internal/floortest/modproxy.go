@@ -61,6 +61,26 @@ func ToolchainOnPath(tb testing.TB) []string {
 	return toolchainFirst(tb, machineModCache)
 }
 
+// ToolchainsOnPath returns the NAME=value entry that puts a link to each of
+// toolchains first on PATH, so that a Go command of any version finds it. A
+// proofs job's own Go is not in its module cache. Skips tb, saying why, where
+// one is neither the Go running the tests nor in the machine's module cache, or
+// a link is refused.
+func ToolchainsOnPath(tb testing.TB, toolchains ...string) string {
+	tb.Helper()
+	path := os.Getenv("PATH")
+	for _, tc := range toolchains {
+		var dir string
+		if tc == runtime.Version() {
+			dir = linkGo(tb, tc, filepath.Join(ownGOROOT(tb), "bin", "go"+ExeSuffix()))
+		} else {
+			dir = linkToolchain(tb, tc, machineModCache(tb))
+		}
+		path = dir + string(os.PathListSeparator) + path
+	}
+	return "PATH=" + path
+}
+
 // toolchainFirst returns, when the toolchain under test is not the running Go,
 // the PATH entry that begins with a link to it, made by linkToolchain from the
 // module cache that modCache gives; else nil, and modCache is not called.
@@ -73,13 +93,34 @@ func toolchainFirst(tb testing.TB, modCache func(testing.TB) string) []string {
 	return []string{"PATH=" + linkToolchain(tb, tc, modCache(tb)) + string(os.PathListSeparator) + os.Getenv("PATH")}
 }
 
-// machineModCache returns the machine's module cache folder, absolute, as go
-// env GOMODCACHE prints it. Fails tb, with what the Go command wrote on standard
-// error when that command fails, or with the value it printed when the folder
-// cannot be made absolute.
+// ownGOROOT returns the folder of the Go running the tests or, where that is a
+// link that names an absolute path, the folder it names. On a Windows runner,
+// actions/setup-go can make it, on C:, a junction to a folder on D:, and a go
+// command that is started by a link finds its GOROOT by filepath.EvalSymlinks,
+// which gives an error for a path through a junction.
+func ownGOROOT(tb testing.TB) string {
+	tb.Helper()
+	dir := goEnv(tb, "GOROOT")
+	if behind, err := os.Readlink(dir); err == nil && filepath.IsAbs(behind) {
+		return behind
+	}
+	return dir
+}
+
+// machineModCache returns the machine's module cache folder, absolute, as goEnv
+// gives it.
 func machineModCache(tb testing.TB) string {
 	tb.Helper()
-	cmd := exec.CommandContext(tb.Context(), "go", "env", "GOMODCACHE")
+	return goEnv(tb, "GOMODCACHE")
+}
+
+// goEnv returns the folder that go env prints for name, absolute, with the Go
+// running the tests. Fails tb, with what the Go command wrote on standard
+// error when that command fails, or with the value it printed when the folder
+// cannot be made absolute.
+func goEnv(tb testing.TB, name string) string {
+	tb.Helper()
+	cmd := exec.CommandContext(tb.Context(), "go", "env", name)
 	cmd.Dir = tb.TempDir()
 	// GOTOOLCHAIN=local, so that this read looks no toolchain up.
 	cmd.Env = Env(tb, "GOTOOLCHAIN=local")
@@ -89,11 +130,11 @@ func machineModCache(tb testing.TB) string {
 		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 			stderr = exit.Stderr
 		}
-		tb.Fatalf("go env GOMODCACHE: %v\n%s", err, stderr)
+		tb.Fatalf("go env %s: %v\n%s", name, err, stderr)
 	}
 	abs, err := filepath.Abs(strings.TrimSpace(string(out)))
 	if err != nil {
-		tb.Fatalf("go env GOMODCACHE = %q: %v", strings.TrimSpace(string(out)), err)
+		tb.Fatalf("go env %s = %q: %v", name, strings.TrimSpace(string(out)), err)
 	}
 	return abs
 }
@@ -122,16 +163,22 @@ func FileURL(dir string) string {
 // or the link cannot be made.
 func linkToolchain(tb testing.TB, tc, modCache string) string {
 	tb.Helper()
-	exe := ExeSuffix()
 	bin := filepath.Join(modCache, "golang.org",
-		"toolchain@v0.0.1-"+tc+"."+runtime.GOOS+"-"+runtime.GOARCH, "bin", "go"+exe)
+		"toolchain@v0.0.1-"+tc+"."+runtime.GOOS+"-"+runtime.GOARCH, "bin", "go"+ExeSuffix())
 	if _, err := os.Stat(bin); errors.Is(err, fs.ErrNotExist) {
 		tb.Skipf("the toolchain %s is not in the module cache (%s), and a module cache of the test's own holds no toolchain", tc, bin)
 	} else if err != nil {
 		tb.Fatal(err)
 	}
+	return linkGo(tb, tc, bin)
+}
+
+// linkGo returns a new temporary folder holding a link named tc to bin, the go
+// command of the toolchain tc. Skips tb where the link cannot be made.
+func linkGo(tb testing.TB, tc, bin string) string {
+	tb.Helper()
 	dir := tb.TempDir()
-	if err := os.Symlink(bin, filepath.Join(dir, tc+exe)); err != nil {
+	if err := os.Symlink(bin, filepath.Join(dir, tc+ExeSuffix())); err != nil {
 		tb.Skipf("cannot make a symbolic link here, so the toolchain %s cannot be put on the PATH: %v", tc, err)
 	}
 	return dir

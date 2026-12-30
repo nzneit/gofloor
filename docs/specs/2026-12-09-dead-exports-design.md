@@ -1024,18 +1024,22 @@ of the 1.26 release included, under the 1.27 release that the fixtures name: the
 `Put both toolchains in the module cache` puts that toolchain in every job's module cache (Read,
 `.github/workflows/proofs.yml:38-41`), and the harness writes it as the `toolchain` line of each
 fixture's copy and puts it first on the `PATH` (Read, `internal/floortest/floortest.go:88-132`;
-`internal/floortest/modproxy.go:55-74`), as `TestTheToolchainLinkRuns` does on every job today. So
-neither fixture skips: the workflow fails a job on a skip that its system's file in `.github/skips`
-does not list (Read, `.github/workflows/proofs.yml:59-62`), and the files gain no name for them.
-Each is proven by `check deadexport`, which runs `build` before it (section 5.4), and not by a whole
-`check`. On a job of the 1.26 release, gofloor's tests are built by that release, whose `go/parser`
-refuses the method. `crap` parses each file with it: today's floor built by go1.26.7 gives such a
-module `build` and `test` `ok` under go1.27.4, and `crap` `error`,
-`method must have no type parameters`; built by go1.27.4 it passes (Run, the fold-in). `deadexport`
-reads no declaration with gofloor's own parser: its suppressions are read by `go/scanner` after the
-package clause (Read, `internal/suppress/places.go:25-45`), and the scan of section 6.3 parses the
-import block alone; go1.26.7 reads such a file in these three ways with no error (Run, the fold-in).
-The code itself is read by the program and by `build`, both under go1.27.4.
+`internal/floortest/modproxy.go:55-62, 84-94`), as `TestTheToolchainLinkRuns` does on every job
+today. So neither fixture skips: the workflow fails a job on a skip that its system's file in
+`.github/skips` does not list (Read, `.github/workflows/proofs.yml:59-62`), and the files gain no
+name for them. Each is proven by `check deadexport`, which runs `build` before it (section 5.4), and
+not by a whole `check`. On a job of the 1.26 release, gofloor's tests are built by that release,
+whose `go/parser` refuses the method. `crap` parses each file with it: today's floor built by
+go1.26.7 gives such a module `build` and `test` `ok` under go1.27.4, and `crap` `error`,
+`method must have no type parameters`; built by go1.27.4 it passes (Run, the fold-in). Since the
+newer-go design (`docs/specs/2026-12-29-newer-go-design.md`), `go tool floor` runs itself again
+under go1.27.4 where such a module is nested in a repository whose root module is of the 1.26
+release, and a Go of that release built floor; the tests of these two fixtures, which run floor in
+their own process, do not. `deadexport` reads no declaration with gofloor's own parser: its
+suppressions are read by `go/scanner` after the package clause (Read,
+`internal/suppress/places.go:25-45`), and the scan of section 6.3 parses the import block alone;
+go1.26.7 reads such a file in these three ways with no error (Run, the fold-in). The code itself is
+read by the program and by `build`, both under go1.27.4.
 
 ### 7.4 The existing fixtures
 

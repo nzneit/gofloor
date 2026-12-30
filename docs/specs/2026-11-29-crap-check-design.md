@@ -1055,6 +1055,9 @@ ever a pass; the probe met neither in 2,095 units, and a reviewer's trials of ab
 function body met neither (trial 42). A file in an exempt folder is not judged, so one that does
 not parse adds nothing to the count and is no error.
 
+For error 3: gofloor's parser is never that of an older release than the module's toolchain (0.1
+design, section 8, mechanic 7), so no file is refused here only because an older Go built gofloor.
+
 A profile line that names a file whose units `Judge` does not judge is dropped, whatever the
 file. Such a line can only withhold coverage from a unit and never give it, so dropping it
 cannot turn a refusal into a pass. The cases met in the trials:
@@ -1241,6 +1244,9 @@ job.
   its statements run, so the root's test gave it no coverage.
 - A failed test leaves `crap` `not run`, and so does a module whose files are all behind a
   discovered tag, with the note `no packages`.
+- A module of `go 1.27.0` with a method that has type parameters, which a test runs, under the 1.27
+  toolchain of the matrix on every job: `ok` where a Go of release 1.27 builds the tests, and
+  `error` with the cause of the 0.1 design's mechanic 7 where one of release 1.26 does.
 
 ### 7.4 Tests of the parts
 

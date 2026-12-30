@@ -672,3 +672,71 @@ func TestACheckRunsAfterAListedCheckThatCouldNotRun(t *testing.T) {
 		}
 	}
 }
+
+// TestAModuleOfANewerReleaseThanGofloorsGo: each check of such a module is an error, with the cause
+// once, under the first, its lines escaped, and then the remedy; the line on another run stands
+// before the remedy when the cause is a file that was not ready. An older module's checks run.
+func TestAModuleOfANewerReleaseThanGofloorsGo(t *testing.T) {
+	const (
+		first  = "This module needs a floor built by Go 1.27 or later. This one was built by go1.26.7 and could not run itself again under a newer Go:"
+		again  = "Another run may still have been writing that file, so first run the check again."
+		remedy = "Run floor with Go 1.27 or later. On this machine: put env GOTOOLCHAIN=go1.27.5 before the go command that starts or installs floor. In CI: set up Go 1.27 or later for the job."
+	)
+	for name, tt := range map[string]struct {
+		why  map[string]runner.NoSecondFloor
+		want []string
+	}{
+		"a final cause": {
+			map[string]runner.NoSecondFloor{"go1.27.5": {Cause: []string{"go tool -n x gave no file under go1.27.5", "  go: no\x1b[8m such tool", "  \tat x"}}},
+			[]string{first, "  go tool -n x gave no file under go1.27.5", `    go: no\x1b[8m such tool`, "      at x", remedy},
+		},
+		"a file that is not ready": {
+			map[string]runner.NoSecondFloor{"go1.27.5": {Cause: []string{"/c/floor is short"}, Unready: true}, "go1.27.4": {Cause: []string{"another"}}},
+			[]string{first, "  /c/floor is short", again, remedy},
+		},
+		"no cause": {nil, []string{first, remedy}},
+	} {
+		cs, runs := floor(nil)
+		var log []string
+		in := runner.Input{
+			Repo:   &repo.Repo{Modules: []*repo.Module{module(t, ".", "1.26.9", "main.go"), module(t, "gen", "1.27.5", "gen.go")}},
+			Checks: cs, Shared: checks.Shared{Exec: goCmd(&log, "")}, Supported: []string{"1.26", "1.27"},
+			BuiltBy: "go1.26.7", NoSecondFloor: tt.why,
+		}
+		r := runner.Run(t.Context(), in)
+		for i, c := range r.Modules[1].Checks {
+			want := tt.want
+			if i > 0 {
+				want = nil
+			}
+			if c.Result.Outcome != checks.Error || c.Result.Note != "floor could not run again under a newer Go" || !slices.Equal(c.Result.Text, want) {
+				t.Errorf("%s: %s: %+v", name, c.Name, c.Result)
+			}
+		}
+		if got := outcomes(r, 0); got["tidy"] != "ok|" || *runs["tidy"] != 1 {
+			t.Errorf("%s: the older module: %v, tidy ran %d times", name, got, *runs["tidy"])
+		}
+	}
+}
+
+// A newer module whose toolchain cannot be had has that as its note, and not the stop of an older floor.
+func TestAToolchainThatCannotBeHadIsTheCause(t *testing.T) {
+	cs, _ := floor(nil)
+	var log []string
+	answer := goCmd(&log, "")
+	r := runner.Run(t.Context(), runner.Input{
+		Repo:   &repo.Repo{Modules: []*repo.Module{module(t, ".", "1.26.9", "main.go"), module(t, "gen", "1.27.5", "gen.go")}},
+		Checks: cs, Supported: []string{"1.26", "1.27"}, BuiltBy: "go1.26.7",
+		Shared: checks.Shared{Exec: func(ctx context.Context, dir string, env, argv []string) tools.Output {
+			if slices.Contains(env, "GOTOOLCHAIN=go1.27.5") {
+				return tools.Output{Code: 1, Stderr: "go: download go1.27.5: toolchain not available\n"}
+			}
+			return answer(ctx, dir, env, argv)
+		}},
+	})
+	for _, c := range r.Modules[1].Checks {
+		if c.Result.Outcome != checks.Error || c.Result.Note != "toolchain go1.27.5 could not be had" {
+			t.Errorf("%s: %+v", c.Name, c.Result)
+		}
+	}
+}

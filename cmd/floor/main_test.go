@@ -12,8 +12,10 @@ import (
 )
 
 // TestMain runs the tests through floortest.RunTests, which removes the
-// pinned tools' folder at the end.
+// pinned tools' folder at the end; in a process that TestStartFloor started,
+// it is that floor and runs no test.
 func TestMain(m *testing.M) {
+	beTheFloorOfStartTest()
 	os.Exit(floortest.RunTests(m))
 }
 
