@@ -3,7 +3,8 @@
 Date: 2026-12-29.
 
 Status: approved by the maintainer on 2026-12-29, with the recommendations of D1 to D4; built by
-docs/plans/2026-12-29-newer-go.md. The same day, before this text, the maintainer ruled on issue 14:
+`docs/plans/2026-12-29-newer-go.md`. Its sections 7 and 8 were corrected while it was built, where a
+text did not hold. The same day, before this text, the maintainer ruled on issue 14:
 "1. Let's opt for the full fix in the same release. 2. You may edit the crap design for this." The
 full fix is that floor notices that a module needs a newer Go than the one that built floor, and
 runs itself again under that Go. It ships in a minor release. The maintainer was also told that a
@@ -43,8 +44,8 @@ in section 12, and nothing there counts as a pass. macOS, Windows and hosted run
 The size: you were told about 150 production and 240 test lines. The prototype of the recommended
 form has 315 production and about 270 test lines, comments included, and a fixture of 20; 58 of the
 production lines came with the check of section 2.3 for a file cut short. Proofs 5 and 6 are not
-among the tests. It passes gofloor's whole suite under go1.26.7 and go1.27.5 (Run, 11). As built it
-has 396 production and 871 test lines.
+among the tests. It passes gofloor's whole suite under go1.26.7 and go1.27.5 (Run, 11). As built,
+the design has 396 production and 871 test lines, and the same fixture.
 
 ## 1. The fault
 
@@ -312,12 +313,12 @@ has neither of the two, and proof 1 skips there.
    on the 1.26 jobs.
 3. **No second floor**, with fakes of `go tool -n` and of the start. A table on the one function
    that runs again holds each cause: no build record, no pin, another version, an older Go, and,
-   after the 20 tries, no absolute path, a file that is no Go program, a file that does not start. A
-   file whose record can be read only at the third try is started. Two of the causes, no pin and no
-   absolute path, also go through a whole run: each gives the stop with its cause and its remedy,
-   and the root module's checks run. The nested module of that run names a release that only the
-   test's ledger supports, and every Go command under it is a fake, so no machine needs a third
-   toolchain.
+   after the 20 tries, no absolute path, a file that is no Go program, a file cut short, a file that
+   does not start. A file whose record can be read only at the third try is started. Two of the
+   causes, no pin and no absolute path, also go through a whole run: each gives the stop with its
+   cause and its remedy, and the root module's checks run. The nested module of that run names a
+   release that only the test's ledger supports, and every Go command under it is a fake, so no
+   machine needs a third toolchain.
 4. **`fix`**, in two tests that both start nothing. On every job, with the version of an older Go,
    it hands a file of the new syntax to a fake golangci-lint. With the real one it formats a module
    of the job's own release, with the new syntax on the 1.27 jobs. A second build of golangci-lint
@@ -332,8 +333,8 @@ has neither of the two, and proof 1 skips there.
 
 What the jobs cannot show: a Go that setup-go installed and that then starts the older floor by
 itself (proof 1 sets `GOTOOLCHAIN`), a toolchain that must be downloaded, and Ctrl-C in a Windows
-console. Each job builds floor up to twice more. The step's tests may take 15 minutes, and took 4 to
-8.5 on the six jobs at `a414988` (Read, the reader).
+console. Each job builds floor up to twice more. Each package's tests may take 15 minutes and the
+job 20, and the step took 4 to 8.5 on the six jobs at `a414988` (Read, the reader).
 
 ## 8. What this changes in other documents
 
@@ -345,20 +346,23 @@ the end of section 2:
 > crap design where it needs one. gofloor compares the Go that built it with the toolchain of each
 > module. For a module of a newer release it has the Go command build it again, and that build does
 > the whole run of `check` (section 8, mechanic 7). The maintainer's word on the decisions stands in
-> `docs/specs/2026-12-29-newer-go-design.md`, which amends this text at the places its section 8
-> lists.
+> `docs/specs/2026-12-29-newer-go-design.md` (called the newer-go design here), which amends this
+> text at the places its section 8 lists.
 
 And these places:
 
 | Place | Now | New |
 |---|---|---|
+| Status, at its end | | "The same day `check` was made to run again under a newer Go, as `docs/specs/2026-12-29-newer-go-design.md` designs it, amending this text at the places its section 8 lists (end of section 2)." |
 | 4.4, the row of code 2 | "a module's `toolchain` line is older than its `go` line or reads `default` (section 8, mechanic 2)," | the same, then "a module is of a newer Go release than the Go that built gofloor, and gofloor could not run itself again under that release (section 8, mechanic 7)," |
+| 7, rule 11 | "a toolchain's refusal, the shuffle seed's error," and "in the fetch's own error, in the lines of a pinned tool's run" | "a toolchain's refusal, the cause and the remedy of a gofloor that could not run itself again (section 8, mechanic 7), the shuffle seed's error," and "in the fetch's own error, in the cause of a gofloor that could not run itself again, in the lines of a pinned tool's run" |
 | 8, mechanic 2, the end of its first paragraph | "The header prints the root module's toolchain, and a nested module that names another prints it in its own heading." | the same, then "When the modules name more than one release, the header of `check` ends with the Go that read the code, as in `read by go1.27.5` (mechanic 7)." |
 | 8, mechanics | six | a seventh, below |
 | 8, the environment | "Every Go command gofloor runs gets `GOTOOLCHAIN`," | "Every Go command gofloor runs, but the one that builds gofloor again (mechanic 7), which gets `GOTOOLCHAIN`, an empty `GOROOT` and `PWD` alone, gets `GOTOOLCHAIN`," |
 | 8, the environment | "So a workspace file (`go.work`) is not used and each module is checked alone, the author's `GOFLAGS` is ignored whole," | "So, the second build of gofloor apart, a workspace file (`go.work`) is not used and each module is checked alone, the author's `GOFLAGS` is ignored whole," |
 | 9.4 | "Two more fixtures are the exception: `testdata/fixtures/deadexport-generic-methods` and `testdata/fixtures/deadexport-generic-method-bodies`, with methods that have type parameters, name `go 1.27.0`" | "Three more fixtures are the exception: `testdata/fixtures/deadexport-generic-methods`, `testdata/fixtures/deadexport-generic-method-bodies` and `testdata/fixtures/crap-generic-method`, with methods that have type parameters, name `go 1.27.0`" |
-| 11, point 4, at its end | | "So can `lint` and the counts of `crap`, on a file that only a newer Go release than its module's toolchain compiles: gofloor reads it with the parser of the Go that built it, which can differ between two machines (section 8, mechanic 7)." |
+| 9.4, after that sentence | "(the deadexport design, section 7.3)" | "(the deadexport design, section 7.3; the crap design, section 7.3)" |
+| 11, point 4, at its end | | "So can `lint`, and the counts of `crap` can differ, on a file that only a newer Go release than its module's toolchain compiles: gofloor reads it with the parser of the Go that built it, which can differ between two machines (section 8, mechanic 7)." |
 | 12, network use 1 | "and when a module names a toolchain that the tools are not built for yet." | the same, then "The second build of gofloor (section 8, mechanic 7) asks for nothing more: its toolchain is a module's own, and its source is what the first build used." |
 
 The new mechanic of its section 8:
@@ -367,11 +371,11 @@ The new mechanic of its section 8:
 > toolchain.** It parses files itself, with the parser of the Go that built it. When a module's
 > toolchain is of a newer release, `check` has the Go command build gofloor again under the newest
 > such toolchain that can be had, by `go tool -n`, in the folder and with the environment it was
-> started with, but for `GOTOOLCHAIN`, `GOROOT` and `PWD`. It starts that file in its own place when
-> the file's build record says that it is the same gofloor, built by a Go of that release or later,
-> and the file is as long as its own headers say. Where that cannot be done, each check of such a
-> module is `error`, with the cause and the remedy under the first, as when its toolchain cannot be
-> had. `fix` needs none of this (the newer-go design).
+> started with, but for `GOTOOLCHAIN`, `GOROOT` and `PWD`. It starts that file in its own place (on
+> Windows, as its child) when the file's build record says that it is the same gofloor, built by a
+> Go of that release or later, and the file is as long as its own headers say. Where that cannot be
+> done, each check of such a module is `error`, with the cause and the remedy under the first, as
+> when its toolchain cannot be had. `fix` needs none of this (the newer-go design).
 
 The crap design:
 
@@ -385,18 +389,28 @@ The crap design:
   1.26 does."
 
 The deadexport design, 7.3, after "built by go1.27.4 it passes (Run, the fold-in).": "Since the
-newer-go design, `go tool floor` runs itself again under go1.27.4 there; gofloor's tests, which run
-floor in their own process, do not."
+newer-go design (`docs/specs/2026-12-29-newer-go-design.md`), `go tool floor` runs itself again
+under go1.27.4 where such a module is nested in a repository whose root module is of the 1.26
+release; the tests of these two fixtures, which run floor in their own process, do not." In the same
+section the citation `internal/floortest/modproxy.go:55-74` becomes
+`internal/floortest/modproxy.go:55-62, 84-94`.
 
 The README:
 
+- "What it checks", the paragraph that begins "`deadexport` is not in a release yet" becomes:
+
+  > `deadexport` is not in a release yet, and neither is the second build of floor that "The output
+  > and the exit codes" describes: `v0.2.0`, which the next section pins, runs the other seven
+  > checks and never builds itself again.
+
 - "The output and the exit codes", a new last paragraph: "When a module names a newer Go release
-  than the Go that runs `go tool`, floor has the Go command build it a second time under that
-  module's toolchain, and that floor does the run. In a repository whose modules name more than one
-  release, the first line ends with the Go that read the code, such as `read by go1.27.5`. When
-  floor cannot be built again, every check of that module is `error` and says why."
-- "The network": "for every Go command" becomes "for every Go command but the one that builds floor
-  a second time, which finds floor through your `GOFLAGS` and `go.work` as `go tool` does,".
+  than the Go that built floor, as a nested module can, floor has the Go command build it a second
+  time under that module's toolchain, and that floor does the run. In a repository whose modules
+  name more than one release, the first line ends with the Go that read the code, such as `read by
+  go1.27.5`. When floor cannot be built again, every check of that module is `error` and says why."
+- "The network", after "the CPU level.": "The one exception is the command that builds floor a
+  second time: it gets `GOTOOLCHAIN`, `PWD` and an empty `GOROOT` alone, and finds floor through
+  your `GOFLAGS` and `go.work` as `go tool` does."
 
 `init`'s files, the ledger and the workflows do not change.
 
@@ -466,7 +480,7 @@ Only a push to CI can show the first three; the last of them needs a repository 
 - **macOS:** the start in place; and whether the system lets a program start, and go on, while a
   second Go command writes the same bytes over its file.
 - **Windows:** all of it: what `go tool -n` prints, the start as a child, its streams and exit code,
-  and an interrupt. The prototype passes `go vet` for Windows and macOS, and no more.
+  and an interrupt. What was built passes `go vet` for Windows and macOS, and no more.
 - **A hosted runner:** the time of the second build, with and without a build cache, and setup-go's
   own Go starting the first floor.
 - A toolchain downloaded from the public proxy. A download from a local one worked (Run, 3).

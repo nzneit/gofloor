@@ -26,7 +26,9 @@ at the end of the line the finding names. A finding of `deadexport` is silenced 
 `//nolint:deadexport // <reason>` at the end of the line it names, for a function that only a build
 this floor does not make calls.
 
-`deadexport` is not in a release yet: `v0.2.0`, which the next section pins, runs the other seven.
+`deadexport` is not in a release yet, and neither is the second build of floor that "The output and
+the exit codes" describes: `v0.2.0`, which the next section pins, runs the other seven checks and
+never builds itself again.
 
 ## How to start
 
@@ -84,11 +86,11 @@ In CI a named gap gives exit code 2; outside CI it gives 0. A run is in CI when 
 variable `CI` is `true`; a CI system which does not set `CI` must set it for the check. Output with
 no `Result:` line did not come from gofloor: report it and do not change code.
 
-When a module names a newer Go release than the Go that runs `go tool`, floor has the Go command
-build it a second time under that module's toolchain, and that floor does the run. In a repository
-whose modules name more than one release, the first line ends with the Go that read the code, such
-as `read by go1.27.5`. When floor cannot be built again, every check of that module is `error` and
-says why.
+When a module names a newer Go release than the Go that built floor, as a nested module can, floor
+has the Go command build it a second time under that module's toolchain, and that floor does the
+run. In a repository whose modules name more than one release, the first line ends with the Go that
+read the code, such as `read by go1.27.5`. When floor cannot be built again, every check of that
+module is `error` and says why.
 
 ## CI
 
@@ -116,11 +118,12 @@ version, the vulnerability database learns which advisories apply, and the match
 local.
 
 gofloor sets `GOTOOLCHAIN`, `GOWORK`, `GOFLAGS`, `GOEXPERIMENT`, `GOFIPS140` and `PWD`, the folder
-the command runs in, for every Go command but the one that builds floor a second time, which finds
-floor through your `GOFLAGS` and `go.work` as `go tool` does, and, for analysis, `GOOS`, `GOARCH`,
-`GOAMD64` and `CGO_ENABLED`; for the test run, the host's `GOOS` and `GOARCH`, `CGO_ENABLED` and the
-CPU level. Every other variable passes through, and of your machine's settings it relies on those
-for fetching. Each module is checked alone, without your `go.work`.
+the command runs in, for every Go command and, for analysis, `GOOS`, `GOARCH`, `GOAMD64` and
+`CGO_ENABLED`; for the test run, the host's `GOOS` and `GOARCH`, `CGO_ENABLED` and the CPU level.
+The one exception is the command that builds floor a second time: it gets `GOTOOLCHAIN`, `PWD` and
+an empty `GOROOT` alone, and finds floor through your `GOFLAGS` and `go.work` as `go tool` does.
+Every other variable passes through, and of your machine's settings it relies on those for fetching.
+Each module is checked alone, without your `go.work`.
 
 ## Behind a proxy
 

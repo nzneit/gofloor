@@ -1055,6 +1055,9 @@ ever a pass; the probe met neither in 2,095 units, and a reviewer's trials of ab
 function body met neither (trial 42). A file in an exempt folder is not judged, so one that does
 not parse adds nothing to the count and is no error.
 
+For error 3: gofloor's parser is never that of an older release than the module's toolchain (0.1
+design, section 8, mechanic 7), so no file is refused here only because an older Go built gofloor.
+
 A profile line that names a file whose units `Judge` does not judge is dropped, whatever the
 file. Such a line can only withhold coverage from a unit and never give it, so dropping it
 cannot turn a refusal into a pass. The cases met in the trials:
@@ -1089,9 +1092,6 @@ the group of the row `crap` from `Findings`, the group of the row `nolintlint` f
 when that row is on (section 5.3), the gap from `Unmeasured`, the note from `Counts` and the
 failed tests and packages, and the outcome by the table of section 5.6. The command counts the
 exempt units with `Exempt` before the checks, for the listing of section 5.4.
-
-For error 3: gofloor's parser is never that of an older release than the module's toolchain (0.1
-design, section 8, mechanic 7), so no file is refused here only because an older Go built gofloor.
 
 ### 6.3 Where gofloor writes
 
