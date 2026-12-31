@@ -2416,8 +2416,8 @@ repository.
 
 1. **Whether Dependabot proposes a change to a tool's `require` line.** `go get -tool` marks it
    `// indirect`. GitHub documents `allow` with `dependency-type: all`, which for Go modules
-   includes indirect dependencies (section 16); `init` writes that. It is proven only when the
-   first upgrade is proposed.
+   includes indirect dependencies (section 16); `init` writes that. It is proven only when
+   Dependabot proposes such an upgrade; it did not propose rollproof's first, to `v0.3.0`.
 2. **Whether Dependabot reads a `dependabot.yml` below the root of the repository.** Settled for
    the design and kept as a record. No GitHub documentation that was found says in so many words
    that it does not. GitHub's pages name one place, the `.github` directory of the repository,
