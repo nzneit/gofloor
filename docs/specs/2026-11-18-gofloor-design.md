@@ -68,7 +68,9 @@ for section 13 that rollproof's adoption called for, decided from rollproof's nu
 `docs/specs/2026-12-29-newer-go-design.md` designs it, amending this text at the places its section
 8 lists (end of section 2). On 2026-12-30 the maintainer gave the release that holds both the number
 0.3, which moved the roadmap by one again: version 0.4 is the template for new projects, and version
-0.5 is the first real upgrade.
+0.5 is the first real upgrade. On 2026-12-31 the maintainer counted rollproof's move to `v0.3.0` as
+the first of its two upgrades of section 13.4, and 0.5 is now called the first upgrade that brings
+findings (end of section 2).
 
 `gofloor` is a working name for the repository and the module. `floor` is the working name of the
 command. Until version 1 only the maintainer's own projects pin it, so a rename stays cheap.
@@ -499,6 +501,16 @@ did: version 0.3 is that release, version 0.4 is the template for new projects, 
 the first real upgrade. Its evidence pack, `docs/evidence/0.3.md`, comes before its tag. The same
 sitting measured `v0.2.0`, which fills the cells of `docs/evidence/0.2.md` that waited for the
 evidence tests.
+
+On 2026-12-31 the maintainer counted rollproof's move from `v0.2.0` to `v0.3.0` as the first of its
+two upgrades under section 13.4. It is rollproof's pull request 61, merged as `fce9cc3` on
+2026-12-31 at 04:30 UTC. It changed the version line in `go.mod` and gofloor's two checksums in
+`go.sum`, all written by `go get -tool` and `go tool floor fix`, and nothing by hand. It had no
+finding, so it counts by D14 of the deadexport design and tested little of "without hand repair". It
+did test the first build of the analysis program on an adopter's hosted runner
+(`docs/evidence/0.3.md`, "Version changes"). Since an upgrade has counted before 0.5, version 0.5 is
+now called the first upgrade that brings findings, which is what section 11 has it for. That amends
+point 15 once more.
 
 A limit stated plainly: "loosening needs a written reason" makes a bypass visible, not
 impossible. An agent can always write a reason. Judging the reason stays with review.
@@ -2381,14 +2393,15 @@ repository.
 | 3 | Publish the repository and tag a release candidate | Yes: it becomes public |
 | 4 | rollproof adopts | The word to push its branch and open its pull request (its plan, 13.2) |
 | 5 | Release 0.1 with its evidence pack | Approval of the pack |
-| 6 | 0.2, the check `crap`; 0.3, the check `deadexport` and the second build of gofloor; 0.4, the template for new projects; 0.5, the first real upgrade | Approval of each release's pack (9.6) |
+| 6 | 0.2, the check `crap`; 0.3, the check `deadexport` and the second build of gofloor; 0.4, the template for new projects; 0.5, the first upgrade that brings findings | Approval of each release's pack (9.6) |
 
 ### 13.4 Conditions for version 1
 
 - rollproof and one new project have each taken two upgrades without hand repair. The new
   project is the first real Go project the maintainer starts after 0.4. An upgrade is a move to
   a newer minor release. Hand repair is any change in the adopter beyond the version line and
-  what `go tool floor fix` writes.
+  what `go tool floor fix` writes. rollproof took its first upgrade, to `v0.3.0`, on 2026-12-31 (end
+  of section 2).
 - The run on a Windows machine without administrator rights.
 - How the organization's machines reach Go modules, Go toolchains and the two databases is known.
   Unless `GOPROXY` is one local folder that holds every module a run needs (section 12),
@@ -2403,8 +2416,8 @@ repository.
 
 1. **Whether Dependabot proposes a change to a tool's `require` line.** `go get -tool` marks it
    `// indirect`. GitHub documents `allow` with `dependency-type: all`, which for Go modules
-   includes indirect dependencies (section 16); `init` writes that. It is proven only when the
-   first upgrade is proposed.
+   includes indirect dependencies (section 16); `init` writes that. It is proven only when
+   Dependabot proposes such an upgrade; it did not propose rollproof's first, to `v0.3.0`.
 2. **Whether Dependabot reads a `dependabot.yml` below the root of the repository.** Settled for
    the design and kept as a record. No GitHub documentation that was found says in so many words
    that it does not. GitHub's pages name one place, the `.github` directory of the repository,

@@ -116,7 +116,10 @@ stayed blocked while the pull request's own run failed. A failed scheduled run i
 tells whoever created the workflow or last changed its schedule line, and nobody else. GitHub
 switches a scheduled workflow off in a public repository after 60 days without activity, and may
 delay or drop a scheduled run. A check that needs longer than the workflow's `timeout-minutes` needs
-that line raised: edit it.
+that line raised: edit it. Leave room for a run without a build cache. After a change to the
+`go.mod` at the repository's root, such as an upgrade of gofloor, the runs on the pull request have
+none to restore until one of them has passed, since only a job that passes saves one. After the
+merge the same holds on the default branch. A run without a build cache takes longer.
 
 ## The network
 
